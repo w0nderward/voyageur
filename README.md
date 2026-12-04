@@ -25,6 +25,9 @@ Voyageur is written from scratch as a multi-user server app.
   `/friend/your-name` address and approve who asks. You choose what friends see: sessions this week, streak, year session
   count, distance, time and recent workouts. Heart rate, sleep, weight, steps and workout names are never shared.
 - **Activities:** every session with a badge showing where it came from (Garmin, Apple, or both).
+  Open one to see its details, fix it, add notes and effort, or remove a bad recording. You can also
+  add sessions by hand.
+- **Calendar:** a month view and a heatmap of the year.
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
 

@@ -1,0 +1,54 @@
+// Checks what a person types when adding or fixing an activity.
+import { HttpError } from './security.js';
+import { SPORTS } from './sports.js';
+
+const bad = (m) => { throw new HttpError(400, m); };
+const text = (v, max, label) => {
+  if (v === null || v === undefined) return v;
+  if (typeof v !== 'string' || v.length > max) bad(`${label} must be text up to ${max} characters`);
+  return v.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim() || null;
+};
+const number = (v, min, max, label) => {
+  if (v === null || v === undefined) return v;
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) bad(`${label} is out of range`);
+  return v;
+};
+
+export function parseChanges(b) {
+  if (!b || typeof b !== 'object' || Array.isArray(b)) bad('Nothing to change');
+  const out = {
+    name: text(b.name, 120, 'Name'),
+    notes: text(b.notes, 2000, 'Notes'),
+    distance_m: number(b.distance_m, 0, 2_000_000, 'Distance'),
+    duration_s: number(b.duration_s, 1, 7 * 86400, 'Time'),
+    elevation_m: number(b.elevation_m, 0, 30_000, 'Climb'),
+    effort: number(b.effort, 1, 10, 'Effort'),
+    reset: b.reset === true,
+  };
+  if (out.effort != null && !Number.isInteger(out.effort)) bad('Effort must be a whole number from 1 to 10');
+  if (b.sport !== undefined) {
+    if (b.sport !== null && !SPORTS.includes(b.sport)) bad('Unknown sport');
+    out.sport = b.sport;
+  }
+  return out;
+}
+
+export function parseNewActivity(b) {
+  const c = parseChanges(b);
+  if (!c.sport) bad('Choose a sport');
+  if (!c.duration_s) bad('Enter how long it took');
+  const date = String(b.date || '');
+  const time = String(b.time || '');
+  const wall = Date.parse(`${date}T${time}:00Z`) / 1000;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || !Number.isFinite(wall) || new Date(wall * 1000).toISOString().slice(0, 10) !== date) bad('Enter a valid date and time');
+  // The browser knows the time zone; it can only be within a day or so of the local clock.
+  const start = Number.isInteger(b.start_utc) && Math.abs(b.start_utc - wall) <= 15 * 3600 ? b.start_utc : wall;
+  if (start > Date.now() / 1000 + 86400 || date < '1990-01-01') bad('The date must be in the past');
+  return {
+    rec: {
+      start_utc: start, end_utc: start + Math.round(c.duration_s), local_date: date, local_time: time, sport: c.sport, sport_raw: 'manual',
+      name: c.name ?? null, duration_s: c.duration_s, distance_m: c.distance_m ?? null, elevation_m: c.elevation_m ?? null, avg_hr: null, kcal: null,
+    },
+    extra: { notes: c.notes ?? null, effort: c.effort ?? null },
+  };
+}

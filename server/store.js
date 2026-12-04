@@ -8,6 +8,7 @@
 //
 // Daily values (steps, sleep, resting HR ...) are stored per source and the dashboard picks one
 // source per day and metric. Values from different sources are never added together.
+import { randomUUID } from 'node:crypto';
 import { now, tx } from './db.js';
 import { sportsCompatible } from './sports.js';
 
@@ -44,19 +45,29 @@ export function priorityOf(settings) {
   return p;
 }
 
+// Hand-entered records rank after every synced source.
+const rankOf = (priority, source) => (priority.includes(source) ? priority.indexOf(source) : priority.length);
+
+// Fields the user may override on any activity.
+export const EDITABLE = ['name', 'sport', 'distance_m', 'duration_s', 'elevation_m'];
+
 export function createStore(db) {
   const q = {
     findLink: db.prepare('SELECT id, activity_id FROM activity_sources WHERE user_id = ? AND source = ? AND external_id = ?'),
     linkData: db.prepare('SELECT data FROM activity_sources WHERE id = ?'),
     updateLink: db.prepare('UPDATE activity_sources SET data = ?, updated_at = ? WHERE id = ?'),
     insertLink: db.prepare('INSERT INTO activity_sources (user_id, activity_id, source, external_id, data, updated_at) VALUES (?,?,?,?,?,?)'),
-    candidates: db.prepare(`SELECT a.id, a.start_utc, a.end_utc, a.sport,
+    candidates: db.prepare(`SELECT a.id, a.start_utc, a.end_utc, COALESCE(a.auto_sport, a.sport) AS sport,
         (SELECT group_concat(source) FROM activity_sources s WHERE s.activity_id = a.id) AS srcs
       FROM activities a WHERE a.user_id = ? AND a.start_utc < ? AND a.end_utc > ?`),
     insertActivity: db.prepare(`INSERT INTO activities (user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (?,?,?,?,?,?) RETURNING id`),
     links: db.prepare('SELECT source, data FROM activity_sources WHERE activity_id = ?'),
     updateActivity: db.prepare(`UPDATE activities SET start_utc=?, end_utc=?, local_date=?, local_time=?, sport=?, sport_raw=?, name=?, duration_s=?, distance_m=?,
-      elevation_m=?, avg_hr=?, kcal=?, sources=?, updated_at=? WHERE id = ?`),
+      elevation_m=?, avg_hr=?, kcal=?, sources=?, auto_sport=?, updated_at=? WHERE id = ?`),
+    edits: db.prepare('SELECT edits FROM activities WHERE id = ?'),
+    own: db.prepare('SELECT * FROM activities WHERE id = ? AND user_id = ?'),
+    setEdits: db.prepare('UPDATE activities SET edits = ?, notes = ?, effort = ?, updated_at = ? WHERE id = ?'),
+    setHidden: db.prepare('UPDATE activities SET hidden = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
     upsertDaily: db.prepare(`INSERT INTO daily_values (user_id, date, metric, source, value, updated_at) VALUES (?,?,?,?,?,?)
       ON CONFLICT(user_id, date, metric, source) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
     dailyRange: db.prepare('SELECT date, metric, source, value FROM daily_values WHERE user_id = ? AND date >= ? AND date <= ?'),
@@ -71,7 +82,7 @@ export function createStore(db) {
     const completeness = (d) => FIELDS.reduce((n, f) => n + (d[f] != null ? 1 : 0), 0);
     return links
       .map((l) => ({ source: l.source, d: JSON.parse(l.data) }))
-      .sort((a, b) => (priority.indexOf(a.source) - priority.indexOf(b.source))
+      .sort((a, b) => (rankOf(priority, a.source) - rankOf(priority, b.source))
         || (completeness(b.d) - completeness(a.d))
         || ((b.d.end_utc - b.d.start_utc) - (a.d.end_utc - a.d.start_utc)));
   }
@@ -86,9 +97,11 @@ export function createStore(db) {
     };
     const sport = ranked.find((r) => r.d.sport !== 'other')?.d.sport || top.sport;
     const sources = [...new Set(ranked.map((r) => r.source))].join(',');
-    q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, top.local_time ?? null, sport, top.sport_raw ?? null,
-      pick('name'), pick('duration_s'), pick('distance_m'), pick('elevation_m'), pick('avg_hr'), pick('kcal'),
-      sources, now(), activityId);
+    const edits = JSON.parse(q.edits.get(activityId)?.edits || '{}');
+    const value = (f, auto) => (edits[f] !== undefined ? edits[f] : auto);
+    q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, top.local_time ?? null, value('sport', sport), top.sport_raw ?? null,
+      value('name', pick('name')), value('duration_s', pick('duration_s')), value('distance_m', pick('distance_m')), value('elevation_m', pick('elevation_m')),
+      pick('avg_hr'), pick('kcal'), sources, sport, now(), activityId);
   }
 
   // rec: { start_utc, end_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal }
@@ -128,6 +141,46 @@ export function createStore(db) {
   }
 
   return {
+    // One activity with what each source said about it, or null if it is not this user's.
+    activity(userId, id) {
+      const a = q.own.get(id, userId);
+      if (!a) return null;
+      return { activity: a, edits: JSON.parse(a.edits || '{}'), sources: q.links.all(id).map((l) => ({ source: l.source, ...JSON.parse(l.data) })) };
+    },
+
+    // A hand-entered activity always starts as its own session; a later sync may attach to it.
+    addManual(userId, rec, { notes = null, effort = null } = {}, priority) {
+      return tx(db, () => {
+        const id = q.insertActivity.get(userId, rec.start_utc, rec.end_utc, rec.local_date, rec.sport, now()).id;
+        q.insertLink.run(userId, id, 'manual', `m_${randomUUID()}`, JSON.stringify(rec), now());
+        recompute(id, priority);
+        q.setEdits.run(null, notes, effort, now(), id);
+        return id;
+      });
+    },
+
+    // changes: any of EDITABLE (null drops the override and returns to the synced value), notes, effort.
+    edit(userId, id, changes, priority) {
+      return tx(db, () => {
+        const a = q.own.get(id, userId);
+        if (!a) return false;
+        const edits = changes.reset ? {} : JSON.parse(a.edits || '{}');
+        for (const f of EDITABLE) {
+          if (changes[f] === null) delete edits[f];
+          else if (changes[f] !== undefined) edits[f] = changes[f];
+        }
+        q.setEdits.run(Object.keys(edits).length ? JSON.stringify(edits) : null,
+          changes.notes === undefined ? a.notes : changes.notes, changes.effort === undefined ? a.effort : changes.effort, now(), id);
+        recompute(id, priority);
+        return true;
+      });
+    },
+
+    // Removed activities are only hidden, so the next sync does not bring them back and they can be restored.
+    setHidden(userId, id, hidden) {
+      return q.setHidden.run(hidden ? 1 : 0, now(), id, userId).changes > 0;
+    },
+
     ingest(userId, source, priority, { activities = [], daily = [] }) {
       const counts = { created: 0, merged: 0, updated: 0, daily: 0 };
       tx(db, () => {

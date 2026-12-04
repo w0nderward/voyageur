@@ -85,6 +85,20 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   // Replaying the same state fails.
   assert.equal((await b.fetch(`/auth/callback?code=x&state=${encodeURIComponent(state)}`)).status, 400);
 
+  // Activity routes need a session and a CSRF token.
+  assert.equal((await new Browser(cfg.appUrl).fetch('/api/activities/1')).status, 401);
+  const entry = { sport: 'walk', duration_s: 600, date: '2026-01-02', time: '09:00' };
+  assert.equal((await b.fetch('/api/activities', { method: 'POST', json: entry, csrf: false })).status, 403);
+  const added = await b.fetch('/api/activities', { method: 'POST', json: entry });
+  assert.equal(added.status, 201);
+  const { id } = await added.json();
+  assert.equal((await b.fetch(`/api/activities/${id}`, { method: 'PUT', json: { name: 'Dog walk' } })).status, 200);
+  assert.equal((await (await b.fetch('/api/calendar?year=2026')).json()).items[0].name, 'Dog walk');
+  assert.equal((await b.fetch(`/api/activities/${id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await (await b.fetch('/api/calendar?year=2026')).json()).items.length, 0);
+  assert.equal((await (await b.fetch('/api/activities/removed')).json()).items.length, 1);
+  assert.equal((await b.fetch(`/activities/${id}`)).status, 200);
+
   // Security headers.
   const page = await b.fetch('/');
   assert.match(page.headers.get('content-security-policy'), /default-src 'self'/);

@@ -12,6 +12,7 @@ import { createGarminClient, createGarminSync } from './garmin.js';
 import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M } from './wrapped.js';
+import { parseChanges, parseNewActivity } from './manual.js';
 import { createAudit } from './audit.js';
 import { createMailer } from './mailer.js';
 import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
@@ -26,7 +27,8 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
-const SPA_ROUTES = new Set(['/', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
+const SPA_ROUTES = new Set(['/', '/calendar', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -77,11 +79,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     saveSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
     runsBefore: db.prepare(`SELECT local_date, start_utc, sport, duration_s, distance_m FROM activities
-      WHERE user_id = ? AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
-    activitiesRange: db.prepare('SELECT * FROM activities WHERE user_id = ? AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+      WHERE user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
+    activitiesRange: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
-      FROM activities WHERE user_id = ? AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
-    years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? ORDER BY y DESC'),
+      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
+    years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
+    calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+    removed: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 1 ORDER BY start_utc DESC LIMIT 200'),
     garminAcct: db.prepare('SELECT status, last_error, last_sync_at, last_full_sync_at, created_at FROM garmin_accounts WHERE user_id = ?'),
     garminUpsert: db.prepare(`INSERT INTO garmin_accounts (user_id, key_enc, status, created_at) VALUES (?,?,'new',?)
       ON CONFLICT(user_id) DO UPDATE SET key_enc = excluded.key_enc, status = 'new', last_error = NULL`),
@@ -89,7 +93,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     syncLog: db.prepare('SELECT source, at, ok, summary FROM sync_log WHERE user_id = ? ORDER BY at DESC LIMIT 15'),
     sourceCounts: db.prepare('SELECT source, COUNT(*) AS n FROM activity_sources WHERE user_id = ? GROUP BY source'),
     dailyCounts: db.prepare('SELECT source, COUNT(*) AS n, MAX(date) AS latest FROM daily_values WHERE user_id = ? GROUP BY source'),
-    mergedCount: db.prepare("SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND sources LIKE '%,%'"),
+    mergedCount: db.prepare("SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND hidden = 0 AND sources LIKE '%apple%' AND sources LIKE '%garmin%'"),
     tokens: db.prepare('SELECT id, label, prefix, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'),
     tokenCount: db.prepare('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?'),
     addToken: db.prepare('INSERT INTO api_tokens (user_id, token_hash, label, prefix, created_at) VALUES (?,?,?,?,?) RETURNING id'),
@@ -111,7 +115,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     adminUsers: db.prepare(`SELECT u.id, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.created_at, u.last_login_at,
         (u.password_hash IS NOT NULL) AS has_password, u.must_change_password,
         (SELECT COUNT(*) FROM identities i WHERE i.user_id = u.id) AS linked,
-        (SELECT COUNT(*) FROM activities a WHERE a.user_id = u.id) AS activities,
+        (SELECT COUNT(*) FROM activities a WHERE a.user_id = u.id AND a.hidden = 0) AS activities,
         (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions,
         (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen_at,
         g.status AS garmin_status, g.last_sync_at AS garmin_last_sync,
@@ -334,6 +338,42 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
       return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, limit, offset) });
+    }
+
+    if (p === '/api/calendar' && m === 'GET') {
+      const s = requireSession(req);
+      const year = yearParam(url);
+      return send(res, 200, { year, items: q.calendar.all(s.userId, `${year}-01-01`, `${year}-12-31`) });
+    }
+
+    if (p === '/api/activities' && m === 'POST') {
+      const s = mutating(req);
+      const { rec, extra } = parseNewActivity(await readJson(req, 8192));
+      const id = store.addManual(s.userId, rec, extra, priorityOf(s.settings));
+      return send(res, 201, { id });
+    }
+    if (p === '/api/activities/removed' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, { items: q.removed.all(s.userId) });
+    }
+    const am = p.match(/^\/api\/activities\/(\d{1,12})(\/restore)?$/);
+    if (am) {
+      const id = Number(am[1]);
+      const missing = () => { throw new HttpError(404, 'Activity not found'); };
+      if (!am[2] && m === 'GET') {
+        const s = requireSession(req);
+        return send(res, 200, store.activity(s.userId, id) || missing());
+      }
+      if (!am[2] && m === 'PUT') {
+        const s = mutating(req);
+        if (!store.edit(s.userId, id, parseChanges(await readJson(req, 8192)), priorityOf(s.settings))) missing();
+        return send(res, 200, { ok: true });
+      }
+      if ((!am[2] && m === 'DELETE') || (am[2] && m === 'POST')) {
+        const s = mutating(req);
+        if (!store.setHidden(s.userId, id, m === 'DELETE')) missing();
+        return send(res, 200, { ok: true });
+      }
     }
 
     if (p === '/api/sources' && m === 'GET') {
@@ -658,7 +698,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
       const versioned = p.match(/^\/v\/([0-9a-f]{12})(\/.+)$/);
-      const file = statics.get(versioned ? versioned[2] : SPA_ROUTES.has(p) || PERSONAL_ROUTE.test(p) ? '/index.html' : p);
+      const file = statics.get(versioned ? versioned[2] : SPA_ROUTES.has(p) || PERSONAL_ROUTE.test(p) || ACTIVITY_ROUTE.test(p) ? '/index.html' : p);
       if (!file) throw new HttpError(404, 'Not found');
       res.writeHead(200, {
         ...headers,

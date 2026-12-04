@@ -392,3 +392,30 @@ button.refresh.spinning svg { animation: spin 1s linear infinite; }
   .toast { bottom: calc(5rem + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) { button.refresh.spinning svg { animation: none; } }
+
+/* ---------- activity detail and calendar ---------- */
+a.row-link { color: inherit; font-weight: 600; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; }
+.form-grid input, .form-grid select, label.field textarea, input[type="time"] { width: 100%; box-sizing: border-box; }
+textarea, input[type="time"] { font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); padding: .5rem .85rem; }
+details.card > summary { cursor: pointer; font-weight: 650; }
+details.card[open] > summary { margin-bottom: .9rem; }
+.notes { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+.removed { margin-top: 1rem; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
+.cal-head h2 { margin: 0; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; max-width: 560px; }
+.cal-dow { text-align: center; font-size: .75rem; color: var(--muted); }
+.cal-day { flex-direction: column; gap: 0; padding: 0; min-height: 46px; font-size: .9rem; line-height: 1.15; border-color: transparent; }
+.cal-day small { font-size: .65rem; font-weight: 500; }
+.cal-day.today { outline: 2px solid var(--text); outline-offset: -2px; }
+.cal .l1, .heat .l1 { background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
+.cal .l2, .heat .l2 { background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); }
+.cal .l3, .heat .l3 { background: color-mix(in srgb, var(--accent) 70%, var(--surface-2)); }
+.cal .l4, .heat .l4 { background: var(--accent); }
+.cal-day.l3, .cal-day.l4 { color: #fff; }
+@media (prefers-color-scheme: dark) { .cal-day.l3, .cal-day.l4 { color: #0d1f1a; } }
+.heat-scroll { overflow-x: auto; padding-bottom: .4rem; }
+.heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 13px); grid-auto-columns: 13px; gap: 3px; width: max-content; }
+button.heat-day { min-height: 0; height: 13px; width: 13px; padding: 0; border: 0; border-radius: 3px; }

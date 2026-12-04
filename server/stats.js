@@ -34,7 +34,7 @@ export function buildDashboard({ year, today, activities, prevActivities, daily 
     totals.distance_m += a.distance_m || 0;
     totals.duration_s += a.duration_s || 0;
     totals.elevation_m += a.elevation_m || 0;
-    if (a.sources.includes(',')) totals.merged += 1;
+    if (a.sources.includes('apple') && a.sources.includes('garmin')) totals.merged += 1;
     days.add(a.local_date);
     const s = (bySport[a.sport] ||= { sessions: 0, distance_m: 0, duration_s: 0, elevation_m: 0 });
     s.sessions += 1;

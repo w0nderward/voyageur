@@ -5,6 +5,15 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-04
+
+### Added
+- Activity pages: tap a workout to see pace or speed, heart rate, energy and what each source recorded.
+- Fix an activity's name, sport, distance, time or climb. Corrections survive later syncs.
+- Add activities by hand, with private notes and an effort rating on any activity.
+- Remove a bad recording from your totals, and restore it later.
+- Calendar: a month view and a year heatmap.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added

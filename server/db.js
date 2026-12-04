@@ -173,6 +173,14 @@ const MIGRATIONS = [
   );
   CREATE INDEX invites_user ON invites(user_id);
   `,
+  // v5: the user's own changes to activities. Kept apart from source data so a re-sync cannot undo them.
+  `
+  ALTER TABLE activities ADD COLUMN edits TEXT;
+  ALTER TABLE activities ADD COLUMN auto_sport TEXT;
+  ALTER TABLE activities ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE activities ADD COLUMN notes TEXT;
+  ALTER TABLE activities ADD COLUMN effort INTEGER;
+  `,
 ];
 
 export function openDb(dataDir) {

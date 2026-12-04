@@ -207,7 +207,7 @@ export function buildWrapped({ year, today, activities, prevActivities, earlierR
     topShare: topSports[0]?.share || 0,
   });
 
-  const merged = acts.filter((a) => String(a.sources).includes(',')).length;
+  const merged = acts.filter((a) => String(a.sources).includes('apple') && String(a.sources).includes('garmin')).length;
   return {
     year,
     hasData: true,
