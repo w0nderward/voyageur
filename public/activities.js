@@ -1,3 +1,5 @@
+import { reactionBar } from './social.js';
+
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -112,7 +114,8 @@ export async function viewActivity(c, id) {
   }
   c.shell(h('div', {}, back, body));
   let d;
-  try { d = await c.api(`/api/activities/${id}`); } catch (e) { return c.showError(body, e); }
+  let given = null;
+  try { [d, given] = await Promise.all([c.api(`/api/activities/${id}`), c.api(`/api/activities/${id}/reactions`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
   const a = d.activity;
   const msg = h('div', { role: 'alert' });
   const tile = ([label, value]) => h('div', { class: 'card tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
@@ -133,6 +136,7 @@ export async function viewActivity(c, id) {
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     h('div', { class: 'grid tiles' }, stats.map(tile)),
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
+    given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),
       activityForm(c, a, { adding: false }),
       Object.keys(d.edits).length ? h('p', {}, h('button', { onclick: async () => { try { await c.api(`/api/activities/${a.id}`, { method: 'PUT', body: { reset: true } }); c.render(); } catch (e) { c.showError(msg, e); } } }, 'Undo my corrections')) : null),

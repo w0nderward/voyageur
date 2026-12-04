@@ -14,6 +14,7 @@ import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
+import { createSocial } from './social.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
@@ -31,7 +32,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/progress', '/records', '/calendar', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -72,6 +73,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const sealer = makeSealer(cfg.secretKey);
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
+  const social = createSocial({ db, friends });
+  friends.attach(social);
   const notifier = createNotifier({ cfg, db, mailer, log });
   const garmin = createGarminClient(cfg, log);
   const { files: statics, build } = loadStatic(join(ROOT, 'public'));
@@ -698,6 +701,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { items: rows.slice(0, 100), more: rows.length > 100, page });
     }
 
+    if (await social.route(req, res, url, { send, requireSession, mutating })) return;
     if (await friends.route(req, res, url, ip, { send, requireSession, requireAdmin, mutating })) return;
 
     throw new HttpError(404, 'Not found');

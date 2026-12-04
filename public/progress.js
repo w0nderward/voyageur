@@ -131,7 +131,7 @@ export async function viewRecords(c) {
     rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
   if (!tiles.length) return c.fill(body, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'Records appear once you have some activities.')));
   const approx = (e) => `${e.estimated ? '≈' : ''}${clock(e.time_s)}`;
-  const earned = d.achievements.filter((a) => a.date);
+  const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const coming = d.achievements.filter((a) => !a.date && a.progress > 0);
   c.fill(body,
     r.races.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Race distances'),

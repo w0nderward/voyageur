@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.3.0] - 2026-12-04
 
 ### Added
+- Friends: kudos and comments on shared workouts, and monthly challenges that people choose to join.
 - Progress: goals with an on-pace check, a race planner with countdown, training load and recovery trends.
 - Records: all-time bests at race distances, longest efforts, and achievements.
 - Optional emails: a warning when syncing stops, and weekly or monthly recaps.
