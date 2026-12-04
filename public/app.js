@@ -1,6 +1,6 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
-import { homeTabs, viewProgress, viewRecords, emailCard } from './progress.js';
+import { homeTabs, viewProgress, viewRecords, emailCard, stepCard } from './progress.js';
 import { viewChallenges } from './social.js';
 import { readActivityFiles } from './tracks.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
@@ -293,12 +293,14 @@ function showError(where, err) {
 }
 
 // ---------- views ----------
+const localDate = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const reload = () => viewDashboard();
   shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
   let d;
-  try { d = await api(`/api/dashboard?year=${state.year}`); } catch (e) { return showError(body, e); }
+  try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return showError(body, e); }
 
   if (!d.totals.sessions && !Object.keys(d.body).length) {
     fill(body, h('div', { class: 'card empty' },
@@ -329,14 +331,15 @@ async function viewDashboard() {
   const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
 
   fill(body,
-    h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+    d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
       h('span', { style: 'font-size:2rem' }, '🎬'),
-      h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, isCurrentYear && new Date().getMonth() < 11 ? 'Your story so far, Wrapped-style' : 'Your year as a story you can share')),
-      h('span', { class: 'play' }, 'Play ▶')),
+      h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+      h('span', { class: 'play' }, 'Play ▶')) : null,
     isCurrentYear ? h('div', { class: 'card hero' },
       h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
       h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
       h('p', { class: 'spacer verdict' }, verdict)) : null,
+    isCurrentYear && d.steps ? stepCard(activityContext(), d.steps, reload) : null,
     h('div', { class: 'grid tiles', style: null }, [
       tile('Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)),
       tile('Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))),
@@ -1068,7 +1071,7 @@ async function viewWrapped() {
   state.route = '/';
   viewDashboard();
   try {
-    const [w, mod] = await Promise.all([api(`/api/wrapped?year=${year}`), import('./wrapped.js')]);
+    const [w, mod] = await Promise.all([api(`/api/wrapped?year=${year}&today=${localDate()}`), import('./wrapped.js')]);
     if (!w.hasData) {
       alert(`No sessions in ${year} yet, so there's no story to tell.`);
       history.replaceState({}, '', '/');

@@ -87,6 +87,28 @@ const LOAD = {
   unknown: ['', 'Not enough history', 'A few more weeks of training are needed before comparing.'],
 };
 
+export function stepCard(c, s, reload) {
+  const { h } = c;
+  const msg = h('div', { role: 'alert' });
+  const input = h('input', { type: 'text', inputmode: 'numeric', required: true, value: String(s.goal || 10000), 'aria-label': 'Daily step goal' });
+  const save = async (stepGoal) => { try { await c.api('/api/settings', { method: 'PUT', body: { stepGoal } }); reload(); } catch (e) { c.showError(msg, e); } };
+  const form = h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); save(Number(input.value.replace(/[,.\s]/g, ''))); } }, input, h('button', { class: 'primary', type: 'submit' }, 'Save'));
+  const n = (v) => v.toLocaleString('en-US');
+  if (!s.goal) return h('div', { class: 'card stack' }, h('h2', {}, 'Step streak'), h('p', { class: 'muted' }, 'Set a daily step goal to start counting your streak.'), form, msg);
+  const days = (v) => `${n(v)} day${v === 1 ? '' : 's'}`;
+  const done = s.today != null && s.today >= s.goal;
+  const line = s.today == null ? `No steps received for today yet.${s.lastDate ? ` Latest: ${c.fmtDate(s.lastDate)}.` : ''}`
+    : done ? `Goal reached today with ${n(s.today)} steps.` : `${n(s.today)} steps today, ${n(s.goal - s.today)} to go.`;
+  return h('div', { class: 'card stack' }, h('h2', {}, 'Step streak', done ? h('span', { class: 'badge ok' }, 'Done today') : null),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big-time' }, `🔥 ${days(s.current)}`), h('div', { class: 'muted small' }, `at ${n(s.goal)} steps a day`)),
+      h('div', {}, h('div', {}, h('strong', {}, days(s.best))), h('div', { class: 'muted small' }, 'best streak'))),
+    bar(h, (s.today || 0) / s.goal), h('div', { class: 'small' }, line),
+    s.waiting ? h('div', { class: 'small muted' }, 'Yesterday’s steps have not arrived yet. Sync to update your streak.') : null,
+    h('div', { class: 'stepdays', role: 'img', 'aria-label': `Goal reached on ${s.days.filter((d) => d.steps >= s.goal).length} of the last 14 days` },
+      s.days.map((d) => h('span', { class: d.steps >= s.goal ? 'hit' : d.steps == null ? 'none' : '', title: `${c.fmtDate(d.date)}: ${d.steps == null ? 'no data' : n(d.steps)}` }, String(Number(d.date.slice(8)))))),
+    h('details', {}, h('summary', { class: 'small' }, 'Change goal'), form, h('button', { class: 'quiet', onclick: () => save(null) }, 'Turn off step goal')), msg);
+}
+
 export async function viewProgress(c) {
   const { h } = c;
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));

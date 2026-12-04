@@ -13,7 +13,7 @@ import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
-import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
+import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements, stepStreak } from './progress.js';
 import { createSocial } from './social.js';
 import { parseFileActivity } from './files.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
@@ -67,7 +67,17 @@ function loadStatic(dir) {
   return { files, build };
 }
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {} } = {}) {
+// The date where the person is, as their device reports it. Anything more than a day from UTC is ignored.
+function localToday(url) {
+  const utc = new Date().toISOString().slice(0, 10);
+  const d = url.searchParams.get('today') || '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.parse(`${d}T00:00:00Z`) - Date.parse(`${utc}T00:00:00Z`)) <= 86400_000 ? d : utc;
+}
+
+// A year's review can only be watched during December of that year.
+export const reviewOpen = (year, today) => today.startsWith(`${year}-12-`);
+
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -298,6 +308,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (typeof b.nickname !== 'string' || b.nickname.length > 40) throw new HttpError(400, 'Nickname must be text up to 40 characters');
         next.nickname = b.nickname.replace(/[\u0000-\u001f]/g, '').trim();
       }
+      if (b.stepGoal !== undefined) {
+        if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
+        next.stepGoal = b.stepGoal;
+      }
       if (b.storyBody !== undefined) {
         if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
         next.storyBody = b.storyBody;
@@ -333,12 +347,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
-      return send(res, 200, buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }));
+      const today = localToday(url);
+      const steps = stepStreak(store.daily(s.userId, '0000-01-01', today, prio), s.settings.stepGoal, today);
+      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
+      if (!reviewWindow(year, localToday(url))) throw new HttpError(403, 'A year in review is only available during December of that year');
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
