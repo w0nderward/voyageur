@@ -21,6 +21,9 @@ Voyageur is written from scratch as a multi-user server app.
   people (sync, sign out, disable/enable, make/remove admin, delete), jobs (sync everyone, backup,
   clean up sessions, re-apply priorities, integrity check, compact), backups, and a filterable
   audit log of sign-ins, admin actions and account changes.
+- **Friends:** invite people from your Profile by email or with a one-time link, or share a custom
+  `/friend/your-name` address and approve who asks. You choose what friends see: sessions this week, streak, year session
+  count, distance, time and recent workouts. Heart rate, sleep, weight, steps and workout names are never shared.
 - **Activities:** every session with a badge showing where it came from (Garmin, Apple, or both).
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
@@ -116,6 +119,28 @@ kept. `vy update --check` only tells you whether a newer version exists.
 (database) and `/etc/voyageur/voyageur.env` (settings + encryption key) inside it.
 **Not on Proxmox?** `deploy/install.sh` works on any Debian 12/13 machine or VM.
 
+## Email and invitations
+
+**Admin → Email** takes your SMTP server (STARTTLS on 587, TLS on 465, or an unencrypted local relay
+without a password) and sends a test message. The password is stored encrypted with `SECRET_KEY`.
+Without email, people can still copy invite links.
+
+Admins' invitations can create new password accounts. Other members' invitations only connect people
+who already have an account, unless an admin turns on **Let every member invite new people**. Accounts
+made this way do not go through Authentik, so its group allow-list does not apply to them.
+Invitations need `LOCAL_LOGIN` on (the default) to create accounts.
+
+## Versions and releases
+
+Voyageur uses [semantic versions](https://semver.org/); changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+1. Describe your change under `## [Unreleased]` in `CHANGELOG.md`.
+2. Run `npm run release -- patch` (fixes) or `minor` (features), then commit and open a pull request.
+3. When it reaches `main`, GitHub runs the tests, creates the tag `vX.Y.Z` and publishes the release.
+
+A pull request that changes `server/`, `public/` or `deploy/` without a new version fails its check.
+`vy update` still follows the `main` branch.
+
 ## Syncing
 
 **Garmin:** create a personal API key in Garmin Connect, paste it on the Sync page. Voyageur checks
@@ -172,7 +197,7 @@ container, allow TCP 3000 from the proxy's IP).
 
 ```bash
 cp .env.example .env                    # or use the variables below
-npm test                                # 19 suites incl. admin rules incl. a full Authentik + Garmin + Apple flow
+npm test                                # includes a full Authentik + Garmin + Apple flow, and friends + email
 DATA_DIR=./data npm run demo            # made-up data for the dev user
 APP_URL=http://127.0.0.1:3000 ALLOW_INSECURE_HTTP=1 DEV_LOGIN=1 \
   SECRET_KEY=$(openssl rand -base64 32) DATA_DIR=./data npm start

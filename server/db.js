@@ -142,6 +142,37 @@ const MIGRATIONS = [
   INSERT INTO identities (user_id, iss, sub, email, linked_at) SELECT id, iss, sub, email, created_at FROM users WHERE iss <> 'local';
   CREATE UNIQUE INDEX users_password_email ON users(lower(email)) WHERE password_hash IS NOT NULL OR iss = 'local';
   `,
+  // v4: friends, invitations and personal "add me" addresses.
+  `
+  ALTER TABLE users ADD COLUMN handle TEXT;
+  CREATE UNIQUE INDEX users_handle ON users(handle) WHERE handle IS NOT NULL;
+  CREATE TABLE friendships (
+    user_a INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_b INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_a, user_b),
+    CHECK (user_a < user_b)
+  ) WITHOUT ROWID;
+  CREATE INDEX friendships_b ON friendships(user_b);
+  CREATE TABLE friend_requests (
+    from_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    to_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (from_id, to_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX friend_requests_to ON friend_requests(to_id);
+  CREATE TABLE invites (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    email TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    used_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+  );
+  CREATE INDEX invites_user ON invites(user_id);
+  `,
 ];
 
 export function openDb(dataDir) {

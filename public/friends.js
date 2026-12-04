@@ -1,0 +1,223 @@
+// Friends: the Friends page, the card on Profile, invitation pages and the admin Email tab.
+// Everything shared with app.js is passed in, so this file has no state of its own.
+
+const PENDING = 'vy-pending';
+const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'My last 5 workouts (sport and date)']];
+const store = {
+  get() { try { return JSON.parse(sessionStorage.getItem(PENDING)); } catch { return null; } },
+  set(v) { try { sessionStorage.setItem(PENDING, JSON.stringify(v)); } catch { /* private mode */ } },
+  clear() { try { sessionStorage.removeItem(PENDING); } catch { /* private mode */ } },
+};
+let memory = null; // fallback when sessionStorage is not available
+
+// Remember an invitation or personal address across sign-in (including the trip to Authentik).
+export function capturePending() {
+  const personal = location.pathname.match(/^\/friend\/([a-z0-9-]{3,30})$/);
+  let found = null;
+  if (location.pathname === '/invite' && location.hash.length > 1) found = { token: location.hash.slice(1) };
+  else if (personal) found = { handle: personal[1] };
+  if (!found) return;
+  memory = found;
+  store.set(found);
+  if (found.token) history.replaceState({}, '', '/invite');
+}
+export const pendingInvite = () => store.get() || memory;
+function forget() { memory = null; store.clear(); }
+
+async function publicPost(path, body) {
+  const res = await fetch(path, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+// The page behind an invitation link or a personal address, signed in or not.
+export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) {
+  const pending = pendingInvite();
+  const msg = h('div', { role: 'alert' });
+  const card = h('div', { class: 'login-card' });
+  $app.replaceChildren(h('main', { class: 'login-page' }, card));
+  const show = (title, ...kids) => card.replaceChildren(h('img', { src: '/icon.svg', alt: '' }), h('h1', {}, title), ...kids.filter(Boolean));
+  const leave = (label = 'Not now') => h('button', { type: 'button', onclick: () => { forget(); location.assign('/'); } }, label);
+  const done = (text) => { forget(); show(text, h('a', { class: 'btn primary', href: '/friends' }, 'See your friends')); };
+
+  if (!pending) return show('No invitation', h('p', { class: 'muted' }, 'Open the invitation link again.'), h('a', { class: 'btn primary', href: '/' }, 'Continue'));
+
+  if (pending.handle) {
+    if (!signedIn) return show('Add a friend', h('p', { class: 'muted' }, `Sign in to send a friend request to “${pending.handle}”.`), h('button', { class: 'primary', onclick: signIn }, 'Sign in'), leave());
+    return show('Add a friend', h('p', {}, `Send a friend request to “${pending.handle}”? They choose whether to accept.`), msg,
+      h('button', { class: 'primary', onclick: async () => {
+        try { await api('/api/friends/requests', { method: 'POST', body: { handle: pending.handle } }); done('Request sent'); } catch (e) { showError(msg, e); }
+      } }, 'Send request'), leave());
+  }
+
+  show('Invitation', h('p', { class: 'muted' }, 'Loading…'));
+  let inv;
+  try { inv = await publicPost('/api/invites/preview', { token: pending.token }); } catch (e) {
+    forget();
+    return show('Invitation', h('div', { class: 'notice err' }, e.message), h('a', { class: 'btn primary', href: '/' }, 'Continue'));
+  }
+  if (signedIn) {
+    return show(`${inv.from} invited you`, h('p', {}, 'Friends can see each other’s training totals, streaks and recent workouts. You choose what you share on your Profile. Heart rate, sleep and weight are never shared.'), msg,
+      h('button', { class: 'primary', onclick: async () => {
+        try { await api('/api/invites/accept', { method: 'POST', body: { token: pending.token } }); done('You are now friends'); } catch (e) { showError(msg, e); }
+      } }, 'Accept'), leave());
+  }
+
+  const field = (id, label, attrs) => {
+    const input = h('input', { id, required: true, ...attrs });
+    return { input, el: h('label', { class: 'field', for: id }, h('span', {}, label), input) };
+  };
+  let form = null;
+  if (inv.canSignUp) {
+    const name = field('inv-name', 'Your name', { type: 'text', maxlength: 80, autocomplete: 'name' });
+    const email = field('inv-email', 'Email', { type: 'email', autocomplete: 'username', autocapitalize: 'none', value: inv.email || '', readonly: !!inv.email });
+    const pw = field('inv-pw', 'Choose a password (12 or more characters)', { type: 'password', autocomplete: 'new-password', minlength: 12 });
+    const submit = h('button', { class: 'primary', type: 'submit' }, 'Create account');
+    form = h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault();
+      submit.disabled = true;
+      try {
+        await publicPost('/api/invites/signup', { token: pending.token, name: name.input.value, email: email.input.value, password: pw.input.value });
+        forget();
+        location.assign('/friends');
+      } catch (x) { showError(msg, x); submit.disabled = false; }
+    } }, name.el, email.el, pw.el, msg, submit);
+  }
+  show(`${inv.from} invited you`,
+    h('p', { class: 'muted' }, inv.canSignUp ? 'Create your account to become friends.' : 'Sign in to accept. If you don’t have an account here yet, ask the server admin for one first.'),
+    form,
+    h('button', { class: form ? '' : 'primary', onclick: signIn }, 'I already have an account'));
+}
+
+export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, fmtDate, sportLabel, nav }) {
+  const wrap = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  shell(h('div', {}, h('h1', {}, 'Friends'), wrap));
+  let d;
+  try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
+  const manage = h('a', { class: 'btn', href: '/profile#friends', onclick: nav }, 'Invite & manage friends');
+  const waiting = d.requests.length ? h('div', { class: 'notice' }, `${d.requests.length} friend request${d.requests.length === 1 ? '' : 's'} waiting on your profile.`) : null;
+  if (!d.friends.length) {
+    return fill(wrap, waiting, h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link.'), manage));
+  }
+  // A null value means the friend chose not to share it.
+  const stat = (value, label, fmt = (x) => x) => (value === null ? null : h('div', {}, h('div', { class: 'value num' }, fmt(value)), h('div', { class: 'muted small' }, label)));
+  fill(wrap, waiting,
+    h('div', { class: 'grid cols-2' }, d.friends.map((f) => h('div', { class: 'card stack' },
+      h('h2', {}, f.name),
+      h('div', { class: 'friend-stats' },
+        stat(f.thisWeek, 'this week'), stat(f.streak, 'day streak'), stat(f.totals.sessions, `sessions in ${f.year}`),
+        stat(f.totals.distance_m, `distance in ${f.year}`, (m) => fmtDist(m, 0)), stat(f.totals.duration_s, `time in ${f.year}`, fmtDuration)),
+      f.recent === null ? h('p', { class: 'muted small' }, 'Doesn’t share recent workouts.')
+        : f.recent.length ? h('table', { class: 'list small' }, h('tbody', {}, f.recent.map((a) => h('tr', {},
+          h('td', {}, sportLabel(a.sport), h('div', { class: 'muted' }, fmtDate(a.local_date))),
+          h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m) : '', a.duration_s === null ? null : h('div', { class: 'muted' }, fmtDuration(a.duration_s)))))))
+          : h('p', { class: 'muted small' }, 'No workouts yet.')))),
+    h('div', {}, manage));
+}
+
+// The "Friends" card on the Profile page.
+export function friendsCard({ h, api, fill, showError, flash }) {
+  const card = h('div', { class: 'card stack', id: 'friends' }, h('h2', {}, 'Friends'), h('p', { class: 'muted' }, 'Loading…'));
+  const msg = h('div', { role: 'status' });
+  let link = null; // shown once: the server keeps only a hash of it
+
+  const copy = async (text) => {
+    try { await navigator.clipboard.writeText(text); flash(msg, 'Copied.'); } catch { flash(msg, 'Select the link and copy it.'); }
+  };
+  const run = (fn, note) => async () => {
+    try { await fn(); if (note) flash(msg, note); await load(); } catch (e) { showError(msg, e); }
+  };
+
+  async function load() {
+    let d;
+    try { d = await api('/api/friends'); } catch (e) { return showError(card, e); }
+    const email = h('input', { type: 'email', id: 'inv-to', placeholder: 'friend@example.com', required: true, autocomplete: 'off', autocapitalize: 'none' });
+    const handle = h('input', { type: 'text', id: 'handle', maxlength: 30, value: d.handle || '', placeholder: 'your-name', autocapitalize: 'none', spellcheck: 'false' });
+    const row = (title, sub, ...buttons) => h('tr', {}, h('td', {}, h('div', {}, title), sub ? h('div', { class: 'muted small' }, sub) : null), h('td', { class: 'r' }, h('div', { class: 'row end' }, buttons)));
+    const table = (rows) => h('table', { class: 'list' }, h('tbody', {}, rows));
+    fill(card,
+      h('h2', {}, 'Friends'),
+      msg,
+      d.requests.length ? h('div', { class: 'stack' }, h('h3', {}, 'Friend requests'), table(d.requests.map((r) => row(r.name, r.email,
+        h('button', { class: 'primary', onclick: run(() => api(`/api/friends/requests/${r.id}`, { method: 'POST' }), 'You are now friends.') }, 'Accept'),
+        h('button', { onclick: run(() => api(`/api/friends/requests/${r.id}`, { method: 'DELETE' })) }, 'Decline'))))) : null,
+
+      h('div', { class: 'stack' }, h('h3', {}, 'Invite a friend'),
+        d.emailReady ? h('form', { class: 'row', onsubmit: async (e) => {
+          e.preventDefault();
+          const button = e.submitter;
+          if (button) button.disabled = true;
+          await run(() => api('/api/invites', { method: 'POST', body: { email: email.value } }), `Invitation sent to ${email.value}.`)();
+          if (button) button.disabled = false;
+        } }, h('label', { class: 'grow', for: 'inv-to' }, h('span', { class: 'sr-only' }, 'Friend’s email'), email), h('button', { class: 'primary', type: 'submit' }, 'Email invite'))
+          : h('p', { class: 'muted small' }, 'Email invitations are off until an admin sets up email (Admin → Email).'),
+        h('div', {}, h('button', { onclick: run(async () => { link = (await api('/api/invites', { method: 'POST', body: {} })).url; }) }, 'Create invite link')),
+        link ? h('div', { class: 'stack' }, h('div', { class: 'secret' }, link),
+          h('div', { class: 'row' }, h('button', { onclick: () => copy(link) }, 'Copy link'), h('span', { class: 'muted small' }, 'Shown only now. Works once.'))) : null,
+        h('p', { class: 'muted small' }, `Invitations last ${d.inviteDays} days. ${d.canInviteNewPeople ? 'Someone without an account can create one from your invitation.' : 'Your invitations work for people who already have an account here.'}`)),
+
+      d.invites.length ? h('div', { class: 'stack' }, h('h3', {}, 'Open invitations'), table(d.invites.map((i) => row(i.email || 'One-time link', `Expires ${new Date(i.expires_at * 1000).toLocaleDateString()}`,
+        h('button', { class: 'danger', onclick: run(() => api(`/api/invites/${i.id}`, { method: 'DELETE' }), 'Invitation cancelled.') }, 'Cancel'))))) : null,
+
+      h('div', { class: 'stack' }, h('h3', {}, 'Your personal link'),
+        h('p', { class: 'muted small' }, 'Pick a custom address you can put anywhere. People who open it can only ask; you approve each one.'),
+        h('div', { class: 'row' }, h('span', { class: 'muted small' }, `${location.origin}/friend/`), h('label', { class: 'grow', for: 'handle' }, h('span', { class: 'sr-only' }, 'Custom address'), handle),
+          h('button', { onclick: run(() => api('/api/friends/handle', { method: 'PUT', body: { handle: handle.value } }), 'Saved.') }, 'Save')),
+        d.personalUrl ? h('div', { class: 'row' }, h('div', { class: 'secret grow' }, d.personalUrl), h('button', { onclick: () => copy(d.personalUrl) }, 'Copy')) : null),
+
+      h('div', { class: 'stack' }, h('h3', {}, `Your friends (${d.friends.length})`),
+        d.friends.length ? table(d.friends.map((f) => row(f.name, null, h('button', { class: 'danger', onclick: async () => {
+          if (confirm(`Remove ${f.name}? You will stop seeing each other’s training.`)) await run(() => api(`/api/friends/${f.id}`, { method: 'DELETE' }), 'Removed.')();
+        } }, 'Remove')))) : h('p', { class: 'muted small' }, 'None yet.'),
+      ),
+
+      h('fieldset', { class: 'share' }, h('legend', {}, 'What your friends can see'),
+        SHARE_LABELS.map(([key, label]) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: d.share[key], onchange: (e) => run(() => api('/api/settings', { method: 'PUT', body: { share: { [key]: e.target.checked } } }), 'Saved.')() }), label)),
+        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also cover your recent workouts. Heart rate, sleep, weight, steps, workout names and your email are never on your friends’ list.')));
+  }
+  load().then(() => { if (location.hash === '#friends') card.scrollIntoView(); });
+  return card;
+}
+
+export async function adminEmail(body, msg, { h, api, fill, showError, flash, myEmail }) {
+  const { smtp, inviteSignup, localLogin } = await api('/api/admin/email');
+  const reload = () => adminEmail(body, msg, { h, api, fill, showError, flash, myEmail });
+  const input = (id, label, attrs) => {
+    const el = h('input', { id, ...attrs });
+    return { el, field: h('label', { class: 'field', for: id }, h('span', {}, label), el) };
+  };
+  const host = input('smtp-host', 'Mail server', { type: 'text', value: smtp.host, placeholder: 'smtp.example.com', required: true, autocapitalize: 'none' });
+  const port = input('smtp-port', 'Port', { type: 'number', value: smtp.port, min: 1, max: 65535, required: true });
+  const security = h('select', { id: 'smtp-sec', onchange: (e) => { if (['587', '465', '25'].includes(port.el.value)) port.el.value = { starttls: 587, tls: 465, none: 25 }[e.target.value]; } },
+    [['starttls', 'STARTTLS (usually port 587)'], ['tls', 'TLS (usually port 465)'], ['none', 'None (local relay, no password)']].map(([v, l]) => h('option', { value: v, selected: smtp.security === v }, l)));
+  const user = input('smtp-user', 'Username (leave empty if none)', { type: 'text', value: smtp.username, autocomplete: 'off', autocapitalize: 'none' });
+  const pass = input('smtp-pass', 'Password', { type: 'password', autocomplete: 'new-password', placeholder: smtp.hasPassword ? 'Saved. Leave empty to keep it.' : '' });
+  const from = input('smtp-from', 'From address', { type: 'email', value: smtp.from, placeholder: 'voyageur@example.com', required: true });
+  const fromName = input('smtp-name', 'From name', { type: 'text', value: smtp.fromName, maxlength: 60 });
+  const to = input('smtp-test', 'Send a test to', { type: 'email', value: myEmail || '' });
+  const attempt = (fn) => async (e) => {
+    e.preventDefault();
+    try { const note = await fn(); flash(msg, note); await reload(); } catch (x) { showError(msg, x); }
+  };
+  fill(body,
+    h('div', { class: 'grid cols-2' },
+      h('form', { class: 'card stack', onsubmit: attempt(async () => {
+        await api('/api/admin/email', { method: 'PUT', body: { host: host.el.value, port: Number(port.el.value), security: security.value, username: user.el.value, password: pass.el.value, from: from.el.value, fromName: fromName.el.value } });
+        return 'Email settings saved. Send a test to check them.';
+      }) },
+      h('h2', {}, 'Email (SMTP)', h('span', { class: `badge ${smtp.configured ? 'ok' : ''}` }, smtp.configured ? 'Set up' : 'Off')),
+      host.field, h('label', { class: 'field', for: 'smtp-sec' }, h('span', {}, 'Encryption'), security), port.field, user.field, pass.field, from.field, fromName.field,
+      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'),
+        smtp.configured ? h('button', { type: 'button', class: 'danger', onclick: async (e) => { if (confirm('Remove the email settings?')) await attempt(async () => { await api('/api/admin/email', { method: 'DELETE' }); return 'Email settings removed.'; })(e); } }, 'Remove') : null),
+      h('p', { class: 'muted small' }, 'The password is stored encrypted and never shown again.')),
+      h('div', { class: 'stack' },
+        smtp.configured ? h('form', { class: 'card stack', onsubmit: attempt(async () => (await api('/api/admin/email/test', { method: 'POST', body: { to: to.el.value } })).message) },
+          h('h2', {}, 'Test'), to.field, h('button', { type: 'submit' }, 'Send test email')) : null,
+        h('div', { class: 'card stack' }, h('h2', {}, 'Invitations'),
+          h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: inviteSignup, disabled: !localLogin, onchange: (e) => attempt(async () => { await api('/api/admin/invites', { method: 'PUT', body: { signup: e.target.checked } }); return 'Saved.'; })(e) }),
+            'Let every member invite new people'),
+          h('p', { class: 'muted small' }, localLogin
+            ? 'Admins’ invitations can always create a new password account. Turn this on to let everyone’s invitations do that. When off, other members can only befriend people who already have an account.'
+            : 'Password accounts are turned off (LOCAL_LOGIN=0), so invitations only work for people who can already sign in.')))));
+}

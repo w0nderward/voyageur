@@ -12,6 +12,8 @@ import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped } from './wrapped.js';
 import { createAudit } from './audit.js';
+import { createMailer } from './mailer.js';
+import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
 import { backupNow, listBackups } from './backup.js';
 import { statfsSync } from 'node:fs';
 import {
@@ -23,7 +25,8 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
-const SPA_ROUTES = new Set(['/', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped']);
+const SPA_ROUTES = new Set(['/', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
 
@@ -48,11 +51,13 @@ function loadStatic(dir) {
   return files;
 }
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir) } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {} } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
   const sealer = makeSealer(cfg.secretKey);
+  const mailer = createMailer(db, sealer, mailOptions);
+  const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const garmin = createGarminClient(cfg, log);
   const statics = loadStatic(join(ROOT, 'public'));
   const headers = securityHeaders(cfg);
@@ -247,6 +252,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
+          share: sharingOf(s.settings),
         },
         years: q.years.all(s.userId).map((r) => Number(r.y)),
       });
@@ -267,6 +273,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.storyBody !== undefined) {
         if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
         next.storyBody = b.storyBody;
+      }
+      if (b.share !== undefined) {
+        const valid = b.share && typeof b.share === 'object' && Object.entries(b.share).every(([k, v]) => SHARE_KEYS.includes(k) && typeof v === 'boolean');
+        if (!valid) throw new HttpError(400, `share can set ${SHARE_KEYS.join(', ')} to true or false`);
+        next.share = { ...sharingOf(s.settings), ...b.share };
       }
       let reprioritise = false;
       if (b.priority !== undefined) {
@@ -594,6 +605,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { items: rows.slice(0, 100), more: rows.length > 100, page });
     }
 
+    if (await friends.route(req, res, url, ip, { send, requireSession, requireAdmin, mutating })) return;
+
     throw new HttpError(404, 'Not found');
   }
 
@@ -631,7 +644,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (p.startsWith('/api/') || p === '/auth/logout') return await api(req, res, url, ip);
 
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
-      const file = statics.get(SPA_ROUTES.has(p) ? '/index.html' : p);
+      const file = statics.get(SPA_ROUTES.has(p) || PERSONAL_ROUTE.test(p) ? '/index.html' : p);
       if (!file) throw new HttpError(404, 'Not found');
       const noCache = file.type.startsWith('text/html') || p === '/sw.js' || p.endsWith('.webmanifest');
       res.writeHead(200, {

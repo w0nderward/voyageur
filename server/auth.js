@@ -178,6 +178,8 @@ export function createAuth(cfg, db, log, audit) {
 
   const self = {
     SESSION_COOKIE,
+    startSession,
+    checkOrigin,
 
     session(req) {
       const sid = parseCookies(req.headers.cookie)[SESSION_COOKIE];

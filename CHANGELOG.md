@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to Voyageur. Versions follow [Semantic Versioning](https://semver.org/):
+before 1.0.0, new features raise the middle number and fixes raise the last one.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-04
+
+### Added
+- Friends: a Friends page with each friend's week, streak, year totals and recent workouts.
+- Invitations from your profile, by email or as a one-time link, valid for 7 days.
+- A personal custom link (`/friend/your-name`); people who open it send a request you approve.
+- Sharing choices: week, streak, session count, distance, time and recent workouts can each be
+  turned off. Health metrics are never shared.
+- Admin → Email: SMTP settings (password stored encrypted) with a test email.
+- Admin setting for whether every member's invitations can create new accounts (off by default).
+- Version numbers in GitHub: this changelog, automatic tags and releases, and checks on pull requests.
+
+### Changed
+- The version in `package.json` now follows the Git tags (it read 1.0.0 while the tag was v0.1.0).
+
+### Fixed
+- On phones the tab bar now sits at the bottom of the screen as intended.
+
+## [0.1.0]
+
+First tagged version: Garmin and Apple Health syncing without duplicates, dashboard, year in review,
+profile, admin page, audit log, backups, `vy update` with rollback, one-line Proxmox setup, and
+local password accounts that can be linked to Authentik.
