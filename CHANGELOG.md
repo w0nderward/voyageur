@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-04
+
+### Changed
+- The emoji are back.
+
 ## [0.4.6] - 2026-12-04
 
 ### Changed

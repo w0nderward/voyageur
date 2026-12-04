@@ -302,7 +302,7 @@ export async function viewRecords(c) {
       : 'No records yet. Sync some workouts, or add your own records under Profile.'),
     lifts,
     h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
-      h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
+      h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
       coming.length ? [h('h3', {}, 'Coming up'), coming.sort((a, b) => b.progress - a.progress).slice(0, 4).map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), bar(h, a.progress)))] : null));
 }
 

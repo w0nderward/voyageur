@@ -398,8 +398,9 @@ async function viewDashboard() {
 
   fill(body,
     d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+      h('span', { style: 'font-size:2rem' }, '🎬'),
       h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-      h('span', { class: 'play' }, 'Play')) : null,
+      h('span', { class: 'play' }, 'Play ▶')) : null,
     totalsPanel(c, isCurrentYear ? d.year : `All of ${d.year}`, [
       ['Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)],
       ['Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))],
@@ -976,7 +977,7 @@ async function adminOverview(body) {
       tile('Activities', c.activities.toLocaleString(), `${c.merged.toLocaleString()} merged from both sources`),
       tile('Daily values', c.daily_values.toLocaleString(), `${c.source_records.toLocaleString()} source records`),
       tile('Database', fmtBytes(o.dbBytes), o.disk ? `${fmtBytes(o.disk.free)} disk free` : null),
-      tile('Last backup', o.lastBackupAt ? fmtAgo(o.lastBackupAt) : 'Never', backupAge === null || backupAge > 48 ? 'Make one under Jobs & backups' : `${fmtDay(o.lastBackupAt)} · ${o.backups.length} kept`)),
+      tile('Last backup', o.lastBackupAt ? fmtAgo(o.lastBackupAt) : 'Never', backupAge === null || backupAge > 48 ? '⚠ Make one under Jobs & backups' : `${fmtDay(o.lastBackupAt)} · ${o.backups.length} kept`)),
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Garmin'),
         h('p', {}, `${(gs.ok || 0) + (gs.syncing || 0) + (gs.new || 0)} healthy · ${gs.error || 0} with errors · ${gs.auth_error || 0} with a rejected key`),

@@ -234,6 +234,11 @@ body.w-open { overflow: hidden; }
 .w-rank-bar > span { display: block; height: 100%; width: var(--w); background: #fff; border-radius: 999px; animation: w-grow-x 1s ease both .6s; transform-origin: left; }
 @keyframes w-grow-x { from { transform: scaleX(0); } }
 
+.w-emoji { font-size: 5rem; line-height: 1; margin-bottom: .5rem; }
+.w-emoji-sm { font-size: 2rem; line-height: 1; }
+.w-pop { animation: w-pop .6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes w-pop { 0% { opacity: 0; transform: scale(.3) rotate(-12deg); } }
+.medal > span:first-child { font-size: 1.6rem; }
 .w-pill { display: flex; gap: .8rem; align-items: center; margin-top: 1.4rem; background: rgb(255 255 255 / 14%); border-radius: 16px; padding: .8rem 1rem; }
 .w-dist li { grid-template-columns: 5.5rem 1fr 5.5rem; }
 .w-race { display: grid; gap: .55rem; }
@@ -351,7 +356,7 @@ select { max-width: 100%; }
   .hero { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1rem; }
   .hero .big { font-size: 2.6rem; }
   .hero .verdict { grid-column: 1 / -1; margin: 0; }
-  .wrapped-banner { display: grid; grid-template-columns: minmax(0, 1fr) auto; justify-content: stretch; gap: .75rem; padding: .85rem 1rem; }
+  .wrapped-banner { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; justify-content: stretch; gap: .75rem; padding: .85rem 1rem; }
   .wrapped-banner strong { font-size: 1.05rem; }
   .wrapped-banner .banner-text .small { display: block; font-weight: 500; }
   .wrapped-banner .play { padding: .35rem .75rem; white-space: nowrap; }
