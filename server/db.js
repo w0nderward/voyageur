@@ -1,0 +1,154 @@
+// SQLite storage (node:sqlite, built into Node 22+). Every data query is scoped by user_id.
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync, chmodSync } from 'node:fs';
+import { join } from 'node:path';
+
+const MIGRATIONS = [
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    iss TEXT NOT NULL,
+    sub TEXT NOT NULL,
+    email TEXT,
+    name TEXT,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    settings TEXT NOT NULL DEFAULT '{}',
+    created_at INTEGER NOT NULL,
+    last_login_at INTEGER,
+    UNIQUE (iss, sub)
+  );
+  CREATE TABLE sessions (
+    id_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    csrf TEXT NOT NULL,
+    id_token TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL
+  );
+  CREATE INDEX sessions_user ON sessions(user_id);
+  CREATE TABLE login_flows (
+    state_hash TEXT PRIMARY KEY,
+    nonce TEXT NOT NULL,
+    verifier TEXT NOT NULL,
+    browser_hash TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE api_tokens (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER
+  );
+  CREATE TABLE garmin_accounts (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    key_enc TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new',
+    last_error TEXT,
+    last_sync_at INTEGER,
+    last_full_sync_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  -- One canonical activity per real-world session, whatever the number of sources.
+  CREATE TABLE activities (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    start_utc INTEGER NOT NULL,
+    end_utc INTEGER NOT NULL,
+    local_date TEXT NOT NULL,
+    sport TEXT NOT NULL,
+    sport_raw TEXT,
+    name TEXT,
+    duration_s REAL,
+    distance_m REAL,
+    elevation_m REAL,
+    avg_hr REAL,
+    kcal REAL,
+    sources TEXT NOT NULL DEFAULT '',
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX activities_user_start ON activities(user_id, start_utc);
+  CREATE INDEX activities_user_date ON activities(user_id, local_date);
+  -- Every raw record from every source, linked to its canonical activity.
+  CREATE TABLE activity_sources (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (user_id, source, external_id)
+  );
+  CREATE INDEX activity_sources_activity ON activity_sources(activity_id);
+  -- Daily values are stored per source and never added together across sources.
+  CREATE TABLE daily_values (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    source TEXT NOT NULL,
+    value REAL NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, date, metric, source)
+  ) WITHOUT ROWID;
+  CREATE TABLE sync_log (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    ok INTEGER NOT NULL,
+    summary TEXT
+  );
+  CREATE INDEX sync_log_user ON sync_log(user_id, at);
+  `,
+];
+
+export function openDb(dataDir) {
+  let path = ':memory:';
+  if (dataDir !== ':memory:') {
+    mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+    try { chmodSync(dataDir, 0o700); } catch { /* best effort */ }
+    path = join(dataDir, 'ridgeline.db');
+  }
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
+  db.exec('CREATE TABLE IF NOT EXISTS schema_version (v INTEGER NOT NULL)');
+  const row = db.prepare('SELECT v FROM schema_version').get();
+  let v = row ? row.v : 0;
+  if (!row) db.prepare('INSERT INTO schema_version (v) VALUES (0)').run();
+  while (v < MIGRATIONS.length) {
+    db.exec('BEGIN');
+    try {
+      db.exec(MIGRATIONS[v]);
+      v += 1;
+      db.prepare('UPDATE schema_version SET v = ?').run(v);
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  if (path !== ':memory:') {
+    for (const f of ['ridgeline.db', 'ridgeline.db-wal', 'ridgeline.db-shm']) {
+      try { chmodSync(join(dataDir, f), 0o600); } catch { /* may not exist yet */ }
+    }
+  }
+  return db;
+}
+
+export function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+export const now = () => Math.floor(Date.now() / 1000);

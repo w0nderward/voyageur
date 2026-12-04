@@ -1,0 +1,123 @@
+// Validates and normalises Apple Health data sent by the PWA (parsed from the Health app's
+// export.zip on the phone) or by an iOS Shortcut. Nothing from the client is trusted:
+// every field is type-checked, range-checked and length-limited.
+import { createHash } from 'node:crypto';
+import { HttpError } from './security.js';
+import { normalizeSport } from './sports.js';
+import { METRICS } from './store.js';
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const LIMITS = { workouts: 5000, daily: 20000, metrics: 50000 };
+
+const METRIC_ALIASES = {
+  steps: ['steps', 1], step_count: ['steps', 1], stepcount: ['steps', 1],
+  resting_hr: ['resting_hr', 1], resting_heart_rate: ['resting_hr', 1], restingheartrate: ['resting_hr', 1],
+  hrv: ['hrv_sdnn', 1], hrv_sdnn: ['hrv_sdnn', 1], heart_rate_variability: ['hrv_sdnn', 1],
+  sleep_s: ['sleep_s', 1], sleep_seconds: ['sleep_s', 1], sleep_min: ['sleep_s', 60], sleep_minutes: ['sleep_s', 60], sleep_h: ['sleep_s', 3600], sleep_hours: ['sleep_s', 3600],
+  weight_kg: ['weight_kg', 1], weight: ['weight_kg', 1], body_mass: ['weight_kg', 1], weight_lb: ['weight_kg', 0.45359237],
+  vo2max: ['vo2max', 1], vo2_max: ['vo2max', 1],
+};
+
+function num(v, min, max) {
+  if (v === null || v === undefined || v === '') return null;
+  const n = typeof v === 'string' ? Number(v.replace(',', '.')) : v;
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < min || n > max) return null;
+  return n;
+}
+
+function str(v, max) {
+  if (typeof v !== 'string') return null;
+  const s = v.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  return s ? s.slice(0, max) : null;
+}
+
+// Accepts "2026-12-01T07:13:00-06:00", "2026-12-01 07:13:00 -0600" or epoch seconds.
+// Returns { utc, localDate } where localDate is the calendar day where the user was.
+export function parseTime(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) {
+    const utc = Math.floor(v > 1e11 ? v / 1000 : v);
+    return { utc, localDate: new Date(utc * 1000).toISOString().slice(0, 10) };
+  }
+  if (typeof v !== 'string' || v.length > 40) return null;
+  const m = v.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?$/);
+  if (!m) return null;
+  let tz = m[3] || 'Z';
+  if (/^[+-]\d{4}$/.test(tz)) tz = `${tz.slice(0, 3)}:${tz.slice(3)}`;
+  const ms = Date.parse(`${m[1]}T${m[2]}${tz}`);
+  if (!Number.isFinite(ms)) return null;
+  return { utc: Math.floor(ms / 1000), localDate: m[1] };
+}
+
+function dateOnly(v) {
+  if (typeof v !== 'string') return null;
+  const d = v.trim().slice(0, 10);
+  if (!DATE_RE.test(d)) return null;
+  const t = Date.parse(`${d}T00:00:00Z`);
+  if (!Number.isFinite(t)) return null;
+  const y = Number(d.slice(0, 4));
+  return y >= 1990 && y <= 2100 ? d : null;
+}
+
+export function workoutId(rec) {
+  return 'aw_' + createHash('sha256').update(`${rec.start_utc}|${rec.end_utc}|${rec.sport}`).digest('hex').slice(0, 32);
+}
+
+export function normalizeApplePayload(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object');
+  const out = { activities: [], daily: [], rejected: 0 };
+  const list = (k) => {
+    const v = body[k];
+    if (v === undefined) return [];
+    if (!Array.isArray(v)) throw new HttpError(400, `${k} must be an array`);
+    if (v.length > LIMITS[k]) throw new HttpError(413, `Too many ${k} in one request (max ${LIMITS[k]}). Send them in batches.`);
+    return v;
+  };
+
+  for (const w of list('workouts')) {
+    if (!w || typeof w !== 'object') { out.rejected++; continue; }
+    const s = parseTime(w.start);
+    const e = parseTime(w.end);
+    if (!s || !e || e.utc <= s.utc || e.utc - s.utc > 7 * 86400) { out.rejected++; continue; }
+    const rawType = str(w.type, 80) || 'other';
+    const rec = {
+      start_utc: s.utc,
+      end_utc: e.utc,
+      local_date: s.localDate,
+      sport: normalizeSport(rawType),
+      sport_raw: rawType,
+      name: str(w.name, 120),
+      duration_s: num(w.duration_s, 0, 7 * 86400) ?? (e.utc - s.utc),
+      distance_m: num(w.distance_m, 0, 2_000_000),
+      elevation_m: num(w.elevation_m, 0, 30_000),
+      avg_hr: num(w.avg_hr, 20, 250),
+      kcal: num(w.kcal, 0, 50_000),
+      origin: str(w.source_name, 80),
+    };
+    out.activities.push({ external_id: workoutId(rec), rec });
+  }
+
+  const pushDaily = (date, metric, value) => {
+    const lim = METRICS[metric];
+    const v = num(value, lim.min, lim.max);
+    if (!date || v === null) { out.rejected++; return; }
+    out.daily.push({ date, metric, value: Math.round(v * 100) / 100 });
+  };
+
+  for (const d of list('daily')) {
+    if (!d || typeof d !== 'object') { out.rejected++; continue; }
+    const date = dateOnly(d.date);
+    for (const metric of ['steps', 'resting_hr', 'hrv_sdnn', 'sleep_s', 'weight_kg', 'vo2max']) {
+      if (d[metric] !== undefined && d[metric] !== null) pushDaily(date, metric, d[metric]);
+    }
+  }
+
+  for (const m of list('metrics')) {
+    if (!m || typeof m !== 'object') { out.rejected++; continue; }
+    const key = String(m.type || '').toLowerCase().replace(/[\s-]+/g, '_').slice(0, 40);
+    const alias = METRIC_ALIASES[key];
+    const value = num(m.value, -1e9, 1e9);
+    if (!alias || value === null) { out.rejected++; continue; }
+    pushDaily(dateOnly(m.date), alias[0], value * alias[1]);
+  }
+  return out;
+}

@@ -1,0 +1,115 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../server/db.js';
+import { createStore } from '../server/store.js';
+import { normalizeApplePayload } from '../server/apple.js';
+import { mapActivity, mapDaily } from '../server/garmin.js';
+
+function setup() {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','s',0), (2,'i','t',0)").run();
+  return { db, store: createStore(db) };
+}
+const P = ['garmin', 'apple'];
+
+const garminRun = {
+  activityId: 111, activityName: 'Evening Run', startTimeLocal: '2026-12-01 17:00:05', startTimeGMT: '2026-12-01 23:00:05',
+  activityType: { typeKey: 'running' }, distance: 5012.3, duration: 1795, elapsedDuration: 1800, elevationGain: 44, averageHR: 150, calories: 330,
+};
+// The same run as it lands in Apple Health (Garmin Connect writes it there, or the Watch also recorded it).
+const appleRun = {
+  workouts: [{ type: 'HKWorkoutActivityTypeRunning', start: '2026-12-01 17:00:00 -0600', end: '2026-12-01 17:30:00 -0600', distance_m: 4989, kcal: 320, avg_hr: 151, source_name: 'Connect' }],
+};
+
+test('Garmin then Apple: one activity, Garmin values win', () => {
+  const { db, store } = setup();
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminRun)] });
+  const c = store.ingest(1, 'apple', P, normalizeApplePayload(appleRun));
+  assert.equal(c.merged, 1);
+  const rows = db.prepare('SELECT * FROM activities').all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].distance_m, 5012.3);
+  assert.equal(rows[0].name, 'Evening Run');
+  assert.equal(rows[0].sources, 'garmin,apple');
+});
+
+test('Apple then Garmin: still one activity, and re-syncing changes nothing', () => {
+  const { db, store } = setup();
+  store.ingest(1, 'apple', P, normalizeApplePayload(appleRun));
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminRun)] });
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminRun)] });
+  const again = store.ingest(1, 'apple', P, normalizeApplePayload(appleRun));
+  assert.equal(again.updated, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activity_sources').get().n, 2);
+  assert.equal(db.prepare('SELECT distance_m FROM activities').get().distance_m, 5012.3);
+});
+
+test('Apple Watch + Garmin Connect copies inside Apple Health also collapse', () => {
+  const { db, store } = setup();
+  const both = { workouts: [appleRun.workouts[0], { ...appleRun.workouts[0], start: '2026-12-01 17:00:40 -0600', end: '2026-12-01 17:29:50 -0600', source_name: "Jane's Apple Watch" }] };
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminRun)] });
+  store.ingest(1, 'apple', P, normalizeApplePayload(both));
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1);
+});
+
+test('different sessions stay separate; users are isolated', () => {
+  const { db, store } = setup();
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminRun), mapActivity({ ...garminRun, activityId: 112, startTimeGMT: '2026-12-02 23:00:05', startTimeLocal: '2026-12-02 17:00:05' })] });
+  // A ride at the same time as the run is not merged with it.
+  store.ingest(1, 'apple', P, normalizeApplePayload({ workouts: [{ ...appleRun.workouts[0], type: 'HKWorkoutActivityTypeCycling' }] }));
+  store.ingest(2, 'apple', P, normalizeApplePayload(appleRun));
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities WHERE user_id=1').get().n, 3);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities WHERE user_id=2').get().n, 1);
+});
+
+test('two Garmin activities back to back are never merged', () => {
+  const { db, store } = setup();
+  const a = mapActivity(garminRun);
+  const b = mapActivity({ ...garminRun, activityId: 113, startTimeGMT: '2026-12-01 23:01:00' });
+  store.ingest(1, 'garmin', P, { activities: [a, b] });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 2);
+});
+
+test('daily values: one source per day, never summed; priority switch works', () => {
+  const { store } = setup();
+  store.ingest(1, 'garmin', P, { daily: mapDaily('daily', [{ calendarDate: '2026-12-01', totalSteps: 9000, restingHeartRate: 50 }]) });
+  store.ingest(1, 'apple', P, normalizeApplePayload({ daily: [{ date: '2026-12-01', steps: 9500, resting_hr: 52 }, { date: '2026-12-02', steps: 4000 }] }));
+  let d = store.daily(1, '2026-12-01', '2026-12-31', P);
+  assert.deepEqual(d['2026-12-01'].steps, { value: 9000, source: 'garmin' });
+  assert.deepEqual(d['2026-12-02'].steps, { value: 4000, source: 'apple' });
+  d = store.daily(1, '2026-12-01', '2026-12-31', ['apple', 'garmin']);
+  assert.equal(d['2026-12-01'].steps.value, 9500);
+});
+
+test('deleting a source keeps the other source data', () => {
+  const { db, store } = setup();
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminRun)] });
+  store.ingest(1, 'apple', P, normalizeApplePayload(appleRun));
+  store.deleteSource(1, 'garmin', P);
+  const rows = db.prepare('SELECT * FROM activities').all();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].sources, 'apple');
+  assert.equal(rows[0].distance_m, 4989);
+});
+
+test('Garmin daily mappers read nested and flat shapes', () => {
+  assert.deepEqual(mapDaily('weight', { dateWeightList: [{ calendarDate: '2026-12-01', weight: 74800 }] }), [{ date: '2026-12-01', metric: 'weight_kg', value: 74.8 }]);
+  assert.deepEqual(mapDaily('sleep', [{ calendarDate: '2026-12-01', dailySleepDTO: { sleepTimeSeconds: 25200 } }]), [{ date: '2026-12-01', metric: 'sleep_s', value: 25200 }]);
+  assert.deepEqual(mapDaily('hrv', { hrvSummaries: [{ calendarDate: '2026-12-01', lastNightAvg: 48 }] }), [{ date: '2026-12-01', metric: 'hrv_rmssd', value: 48 }]);
+  assert.deepEqual(mapDaily('daily', [{ calendarDate: '2026-12-01', heartRate: { restingValue: 49 }, stress: { avgLevel: -1 } }]), [{ date: '2026-12-01', metric: 'resting_hr', value: 49 }]);
+});
+
+test('Apple payload validation rejects junk', () => {
+  const r = normalizeApplePayload({
+    workouts: [{ start: 'yesterday', end: 'today' }, { start: '2026-12-01T10:00:00Z', end: '2026-12-01T09:00:00Z' }, { start: '2026-12-01T10:00:00Z', end: '2026-12-01T11:00:00Z', distance_m: -5, type: '<script>' }],
+    daily: [{ date: '2026-13-45', steps: 10 }, { date: '2026-12-01', steps: 1e9 }],
+    metrics: [{ type: 'sleep_hours', date: '2026-12-01T00:00:00-06:00', value: 7.5 }, { type: 'nope', date: '2026-12-01', value: 1 }],
+  });
+  assert.equal(r.activities.length, 1);
+  assert.equal(r.activities[0].rec.distance_m, null);
+  assert.equal(r.activities[0].rec.sport, 'other');
+  assert.deepEqual(r.daily, [{ date: '2026-12-01', metric: 'sleep_s', value: 27000 }]);
+  assert.equal(r.rejected, 5);
+  assert.throws(() => normalizeApplePayload({ workouts: new Array(5001).fill({}) }), /Too many/);
+});

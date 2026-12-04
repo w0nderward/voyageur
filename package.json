@@ -1,0 +1,17 @@
+{
+  "name": "ridgeline",
+  "version": "1.0.0",
+  "description": "Self-hosted training dashboard: Garmin + Apple Health, Authentik login, no duplicate data.",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "demo": "node --disable-warning=ExperimentalWarning scripts/demo-data.js"
+  },
+  "dependencies": {}
+}
