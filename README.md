@@ -54,6 +54,13 @@ Voyageur is written from scratch as a multi-user server app.
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
 
+## Roadmap
+
+Planned by **1.0.0**:
+
+- **Send race training plans to Garmin.** Not possible with the Personal API key, which only reads. It needs
+  Garmin's Training API (Connect Developer Program, Starter access or higher, applied for through Garmin).
+
 ## Install on Proxmox (about 5 minutes)
 
 You need: a Proxmox VE host, Authentik, and a reverse proxy with TLS (Nginx Proxy Manager, Caddy,
