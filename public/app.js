@@ -96,7 +96,7 @@ function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) =>
 
 // ---------- charts ----------
 function barChart(values, { labels = [], ref = null, height = 140, highlightLast = false } = {}) {
-  const w = 600;
+  const w = window.innerWidth <= 640 ? 360 : 600; // a narrower drawing keeps the labels readable on phones
   const pad = { l: 26, r: 6, t: 8, b: 20 };
   const max = Math.max(1, ref || 0, ...values);
   const bw = (w - pad.l - pad.r) / Math.max(1, values.length);
@@ -141,13 +141,24 @@ function lineChart(series, { height = 90 } = {}) {
 }
 
 // ---------- layout ----------
+const ICONS = {
+  home: 'M4 11l8-7 8 7M6 10v10h12V10',
+  list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  sync: 'M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4M20 20v-4h-4',
+  friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5',
+  profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20c0-3.5 3-6 7-6s7 2.5 7 6',
+};
+const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 function shell(content) {
-  const link = (href, label) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, label);
+  const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
+    short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: '/icon.svg', alt: '' }), 'Voyageur'),
-      h('nav', { class: 'tabs' }, link('/', 'Dashboard'), link('/activities', 'Activities'), link('/sync', 'Sync'), link('/friends', 'Friends'), link('/profile', 'Profile'),
-        state.me.user.isAdmin ? link('/admin', 'Admin') : null)),
+      // On phones the tabs sit at the bottom, and Admin moves up beside the name to leave them room.
+      state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-top') : null,
+      h('nav', { class: 'tabs' }, link('/', 'Dashboard', 'home', null, 'Home'), link('/activities', 'Activities', 'list'), link('/sync', 'Sync', 'sync'), link('/friends', 'Friends', 'friends'), link('/profile', 'Profile', 'profile'),
+        state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-tab') : null)),
     h('main', { class: 'page' }, content),
   );
 }
@@ -158,7 +169,10 @@ function nav(ev) {
   go(href);
 }
 function go(path) {
-  if (path !== location.pathname + location.search + location.hash) history.pushState({}, '', path);
+  if (path !== location.pathname + location.search + location.hash) {
+    history.pushState({}, '', path);
+    if (!path.includes('#')) window.scrollTo(0, 0);
+  }
   state.route = path.split(/[?#]/)[0];
   render();
 }
@@ -213,12 +227,12 @@ async function viewDashboard() {
   fill(body,
     h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
       h('span', { style: 'font-size:2rem' }, '🎬'),
-      h('span', {}, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, isCurrentYear && new Date().getMonth() < 11 ? 'Your story so far, Wrapped-style' : 'Your year as a story you can share')),
+      h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, isCurrentYear && new Date().getMonth() < 11 ? 'Your story so far, Wrapped-style' : 'Your year as a story you can share')),
       h('span', { class: 'play' }, 'Play ▶')),
     isCurrentYear ? h('div', { class: 'card hero' },
       h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
       h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
-      h('p', { style: null, class: 'spacer' }, verdict)) : null,
+      h('p', { class: 'spacer verdict' }, verdict)) : null,
     h('div', { class: 'grid tiles', style: null }, [
       tile('Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)),
       tile('Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))),
@@ -381,7 +395,7 @@ function renderApple(card, src) {
     go.disabled = true;
     progress.hidden = false;
     msg.replaceChildren(h('p', { class: 'muted small' }, 'Reading the export on this device. Nothing leaves your phone until it is summarised. Keep this screen open.'));
-    const worker = new Worker('/apple-worker.js', { type: 'module' });
+    const worker = new Worker(new URL('./apple-worker.js', import.meta.url), { type: 'module' });
     const result = await new Promise((resolve, reject) => {
       worker.onmessage = ({ data }) => {
         if (data.type === 'progress') bar.style.width = `${(data.p * 90).toFixed(1)}%`;
@@ -861,7 +875,7 @@ async function viewWrapped() {
   state.route = '/';
   viewDashboard();
   try {
-    const [w, mod] = await Promise.all([api(`/api/wrapped?year=${year}`), import('/wrapped.js')]);
+    const [w, mod] = await Promise.all([api(`/api/wrapped?year=${year}`), import('./wrapped.js')]);
     if (!w.hasData) {
       alert(`No sessions in ${year} yet, so there's no story to tell.`);
       history.replaceState({}, '', '/');
@@ -955,6 +969,21 @@ function render() {
   return viewDashboard();
 }
 
+// An installed app is resumed rather than reopened, so on return: pick up a new release, and
+// refresh figures that have had time to go stale.
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+  if (!state.me || !hiddenAt || Date.now() - hiddenAt < 60_000) return;
+  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName) || document.body.classList.contains('w-open')) return;
+  try {
+    const me = await api('/api/me');
+    if (me.build !== state.me.build) return location.reload();
+    state.me = me;
+    if (['/', '/activities', '/friends'].includes(state.route)) render();
+  } catch { /* offline: keep what is on screen */ }
+});
+
 async function boot() {
   capturePending();
   state.route = location.pathname;
@@ -970,6 +999,9 @@ async function boot() {
     state.route = '/invite';
   }
   render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const v = new URL(import.meta.url).pathname.split('/')[2];
+    navigator.serviceWorker.register(`/sw.js?v=${v}`).catch(() => {});
+  }
 }
 boot();

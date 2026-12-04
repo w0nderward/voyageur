@@ -33,6 +33,11 @@ test('parses export.zip on the device', async () => {
   assert.equal(progress.at(-1), 1);
 });
 
+test('a cut-off zip says what is wrong and what to do', async () => {
+  const zip = makeZip({ 'apple_health_export/export.xml': SAMPLE_EXPORT_XML });
+  await assert.rejects(parseAppleExport(new Blob([zip.subarray(0, zip.length - 40)])), /incomplete.*choose export\.xml/);
+});
+
 test('parses a bare export.xml', async () => {
   const r = await parseAppleExport(new Blob([SAMPLE_EXPORT_XML]));
   check(r);

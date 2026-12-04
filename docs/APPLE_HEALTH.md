@@ -21,6 +21,8 @@ Open your Voyageur URL in Safari → Share → **Add to Home Screen**.
 1. Health app → tap your picture (top right) → **Export All Health Data** → **Export**.
 2. **Save to Files**.
 3. In Voyageur: **Sync → Apple Health → Choose file** → pick `export.zip` → **Import**.
+   If it says the ZIP looks incomplete, save the export again, or tap the ZIP in the Files app to
+   unzip it and choose `export.xml` from the `apple_health_export` folder.
 
 The file is unzipped and read **on your phone** (in a background worker). Only per-day numbers and
 workout summaries are uploaded, not the raw file, heart-rate samples or GPS routes.

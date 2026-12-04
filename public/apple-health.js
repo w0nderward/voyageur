@@ -48,7 +48,10 @@ export async function openZipEntry(blob, pick) {
   const tail = await bytes(blob, tailStart, blob.size);
   let eocd = -1;
   for (let i = tail.byteLength - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) throw new Error('This file is not a valid ZIP archive.');
+  if (eocd < 0) {
+    const size = blob.size >= 1e6 ? `${(blob.size / 1e6).toFixed(1)} MB` : `${Math.ceil(blob.size / 1000)} KB`;
+    throw new Error(`This ZIP looks incomplete: its closing index is missing (the file is ${size}). Save the export again and wait for it to finish, or unzip it in the Files app and choose export.xml instead.`);
+  }
   let count = tail.getUint16(eocd + 10, true);
   let cdSize = tail.getUint32(eocd + 12, true);
   let cdOffset = tail.getUint32(eocd + 16, true);

@@ -5,6 +5,18 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-04
+
+### Changed
+- Phone layout: bottom tab bar with icons (Admin moves to the top), tighter cards, readable charts,
+  and tables and admin pages that fit the screen.
+
+### Fixed
+- The header no longer slides under the iPhone status bar.
+- An old cached script could hide new features after an update. Each build now has its own addresses,
+  and the installed app reloads itself when it returns to a newer version.
+- A cut-off Apple Health ZIP now says it is incomplete and how to import it anyway.
+
 ## [0.2.0] - 2026-12-04
 
 ### Added
