@@ -1,6 +1,7 @@
 // Voyageur HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
@@ -38,6 +39,8 @@ function makeLogger(level) {
 }
 
 // Static files are loaded into memory once; only these exact paths can ever be served.
+// The pages load scripts and styles from /v/<build>/..., where <build> is a hash of every file, so a
+// browser or caching proxy can never mix an old script with a new release.
 function loadStatic(dir) {
   const files = new Map();
   const walk = (d, prefix) => {
@@ -48,7 +51,13 @@ function loadStatic(dir) {
     }
   };
   walk(dir, '');
-  return files;
+  const hash = createHash('sha256');
+  for (const name of [...files.keys()].sort()) hash.update(name).update(files.get(name).body);
+  const build = hash.digest('hex').slice(0, 12);
+  const rewrite = (name, fn) => { const f = files.get(name); if (f) f.body = Buffer.from(fn(f.body.toString('utf8'))); };
+  rewrite('/index.html', (s) => s.replace('href="/styles.css"', `href="/v/${build}/styles.css"`).replace('src="/app.js"', `src="/v/${build}/app.js"`));
+  rewrite('/sw.js', (s) => s.replace("const BASE = '';", `const BASE = '/v/${build}';`));
+  return { files, build };
 }
 
 export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {} } = {}) {
@@ -59,7 +68,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const garmin = createGarminClient(cfg, log);
-  const statics = loadStatic(join(ROOT, 'public'));
+  const { files: statics, build } = loadStatic(join(ROOT, 'public'));
   const headers = securityHeaders(cfg);
 
   db.prepare("UPDATE garmin_accounts SET status = 'ok' WHERE status = 'syncing'").run();
@@ -233,7 +242,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     // What the sign-in page should offer (public).
     if (p === '/api/auth/methods' && m === 'GET') {
-      return send(res, 200, { local: cfg.localLogin, oidc: cfg.oidc.enabled || cfg.devAuth, issuerHost: cfg.oidc.enabled ? new URL(cfg.oidc.issuer).host : null });
+      return send(res, 200, { build, local: cfg.localLogin, oidc: cfg.oidc.enabled || cfg.devAuth, issuerHost: cfg.oidc.enabled ? new URL(cfg.oidc.issuer).host : null });
     }
     // An account with a temporary password may only change it (or sign out) until it does.
     if (p !== '/api/me' && p !== '/api/password' && p !== '/auth/logout') {
@@ -246,6 +255,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, {
         user: { name: s.name, email: s.email, isAdmin: s.isAdmin, mustChangePassword: s.mustChangePassword },
         csrf: s.csrf,
+        build,
         settings: {
           units: s.settings.units === 'mi' ? 'mi' : 'km',
           priority: priorityOf(s.settings),
@@ -644,13 +654,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (p.startsWith('/api/') || p === '/auth/logout') return await api(req, res, url, ip);
 
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
-      const file = statics.get(SPA_ROUTES.has(p) || PERSONAL_ROUTE.test(p) ? '/index.html' : p);
+      const versioned = p.match(/^\/v\/([0-9a-f]{12})(\/.+)$/);
+      const file = statics.get(versioned ? versioned[2] : SPA_ROUTES.has(p) || PERSONAL_ROUTE.test(p) ? '/index.html' : p);
       if (!file) throw new HttpError(404, 'Not found');
-      const noCache = file.type.startsWith('text/html') || p === '/sw.js' || p.endsWith('.webmanifest');
       res.writeHead(200, {
         ...headers,
         'Content-Type': file.type,
-        'Cache-Control': noCache ? 'no-cache' : 'public, max-age=3600',
+        // Only an address that names the current build may be kept; everything else is rechecked.
+        'Cache-Control': !versioned ? 'no-cache' : versioned[1] === build ? 'public, max-age=31536000, immutable' : 'no-store',
       });
       res.end(req.method === 'HEAD' ? undefined : file.body);
     } catch (e) {

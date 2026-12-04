@@ -192,6 +192,21 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   assert.equal(evil.status, 403);
 });
 
+test('pages load scripts from per-build addresses that caches cannot confuse', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const page = await s.guest().fetch('/friends');
+  const html = await page.text();
+  const app = html.match(/src="(\/v\/[0-9a-f]{12}\/app\.js)"/)[1];
+  assert.equal(page.headers.get('cache-control'), 'no-cache');
+  assert.match((await s.guest().fetch(app)).headers.get('cache-control'), /immutable/);
+  assert.equal((await s.guest().fetch(app.replace(/[0-9a-f]{12}/, '000000000000'))).headers.get('cache-control'), 'no-store');
+  assert.equal((await s.guest().fetch('/app.js')).headers.get('cache-control'), 'no-cache');
+  const sw = await (await s.guest().fetch('/sw.js')).text();
+  assert.ok(sw.includes(`const BASE = '${app.replace('/app.js', '')}';`));
+  assert.equal((await s.guest().fetch('/v/000000000000/../server/config.js')).status, 404);
+});
+
 test('SMTP: STARTTLS encrypts before the password, and headers cannot be injected', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'voyageur-tls-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
