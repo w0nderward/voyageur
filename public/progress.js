@@ -218,8 +218,8 @@ export async function viewRecords(c) {
         lift('One-rep max', x.oneRm, x.oneRm ? `${x.oneRm.estimated ? '≈' : ''}${weight(x.oneRm.value)}` : ''),
         lift('Most volume', x.volume, x.volume ? weight(x.volume.value) : ''),
         lift('Most reps', x.reps, x.reps ? `${x.reps.value}` : ''))))),
-    h('p', { class: 'muted small' }, 'From your strength log. ≈ is estimated from sets of up to 12 reps; volume is sets × reps × weight in one session.'))
-    : h('div', { class: 'card stack' }, h('h2', {}, 'Strength records'), h('p', { class: 'muted small' }, 'Log your lifts to see records for each exercise.'), h('div', {}, h('a', { href: '/strength', onclick: nav }, 'Open the strength log')));
+    h('p', { class: 'muted small' }, 'From your strength log, including sets synced from Garmin. ≈ is estimated from sets of up to 12 reps; volume is sets × reps × weight in one session.'))
+    : h('div', { class: 'card stack' }, h('h2', {}, 'Strength records'), h('p', { class: 'muted small' }, 'Sync a strength workout from Garmin, or log your lifts, to see records for each exercise.'), h('div', {}, h('a', { href: '/strength', onclick: nav }, 'Open the strength log')));
   const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const coming = d.achievements.filter((a) => !a.date && a.progress > 0);
   c.fill(body,

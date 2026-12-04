@@ -243,7 +243,11 @@ export function createStore(db) {
         for (const id of ids) recompute(id, priority);
         q.deleteDailyForSource.run(userId, source);
         q.dropTracks.run(userId, source);
-        if (source === 'garmin') db.prepare('DELETE FROM route_tries WHERE user_id = ?').run(userId);
+        if (source === 'garmin') {
+          db.prepare('DELETE FROM route_tries WHERE user_id = ?').run(userId);
+          db.prepare('DELETE FROM set_tries WHERE user_id = ?').run(userId);
+          db.prepare('DELETE FROM strength WHERE user_id = ? AND external_id IS NOT NULL').run(userId);
+        }
       });
     },
   };

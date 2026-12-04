@@ -7,6 +7,10 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.4.3] - 2026-12-04
 
+### Added
+- Garmin sync imports the sets, repetitions and weights of strength workouts into the strength log, where
+  sessions can be edited and exercises renamed. Edits made in Garmin Connect are not carried over.
+
 ### Fixed
 - Treadmill and other indoor runs no longer produce false records or splits: their splits now follow the activity's total distance, including a treadmill
   calibration entered afterwards.

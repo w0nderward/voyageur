@@ -60,7 +60,7 @@ export function parseFit(bytes) {
   const end = Math.min(bytes.length, at + view.getUint32(4, true));
   const defs = new Map();
   const points = [];
-  const out = { points, sport: null, kcal: null };
+  const out = { points, sport: null, kcal: null, sets: [], titles: [] };
   let lastTime = 0;
   const read = (offset, size, little, signed) => {
     if (size === 1) return signed ? view.getInt8(offset) : view.getUint8(offset);
@@ -88,7 +88,14 @@ export function parseFit(bytes) {
     const v = {};
     for (const f of def.fields) {
       if (at + f.size > end) return out;
-      if ([1, 2, 4].includes(f.size)) {
+      const text = def.global === 264 && f.num === 2; // the name of a custom exercise
+      const list = def.global === 225 && (f.num === 7 || f.num === 8); // best guess first
+      if (text) {
+        v[f.num] = new TextDecoder().decode(bytes.subarray(at, at + f.size)).split('\0')[0].trim();
+      } else if (list && f.size >= 2) {
+        const x = view.getUint16(at, def.little);
+        if (x !== 0xffff) v[f.num] = x;
+      } else if ([1, 2, 4].includes(f.size)) {
         const signed = def.global === 20 && (f.num === 0 || f.num === 1);
         const x = read(at, f.size, def.little, signed);
         const invalid = signed ? 0x7fffffff : f.size === 1 ? 0xff : f.size === 2 ? 0xffff : 0xffffffff;
@@ -103,6 +110,10 @@ export function parseFit(bytes) {
     if (def.global === 20 && time !== undefined) {
       const alt = v[78] ?? v[2];
       points.push({ t: time + FIT_EPOCH, lat: v[0] === undefined ? null : v[0] * (180 / 2 ** 31), lon: v[1] === undefined ? null : v[1] * (180 / 2 ** 31), dist: v[5] === undefined ? null : v[5] / 100, ele: alt === undefined ? null : alt / 5 - 500, hr: v[3] ?? null });
+    } else if (def.global === 225) {
+      out.sets.push({ active: v[5] === 1, reps: v[3] ?? null, kg: v[4] === undefined ? null : v[4] / 16, category: v[7] ?? null, name: v[8] ?? null });
+    } else if (def.global === 264) {
+      out.titles.push({ category: v[0] ?? null, name: v[1] ?? null, title: v[2] || null });
     } else if (def.global === 18) {
       out.sport = SPORTS[v[5]] || 'other';
       out.kcal = v[11] ?? null;

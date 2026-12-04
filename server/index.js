@@ -520,7 +520,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/strength' && m === 'GET') return send(res, 200, diary.strength(requireSession(req).userId));
     if (p === '/api/strength' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: diary.addSession(s.userId, await readJson(req, 32 * 1024)) }); }
+    if (p === '/api/strength/rename' && m === 'POST') { const s = mutating(req); diary.rename(s.userId, await readJson(req, 1024)); return send(res, 200, { ok: true }); }
     const lift = p.match(/^\/api\/strength\/(\d{1,12})$/);
+    if (lift && m === 'PUT') { const s = mutating(req); diary.editSession(s.userId, Number(lift[1]), await readJson(req, 32 * 1024)); return send(res, 200, { ok: true }); }
     if (lift && m === 'DELETE') { diary.removeSession(mutating(req).userId, Number(lift[1])); return send(res, 200, { ok: true }); }
     const upload = p.match(/^\/api\/activities\/(\d{1,12})\/photos$/);
     if (upload && m === 'POST') { const s = mutating(req); const b = await readJson(req, 1_300_000); return send(res, 201, { token: diary.addPhoto(s.userId, Number(upload[1]), b.jpeg) }); }
@@ -540,7 +542,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), photos: diary.photos(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);

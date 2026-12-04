@@ -32,6 +32,8 @@ Voyageur is written from scratch as a multi-user server app.
   elevation, heart rate, splits and exact best efforts. The Apple Health export brings its workout routes
   too. Files are read on your device. Routes are shown on a street map; OpenStreetMap can see the area you view.
   The heatmap opens around your current location if you allow it (https only). Friends never see routes.
+- **Strength:** Garmin sync reads the sets recorded on your watch into a log you can correct or add
+  to, with records for each lift.
 - **Progress and records:** goals, a race planner, training load and recovery trends, all-time bests and
   achievements.
 - **Kudos, comments and challenges:** react to the workouts friends share and join monthly challenges.

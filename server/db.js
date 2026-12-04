@@ -309,6 +309,17 @@ const MIGRATIONS = [
       track_m = json_extract(NEW.points, '$[#-1][3]') WHERE activity_id = NEW.activity_id;
   END;
   `,
+  // v15: strength sessions read from Garmin files, and which files have been read.
+  `
+  ALTER TABLE strength ADD COLUMN external_id TEXT;
+  CREATE UNIQUE INDEX strength_external ON strength(user_id, external_id) WHERE external_id IS NOT NULL;
+  CREATE TABLE set_tries (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    external_id TEXT NOT NULL,
+    tries INTEGER NOT NULL,
+    PRIMARY KEY (user_id, external_id)
+  );
+  `,
 ];
 
 export function openDb(dataDir) {

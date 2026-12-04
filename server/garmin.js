@@ -2,7 +2,7 @@
 // The user's personal API key is stored encrypted; short-lived access tokens live only in memory.
 import { now } from './db.js';
 import { normalizeSport } from './sports.js';
-import { createRouteSync } from './garmin-routes.js';
+import { createFileSync } from './garmin-routes.js';
 
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 const ACTIVITIES_PATH = '/activitylist-service/activities/search/activities';
@@ -323,7 +323,7 @@ function splitRange(s, e) {
 
 export function createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor }) {
   const running = new Set();
-  const fetchRoutes = createRouteSync({ cfg, db, garmin, log });
+  const fetchFiles = createFileSync({ cfg, db, garmin, log });
   const q = {
     account: db.prepare('SELECT * FROM garmin_accounts WHERE user_id = ?'),
     due: db.prepare(`SELECT user_id FROM garmin_accounts WHERE status != 'auth_error' AND (last_sync_at IS NULL OR last_sync_at < ?)`),
@@ -350,11 +350,11 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
       const t = now();
       q.setStatus.run('ok', null, t, full || firstRun ? t : null, userId);
       let summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched Apple Health, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
-      // Routes come after the numbers are saved, and a problem with them never fails the sync.
+      // Routes and sets come after the numbers are saved, and a problem with them never fails the sync.
       try {
-        const routes = await fetchRoutes(userId, apiKey);
-        if (routes) summary += `. ${routes}`;
-      } catch (e) { log.warn(`garmin routes user=${userId} failed: ${e.message}`); }
+        const files = await fetchFiles(userId, apiKey);
+        if (files) summary += `. ${files}`;
+      } catch (e) { log.warn(`garmin files user=${userId} failed: ${e.message}`); }
       q.log.run(userId, 'garmin', t, 1, summary);
       log.info(`garmin sync user=${userId}: ${summary}`);
       return { ok: true, summary, counts };
