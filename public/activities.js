@@ -133,6 +133,14 @@ export async function viewActivity(c, id) {
     a.effort ? ['Effort', `${a.effort} of 10`] : null,
   ].filter(Boolean);
   const act = async (method, path) => { try { await c.api(path, { method }); c.render(); } catch (e) { c.showError(msg, e); } };
+  const several = d.sources.length > 1;
+  const removeRecording = async (s) => {
+    if (!confirm(`Remove only the ${s.duration_s ? clock(s.duration_s) : ''} recording? The others are kept. You can restore it from the Activities page.`)) return;
+    try {
+      await c.api(`/api/activities/${a.id}/recordings/${s.id}`, { method: 'DELETE' });
+      c.go('/activities');
+    } catch (e) { c.showError(msg, e); }
+  };
   const SOURCE = { garmin: 'Garmin', apple: 'Apple Health', manual: 'Added by hand', file: 'Imported file' };
   c.fill(body,
     h('div', {}, h('h1', {}, a.name || c.sports[a.sport] || a.sport),
@@ -153,13 +161,15 @@ export async function viewActivity(c, id) {
       Object.keys(d.edits).length ? h('p', {}, h('button', { onclick: async () => { try { await c.api(`/api/activities/${a.id}`, { method: 'PUT', body: { reset: true } }); c.render(); } catch (e) { c.showError(msg, e); } } }, 'Undo my corrections')) : null),
     h('div', { class: 'card' }, h('h2', {}, 'What was recorded'),
       h('table', { class: 'list' }, h('tbody', {}, d.sources.map((s) => h('tr', {},
-        h('td', {}, SOURCE[s.source] || s.source),
+        h('td', {}, SOURCE[s.source] || s.source, several ? h('div', { class: 'tiny muted' }, `${c.fmtDate(s.local_date)}${s.local_time ? ` at ${s.local_time}` : ''}`) : null),
         h('td', { class: 'r' }, s.distance_m ? c.fmtDist(s.distance_m, 2) : '—'),
-        h('td', { class: 'r' }, s.duration_s ? clock(s.duration_s) : '—'))))),
+        h('td', { class: 'r' }, s.duration_s ? clock(s.duration_s) : '—'),
+        several && !a.hidden ? h('td', { class: 'r' }, h('button', { class: 'quiet danger', type: 'button', 'aria-label': `Remove the ${s.duration_s ? clock(s.duration_s) : ''} recording`, onclick: () => removeRecording(s) }, 'Remove')) : null)))),
+      several && !a.hidden ? h('p', { class: 'muted small' }, 'Remove takes out one recording and keeps the others. Remove activity, below, takes out all of them.') : null,
       d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, on the Sync page.')),
     msg,
     a.hidden ? null : h('p', {}, h('button', { class: 'danger', onclick: () => {
-      if (confirm('Remove this activity from your totals? You can restore it from the Activities page.')) act('DELETE', `/api/activities/${a.id}`);
+      if (confirm(`Remove this activity${several ? `, including all ${d.sources.length} recordings,` : ''} from your totals? You can restore it from the Activities page.`)) act('DELETE', `/api/activities/${a.id}`);
     } }, 'Remove activity')));
 }
 

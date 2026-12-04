@@ -113,3 +113,28 @@ test('Apple payload validation rejects junk', () => {
   assert.equal(r.rejected, 5);
   assert.throws(() => normalizeApplePayload({ workouts: new Array(5001).fill({}) }), /Too many/);
 });
+
+test('a recording left running can be taken out, freeing the workouts it swallowed', () => {
+  const { db, store } = setup();
+  const rec = (day, hour, minutes) => {
+    const start = Date.parse(`2026-12-0${day}T${hour}:00:00Z`) / 1000;
+    return { start_utc: start, end_utc: start + minutes * 60, local_date: `2026-12-0${day}`, sport: 'strength', duration_s: minutes * 60 };
+  };
+  const add = (external_id, r) => store.ingest(1, 'apple', P, { activities: [{ external_id, rec: r }] });
+  add('long', rec(1, '10', 2868));
+  add('a', rec(1, '12', 80));
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 2, 'very different lengths stay apart');
+  // As an earlier version left it: everything glued onto the long one.
+  add('b', rec(1, '12', 83));
+  add('c', rec(2, '09', 18));
+  const glued = db.prepare("SELECT activity_id FROM activity_sources WHERE external_id = 'long'").get().activity_id;
+  db.prepare('UPDATE activity_sources SET activity_id = ?').run(glued);
+  db.prepare('DELETE FROM activities WHERE id != ?').run(glued);
+  const link = db.prepare("SELECT id FROM activity_sources WHERE external_id = 'long'").get().id;
+  assert.equal(store.removeRecording(2, glued, link, P), null);
+  assert.deepEqual(store.removeRecording(1, glued, link, P), { separated: 1 });
+  const shown = () => db.prepare('SELECT duration_s / 60 AS m FROM activities WHERE hidden = 0 ORDER BY start_utc').all().map((x) => x.m);
+  assert.deepEqual(shown(), [83, 18]);
+  add('long', rec(1, '10', 2868));
+  assert.deepEqual(shown(), [83, 18], 'syncing does not bring it back');
+});
