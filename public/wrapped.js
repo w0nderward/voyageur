@@ -1,16 +1,16 @@
 // Year in review: a full-screen story you tap through, ending in a shareable image.
 // Tap right / left (or arrow keys) to move, hold to pause, Esc to close.
+import { framed } from './axes.js';
 
 const APP_NAME = document.title || 'Voyageur';
 const SPORT = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga', row: 'Paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
-const SPORT_ICON = { run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', strength: '🏋️', yoga: '🧘', row: '🚣', ski: '⛷️', cardio: '❤️', other: '✨' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
 const TIME_LABEL = {
-  morning: ['🌅', 'Morning person', 'Most of your sessions started before 11am.'],
-  afternoon: ['☀️', 'Afternoon regular', 'The middle of the day was your favourite time to move.'],
-  evening: ['🌇', 'Golden-hour crew', 'You did most of your training between 5 and 9pm.'],
-  night: ['🌙', 'After-dark athlete', 'While others slept, you trained.'],
+  morning: ['Morning person', 'Most of your sessions started before 11am.'],
+  afternoon: ['Afternoon regular', 'The middle of the day was your favourite time to move.'],
+  evening: ['Golden-hour crew', 'You did most of your training between 5 and 9pm.'],
+  night: ['After-dark athlete', 'While others slept, you trained.'],
 };
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -70,17 +70,16 @@ const ridges = () => {
   return svg;
 };
 
-function bars(values, { labels = [], highlight = -1 } = {}) {
+function bars(values, { labels = [], highlight = -1, x, y, top } = {}) {
   const max = Math.max(1, ...values);
-  return h('div', { class: 'w-bars' }, values.map((v, i) => h('div', { class: `w-bar${i === highlight ? ' hot' : ''}` },
+  return framed(h, h('div', { class: 'w-bars' }, values.map((v, i) => h('div', { class: `w-bar${i === highlight ? ' hot' : ''}` },
     h('div', { class: 'w-bar-fill', style: `--h:${Math.max(3, (v / max) * 100).toFixed(1)}%; --d:${i * 60}ms` }),
-    h('span', {}, labels[i] || ''))));
+    h('span', {}, labels[i] || '')))), { x, y: `${y} (tallest bar: ${top(max)})` });
 }
 
 const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);
 const plus = (n) => (n > 0 ? `+${n}` : `${n}`);
 const DIST_LABEL = { run: 'Run', ride: 'Bike', walk: 'Walk', hike: 'Hike', other: 'Other' };
-const DIST_ICON = { run: '🏃', ride: '🚴', walk: '🚶', hike: '🥾', other: '✨' };
 const clock = (sec) => {
   const s = Math.round(sec);
   const hh = Math.floor(s / 3600);
@@ -95,7 +94,7 @@ function distanceList(w, f) {
   if (!rows.length) return null;
   const max = Math.max(...rows.map((r) => r.distance_m));
   return h('ol', { class: 'w-rank w-dist w-rise d3' }, rows.map((r) => h('li', {},
-    h('span', {}, `${DIST_ICON[r.sport]} ${DIST_LABEL[r.sport]}`),
+    h('span', {}, DIST_LABEL[r.sport]),
     h('span', { class: 'w-rank-bar' }, h('span', { style: `--w:${Math.max(4, (r.distance_m / max) * 100).toFixed(1)}%` })),
     h('span', {}, f.distText(r.distance_m)))));
 }
@@ -120,7 +119,7 @@ export function buildSlides(w, f) {
   const hours = t.duration_s / 3600;
 
   slide(1,
-    h('p', { class: 'w-kicker' }, w.name ? `Hey ${w.name.split(' ')[0]},` : 'Hey,'),
+    h('p', { class: 'w-kicker' }, w.name ? `${w.name.split(' ')[0]}’s year` : 'Your year'),
     h('h1', { class: 'w-huge w-rise' }, String(w.year)),
     h('p', { class: 'w-lead w-rise d2' }, w.complete ? 'Here’s your year in motion.' : 'Here’s your year in motion so far.'),
     h('p', { class: 'w-hint w-rise d4' }, 'Tap to continue'));
@@ -158,18 +157,17 @@ export function buildSlides(w, f) {
     slide(5,
       h('p', { class: 'w-kicker' }, 'And you climbed'),
       h('div', { class: 'w-big' }, count(e.value), h('small', {}, ` ${e.unit}`)),
-      h('p', { class: 'w-lead w-rise d2' }, ev >= 1 ? `That’s Mount Everest ${ev.toFixed(1)} times. 🏔️` : `That’s ${Math.max(1, Math.round(t.elevation_m / 330))} Eiffel Towers stacked up.`));
+      h('p', { class: 'w-lead w-rise d2' }, ev >= 1 ? `That’s Mount Everest ${ev.toFixed(1)} times.` : `That’s ${Math.max(1, Math.round(t.elevation_m / 330))} Eiffel Towers stacked up.`));
   }
 
   if (w.topSports.length) {
     const top = w.topSports[0];
     slide(6,
       h('p', { class: 'w-kicker' }, 'Your number one'),
-      h('div', { class: 'w-emoji w-pop' }, SPORT_ICON[top.sport] || '✨'),
       h('h2', { class: 'w-title w-rise' }, SPORT[top.sport] || top.sport),
       h('p', { class: 'w-lead w-rise d2' }, `${Math.round(top.share * 100)}% of your training time · ${top.sessions} sessions`),
       w.topSports.length > 1 ? h('ol', { class: 'w-rank w-rise d3' }, w.topSports.slice(0, 4).map((s) => h('li', {},
-        h('span', {}, `${SPORT_ICON[s.sport] || ''} ${SPORT[s.sport] || s.sport}`),
+        h('span', {}, SPORT[s.sport] || s.sport),
         h('span', { class: 'w-rank-bar' }, h('span', { style: `--w:${Math.max(4, (s.share / top.share) * 100).toFixed(1)}%` })),
         h('span', {}, `${Math.round(s.duration_s / 3600)} h`)))) : null);
   }
@@ -179,20 +177,20 @@ export function buildSlides(w, f) {
     h('p', { class: 'w-kicker' }, 'Your biggest month'),
     h('h2', { class: 'w-title w-rise' }, MONTHS[bm.index]),
     h('p', { class: 'w-lead w-rise d2' }, `${bm.sessions} sessions · ${Math.round(bm.duration_s / 3600)} hours`),
-    bars(w.months.map((m) => m.duration_s), { labels: MONTHS.map((m) => m[0]), highlight: bm.index }));
+    bars(w.months.map((m) => m.duration_s), { labels: MONTHS.map((m) => m[0]), highlight: bm.index, x: 'Month', y: 'Training time', top: (v) => `${Math.round(v / 3600)} h` }));
 
   const tod = w.timeOfDay && TIME_LABEL[w.timeOfDay.favorite];
   slide(8,
     h('p', { class: 'w-kicker' }, 'Your rhythm'),
     h('h2', { class: 'w-title w-rise' }, `${WEEKDAYS[w.favoriteWeekday]} were your day`),
-    bars(w.weekdays, { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], highlight: w.favoriteWeekday }),
-    tod ? h('div', { class: 'w-pill w-rise d4' }, h('span', { class: 'w-emoji-sm' }, tod[0]), h('div', {}, h('strong', {}, tod[1]), h('div', {}, tod[2]))) : null);
+    bars(w.weekdays, { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], highlight: w.favoriteWeekday, x: 'Day of the week', y: 'Sessions', top: (v) => `${v}` }),
+    tod ? h('div', { class: 'w-pill w-rise d4' }, h('div', {}, h('strong', {}, tod[0]), h('div', {}, tod[1]))) : null);
 
   if (w.streak.days >= 2) {
     slide(2,
       h('p', { class: 'w-kicker' }, 'Longest streak'),
       h('div', { class: 'w-big' }, count(w.streak.days), h('small', {}, ' days in a row')),
-      h('p', { class: 'w-lead w-rise d2' }, `${shortDate(w.streak.start)} – ${shortDate(w.streak.end)}. No days off. 🔥`),
+      h('p', { class: 'w-lead w-rise d2' }, `${shortDate(w.streak.start)} – ${shortDate(w.streak.end)}. No days off.`),
       w.biggestWeek ? h('p', { class: 'w-note w-rise d3' }, `Biggest week: ${shortDate(w.biggestWeek.start)}, with ${w.biggestWeek.sessions} sessions and ${Math.round(w.biggestWeek.duration_s / 3600)} hours.`) : null);
   }
 
@@ -200,7 +198,7 @@ export function buildSlides(w, f) {
   const card = (label, a, value) => (a ? h('div', { class: 'w-card w-rise' },
     h('div', { class: 'w-card-label' }, label),
     h('div', { class: 'w-card-value' }, value),
-    h('div', { class: 'w-card-sub' }, `${SPORT_ICON[a.sport] || ''} ${a.name || SPORT[a.sport] || ''} · ${shortDate(a.date)}`)) : null);
+    h('div', { class: 'w-card-sub' }, `${a.name || SPORT[a.sport] || ''} · ${shortDate(a.date)}`)) : null);
   if (hl.longest || hl.farthest || hl.highest) {
     slide(4,
       h('p', { class: 'w-kicker' }, 'Your big days'),
@@ -226,14 +224,14 @@ export function buildSlides(w, f) {
     const rows = [];
     if (b.restingHr) {
       const d = b.restingHr.end - b.restingHr.start;
-      rows.push(['❤️', 'Resting heart rate', `${b.restingHr.start} → ${b.restingHr.end} bpm`, d < 0 ? 'Your heart got more efficient.' : d === 0 ? 'Rock steady all year.' : 'A little higher than in January.']);
+      rows.push(['Resting heart rate', `${b.restingHr.start} → ${b.restingHr.end} bpm`, d < 0 ? 'Your heart got more efficient.' : d === 0 ? 'Rock steady all year.' : 'A little higher than in January.']);
     }
-    if (b.sleepAvg_s) rows.push(['😴', 'Average sleep', f.duration(b.sleepAvg_s), 'a night']);
-    if (b.stepsTotal) rows.push(['👟', 'Steps', b.stepsTotal.toLocaleString(), `best day ${b.stepsBestDay[1].toLocaleString()} on ${shortDate(b.stepsBestDay[0])}`]);
+    if (b.sleepAvg_s) rows.push(['Average sleep', f.duration(b.sleepAvg_s), 'a night']);
+    if (b.stepsTotal) rows.push(['Steps', b.stepsTotal.toLocaleString(), `best day ${b.stepsBestDay[1].toLocaleString()} on ${shortDate(b.stepsBestDay[0])}`]);
     slide(5,
       h('p', { class: 'w-kicker' }, 'Behind the scenes'),
-      h('div', { class: 'w-body' }, rows.map(([icon, label, value, sub], i) => h('div', { class: `w-body-row w-rise d${i + 1}` },
-        h('span', { class: 'w-emoji-sm' }, icon), h('div', {}, h('div', { class: 'w-card-label' }, label), h('div', { class: 'w-card-value' }, value), h('div', { class: 'w-card-sub' }, sub))))),
+      h('div', { class: 'w-body' }, rows.map(([label, value, sub], i) => h('div', { class: `w-body-row w-rise d${i + 1}` },
+        h('div', {}, h('div', { class: 'w-card-label' }, label), h('div', { class: 'w-card-value' }, value), h('div', { class: 'w-card-sub' }, sub))))),
       h('p', { class: 'w-fine' }, 'These stay private. They are never on your share image.'));
   }
 
@@ -244,7 +242,7 @@ export function buildSlides(w, f) {
     slide(3,
       h('p', { class: 'w-kicker' }, v.sameSpan ? `Compared with this point in ${w.year - 1}` : `Compared with ${w.year - 1}`),
       h('div', { class: 'w-big' }, `${plus(pt)}%`, h('small', {}, ' time')),
-      h('p', { class: 'w-lead w-rise d2' }, pt >= 0 ? 'You did more than last year. 📈' : 'Less than last year, and that’s fine. Every year has its own shape.'),
+      h('p', { class: 'w-lead w-rise d2' }, pt >= 0 ? 'You did more than last year.' : 'Less than last year, and that’s fine. Every year has its own shape.'),
       h('p', { class: 'w-note w-rise d3' }, `${plus(ps)}% sessions · ${plus(pct(t.distance_m, v.distance_m) ?? 0)}% distance`));
   }
 

@@ -1,4 +1,5 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
+import { framed, tidy } from './axes.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
@@ -23,6 +24,16 @@ const METRIC = {
   vo2max: { label: 'VO₂ max', fmt: (v) => v.toFixed(1) },
   stress: { label: 'Stress (Garmin)', fmt: (v) => Math.round(v), lowerIsBetter: true },
 };
+
+// The unit and tick text for each daily value's graph.
+function axisOf(key) {
+  const lb = state.me?.settings.units === 'mi';
+  const [y, fmt] = {
+    resting_hr: ['Heart rate (bpm)'], hrv_rmssd: ['HRV (ms)'], hrv_sdnn: ['HRV (ms)'], sleep_s: ['Sleep (hours)', (v) => tidy(v / 3600)],
+    steps: ['Steps a day'], weight_kg: [`Weight (${lb ? 'lb' : 'kg'})`, (v) => tidy(lb ? v * 2.20462 : v)], vo2max: ['VO₂ max'], stress: ['Stress score'],
+  }[key] || [METRIC[key].label];
+  return fmt ? { y, fmt } : { y };
+}
 
 // ---------- tiny DOM helpers ----------
 function h(tag, attrs = {}, ...children) {
@@ -108,7 +119,7 @@ function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) =>
 }
 
 // ---------- charts ----------
-function barChart(values, { labels = [], ref = null, height = 140, highlightLast = false, describe = null } = {}) {
+function barChart(values, { labels = [], ref = null, height = 140, highlightLast = false, describe = null, x = 'Week', y: yTitle = 'Value' } = {}) {
   const w = window.innerWidth <= 640 ? 360 : 600; // a narrower drawing keeps the labels readable on phones
   const pad = { l: 26, r: 6, t: 8, b: 20 };
   const max = Math.max(1, ref || 0, ...values);
@@ -116,7 +127,7 @@ function barChart(values, { labels = [], ref = null, height = 140, highlightLast
   const y = (v) => pad.t + (height - pad.t - pad.b) * (1 - v / max);
   const svg = s('svg', { class: 'chart', viewBox: `0 0 ${w} ${height}`, role: 'img' });
   svg.append(s('line', { class: 'axis', x1: pad.l, x2: w - pad.r, y1: y(0), y2: y(0) }));
-  svg.append(s('text', { x: 0, y: y(max) + 4 }, Math.round(max)));
+  for (const v of [max, max / 2, 0]) svg.append(s('text', { x: 0, y: y(v) + 4 }, tidy(v)));
   values.forEach((v, i) => {
     const bh = y(0) - y(v);
     const cls = highlightLast && i === values.length - 1 ? 'bar' : highlightLast ? 'bar dim' : 'bar';
@@ -126,7 +137,8 @@ function barChart(values, { labels = [], ref = null, height = 140, highlightLast
     }
   });
   if (ref) svg.append(s('line', { class: 'ref', x1: pad.l, x2: w - pad.r, y1: y(ref), y2: y(ref) }, s('title', {}, `Usual week: ${ref}`)));
-  return describe ? readable(svg, values.length, (x) => Math.floor((x * w - pad.l) / bw), describe) : svg;
+  const plot = describe ? readable(svg, values.length, (at) => Math.floor((at * w - pad.l) / bw), describe) : svg;
+  return framed(h, plot, { x, y: yTitle });
 }
 
 // Says which bar is under the cursor or finger, in a line above the chart. Arrow keys work too.
@@ -157,7 +169,7 @@ function readable(svg, count, indexAt, describe) {
   return h('div', {}, out, svg);
 }
 
-function lineChart(series, { height = 90 } = {}) {
+function lineChart(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy } = {}) {
   const w = 600;
   const pad = { l: 4, r: 4, t: 6, b: 6 };
   if (series.length < 2) return h('p', { class: 'muted small' }, 'Not enough data yet.');
@@ -173,12 +185,16 @@ function lineChart(series, { height = 90 } = {}) {
     const win = vs.slice(Math.max(0, i - 6), i + 1);
     return win.reduce((a, b) => a + b, 0) / win.length;
   });
-  const svg = s('svg', { class: 'chart', viewBox: `0 0 ${w} ${height}`, preserveAspectRatio: 'none', role: 'img' });
+  const svg = s('svg', { class: 'chart trendline', viewBox: `0 0 ${w} ${height}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${yTitle} over time` });
+  svg.style.height = `${Math.max(64, height)}px`;
   const dots = s('g', { class: 'dots' });
   if (series.length < 400) series.forEach(([d, v]) => dots.append(s('circle', { cx: X(Date.parse(d)), cy: Y(v), r: 1.6 })));
   svg.append(dots);
   svg.append(s('path', { class: 'line', d: smooth.map((v, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`).join('') }));
-  return svg;
+  const long = x1 - x0 > 300 * 86400_000;
+  const month = (t) => new Date(t).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short' });
+  const day = (t) => (long ? `${month(t)} ’${String(new Date(t).getUTCFullYear()).slice(2)}` : `${month(t)} ${new Date(t).getUTCDate()}`);
+  return framed(h, svg, { y: yTitle, x, yTicks: [v1, (v0 + v1) / 2, v0].map(fmt), xTicks: [x0, (x0 + x1) / 2, x1].map(day) });
 }
 
 // ---------- layout ----------
@@ -382,9 +398,8 @@ async function viewDashboard() {
 
   fill(body,
     d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
-      h('span', { style: 'font-size:2rem' }, '🎬'),
       h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-      h('span', { class: 'play' }, 'Play ▶')) : null,
+      h('span', { class: 'play' }, 'Play')) : null,
     totalsPanel(c, isCurrentYear ? d.year : `All of ${d.year}`, [
       ['Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)],
       ['Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))],
@@ -395,10 +410,10 @@ async function viewDashboard() {
     ], t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null),
     isCurrentYear ? todaySection(c, d, reload) : null,
     h('div', { class: 'grid cols-2' },
-      h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear,
+      h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
           describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
         h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
-      h('div', { class: 'card' }, h('h3', {}, `Distance by month (${mi() ? 'mi' : 'km'})`), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months,
+      h('div', { class: 'card' }, h('h3', {}, 'Distance by month'), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months, y: `Distance (${mi() ? 'mi' : 'km'})`, x: 'Month',
         describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
     h('div', { class: 'grid cols-2' },
       sportsCard(d.bySport),
@@ -415,7 +430,7 @@ async function viewDashboard() {
           h('div', { class: 'dash-label' }, meta.label),
           h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
           b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
-          lineChart(b.series, { height: 150 }),
+          lineChart(b.series, { height: 64, ...axisOf(k) }),
           srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
       }))) : null,
     isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
@@ -961,7 +976,7 @@ async function adminOverview(body) {
       tile('Activities', c.activities.toLocaleString(), `${c.merged.toLocaleString()} merged from both sources`),
       tile('Daily values', c.daily_values.toLocaleString(), `${c.source_records.toLocaleString()} source records`),
       tile('Database', fmtBytes(o.dbBytes), o.disk ? `${fmtBytes(o.disk.free)} disk free` : null),
-      tile('Last backup', o.lastBackupAt ? fmtAgo(o.lastBackupAt) : 'Never', backupAge === null || backupAge > 48 ? '⚠ Make one under Jobs & backups' : `${fmtDay(o.lastBackupAt)} · ${o.backups.length} kept`)),
+      tile('Last backup', o.lastBackupAt ? fmtAgo(o.lastBackupAt) : 'Never', backupAge === null || backupAge > 48 ? 'Make one under Jobs & backups' : `${fmtDay(o.lastBackupAt)} · ${o.backups.length} kept`)),
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Garmin'),
         h('p', {}, `${(gs.ok || 0) + (gs.syncing || 0) + (gs.new || 0)} healthy · ${gs.error || 0} with errors · ${gs.auth_error || 0} with a rejected key`),

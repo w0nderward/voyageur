@@ -14,7 +14,7 @@ const line = (text, size, bold) => { const t = w.addText(text); t.textColor = Co
 line('Voyageur', 12, true);
 w.addSpacer(6);
 if (d.stepGoal) {
-  line('🔥 ' + d.stepStreak + ' days', 22, true);
+  line(d.stepStreak + '-day streak', 22, true);
   line((d.steps == null ? 'No steps yet' : d.steps.toLocaleString() + ' steps') + ' / ' + d.stepGoal.toLocaleString(), 12);
 }
 if (d.weeklyGoal) line(d.weekWorkouts + ' of ' + d.weeklyGoal + ' workouts this week', 12);

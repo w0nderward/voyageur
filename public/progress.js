@@ -77,10 +77,10 @@ function racesCard(c, races, reload) {
       return h('div', { class: 'goal' },
         h('div', { class: 'row' }, h('strong', { class: 'grow' }, r.name),
           h('button', { class: 'quiet', 'aria-label': 'Delete race', onclick: () => { if (confirm(`Delete ${r.name}?`)) save(plain.filter((_, k) => k !== i)); } }, '✕')),
-        h('div', { class: 'small' }, `${c.fmtDate(r.date)} · ${c.fmtDist(r.distance_m, 1)} · `, h('strong', {}, r.daysLeft > 0 ? `${r.daysLeft} days to go` : r.daysLeft === 0 ? 'Race day!' : 'Finished')),
+        h('div', { class: 'small' }, `${c.fmtDate(r.date)} · ${c.fmtDist(r.distance_m, 1)} · `, h('strong', {}, r.daysLeft > 0 ? `${r.daysLeft} days to go` : r.daysLeft === 0 ? 'Race day' : 'Finished')),
         per ? h('div', { class: 'small muted' }, `Goal ${clock(r.goal_s)}, which is ${clock(per)} per ${c.mi() ? 'mile' : 'km'}.`) : null,
-        r.daysLeft >= 0 ? [c.barChart(r.weeks.map((w) => w.run_m / unit), { labels: r.weeks.map((w) => String(Number(w.start.slice(8)))), height: 90, highlightLast: true }),
-          h('div', { class: 'small muted' }, `Running per week, last 8 weeks (${c.mi() ? 'miles' : 'km'})`)] : null,
+        r.daysLeft >= 0 ? [c.barChart(r.weeks.map((w) => w.run_m / unit), { labels: r.weeks.map((w) => String(Number(w.start.slice(8)))), height: 90, highlightLast: true, y: `Distance run (${c.mi() ? 'mi' : 'km'})`, x: 'Week starting (day of month)' }),
+          h('div', { class: 'small muted' }, 'Running per week, last 8 weeks')] : null,
         r.plan ? planList(c, r.plan) : null);
     }) : h('p', { class: 'muted' }, 'Add a race to get a countdown and watch your weekly running build up to it.'),
     h('details', {}, h('summary', {}, 'Add a race'), h('form', { class: 'stack', onsubmit: (e) => {
@@ -240,12 +240,12 @@ export async function viewProgress(c) {
     h('div', { class: 'card stack' }, h('h2', {}, 'Training load', h('span', { class: `badge ${cls}` }, title)),
       h('p', {}, `${(l.recent_s / 3600).toFixed(1)} h in the last 7 days. Your recent average is ${(l.usual_s / 3600).toFixed(1)} h a week.`),
       h('p', { class: 'muted small' }, line),
-      c.barChart(l.weeks.map((w) => w.duration_s / 3600), { labels: l.weeks.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 110, highlightLast: true }),
+      c.barChart(l.weeks.map((w) => w.duration_s / 3600), { labels: l.weeks.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 110, highlightLast: true, y: 'Training time (hours)', x: 'Week starting' }),
       h('p', { class: 'muted small' }, 'Hours per week. A simple guide based on time only, not medical advice.')),
     h('div', { class: 'card stack' }, h('h2', {}, 'Recovery trends'),
       rows.length ? [h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'Latest week'), h('th', { class: 'r' }, '12-week average'))), h('tbody', {}, rows)),
-        ...[['sleep_s', 'Sleep (hours)', 3600], ['resting_hr', 'Resting heart rate', 1], ['hrv', 'HRV (ms)', 1]].filter(([k]) => d.recovery.filter((w) => w[k] != null).length > 1)
-          .map(([k, label, scale]) => h('div', {}, h('div', { class: 'small muted' }, label), c.barChart(d.recovery.map((w) => (w[k] || 0) / scale), { labels: d.recovery.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 90, highlightLast: true })))]
+        ...[['sleep_s', 'Sleep (hours)', 3600], ['resting_hr', 'Resting heart rate (bpm)', 1], ['hrv', 'HRV (ms)', 1]].filter(([k]) => d.recovery.filter((w) => w[k] != null).length > 1)
+          .map(([k, label, scale]) => h('div', {}, c.barChart(d.recovery.map((w) => (w[k] || 0) / scale), { labels: d.recovery.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 90, highlightLast: true, y: label, x: 'Week starting' })))]
         : h('p', { class: 'muted' }, 'Sync sleep, resting heart rate or HRV to compare them with your training.'),
       h('p', { class: 'muted small' }, 'Only you can see these.')));
 }
@@ -302,7 +302,7 @@ export async function viewRecords(c) {
       : 'No records yet. Sync some workouts, or add your own records under Profile.'),
     lifts,
     h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
-      h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
+      h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
       coming.length ? [h('h3', {}, 'Coming up'), coming.sort((a, b) => b.progress - a.progress).slice(0, 4).map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), bar(h, a.progress)))] : null));
 }
 

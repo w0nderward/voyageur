@@ -1,4 +1,5 @@
 // Readiness, "on this day", fitness and fatigue, weight goal and heart rate zones.
+import { framed, tidy } from './axes.js';
 const NS = 'http://www.w3.org/2000/svg';
 const ZONES = ['Zone 1 · very easy', 'Zone 2 · easy', 'Zone 3 · moderate', 'Zone 4 · hard', 'Zone 5 · maximum'];
 
@@ -11,6 +12,7 @@ export function onThisDayCard(c, years) {
 }
 
 function lines(series, keys, label) {
+  // `top` is the value the highest line reaches.
   const el = document.createElementNS(NS, 'svg');
   el.setAttribute('viewBox', '0 0 600 130');
   el.setAttribute('preserveAspectRatio', 'none');
@@ -24,17 +26,22 @@ function lines(series, keys, label) {
     path.setAttribute('class', k);
     el.append(path);
   }
-  return el;
+  return { el, top };
 }
 
 export function fitnessCard(c, series) {
   const { h } = c;
+  const chart = () => {
+    const { el, top } = lines(series, ['fatigue', 'fitness'], 'Fitness and fatigue over the last six months');
+    const at = (i) => c.fmtDate(series[i].date);
+    return framed(h, el, { y: 'Training load (score)', x: 'Date', yTicks: [tidy(Math.round(top)), tidy(Math.round(top / 2)), '0'], xTicks: [at(0), at(Math.floor((series.length - 1) / 2)), at(series.length - 1)] });
+  };
   if (series.length < 14) return h('div', { class: 'card stack' }, h('h2', {}, 'Fitness and fatigue'), h('p', { class: 'muted' }, 'A few weeks of training are needed first.'));
   const now = series[series.length - 1];
   const form = Math.round(now.fitness - now.fatigue);
   return h('div', { class: 'card stack' }, h('h2', {}, 'Fitness and fatigue'),
     h('div', { class: 'row' }, h('span', { class: 'key fitness' }, `Fitness ${Math.round(now.fitness)}`), h('span', { class: 'key fatigue' }, `Fatigue ${Math.round(now.fatigue)}`), h('strong', {}, `Form ${form > 0 ? '+' : ''}${form}`)),
-    lines(series, ['fatigue', 'fitness'], 'Fitness and fatigue over the last six months'),
+    chart(),
     h('p', { class: 'muted small' }, 'Fitness builds over about six weeks of training; fatigue follows the last week. Positive form means you are fresh. Based on time and, where known, heart rate.'));
 }
 
@@ -47,7 +54,7 @@ export function weightCard(c, w) {
       : w.eta ? `At this rate you reach ${show(w.goal)} around ${c.fmtDate(w.eta)}.` : w.latest ? `${show(Math.abs(w.goal - w.latest))} from your goal of ${show(w.goal)}.` : `Your goal is ${show(w.goal)}.`;
   return h('div', { class: 'card stack' }, h('h2', {}, 'Weight'),
     w.series.length ? [h('div', { class: 'big-time' }, show(w.latest)), w.perWeek !== null ? h('div', { class: 'muted small' }, `${w.perWeek > 0 ? '+' : '−'}${show(Math.abs(w.perWeek), 2)} a week over the last 60 days`) : null,
-      w.series.length > 1 ? c.lineChart(w.series.map(([d, v]) => [d, lb ? v * 2.20462 : v])) : null] : h('p', { class: 'muted' }, 'No weight readings yet.'),
+      w.series.length > 1 ? c.lineChart(w.series.map(([d, v]) => [d, lb ? v * 2.20462 : v]), { y: `Weight (${lb ? 'lb' : 'kg'})` }) : null] : h('p', { class: 'muted' }, 'No weight readings yet.'),
     h('p', { class: 'small' }, line), h('p', { class: 'muted small' }, 'Only you can see your weight.'));
 }
 
