@@ -145,7 +145,8 @@ function shell(content) {
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: '/icon.svg', alt: '' }), 'Ridgeline'),
-      h('nav', { class: 'tabs' }, link('/', 'Dashboard'), link('/activities', 'Activities'), link('/sync', 'Sync'), link('/settings', 'Settings'))),
+      h('nav', { class: 'tabs' }, link('/', 'Dashboard'), link('/activities', 'Activities'), link('/sync', 'Sync'), link('/profile', 'Profile'),
+        state.me.user.isAdmin ? link('/admin', 'Admin') : null)),
     h('main', { class: 'page' }, content),
   );
 }
@@ -463,39 +464,294 @@ async function renderShortcut(card) {
   } catch (e) { showError(msg, e); }
 }
 
-function viewSettings() {
+// ---------- Profile ----------
+async function viewProfile() {
   const msg = h('div');
+  const wrap = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  shell(h('div', {}, h('h1', {}, 'Profile'), msg, wrap));
+  let p;
+  let src;
+  try { [p, src] = await Promise.all([api('/api/profile'), api('/api/sources')]); } catch (e) { return showError(wrap, e); }
   const st = state.me.settings;
-  const save = async (patch) => {
+  const save = async (patch, note = 'Saved.') => {
     try {
       await api('/api/settings', { method: 'PUT', body: patch });
       Object.assign(state.me.settings, patch);
-      msg.replaceChildren(h('div', { class: 'notice' }, 'Saved.'));
+      flash(msg, note);
     } catch (e) { showError(msg, e); }
   };
   const radio = (name, value, checked, label, onPick) => h('label', { class: 'radio' }, h('input', { type: 'radio', name, value, checked, onchange: onPick }), label);
-  shell(h('div', {}, h('h1', {}, 'Settings'), h('div', { class: 'grid cols-2' },
-    h('div', { class: 'card stack' }, h('h2', {}, 'Units'),
-      radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' })),
-      radio('units', 'mi', st.units === 'mi', 'Miles, feet, lb', () => save({ units: 'mi' }))),
-    h('div', { class: 'card stack' }, h('h2', {}, 'When both sources have data'),
-      h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
-      radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] })),
-      radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }))),
-    h('div', { class: 'card stack' }, h('h2', {}, 'Your data'),
-      h('p', { class: 'small' }, 'Download everything stored about you as JSON.'),
-      h('a', { class: 'btn', href: '/api/export', download: 'ridgeline-export.json' }, 'Export my data'),
-      h('details', {}, h('summary', { class: 'small muted' }, 'Delete my account'),
-        h('p', { class: 'small', style: null }, 'Removes your account, all synced data, your Garmin key and your tokens from this server. This cannot be undone.'),
-        h('button', { class: 'danger', onclick: async () => {
-          if (!confirm('Permanently delete your account and all data on this server?')) return;
-          try { await api('/api/account', { method: 'DELETE' }); location.href = '/'; } catch (e) { showError(msg, e); }
-        } }, 'Delete account and data'))),
-    h('div', { class: 'card stack' }, h('h2', {}, 'Account'),
-      h('p', { class: 'small' }, `Signed in as ${state.me.user.name || state.me.user.email || 'you'}${state.me.user.email ? ` (${state.me.user.email})` : ''}.`),
-      h('button', { onclick: async () => {
-        try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }
-      } }, 'Sign out'))), msg));
+  const u = p.user;
+  const initials = (u.name || u.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
+
+  const nick = h('input', { type: 'text', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
+  const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
+
+  const sessionsCard = h('div', { class: 'card stack' });
+  const renderSessions = (list) => fill(sessionsCard,
+    h('div', { class: 'row' }, h('h2', {}, 'Signed-in devices'), h('span', { class: 'spacer' }),
+      list.length > 1 ? h('button', { onclick: async () => {
+        if (!confirm('Sign out every other device? This one stays signed in.')) return;
+        try { await api('/api/sessions/revoke-others', { method: 'POST' }); viewProfile(); } catch (e) { showError(msg, e); }
+      } }, 'Sign out other devices') : null),
+    h('table', { class: 'list' }, h('tbody', {}, list.map((x) => h('tr', {},
+      h('td', {}, h('div', {}, x.device, x.current ? h('span', { class: 'badge ok', style: 'margin-left:.5rem' }, 'This device') : null),
+        h('div', { class: 'muted small' }, `Last active ${fmtWhen(x.lastSeenAt)} · signed in ${fmtWhen(x.createdAt)}${x.ip ? ` · ${x.ip}` : ''}`)),
+      h('td', { class: 'r' }, x.current ? null : h('button', { class: 'danger', onclick: async () => {
+        try { await api(`/api/sessions/${x.id}`, { method: 'DELETE' }); viewProfile(); } catch (e) { showError(msg, e); }
+      } }, 'Sign out')))))),
+    h('p', { class: 'muted small' }, 'Sessions end on their own after a week. Signing out here doesn’t sign you out of Authentik.'));
+  renderSessions(p.sessions);
+
+  const g = src.garmin;
+  const confirmBox = h('input', { type: 'text', placeholder: 'Type DELETE', autocomplete: 'off' });
+  const actionLabel = (a) => ({
+    login: 'Signed in', logout: 'Signed out', 'login.blocked': 'Sign-in blocked (account disabled)', 'settings.changed': 'Changed settings',
+    'garmin.connected': 'Connected Garmin', 'garmin.disconnected': 'Disconnected Garmin', 'apple.imported': 'Imported Apple Health',
+    'apple.deleted': 'Deleted Apple Health data', 'token.created': 'Created a Shortcut token', 'token.revoked': 'Revoked a Shortcut token',
+    'session.revoked': 'Signed out a device', 'admin.bootstrap': 'Became admin (first user)',
+  }[a] || a.replace(/^admin\./, 'Admin: ').replace(/_/g, ' '));
+
+  fill(wrap,
+    h('div', { class: 'card profile-head' },
+      h('div', { class: 'avatar', 'aria-hidden': 'true' }, initials),
+      h('div', {},
+        h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null),
+        h('div', { class: 'muted' }, u.email || ''),
+        h('div', { class: 'muted small' }, `${u.createdAt ? `Member since ${fmtDay(u.createdAt)} · ` : ''}last sign-in ${fmtWhen(u.lastLoginAt)}`)),
+      h('span', { class: 'spacer' }),
+      p.identityProvider ? h('a', { class: 'btn', href: `${p.identityProvider}/if/user/#/settings`, target: '_blank', rel: 'noopener' }, 'Name, email & password ↗') : null),
+    p.identityProvider ? h('p', { class: 'muted small' }, 'Your name, email, password and two-factor settings are managed in Authentik. They update here the next time you sign in.') : null,
+
+    h('div', { class: 'grid cols-2' },
+      h('div', { class: 'card stack' }, h('h2', {}, 'Preferences'),
+        h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'),
+          h('div', { class: 'row' }, nick, h('button', { onclick: () => save({ nickname: nick.value }) }, 'Save'))),
+        h('div', {}, h('div', { class: 'small muted' }, 'Units'),
+          radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' })),
+          radio('units', 'mi', st.units === 'mi', 'Miles, feet, lb', () => save({ units: 'mi' }))),
+        h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
+        h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
+      h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
+        h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
+        radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
+        radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Connections'),
+        h('div', { class: 'row' }, h('span', { class: 'badge garmin' }, 'Garmin'), h('span', { class: 'small' },
+          g.connected ? `${g.status === 'ok' ? 'Connected' : g.status === 'auth_error' ? 'Key rejected' : g.status} · last sync ${fmtWhen(g.last_sync_at)}` : 'Not connected')),
+        h('div', { class: 'row' }, h('span', { class: 'badge apple' }, 'Apple'), h('span', { class: 'small' },
+          src.activityRecords.apple || src.dailyRecords.apple ? `${src.activityRecords.apple || 0} workouts, ${src.dailyRecords.apple?.n || 0} daily values (latest ${src.dailyRecords.apple?.latest || '—'})` : 'No data yet')),
+        h('p', { class: 'small muted' }, `${src.merged} sessions recorded by both are counted once.`),
+        h('a', { class: 'btn', href: '/sync', onclick: nav }, 'Manage sync & Shortcut tokens')),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Your data'),
+        h('p', { class: 'small' }, 'Download everything stored about you as a JSON file.'),
+        h('a', { class: 'btn', href: '/api/export', download: 'ridgeline-export.json' }, 'Export my data'),
+        h('details', {}, h('summary', { class: 'small muted' }, 'Delete my account'),
+          h('div', { class: 'stack', style: 'margin-top:.75rem' },
+            h('p', { class: 'small' }, 'Removes your account, all synced data, your Garmin key, your tokens and your sessions from this server. It cannot be undone. Your Authentik account is not affected.'),
+            confirmBox,
+            h('button', { class: 'danger', onclick: async () => {
+              if (confirmBox.value !== 'DELETE') { showError(msg, new Error('Type DELETE in the box to confirm.')); return; }
+              try { await api('/api/account', { method: 'DELETE', body: { confirm: 'DELETE' } }); location.href = '/'; } catch (e) { showError(msg, e); }
+            } }, 'Delete account and data'))))),
+
+    sessionsCard,
+
+    h('div', { class: 'card stack' }, h('h2', {}, 'Recent account activity'),
+      p.activity.length ? h('table', { class: 'list' }, h('tbody', {}, p.activity.map((a) => h('tr', {},
+        h('td', {}, h('div', {}, actionLabel(a.action), a.byAdmin ? h('span', { class: 'muted small' }, ` · by admin ${a.byAdmin}`) : null),
+          a.detail ? h('div', { class: 'muted small' }, a.detail) : null),
+        h('td', { class: 'r muted small' }, fmtWhen(a.at), a.ip ? h('div', {}, a.ip) : null))))) : h('p', { class: 'muted' }, 'Nothing yet.')),
+
+    h('div', { class: 'row' }, h('button', { onclick: async () => {
+      try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }
+    } }, 'Sign out')),
+  );
+}
+
+function flash(where, text) {
+  where.replaceChildren(h('div', { class: 'notice' }, text));
+  setTimeout(() => { if (where.firstChild?.textContent === text) where.replaceChildren(); }, 3000);
+}
+
+// ---------- Admin ----------
+const fmtDay = (t) => new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const fmtAgo = (t) => { const s = Date.now() / 1000 - t; return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
+const fmtBytes = (b) => (b == null ? '—' : b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const fmtUptime = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m`);
+
+async function viewAdmin() {
+  if (!state.me.user.isAdmin) { shell(h('div', { class: 'card empty' }, h('h2', {}, 'Admins only'), h('p', { class: 'muted' }, 'Ask an admin if you need access.'))); return; }
+  const tab = new URLSearchParams(location.search).get('tab') || 'overview';
+  const tabs = [['overview', 'Overview'], ['people', 'People'], ['jobs', 'Jobs & backups'], ['audit', 'Audit log']];
+  const msg = h('div');
+  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  shell(h('div', {},
+    h('h1', {}, 'Admin'),
+    h('nav', { class: 'subtabs' }, tabs.map(([k, label]) => h('a', { href: `/admin?tab=${k}`, 'aria-current': k === tab ? 'page' : null, onclick: nav }, label))),
+    msg, body));
+  try {
+    if (tab === 'people') await adminPeople(body, msg);
+    else if (tab === 'jobs') await adminJobs(body, msg);
+    else if (tab === 'audit') await adminAudit(body);
+    else await adminOverview(body);
+  } catch (e) { showError(body, e); }
+}
+
+async function adminOverview(body) {
+  const o = await api('/api/admin/overview');
+  const c = o.counts;
+  const tile = (label, value, sub) => h('div', { class: 'card tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), sub ? h('div', { class: 'delta' }, sub) : null);
+  const backupAge = o.lastBackupAt ? (Date.now() / 1000 - o.lastBackupAt) / 3600 : null;
+  const gs = Object.fromEntries(o.garmin.map((x) => [x.status, x.n]));
+  const kv = (k, v) => h('tr', {}, h('td', { class: 'muted' }, k), h('td', {}, v));
+  fill(body,
+    h('div', { class: 'grid tiles' },
+      tile('Version', o.version, `Node ${o.node} · up ${fmtUptime(o.uptime_s)}`),
+      tile('People', c.users, c.disabled ? `${c.disabled} disabled` : `${c.sessions} active sessions`),
+      tile('Activities', c.activities.toLocaleString(), `${c.merged.toLocaleString()} merged from both sources`),
+      tile('Daily values', c.daily_values.toLocaleString(), `${c.source_records.toLocaleString()} source records`),
+      tile('Database', fmtBytes(o.dbBytes), o.disk ? `${fmtBytes(o.disk.free)} disk free` : null),
+      tile('Last backup', o.lastBackupAt ? fmtAgo(o.lastBackupAt) : 'Never', backupAge === null || backupAge > 48 ? '⚠ Make one under Jobs & backups' : `${fmtDay(o.lastBackupAt)} · ${o.backups.length} kept`)),
+    h('div', { class: 'grid cols-2' },
+      h('div', { class: 'card stack' }, h('h2', {}, 'Garmin'),
+        h('p', {}, `${(gs.ok || 0) + (gs.syncing || 0) + (gs.new || 0)} healthy · ${gs.error || 0} with errors · ${gs.auth_error || 0} with a rejected key`),
+        h('p', { class: 'muted small' }, o.garminSyncHours ? `Automatic sync every ${o.garminSyncHours} hour${o.garminSyncHours === 1 ? '' : 's'}.` : 'Automatic sync is off (GARMIN_SYNC_HOURS=0).'),
+        o.recentErrors.length ? h('table', { class: 'list' }, h('tbody', {}, o.recentErrors.map((e) => h('tr', {},
+          h('td', { class: 'small' }, h('div', {}, e.email), h('div', { class: 'muted' }, e.summary)),
+          h('td', { class: 'r muted small' }, fmtWhen(e.at)))))) : h('p', { class: 'muted small' }, 'No recent sync errors.')),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Configuration'),
+        h('table', { class: 'list small' }, h('tbody', {},
+          kv('Public URL', o.appUrl),
+          kv('Identity provider', o.issuer),
+          kv('Allowed groups', o.allowedGroups.join(', ') || 'Anyone Authentik lets in'),
+          kv('Admin groups', o.adminGroups.join(', ') || 'None (admins set in Ridgeline)'),
+          kv('Backups', o.backupHours ? `Every ${o.backupHours} h` : 'Off'),
+          kv('Memory', fmtBytes(o.memory_rss)))),
+        h('p', { class: 'muted small' }, 'Change settings with ', h('code', {}, 'ridgeline config'), ' in the container.'))));
+}
+
+async function adminPeople(body, msg) {
+  const { me, items } = await api('/api/admin/users');
+  const act = async (u, action, question) => {
+    if (question && !confirm(question)) return;
+    try { await api(`/api/admin/users/${u.id}`, { method: 'POST', body: { action } }); flash(msg, 'Done.'); adminPeople(body, msg); } catch (e) { showError(msg, e); }
+  };
+  const del = async (u) => {
+    const typed = prompt(`This deletes ${u.email || u.name} and ALL their data. Type their email (or DELETE) to confirm:`);
+    if (!typed) return;
+    try { await api(`/api/admin/users/${u.id}`, { method: 'DELETE', body: { confirm: typed } }); flash(msg, 'Deleted.'); adminPeople(body, msg); } catch (e) { showError(msg, e); }
+  };
+  fill(body,
+    h('p', { class: 'muted small' }, 'People appear here after their first sign-in through Authentik. Disabling someone signs them out and blocks sign-in; their data stays.'),
+    h('div', { class: 'card' }, h('table', { class: 'list' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', { class: 'hide-sm' }, 'Last seen'), h('th', { class: 'r hide-sm' }, 'Activities'), h('th', { class: 'hide-sm' }, 'Garmin'), h('th', { class: 'r' }, ''))),
+      h('tbody', {}, items.map((u) => {
+        const self = u.id === me;
+        const menu = h('select', { 'aria-label': `Actions for ${u.email}`, onchange: (e) => {
+          const v = e.target.value;
+          e.target.value = '';
+          if (v === 'sync') act(u, 'sync');
+          if (v === 'signout') act(u, 'signout', `Sign ${u.email} out everywhere?`);
+          if (v === 'disable') act(u, 'disable', `Disable ${u.email}? They will be signed out and can't sign in until enabled.`);
+          if (v === 'enable') act(u, 'enable');
+          if (v === 'make_admin') act(u, 'make_admin', `Make ${u.email} an admin?`);
+          if (v === 'remove_admin') act(u, 'remove_admin', `Remove admin rights from ${u.email}?`);
+          if (v === 'delete') del(u);
+        } },
+        h('option', { value: '' }, 'Actions…'),
+        u.garmin_status ? h('option', { value: 'sync' }, 'Sync Garmin now') : null,
+        self ? null : h('option', { value: 'signout' }, 'Sign out everywhere'),
+        self ? null : u.disabled ? h('option', { value: 'enable' }, 'Enable') : h('option', { value: 'disable' }, 'Disable'),
+        u.is_admin || u.admin_local ? (self || u.is_admin ? null : h('option', { value: 'remove_admin' }, 'Remove admin')) : h('option', { value: 'make_admin' }, 'Make admin'),
+        self ? null : h('option', { value: 'delete' }, 'Delete account…'));
+        return h('tr', {},
+          h('td', {},
+            h('div', {}, u.name || '—', self ? h('span', { class: 'muted small' }, ' (you)') : null),
+            h('div', { class: 'muted small' }, u.email || ''),
+            h('div', { class: 'row', style: 'gap:.3rem;margin-top:.2rem' },
+              u.is_admin ? h('span', { class: 'badge both', title: 'Through an Authentik group' }, 'Admin (group)') : u.admin_local ? h('span', { class: 'badge both' }, 'Admin') : null,
+              u.disabled ? h('span', { class: 'badge err' }, 'Disabled') : null,
+              u.running ? h('span', { class: 'badge garmin' }, 'Syncing') : null)),
+          h('td', { class: 'small hide-sm' }, fmtWhen(u.last_seen_at || u.last_login_at), h('div', { class: 'muted' }, `${u.sessions} session${u.sessions === 1 ? '' : 's'}`)),
+          h('td', { class: 'r hide-sm' }, u.activities.toLocaleString()),
+          h('td', { class: 'small hide-sm' }, u.garmin_status ? h('span', { class: `badge ${u.garmin_status === 'ok' ? 'ok' : u.garmin_status.includes('error') ? 'err' : 'garmin'}` }, u.garmin_status) : h('span', { class: 'muted' }, '—'),
+            u.apple_last_import ? h('div', { class: 'muted' }, `Apple ${fmtWhen(u.apple_last_import).split(',')[0]}`) : null),
+          h('td', { class: 'r' }, menu));
+      })))));
+}
+
+async function adminJobs(body, msg) {
+  const o = await api('/api/admin/overview');
+  const job = (key, title, text, question) => h('div', { class: 'job' },
+    h('div', {}, h('strong', {}, title), h('div', { class: 'muted small' }, text)),
+    h('button', { onclick: async (e) => {
+      if (question && !confirm(question)) return;
+      e.target.disabled = true;
+      try { const r = await api('/api/admin/jobs', { method: 'POST', body: { job: key } }); flash(msg, r.message); adminJobs(body, msg); } catch (err) { showError(msg, err); }
+      e.target.disabled = false;
+    } }, 'Run'));
+  const cmd = (c, what) => h('tr', {}, h('td', {}, h('code', {}, `ridgeline ${c}`)), h('td', { class: 'muted small' }, what));
+  fill(body,
+    h('div', { class: 'grid cols-2' },
+      h('div', { class: 'card stack' }, h('h2', {}, 'Jobs'),
+        job('sync_all', 'Sync everyone’s Garmin now', 'Runs in the background, one account at a time.'),
+        job('backup', 'Back up now', `Also runs automatically every ${o.backupHours || '—'} h; the newest ones are kept.`),
+        job('cleanup', 'Clean up expired sessions', 'Removes ended sessions and unfinished sign-ins.'),
+        job('recompute', 'Re-apply source priorities', 'Rebuilds every merged activity from its Garmin/Apple records. Safe to run any time.'),
+        job('integrity', 'Check the database', 'SQLite integrity check.'),
+        job('vacuum', 'Compact the database', 'Reclaims space after deletions. Briefly blocks writes.', 'Compact the database now?')),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Backups'),
+        o.backups.length ? h('table', { class: 'list small' }, h('tbody', {}, o.backups.map((b) => h('tr', {},
+          h('td', { class: 'nowrap' }, h('code', {}, b.file)), h('td', { class: 'r nowrap' }, fmtBytes(b.size)), h('td', { class: 'r muted nowrap' }, fmtAgo(b.at)))))) : h('p', { class: 'muted' }, 'No backups yet.'),
+        h('p', { class: 'muted small' }, 'Stored inside the container in /var/lib/ridgeline/backups. To restore, run ', h('code', {}, 'ridgeline restore FILE'), ' in the container. Also add the container to a Proxmox backup job.'))),
+    h('div', { class: 'card stack' }, h('h2', {}, 'Command line'),
+      h('p', { class: 'small' }, 'Inside the container (', h('code', {}, 'pct enter <CTID>'), '), or from the Proxmox host with ', h('code', {}, 'pct exec <CTID> -- /usr/local/bin/ridgeline …'), ':'),
+      h('table', { class: 'list' }, h('tbody', {},
+        cmd('status', 'Is it running? Users, Garmin syncs, last backup'),
+        cmd('logs -f', 'Follow the log'),
+        cmd('check', 'Settings, database, encryption key and backups'),
+        cmd('users', 'Everyone with role and status'),
+        cmd('make-admin EMAIL', 'Give admin rights (also: remove-admin)'),
+        cmd('disable EMAIL', 'Block sign-in, keep data (also: enable)'),
+        cmd('signout EMAIL|--all', 'End sessions'),
+        cmd('sync [EMAIL|--all]', 'Garmin sync now'),
+        cmd('backup · backups · restore FILE', 'Backups'),
+        cmd('audit [N]', 'Last N audit entries'),
+        cmd('show-key', 'Print SECRET_KEY to store offline'),
+        cmd('config', 'Edit settings, then restart'),
+        cmd('restart', 'Restart the app')))));
+}
+
+async function adminAudit(body) {
+  const params = new URLSearchParams(location.search);
+  const page = Number(params.get('page')) || 1;
+  const user = params.get('user') || '';
+  const action = params.get('action') || '';
+  const [r, people] = await Promise.all([
+    api(`/api/admin/audit?page=${page}&user=${encodeURIComponent(user)}&action=${encodeURIComponent(action)}`),
+    api('/api/admin/users'),
+  ]);
+  const who = h('select', { 'aria-label': 'Person' }, h('option', { value: '' }, 'Everyone'), people.items.map((u) => h('option', { value: u.id, selected: String(u.id) === user }, u.email || u.name)));
+  const kind = h('select', { 'aria-label': 'Action' }, [['', 'All actions'], ['login', 'Sign-ins'], ['admin', 'Admin actions'], ['garmin', 'Garmin'], ['apple', 'Apple Health'], ['token', 'Tokens'], ['session', 'Sessions'], ['settings', 'Settings'], ['account', 'Account deletions']]
+    .map(([v, l]) => h('option', { value: v, selected: v === action }, l)));
+  const link = (pg) => `/admin?tab=audit&page=${pg}&user=${who.value}&action=${kind.value}`;
+  const apply = () => go(link(1));
+  who.onchange = apply;
+  kind.onchange = apply;
+  fill(body,
+    h('div', { class: 'row' }, who, kind),
+    h('div', { class: 'card' }, r.items.length ? h('table', { class: 'list small' },
+      h('thead', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'Action'), h('th', {}, 'Person'), h('th', { class: 'hide-sm' }, 'Detail'), h('th', { class: 'hide-sm' }, 'IP'))),
+      h('tbody', {}, r.items.map((a) => h('tr', { class: /failed|denied|blocked|deleted/.test(a.action) ? 'warn-row' : null },
+        h('td', { class: 'nowrap' }, fmtWhen(a.at)),
+        h('td', {}, h('code', {}, a.action)),
+        h('td', {}, a.user_email || a.user_name || '—', a.actor_id && a.actor_id !== a.user_id && a.actor_name ? h('div', { class: 'muted' }, `by ${a.actor_name}`) : null),
+        h('td', { class: 'hide-sm' }, a.detail || ''),
+        h('td', { class: 'hide-sm muted' }, a.ip || ''))))) : h('p', { class: 'muted' }, 'No entries.')),
+    h('div', { class: 'row' },
+      page > 1 ? h('a', { class: 'btn', href: link(page - 1), onclick: nav }, '← Newer') : null,
+      r.more ? h('a', { class: 'btn', href: link(page + 1), onclick: nav }, 'Older →') : null));
 }
 
 async function viewWrapped() {
@@ -530,7 +786,8 @@ function render() {
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/sync') return viewSync();
-  if (state.route === '/settings') return viewSettings();
+  if (state.route === '/settings' || state.route === '/profile') return viewProfile();
+  if (state.route === '/admin') return viewAdmin();
   return viewDashboard();
 }
 

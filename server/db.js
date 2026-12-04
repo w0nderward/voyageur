@@ -105,6 +105,24 @@ const MIGRATIONS = [
   );
   CREATE INDEX sync_log_user ON sync_log(user_id, at);
   `,
+  `
+  ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN admin_local INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE sessions ADD COLUMN user_agent TEXT;
+  ALTER TABLE sessions ADD COLUMN ip TEXT;
+  CREATE TABLE audit_log (
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    user_id INTEGER,
+    actor_id INTEGER,
+    action TEXT NOT NULL,
+    detail TEXT,
+    ip TEXT
+  );
+  CREATE INDEX audit_at ON audit_log(at);
+  CREATE INDEX audit_user ON audit_log(user_id, at);
+  CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(dataDir) {

@@ -11,6 +11,9 @@ import { createGarminClient, createGarminSync } from './garmin.js';
 import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped } from './wrapped.js';
+import { createAudit } from './audit.js';
+import { backupNow, listBackups } from './backup.js';
+import { statfsSync } from 'node:fs';
 import {
   HttpError, RateLimiter, clientIp, readJson, securityHeaders, makeSealer, randomToken, sha256,
 } from './security.js';
@@ -20,7 +23,9 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
-const SPA_ROUTES = new Set(['/', '/activities', '/sync', '/settings', '/wrapped']);
+const SPA_ROUTES = new Set(['/', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped']);
+export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+const STARTED = Date.now();
 
 function makeLogger(level) {
   const order = { debug: 0, info: 1, warn: 2, error: 3 };
@@ -44,7 +49,8 @@ function loadStatic(dir) {
 }
 
 export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir) } = {}) {
-  const auth = createAuth(cfg, db, log);
+  const audit = createAudit(db);
+  const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
   const sealer = makeSealer(cfg.secretKey);
   const garmin = createGarminClient(cfg, log);
@@ -79,6 +85,32 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     exportSources: db.prepare('SELECT activity_id, source, external_id, data FROM activity_sources WHERE user_id = ?'),
     exportDaily: db.prepare('SELECT date, metric, source, value FROM daily_values WHERE user_id = ? ORDER BY date'),
     log: db.prepare('INSERT INTO sync_log (user_id, source, at, ok, summary) VALUES (?,?,?,?,?)'),
+    mySessions: db.prepare('SELECT id_hash, created_at, last_seen_at, expires_at, user_agent, ip FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC'),
+    delMySession: db.prepare('DELETE FROM sessions WHERE user_id = ? AND substr(id_hash, 1, 16) = ? AND id_hash != ?'),
+    delOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?'),
+    delAllSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+    userRow: db.prepare('SELECT id, email, name, is_admin, admin_local, disabled, created_at, last_login_at FROM users WHERE id = ?'),
+    adminUsers: db.prepare(`SELECT u.id, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.created_at, u.last_login_at,
+        (SELECT COUNT(*) FROM activities a WHERE a.user_id = u.id) AS activities,
+        (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions,
+        (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen_at,
+        g.status AS garmin_status, g.last_sync_at AS garmin_last_sync,
+        (SELECT MAX(at) FROM sync_log l WHERE l.user_id = u.id AND l.source = 'apple') AS apple_last_import
+      FROM users u LEFT JOIN garmin_accounts g ON g.user_id = u.id ORDER BY u.created_at`),
+    setDisabled: db.prepare('UPDATE users SET disabled = ? WHERE id = ?'),
+    setAdminLocal: db.prepare('UPDATE users SET admin_local = ? WHERE id = ?'),
+    counts: db.prepare(`SELECT (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM users WHERE disabled = 1) disabled,
+      (SELECT COUNT(*) FROM activities) activities, (SELECT COUNT(*) FROM activity_sources) source_records,
+      (SELECT COUNT(*) FROM activities WHERE sources LIKE '%,%') merged, (SELECT COUNT(*) FROM daily_values) daily_values,
+      (SELECT COUNT(*) FROM sessions WHERE expires_at > ?) sessions, (SELECT COUNT(*) FROM api_tokens) tokens`),
+    garminStatus: db.prepare('SELECT status, COUNT(*) n, MAX(last_sync_at) last FROM garmin_accounts GROUP BY status'),
+    garminAll: db.prepare("SELECT user_id FROM garmin_accounts WHERE status != 'auth_error'"),
+    recentErrors: db.prepare('SELECT l.at, l.source, l.summary, u.email FROM sync_log l JOIN users u ON u.id = l.user_id WHERE l.ok = 0 ORDER BY l.at DESC LIMIT 10'),
+    expiredSessions: db.prepare('DELETE FROM sessions WHERE expires_at < ?'),
+    expiredFlows: db.prepare('DELETE FROM login_flows WHERE expires_at < ?'),
+    allUserIds: db.prepare('SELECT id FROM users'),
+    metaGet: db.prepare('SELECT v FROM meta WHERE k = ?'),
+    metaSet: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
   };
 
   const settingsOf = (userId) => {
@@ -86,6 +118,62 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const priorityFor = (userId) => priorityOf(settingsOf(userId));
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
+
+  const runBackup = (actor = null) => {
+    const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
+    q.metaSet.run('last_backup_at', String(now()));
+    audit.log('admin.backup', { actor, detail: `${r.file} (${Math.round(r.size / 1024)} KB)` });
+    return r;
+  };
+  function startBackups() {
+    if (cfg.dataDir === ':memory:' || !cfg.backupHours) return;
+    const tick = () => {
+      const last = Number(q.metaGet.get('last_backup_at')?.v || 0);
+      if (now() - last >= cfg.backupHours * 3600) {
+        try { runBackup(); log.info('automatic backup done'); } catch (e) { log.error('automatic backup failed', e.message); }
+      }
+    };
+    setTimeout(tick, 60_000).unref();
+    setInterval(tick, 3600_000).unref();
+  }
+
+  function overview() {
+    let dbBytes = 0;
+    for (const f of ['ridgeline.db', 'ridgeline.db-wal']) {
+      try { dbBytes += statSync(join(cfg.dataDir, f)).size; } catch { /* none */ }
+    }
+    let disk = null;
+    try {
+      const st = statfsSync(cfg.dataDir === ':memory:' ? '/' : cfg.dataDir);
+      disk = { free: st.bavail * st.bsize, total: st.blocks * st.bsize };
+    } catch { /* unsupported */ }
+    return {
+      version: VERSION,
+      node: process.version,
+      uptime_s: Math.floor((Date.now() - STARTED) / 1000),
+      appUrl: cfg.appUrl,
+      issuer: cfg.devAuth ? 'dev login' : cfg.oidc.issuer,
+      allowedGroups: cfg.oidc.allowedGroups,
+      adminGroups: cfg.oidc.adminGroups,
+      garminSyncHours: cfg.garminSyncHours,
+      backupHours: cfg.backupHours,
+      dbBytes,
+      disk,
+      memory_rss: process.memoryUsage().rss,
+      counts: q.counts.get(now()),
+      garmin: q.garminStatus.all(),
+      lastBackupAt: Number(q.metaGet.get('last_backup_at')?.v || 0) || null,
+      backups: cfg.dataDir === ':memory:' ? [] : listBackups(cfg.dataDir).map(({ file, size, at }) => ({ file, size, at })),
+      recentErrors: q.recentErrors.all(),
+    };
+  }
+
+  const describeUA = (ua) => {
+    if (!ua) return 'Unknown device';
+    const os = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac OS X/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Device';
+    const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+    return `${br} on ${os}`;
+  };
 
   const limits = {
     global: new RateLimiter(600, 60_000),
@@ -111,6 +199,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (!s) throw new HttpError(401, 'Not signed in');
     return s;
   };
+  const requireAdmin = (req, { mutate = false } = {}) => {
+    const s = requireSession(req);
+    if (!s.isAdmin) throw new HttpError(403, 'Admins only');
+    if (mutate) auth.requireCsrf(req, s);
+    return s;
+  };
   const mutating = (req) => {
     const s = requireSession(req);
     auth.requireCsrf(req, s);
@@ -132,7 +226,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, {
         user: { name: s.name, email: s.email, isAdmin: s.isAdmin },
         csrf: s.csrf,
-        settings: { units: s.settings.units === 'mi' ? 'mi' : 'km', priority: priorityOf(s.settings) },
+        settings: {
+          units: s.settings.units === 'mi' ? 'mi' : 'km',
+          priority: priorityOf(s.settings),
+          nickname: s.settings.nickname || '',
+          storyBody: s.settings.storyBody !== false,
+          weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
+        },
         years: q.years.all(s.userId).map((r) => Number(r.y)),
       });
     }
@@ -145,6 +245,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (!['km', 'mi'].includes(b.units)) throw new HttpError(400, 'units must be km or mi');
         next.units = b.units;
       }
+      if (b.nickname !== undefined) {
+        if (typeof b.nickname !== 'string' || b.nickname.length > 40) throw new HttpError(400, 'Nickname must be text up to 40 characters');
+        next.nickname = b.nickname.replace(/[\u0000-\u001f]/g, '').trim();
+      }
+      if (b.storyBody !== undefined) {
+        if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
+        next.storyBody = b.storyBody;
+      }
       let reprioritise = false;
       if (b.priority !== undefined) {
         if (!Array.isArray(b.priority) || b.priority.length !== SOURCES.length || !SOURCES.every((x) => b.priority.includes(x))) {
@@ -154,6 +262,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         next.priority = b.priority;
       }
       q.saveSettings.run(JSON.stringify(next), s.userId);
+      audit.log('settings.changed', { user: s.userId, detail: Object.keys(b).join(', '), ip });
       if (reprioritise) store.recomputeAll(s.userId, priorityOf(next));
       return send(res, 200, { ok: true });
     }
@@ -174,7 +283,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
-      return send(res, 200, { name: s.name, ...buildWrapped({ year, today: isoToday(), activities, prevActivities, daily }) });
+      const w = buildWrapped({ year, today: isoToday(), activities, prevActivities, daily });
+      if (s.settings.storyBody === false && w.body) w.body = {};
+      return send(res, 200, { name: s.settings.nickname || s.name, ...w });
     }
 
     if (p === '/api/activities' && m === 'GET') {
@@ -210,6 +321,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         throw new HttpError(400, `Garmin did not accept this key: ${e.message}`);
       }
       q.garminUpsert.run(s.userId, sealer.seal(key, `garmin:${s.userId}`), now());
+      audit.log('garmin.connected', { user: s.userId, ip });
       sync.syncUser(s.userId, { full: true });
       return send(res, 200, { ok: true, message: 'Key saved. The first sync has started and can take several minutes.' });
     }
@@ -218,7 +330,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       q.garminDelete.run(s.userId);
       garmin.forget(s.userId);
-      if (url.searchParams.get('purge') === '1') store.deleteSource(s.userId, 'garmin', priorityOf(s.settings));
+      const purge = url.searchParams.get('purge') === '1';
+      if (purge) store.deleteSource(s.userId, 'garmin', priorityOf(s.settings));
+      audit.log('garmin.disconnected', { user: s.userId, detail: purge ? 'and deleted Garmin data' : null, ip });
       return send(res, 200, { ok: true });
     }
 
@@ -236,6 +350,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const body = await readJson(req, 8 * 1024 * 1024);
       const norm = normalizeApplePayload(body);
       const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm);
+      if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
       if (body.final === true) q.log.run(s.userId, 'apple', now(), 1, String(body.summary || 'Apple Health export imported').slice(0, 300));
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }
@@ -243,6 +358,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/apple' && m === 'DELETE') {
       const s = mutating(req);
       store.deleteSource(s.userId, 'apple', priorityOf(s.settings));
+      audit.log('apple.deleted', { user: s.userId, ip });
       return send(res, 200, { ok: true });
     }
 
@@ -271,12 +387,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (q.tokenCount.get(s.userId).n >= 10) throw new HttpError(400, 'You already have 10 tokens. Revoke one first.');
       const token = `rl_${randomToken(32)}`;
       const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now()).id;
+      audit.log('token.created', { user: s.userId, detail: label, ip });
       return send(res, 201, { id, token, label });
     }
     const tm = p.match(/^\/api\/tokens\/(\d{1,12})$/);
     if (tm && m === 'DELETE') {
       const s = mutating(req);
-      q.delToken.run(Number(tm[1]), s.userId);
+      if (q.delToken.run(Number(tm[1]), s.userId).changes) audit.log('token.revoked', { user: s.userId, detail: `#${tm[1]}`, ip });
       return send(res, 200, { ok: true });
     }
 
@@ -293,8 +410,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/account' && m === 'DELETE') {
       const s = mutating(req);
+      const b = await readJson(req, 1024).catch(() => ({}));
+      if (b.confirm !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm');
       garmin.forget(s.userId);
       q.deleteUser.run(s.userId);
+      audit.log('account.deleted', { actor: null, detail: `${s.email || s.name || 'user'} deleted their own account`, ip });
       await auth.logout(null, res);
       return send(res, 200, { ok: true });
     }
@@ -302,8 +422,125 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/auth/logout' && m === 'POST') {
       const s = auth.session(req);
       if (s) auth.requireCsrf(req, s);
-      const redirect = await auth.logout(s, res);
+      const redirect = await auth.logout(s, res, ip);
       return send(res, 200, { redirect });
+    }
+
+    // ----- profile -----
+    if (p === '/api/profile' && m === 'GET') {
+      const s = requireSession(req);
+      const u = q.userRow.get(s.userId);
+      return send(res, 200, {
+        user: { name: u.name, email: u.email, createdAt: u.created_at, lastLoginAt: u.last_login_at, isAdmin: s.isAdmin, adminVia: s.adminVia },
+        identityProvider: cfg.devAuth ? null : new URL(cfg.oidc.issuer).origin,
+        sessions: q.mySessions.all(s.userId, now()).map((r) => ({
+          id: r.id_hash.slice(0, 16), current: r.id_hash === s.idHash, device: describeUA(r.user_agent), ip: r.ip,
+          createdAt: r.created_at, lastSeenAt: r.last_seen_at, expiresAt: r.expires_at,
+        })),
+        activity: audit.list({ userId: s.userId, limit: 25 }).map((a) => ({ at: a.at, action: a.action, detail: a.detail, ip: a.ip, byAdmin: a.actor_id && a.actor_id !== s.userId ? a.actor_name : null })),
+      });
+    }
+    const sm = p.match(/^\/api\/sessions\/([0-9a-f]{16})$/);
+    if (sm && m === 'DELETE') {
+      const s = mutating(req);
+      if (q.delMySession.run(s.userId, sm[1], s.idHash).changes) audit.log('session.revoked', { user: s.userId, ip });
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/sessions/revoke-others' && m === 'POST') {
+      const s = mutating(req);
+      const n = q.delOtherSessions.run(s.userId, s.idHash).changes;
+      audit.log('session.revoked', { user: s.userId, detail: `signed out ${n} other device(s)`, ip });
+      return send(res, 200, { ok: true, revoked: n });
+    }
+
+    // ----- admin -----
+    if (p === '/api/admin/overview' && m === 'GET') {
+      requireAdmin(req);
+      return send(res, 200, overview());
+    }
+    if (p === '/api/admin/users' && m === 'GET') {
+      const s = requireAdmin(req);
+      return send(res, 200, { me: s.userId, items: q.adminUsers.all(now()).map((u) => ({ ...u, running: sync.isRunning(u.id) })) });
+    }
+    const um = p.match(/^\/api\/admin\/users\/(\d{1,12})$/);
+    if (um && (m === 'POST' || m === 'DELETE')) {
+      const s = requireAdmin(req, { mutate: true });
+      const target = q.userRow.get(Number(um[1]));
+      if (!target) throw new HttpError(404, 'No such user');
+      const who = target.email || target.name || `#${target.id}`;
+      const self = target.id === s.userId;
+      if (m === 'DELETE') {
+        const b = await readJson(req, 1024);
+        if (self) throw new HttpError(400, 'Use your profile to delete your own account');
+        if (b.confirm !== target.email && b.confirm !== 'DELETE') throw new HttpError(400, 'Confirmation did not match');
+        garmin.forget(target.id);
+        q.deleteUser.run(target.id);
+        audit.log('admin.user_deleted', { actor: s.userId, detail: who, ip });
+        return send(res, 200, { ok: true });
+      }
+      const { action } = await readJson(req, 1024);
+      switch (action) {
+        case 'disable':
+          if (self) throw new HttpError(400, 'You cannot disable yourself');
+          q.setDisabled.run(1, target.id);
+          q.delAllSessions.run(target.id);
+          break;
+        case 'enable': q.setDisabled.run(0, target.id); break;
+        case 'signout':
+          if (self) throw new HttpError(400, 'Use "Sign out other devices" on your profile');
+          q.delAllSessions.run(target.id);
+          break;
+        case 'make_admin': q.setAdminLocal.run(1, target.id); break;
+        case 'remove_admin':
+          if (self) throw new HttpError(400, 'You cannot remove your own admin rights');
+          if (target.is_admin) throw new HttpError(400, 'This person is an admin through their Authentik group. Change it in Authentik.');
+          q.setAdminLocal.run(0, target.id);
+          break;
+        case 'sync':
+          if (!q.garminAcct.get(target.id)) throw new HttpError(400, 'This person has not connected Garmin');
+          sync.syncUser(target.id);
+          break;
+        default: throw new HttpError(400, 'Unknown action');
+      }
+      audit.log(`admin.${action}`, { user: target.id, actor: s.userId, detail: who, ip });
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/admin/jobs' && m === 'POST') {
+      const s = requireAdmin(req, { mutate: true });
+      const { job } = await readJson(req, 1024);
+      let result;
+      if (job === 'sync_all') {
+        const ids = q.garminAll.all().map((r) => r.user_id);
+        (async () => { for (const id of ids) await sync.syncUser(id); })();
+        result = `Garmin sync started for ${ids.length} account(s)`;
+      } else if (job === 'backup') {
+        let r;
+        try { r = runBackup(s.userId); } catch (e) { throw new HttpError(400, `Backup failed: ${e.message}`); }
+        return send(res, 200, { ok: true, message: `Backup saved: ${r.file}` });
+      } else if (job === 'cleanup') {
+        const n1 = q.expiredSessions.run(now()).changes;
+        const n2 = q.expiredFlows.run(now()).changes;
+        result = `Removed ${n1} expired session(s) and ${n2} unfinished sign-in(s)`;
+      } else if (job === 'recompute') {
+        for (const { id } of q.allUserIds.all()) store.recomputeAll(id, priorityFor(id));
+        result = 'Re-applied source priorities to every activity';
+      } else if (job === 'vacuum') {
+        db.exec('VACUUM');
+        result = 'Database compacted';
+      } else if (job === 'integrity') {
+        const r = db.prepare('PRAGMA integrity_check').all().map((x) => x.integrity_check).join('; ');
+        result = `Integrity check: ${r}`;
+      } else throw new HttpError(400, 'Unknown job');
+      audit.log(`admin.job.${job}`, { actor: s.userId, detail: result, ip });
+      return send(res, 200, { ok: true, message: result });
+    }
+    if (p === '/api/admin/audit' && m === 'GET') {
+      requireAdmin(req);
+      const page = Math.max(1, Math.min(10000, Number(url.searchParams.get('page')) || 1));
+      const userId = Number(url.searchParams.get('user')) || null;
+      const action = (url.searchParams.get('action') || '').slice(0, 40);
+      const rows = audit.list({ userId, action, limit: 101, offset: (page - 1) * 100 });
+      return send(res, 200, { items: rows.slice(0, 100), more: rows.length > 100, page });
     }
 
     throw new HttpError(404, 'Not found');
@@ -350,7 +587,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   }
 
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
-  return { server, db, sync, store, close: () => { server.close(); db.close(); } };
+  return { server, db, sync, store, audit, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -363,6 +600,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const app = createApp(cfg);
   app.sync.startScheduler();
+  app.startBackups();
   app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Ridgeline listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop);

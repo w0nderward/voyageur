@@ -2,7 +2,7 @@
 // state + nonce, ID-token signature verification against the provider's JWKS,
 // optional group allow-list, and server-side sessions.
 import { createPublicKey, verify as cryptoVerify, createHmac, constants } from 'node:crypto';
-import { randomToken, sha256, safeEqual, cookie, parseCookies, HttpError } from './security.js';
+import { randomToken, sha256, safeEqual, cookie, parseCookies, HttpError, clientIp } from './security.js';
 import { now, tx } from './db.js';
 
 const FLOW_TTL = 600;
@@ -71,7 +71,7 @@ export function verifyJwt(token, { keys, hmacSecret, issuer, clientId, nonce, cl
   return payload;
 }
 
-export function createAuth(cfg, db, log) {
+export function createAuth(cfg, db, log, audit) {
   const secure = cfg.secure;
   const SESSION_COOKIE = secure ? '__Host-ridgeline' : 'ridgeline';
   const FLOW_COOKIE = secure ? '__Host-ridgeline-flow' : 'ridgeline-flow';
@@ -110,10 +110,12 @@ export function createAuth(cfg, db, log) {
     gcFlows: db.prepare('DELETE FROM login_flows WHERE expires_at < ?'),
     upsertUser: db.prepare(`INSERT INTO users (iss, sub, email, name, is_admin, created_at, last_login_at) VALUES (?,?,?,?,?,?,?)
       ON CONFLICT(iss, sub) DO UPDATE SET email=excluded.email, name=excluded.name, is_admin=excluded.is_admin, last_login_at=excluded.last_login_at
-      RETURNING id`),
-    insertSession: db.prepare('INSERT INTO sessions (id_hash, user_id, csrf, id_token, created_at, expires_at, last_seen_at) VALUES (?,?,?,?,?,?,?)'),
-    getSession: db.prepare(`SELECT s.id_hash, s.user_id, s.csrf, s.expires_at, s.last_seen_at, s.id_token, u.email, u.name, u.is_admin, u.settings
+      RETURNING id, disabled`),
+    insertSession: db.prepare('INSERT INTO sessions (id_hash, user_id, csrf, id_token, created_at, expires_at, last_seen_at, user_agent, ip) VALUES (?,?,?,?,?,?,?,?,?)'),
+    getSession: db.prepare(`SELECT s.id_hash, s.user_id, s.csrf, s.expires_at, s.last_seen_at, s.id_token, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.settings, u.created_at
       FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`),
+    anyAdmin: db.prepare('SELECT 1 FROM users WHERE (is_admin = 1 OR admin_local = 1) AND disabled = 0 LIMIT 1'),
+    makeLocalAdmin: db.prepare('UPDATE users SET admin_local = 1 WHERE id = ?'),
     touch: db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?'),
     delSession: db.prepare('DELETE FROM sessions WHERE id_hash = ? RETURNING id_token'),
     gcSessions: db.prepare('DELETE FROM sessions WHERE expires_at < ?'),
@@ -125,16 +127,24 @@ export function createAuth(cfg, db, log) {
     stmt.gcSessions.run(t);
   }, 3600_000).unref();
 
-  function startSession(res, userId, idToken) {
+  function startSession(req, res, userId, idToken) {
     const sid = randomToken(32);
     const t = now();
     const ttl = cfg.sessionHours * 3600;
-    stmt.insertSession.run(sha256(sid), userId, randomToken(24), idToken || null, t, t + ttl, t);
+    const ua = String(req.headers['user-agent'] || '').slice(0, 300);
+    stmt.insertSession.run(sha256(sid), userId, randomToken(24), idToken || null, t, t + ttl, t, ua, clientIp(req, cfg.trustProxy));
     res.appendHeader('Set-Cookie', cookie(SESSION_COOKIE, sid, { maxAge: ttl, secure }));
   }
 
   function upsertUser(iss, sub, email, name, isAdmin) {
-    return stmt.upsertUser.get(iss, sub, email || null, name || null, isAdmin ? 1 : 0, now(), now()).id;
+    return stmt.upsertUser.get(iss, sub, email || null, name || null, isAdmin ? 1 : 0, now(), now());
+  }
+  // The very first person to sign in becomes admin when no Authentik admin group is configured.
+  function bootstrapAdmin(uid, ip) {
+    if (!stmt.anyAdmin.get()) {
+      stmt.makeLocalAdmin.run(uid);
+      audit.log('admin.bootstrap', { user: uid, detail: 'First sign-in on a server with no admin: made admin', ip });
+    }
   }
 
   return {
@@ -147,20 +157,25 @@ export function createAuth(cfg, db, log) {
       const s = stmt.getSession.get(id);
       if (!s) return null;
       const t = now();
-      if (s.expires_at < t) {
+      if (s.expires_at < t || s.disabled) {
         stmt.delSession.run(id);
         return null;
       }
       if (t - s.last_seen_at > 300) stmt.touch.run(t, id);
       let settings = {};
       try { settings = JSON.parse(s.settings); } catch { /* default */ }
-      return { idHash: id, userId: s.user_id, csrf: s.csrf, email: s.email, name: s.name, isAdmin: !!s.is_admin, settings, idToken: s.id_token };
+      return {
+        idHash: id, userId: s.user_id, csrf: s.csrf, email: s.email, name: s.name, isAdmin: !!(s.is_admin || s.admin_local),
+        adminVia: s.is_admin ? 'group' : s.admin_local ? 'local' : null, settings, idToken: s.id_token, createdAt: s.created_at,
+      };
     },
 
     async login(req, res) {
       if (cfg.devAuth) {
-        const uid = upsertUser('dev', 'dev-user', 'dev@localhost', 'Dev User', true);
-        startSession(res, uid, null);
+        const u = upsertUser('dev', 'dev-user', 'dev@localhost', 'Dev User', false);
+        bootstrapAdmin(u.id, clientIp(req, cfg.trustProxy));
+        audit.log('login', { user: u.id, detail: 'dev login', ip: clientIp(req, cfg.trustProxy) });
+        startSession(req, res, u.id, null);
         res.writeHead(302, { Location: '/' }).end();
         return;
       }
@@ -236,6 +251,7 @@ export function createAuth(cfg, db, log) {
         }
       } catch (e) {
         log.warn('id token rejected:', e.message);
+        audit.log('login.failed', { detail: `ID token rejected: ${e.message}`, ip: clientIp(req, cfg.trustProxy) });
         return fail(401, 'The sign-in response could not be verified.');
       }
 
@@ -251,19 +267,28 @@ export function createAuth(cfg, db, log) {
       const groups = [].concat(claims.groups || [], info.groups || []).map(String);
       if (cfg.oidc.allowedGroups.length && !groups.some((g) => cfg.oidc.allowedGroups.includes(g))) {
         log.info(`login denied for sub=${claims.sub}: not in allowed groups`);
+        audit.log('login.denied', { detail: `${claims.email || claims.sub}: not in allowed groups`, ip: clientIp(req, cfg.trustProxy) });
         return fail(403, 'Your account is not allowed to use this app. Ask the admin to add you to the right group in Authentik.');
       }
       const isAdmin = groups.some((g) => cfg.oidc.adminGroups.includes(g));
-      const uid = upsertUser(claims.iss, claims.sub, info.email || claims.email, info.name || claims.name || claims.preferred_username, isAdmin);
+      const ip = clientIp(req, cfg.trustProxy);
+      const u = upsertUser(claims.iss, claims.sub, info.email || claims.email, info.name || claims.name || claims.preferred_username, isAdmin);
+      if (u.disabled) {
+        audit.log('login.blocked', { user: u.id, detail: 'account disabled by an admin', ip });
+        return fail(403, 'Your account has been disabled on this server. Ask the admin to turn it back on.');
+      }
+      bootstrapAdmin(u.id, ip);
+      audit.log('login', { user: u.id, ip });
       res.appendHeader('Set-Cookie', clearFlow);
-      startSession(res, uid, tok.id_token);
+      startSession(req, res, u.id, tok.id_token);
       res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }).end();
     },
 
-    async logout(session, res) {
+    async logout(session, res, ip) {
       let redirect = '/';
       if (session) {
         const row = stmt.delSession.get(session.idHash);
+        audit.log('logout', { user: session.userId, ip });
         if (!cfg.devAuth) {
           try {
             const m = await discovery();

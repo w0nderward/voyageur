@@ -47,6 +47,7 @@ ask RL_OIDC_CLIENT_ID "Authentik client ID"
 read -r -s -p "Authentik client secret: " RL_OIDC_CLIENT_SECRET; echo
 [[ -n "$RL_OIDC_CLIENT_SECRET" && "$RL_OIDC_CLIENT_SECRET" != *'"'* ]] || die "invalid client secret"
 ask RL_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = no extra check)" ""
+ask RL_OIDC_ADMIN_GROUPS "Authentik group(s) for Ridgeline admins (empty = first person to sign in becomes admin)" ""
 ask RL_PORT "Port inside the container" "3000"
 
 say "Finding a Debian container template"
@@ -94,6 +95,7 @@ RL_OIDC_ISSUER="$RL_OIDC_ISSUER"
 RL_OIDC_CLIENT_ID="$RL_OIDC_CLIENT_ID"
 RL_OIDC_CLIENT_SECRET="$RL_OIDC_CLIENT_SECRET"
 RL_OIDC_ALLOWED_GROUPS="$RL_OIDC_ALLOWED_GROUPS"
+RL_OIDC_ADMIN_GROUPS="$RL_OIDC_ADMIN_GROUPS"
 RL_PORT="$RL_PORT"
 EOF
 pct push "$CTID" "$TMP/ridgeline.tgz" /root/ridgeline.tgz
@@ -105,11 +107,20 @@ pct exec "$CTID" -- env RL_CONFIG_FILE=/root/ridgeline-settings.env bash /root/r
 pct exec "$CTID" -- rm -f /root/ridgeline-settings.env
 
 IP=$(pct exec "$CTID" -- hostname -I | awk '{print $1}')
+pct exec "$CTID" -- /usr/local/bin/ridgeline version >/dev/null || die "the ridgeline command is not working in the container"
 cat <<EOF
 
-Done. Container $CTID is running Ridgeline at http://${IP}:${RL_PORT}
-Proxy ${RL_APP_URL} to it with TLS, and set the Authentik redirect URI to ${RL_APP_URL}/auth/callback
+  ------------------------------------------------------------------
+  Container $CTID is running Ridgeline at http://${IP}:${RL_PORT}
+  Proxy ${RL_APP_URL} to it with TLS; Authentik redirect URI: ${RL_APP_URL}/auth/callback
 
-Tip: back the container up with Proxmox (Datacenter > Backup). The data lives in /var/lib/ridgeline
-and the encryption key in /etc/ridgeline/ridgeline.env, both inside the container.
+  Useful commands on this Proxmox host:
+    pct exec $CTID -- /usr/local/bin/ridgeline status      is it running? last backup?
+    pct exec $CTID -- /usr/local/bin/ridgeline show-key    the encryption key - save a copy offline now!
+    pct exec $CTID -- /usr/local/bin/ridgeline users       who has an account
+    pct exec $CTID -- /usr/local/bin/ridgeline help        everything else
+    pct enter $CTID                                         a shell inside the container
+    bash deploy/proxmox/update-lxc.sh $CTID                 install a newer version (snapshots first)
+
+  Also add the container to a Proxmox backup job (Datacenter > Backup).
 EOF

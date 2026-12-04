@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# The `ridgeline` admin command, installed at /usr/local/bin/ridgeline inside the container.
+# From the Proxmox host:  pct exec <CTID> -- /usr/local/bin/ridgeline <command>
+set -euo pipefail
+
+APP_DIR=/opt/ridgeline
+ENV_FILE=/etc/ridgeline/ridgeline.env
+NODE=/usr/bin/node
+
+usage() {
+  cat <<'EOF'
+Ridgeline admin commands
+
+  ridgeline status                 is it running? users, Garmin syncs, last backup
+  ridgeline logs [-f]              recent log lines (-f to follow)
+  ridgeline restart                restart the app
+  ridgeline check                  check settings, database, encryption key and backups
+
+  ridgeline users                  list everyone with their role and status
+  ridgeline make-admin EMAIL       give someone admin rights
+  ridgeline remove-admin EMAIL     take admin rights away
+  ridgeline disable EMAIL          block someone from signing in (keeps their data)
+  ridgeline enable EMAIL           let them sign in again
+  ridgeline signout EMAIL|--all    end someone's sessions, or everyone's
+
+  ridgeline sync [EMAIL|--all]     run a Garmin sync now
+  ridgeline backup                 make a database backup now (also runs daily)
+  ridgeline backups                list backups
+  ridgeline restore FILE           restore a backup (makes a safety backup first)
+  ridgeline audit [N]              the last N audit-log entries (default 30)
+
+  ridgeline show-key               print SECRET_KEY - keep a copy offline!
+  ridgeline config                 open the settings file in an editor, then restart
+  ridgeline version                installed version
+
+Updating: on the Proxmox host run  bash deploy/proxmox/update-lxc.sh <CTID>  from the newer source.
+EOF
+}
+
+need_root() { [[ $EUID -eq 0 ]] || { echo "Run this as root (or with sudo)." >&2; exit 1; }; }
+
+run_node() {
+  need_root
+  [[ -r "$ENV_FILE" ]] || { echo "Settings file $ENV_FILE not found. Is Ridgeline installed?" >&2; exit 1; }
+  # Run as the service user with the service's settings, so file ownership stays right.
+  ( set -a; . "$ENV_FILE"; set +a
+    export RIDGELINE_ENV_FILE=/nonexistent
+    cd "$APP_DIR" && runuser -u ridgeline --preserve-environment -- "$NODE" --disable-warning=ExperimentalWarning "$APP_DIR/server/cli.js" "$@" )
+}
+
+cmd=${1:-help}
+shift || true
+case "$cmd" in
+  help|-h|--help) usage ;;
+  version) "$NODE" -p "require('$APP_DIR/package.json').version" ;;
+  status)
+    need_root
+    . "$ENV_FILE"
+    state=$(systemctl is-active ridgeline 2>/dev/null || true)
+    since=$(systemctl show ridgeline -p ActiveEnterTimestamp --value 2>/dev/null || true)
+    ip=$(hostname -I | awk '{print $1}')
+    health=$(curl -fsS -m 3 "http://127.0.0.1:${PORT:-3000}/healthz" >/dev/null 2>&1 && echo ok || echo "not answering")
+    echo "Ridgeline $("$NODE" -p "require('$APP_DIR/package.json').version")"
+    echo "  Service:        $state${since:+ since $since}"
+    echo "  Health check:   $health"
+    echo "  Public URL:     ${APP_URL}"
+    echo "  Local address:  http://${ip}:${PORT:-3000}"
+    echo "  Disk free:      $(df -h "$DATA_DIR" | awk 'NR==2 {print $4 " of " $2}')"
+    run_node info
+    ;;
+  logs)
+    if [[ "${1:-}" == "-f" ]]; then journalctl -u ridgeline -f; else journalctl -u ridgeline -n "${1:-100}" --no-pager; fi ;;
+  restart) need_root; systemctl restart ridgeline; sleep 1; systemctl is-active ridgeline ;;
+  show-key)
+    need_root
+    . "$ENV_FILE"
+    echo "SECRET_KEY=$SECRET_KEY"
+    echo
+    echo "Keep this somewhere safe and offline (password manager). Restoring a backup on a new"
+    echo "install needs this key, or everyone has to re-enter their Garmin key."
+    ;;
+  config)
+    need_root
+    "${EDITOR:-nano}" "$ENV_FILE"
+    run_node check >/dev/null && systemctl restart ridgeline && echo "Saved and restarted." || echo "Settings have a problem; run: ridgeline check"
+    ;;
+  restore)
+    need_root
+    . "$ENV_FILE"
+    file=${1:?usage: ridgeline restore FILE   (see: ridgeline backups)}
+    [[ -f "$file" ]] || file="$DATA_DIR/backups/$file"
+    [[ -f "$file" ]] || { echo "Backup not found: $1" >&2; exit 1; }
+    "$NODE" -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{readOnly:true});const r=d.prepare('PRAGMA integrity_check').get();if(Object.values(r)[0]!=='ok')process.exit(1)" "$file" 2>/dev/null \
+      || { echo "That file is not a healthy Ridgeline database." >&2; exit 1; }
+    read -r -p "Replace the current data with $(basename "$file")? Everything since then is lost. [y/N] " ok
+    [[ "$ok" == [yY]* ]] || { echo "Cancelled."; exit 0; }
+    run_node backup
+    systemctl stop ridgeline
+    rm -f "$DATA_DIR/ridgeline.db-wal" "$DATA_DIR/ridgeline.db-shm"
+    install -m 0600 -o ridgeline -g ridgeline "$file" "$DATA_DIR/ridgeline.db"
+    systemctl start ridgeline
+    echo "Restored $(basename "$file"). (A safety backup of the replaced data was made first.)"
+    ;;
+  info|users|make-admin|remove-admin|disable|enable|signout|sync|backup|backups|check|audit)
+    run_node "$cmd" "$@" ;;
+  *) echo "Unknown command: $cmd" >&2; usage; exit 1 ;;
+esac

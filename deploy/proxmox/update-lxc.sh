@@ -14,4 +14,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 tar -C "$SRC_DIR" --exclude .git --exclude data --exclude node_modules --exclude .env -czf "$TMP/ridgeline.tgz" .
 pct push "$CTID" "$TMP/ridgeline.tgz" /root/ridgeline.tgz
+echo "==> Database backup inside the container"
+pct exec "$CTID" -- /usr/local/bin/ridgeline backup 2>/dev/null || echo "   (no ridgeline command yet, skipping)"
 pct exec "$CTID" -- bash -c 'rm -rf /root/ridgeline-src && mkdir -p /root/ridgeline-src && tar -xzf /root/ridgeline.tgz -C /root/ridgeline-src && rm /root/ridgeline.tgz && bash /root/ridgeline-src/deploy/install.sh'
+pct exec "$CTID" -- /usr/local/bin/ridgeline status

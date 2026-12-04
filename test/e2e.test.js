@@ -3,6 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { generateKeyPairSync, createSign, createHash, randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApp } from '../server/index.js';
 import { loadConfig } from '../server/config.js';
 import { verifyJwt } from '../server/auth.js';
@@ -123,18 +126,19 @@ class Browser {
 test('full flow: Authentik login, Garmin + Apple sync without duplicates, security checks', async (t) => {
   const idp = await fakeAuthentik();
   const garmin = await fakeGarmin();
+  const dataDir = mkdtempSync(join(tmpdir(), 'ridgeline-test-'));
   const holder = createServer();
   const port = await listen(holder);
   holder.close();
   const cfg = loadConfig({
     APP_URL: `http://127.0.0.1:${port}`, ALLOW_INSECURE_HTTP: '1', SECRET_KEY: randomBytes(32).toString('base64'),
     OIDC_ISSUER: `http://127.0.0.1:${idp.port}/application/o/ridgeline/`, OIDC_CLIENT_ID: 'ridgeline', OIDC_CLIENT_SECRET: 's3cret',
-    OIDC_ALLOWED_GROUPS: 'ridgeline-users', DATA_DIR: ':memory:', GARMIN_BASE_URL: `http://127.0.0.1:${garmin.port}`, GARMIN_PAUSE_MS: '0',
+    OIDC_ALLOWED_GROUPS: 'ridgeline-users', DATA_DIR: dataDir, GARMIN_BASE_URL: `http://127.0.0.1:${garmin.port}`, GARMIN_PAUSE_MS: '0',
   });
   const quiet = { debug() {}, info() {}, warn() {}, error: console.error };
   const app = createApp(cfg, { log: quiet });
   await new Promise((r) => app.server.listen(port, '127.0.0.1', r));
-  t.after(() => { app.close(); idp.srv.close(); garmin.srv.close(); });
+  t.after(() => { app.close(); idp.srv.close(); garmin.srv.close(); rmSync(dataDir, { recursive: true, force: true }); });
 
   async function signIn(sub, groups) {
     const b = new Browser(cfg.appUrl);
@@ -231,6 +235,54 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   // Another user can't see Alice's data.
   const bob = (await signIn('bob', ['ridgeline-users'])).b;
   assert.equal((await (await bob.fetch('/api/activities?year=2026')).json()).items.length, 0);
+
+  // ---- Admin & profile ----
+  // Alice signed in first on a server with no admin group, so she is admin; Bob is not.
+  assert.equal((await (await b.fetch('/api/me')).json()).user.isAdmin, true);
+  assert.equal((await bob.fetch('/api/admin/overview')).status, 403);
+  assert.equal((await bob.fetch('/api/admin/users')).status, 403);
+  const ov = await (await b.fetch('/api/admin/overview')).json();
+  assert.equal(ov.counts.users, 2);
+  const people = (await (await b.fetch('/api/admin/users')).json()).items;
+  const bobRow = people.find((u) => u.email === 'bob@example.com');
+  const aliceRow = people.find((u) => u.email === 'alice@example.com');
+  // Admin actions need the CSRF token, and admins can't lock themselves out.
+  assert.equal((await b.fetch(`/api/admin/users/${bobRow.id}`, { method: 'POST', json: { action: 'disable' }, csrf: false })).status, 403);
+  assert.equal((await b.fetch(`/api/admin/users/${aliceRow.id}`, { method: 'POST', json: { action: 'disable' } })).status, 400);
+  // Disabling Bob ends his session and blocks sign-in until enabled.
+  assert.equal((await b.fetch(`/api/admin/users/${bobRow.id}`, { method: 'POST', json: { action: 'disable' } })).status, 200);
+  assert.equal((await bob.fetch('/api/me')).status, 401);
+  assert.equal((await signIn('bob', ['ridgeline-users'])).r2.status, 403);
+  assert.equal((await b.fetch(`/api/admin/users/${bobRow.id}`, { method: 'POST', json: { action: 'enable' } })).status, 200);
+  const bob2 = (await signIn('bob', ['ridgeline-users'])).b;
+  bob2.csrf = (await (await bob2.fetch('/api/me')).json()).csrf;
+  // Jobs and backups.
+  const bk = await (await b.fetch('/api/admin/jobs', { method: 'POST', json: { job: 'backup' } })).json();
+  assert.match(bk.message, /Backup saved: ridgeline-/);
+  assert.equal((await (await b.fetch('/api/admin/overview')).json()).backups.length, 1);
+  assert.match((await (await b.fetch('/api/admin/jobs', { method: 'POST', json: { job: 'integrity' } })).json()).message, /ok/);
+  // Audit log records it all.
+  const auditRows = (await (await b.fetch('/api/admin/audit')).json()).items.map((a) => a.action);
+  for (const a of ['login', 'login.denied', 'login.blocked', 'admin.bootstrap', 'admin.disable', 'admin.enable', 'admin.backup', 'garmin.connected', 'token.created']) {
+    assert.ok(auditRows.includes(a), `audit has ${a}`);
+  }
+  // Profile: devices list, sign out other devices.
+  const extra = await signIn('alice', ['ridgeline-users']);
+  const prof = await (await b.fetch('/api/profile')).json();
+  assert.equal(prof.sessions.length, 2);
+  assert.equal(prof.sessions.filter((x) => x.current).length, 1);
+  assert.equal((await (await b.fetch('/api/sessions/revoke-others', { method: 'POST' })).json()).revoked, 1);
+  assert.equal((await extra.b.fetch('/api/me')).status, 401);
+  assert.equal((await b.fetch('/api/me')).status, 200);
+  // Nickname and privacy toggle reach the year in review.
+  await b.fetch('/api/settings', { method: 'PUT', json: { nickname: 'Al', storyBody: false } });
+  const w2 = await (await b.fetch('/api/wrapped?year=2026')).json();
+  assert.equal(w2.name, 'Al');
+  assert.deepEqual(w2.body, {});
+  // Deleting your own account needs the typed confirmation.
+  assert.equal((await bob2.fetch('/api/account', { method: 'DELETE', json: {} })).status, 400);
+  assert.equal((await bob2.fetch('/api/account', { method: 'DELETE', json: { confirm: 'DELETE' } })).status, 200);
+  assert.equal((await (await b.fetch('/api/admin/users')).json()).items.length, 1);
 
   // Logout goes through Authentik's end-session endpoint and kills the session.
   const out = await (await b.fetch('/auth/logout', { method: 'POST' })).json();

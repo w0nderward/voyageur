@@ -9,6 +9,7 @@
 #   RL_OIDC_CLIENT_ID     from the Authentik provider
 #   RL_OIDC_CLIENT_SECRET from the Authentik provider
 #   RL_OIDC_ALLOWED_GROUPS  optional, comma separated Authentik group names
+#   RL_OIDC_ADMIN_GROUPS    optional, Authentik group(s) whose members are Ridgeline admins
 #   RL_PORT               default 3000
 set -euo pipefail
 
@@ -84,6 +85,7 @@ else
   ask RL_OIDC_CLIENT_ID "Authentik client ID"
   ask RL_OIDC_CLIENT_SECRET "Authentik client secret"
   ask RL_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = anyone the Authentik app allows)" ""
+  ask RL_OIDC_ADMIN_GROUPS "Authentik group(s) for Ridgeline admins (empty = the first person to sign in becomes admin)" ""
   ask RL_PORT "Port to listen on" "3000"
   [[ "$RL_APP_URL" == https://* ]] || die "the public URL must start with https:// (PWAs and secure cookies need it)"
   install -d -m 0700 -o root -g root "$ENV_DIR"
@@ -100,11 +102,19 @@ OIDC_ISSUER="$RL_OIDC_ISSUER"
 OIDC_CLIENT_ID="$RL_OIDC_CLIENT_ID"
 OIDC_CLIENT_SECRET="$RL_OIDC_CLIENT_SECRET"
 OIDC_ALLOWED_GROUPS="$RL_OIDC_ALLOWED_GROUPS"
+OIDC_ADMIN_GROUPS="${RL_OIDC_ADMIN_GROUPS:-}"
+BACKUP_HOURS="24"
+BACKUP_KEEP="14"
 GARMIN_SYNC_HOURS="6"
 EOF
   chmod 0600 "$ENV_FILE"
-  say "Wrote $ENV_FILE. Back it up somewhere safe: without SECRET_KEY, stored Garmin keys cannot be decrypted."
+  NEW_KEY=1
 fi
+
+say "Installing the ridgeline admin command"
+install -m 0755 -o root -g root "$APP_DIR/deploy/ridgeline" /usr/local/bin/ridgeline
+ln -sf /usr/local/bin/ridgeline /usr/sbin/ridgeline   # found even with a minimal PATH (pct exec)
+/usr/local/bin/ridgeline version >/dev/null || die "the ridgeline command does not run"
 
 say "Checking configuration"
 ( set -a; . "$ENV_FILE"; set +a; cd "$APP_DIR"; RIDGELINE_ENV_FILE=/nonexistent node --disable-warning=ExperimentalWarning --input-type=module \
@@ -127,7 +137,17 @@ IP=$(hostname -I | awk '{print $1}')
 curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null && say "Health check passed"
 cat <<EOF
 
-Ridgeline is running on http://${IP}:${PORT}
+Ridgeline $(/usr/local/bin/ridgeline version) is running on http://${IP}:${PORT}
+EOF
+if [[ -n "${NEW_KEY:-}" ]]; then
+  cat <<EOF
+
+!! A new SECRET_KEY was created. Save a copy OFFLINE (password manager):
+       ridgeline show-key
+   You need it to restore backups on a new install.
+EOF
+fi
+cat <<EOF
 
 Next steps:
   1. Point your reverse proxy (Nginx Proxy Manager, Caddy, Traefik...) for ${APP_URL}
@@ -136,7 +156,13 @@ Next steps:
        ${APP_URL}/auth/callback
   3. Open ${APP_URL} and sign in.
 
-Logs:     journalctl -u ridgeline -f
-Settings: ${ENV_FILE}   (then: systemctl restart ridgeline)
-Data:     ${DATA_DIR}   (included in Proxmox backups of this container)
+Useful commands (inside the container; 'ridgeline help' lists them all):
+  ridgeline status        is it running? users, syncs, last backup
+  ridgeline users         who has an account
+  ridgeline make-admin EMAIL
+  ridgeline backup        backup now (automatic daily, newest 14 kept)
+  ridgeline logs -f       follow the log
+  ridgeline show-key      the encryption key - keep a copy offline
+
+Data: ${DATA_DIR}  (also covered by Proxmox backups of this container)
 EOF

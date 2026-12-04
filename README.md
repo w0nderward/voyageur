@@ -15,6 +15,12 @@ Ridgeline is written from scratch as a multi-user server app.
   time of day, longest streak, big days, body trends, vs last year, and a "training personality".
   It ends with a 1080×1920 image to share or save (training totals only, never heart rate, sleep
   or weight). Tap right/left, hold to pause.
+- **Profile:** nickname, units, which source wins, privacy for the year in review, signed-in
+  devices (sign out one or all others), connections, account activity, export, delete account.
+- **Admin page:** overview (version, users, database and disk, last backup, Garmin health, config),
+  people (sync, sign out, disable/enable, make/remove admin, delete), jobs (sync everyone, backup,
+  clean up sessions, re-apply priorities, integrity check, compact), backups, and a filterable
+  audit log of sign-ins, admin actions and account changes.
 - **Activities:** every session with a badge showing where it came from (Garmin, Apple, or both).
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
@@ -48,6 +54,27 @@ Traefik...). PWAs and secure cookies require https.
    ```
 
 4. Open the URL, sign in, go to **Sync**.
+
+**Admin command** (inside the container, or `pct exec <CTID> -- /usr/local/bin/ridgeline …` from the host):
+
+| Command | What it does |
+|---|---|
+| `ridgeline status` | running? users, Garmin syncs, last backup, disk |
+| `ridgeline logs [-f]` / `restart` | log lines / restart the app |
+| `ridgeline check` | settings, database integrity, encryption key, backups |
+| `ridgeline users` | everyone, with role and status |
+| `ridgeline make-admin EMAIL` / `remove-admin` | admin rights |
+| `ridgeline disable EMAIL` / `enable` | block sign-in, keep data |
+| `ridgeline signout EMAIL\|--all` | end sessions |
+| `ridgeline sync [EMAIL\|--all]` | Garmin sync now |
+| `ridgeline backup` / `backups` / `restore FILE` | backups (also automatic daily, newest 14 kept) |
+| `ridgeline audit [N]` | last N audit entries |
+| `ridgeline show-key` | print SECRET_KEY - keep a copy offline |
+| `ridgeline config` | edit settings, check, restart |
+
+**Admins:** members of `OIDC_ADMIN_GROUPS` in Authentik are admins. If you leave that empty, the
+first person to sign in becomes admin, and admins can promote others on the Admin page or with
+`ridgeline make-admin`.
 
 **Update:** copy the newer folder to the host and run `bash deploy/proxmox/update-lxc.sh <CTID>`
 (it snapshots the container first; settings and data are kept).
@@ -111,7 +138,7 @@ container, allow TCP 3000 from the proxy's IP).
 
 ```bash
 cp .env.example .env                    # or use the variables below
-npm test                                # 19 tests incl. a full Authentik + Garmin + Apple flow
+npm test                                # 19 suites incl. admin rules incl. a full Authentik + Garmin + Apple flow
 DATA_DIR=./data npm run demo            # made-up data for the dev user
 APP_URL=http://127.0.0.1:3000 ALLOW_INSECURE_HTTP=1 DEV_LOGIN=1 \
   SECRET_KEY=$(openssl rand -base64 32) DATA_DIR=./data npm start
@@ -124,9 +151,10 @@ Requires Node.js 22.13 or newer.
 
 ```
 server/       index.js (HTTP + API), auth.js (OIDC), store.js (dedup engine), garmin.js,
-              apple.js (input validation), stats.js (dashboard), wrapped.js (year in review), security.js, db.js, config.js
+              apple.js (input validation), stats.js (dashboard), wrapped.js (year in review),
+              audit.js, backup.js, cli.js (the `ridgeline` command), security.js, db.js, config.js
 public/       PWA: app.js, wrapped.js (story player + share image), apple-health.js (on-device export parser), sw.js
-deploy/       install.sh, ridgeline.service, proxmox/create-lxc.sh, proxmox/update-lxc.sh
+deploy/       install.sh, ridgeline (admin command), ridgeline.service, proxmox/create-lxc.sh, proxmox/update-lxc.sh
 docs/         AUTHENTIK.md, APPLE_HEALTH.md
 test/         node:test suites
 ```

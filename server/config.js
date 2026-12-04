@@ -89,6 +89,8 @@ export function loadConfig(env = process.env) {
     garminBase: env.GARMIN_BASE_URL || 'https://personal.connectapi.garmin.com',
     garminPauseMs: num('GARMIN_PAUSE_MS', 600, 0, 10000),
     logLevel: env.LOG_LEVEL || 'info',
+    backupHours: num('BACKUP_HOURS', 24, 0, 720),
+    backupKeep: num('BACKUP_KEEP', 14, 1, 365),
   };
   if (errors.length) {
     const e = new Error('Invalid configuration:\n  - ' + errors.join('\n  - '));
