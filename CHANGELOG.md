@@ -8,6 +8,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.3.0] - 2026-12-04
 
 ### Added
+- A refresh button on Home, Activities, Friends and Sync that checks Garmin and reloads the page.
+- Swipe down from the top to refresh in the installed app.
 - Year in review: distance split into run, bike, walk and hike (indoor and outdoor together).
 - Year in review: your first and fastest 5K, 10K, half marathon and marathon of the year, marked
   when they are also a first or a best on record.
