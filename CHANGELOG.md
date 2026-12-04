@@ -7,11 +7,17 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.4.5] - 2026-12-04
 
+### Added
+- Enter your own records in Profile. Voyageur finds the workout each came from, and they count even
+  without one.
+
 ### Fixed
 - The Sync page no longer blinks while Garmin is syncing, and a restart during a sync no longer leaves it
   showing as still syncing.
 
 ### Changed
+- Records now leave out only workouts recorded as indoors. Outdoor runs and walks count with or without
+  GPS, as do workouts added by hand. Re-import your Apple Health export to mark its indoor workouts.
 - Strength records are a compact list: one line per lift, details on tap, and the six most trained first.
 
 ## [0.4.4] - 2026-12-04

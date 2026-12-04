@@ -44,13 +44,19 @@ export function distanceBySport(activities) {
   return [...rows.values()].filter((r) => r.sessions);
 }
 
-// Records count workouts recorded with GPS, plus pool swims and strength sessions. Treadmill and other
-// indoor distances are not comparable.
-export const countsForRecords = (a) => !!a.gps || a.sport === 'swim' || a.sport === 'strength';
-// The file's own fastest stretch is believed only when it adds up to about the distance of the activity.
-const consistent = (a) => a.track_m > 0 && Math.abs(a.track_m - a.distance_m) <= a.distance_m * 0.1;
+// Treadmill and other indoor distances are not comparable, so they set no records. Anything recorded as
+// outdoors counts, with or without GPS, as do pool swims, strength sessions and what was entered by hand.
+export const countsForRecords = (a) => !a.indoor || a.sport === 'swim' || a.sport === 'strength' || /manual/.test(a.sources || '');
 
-// First and fastest GPS run of each race distance in the year. Without a usable fastest stretch, a
+// True when any recording of an activity says it was indoors (for a query where the activity is `a`).
+export const INDOOR_SQL = `EXISTS (SELECT 1 FROM activity_sources i WHERE i.activity_id = a.id AND (json_extract(i.data, '$.indoor') = 1
+  OR lower(COALESCE(json_extract(i.data, '$.sport_raw'), '') || ' ' || COALESCE(json_extract(i.data, '$.name'), '')) GLOB '*treadmill*'
+  OR lower(COALESCE(json_extract(i.data, '$.sport_raw'), '')) GLOB '*indoor*'
+  OR lower(COALESCE(json_extract(i.data, '$.sport_raw'), '')) GLOB '*virtual*')) AS indoor`;
+// The file's own fastest stretch is believed only when it adds up to about the distance of the activity.
+const consistent = (a) => a.gps && a.track_m > 0 && Math.abs(a.track_m - a.distance_m) <= a.distance_m * 0.1;
+
+// First and fastest outdoor run of each race distance in the year. Without a usable fastest stretch, a
 // longer run counts at its average pace and is marked as estimated.
 export function raceMilestones(activities, earlier = []) {
   const covering = (list, meters, key) => list

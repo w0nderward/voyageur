@@ -107,6 +107,63 @@ const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
 const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 // Every goal is entered here, on the Profile page.
+// Records the person types in, with the workout found for each.
+export function ownRecordsCard(c) {
+  const { h, nav } = c;
+  const box = h('div', { class: 'card stack own-records' }, h('h2', {}, 'Your records'));
+  const lb = () => c.mi();
+  const unit = () => (c.mi() ? 1609.344 : 1000);
+  const KINDS = [...RACE.map(([label], i) => [`race:${['5k', '10k', 'half', 'marathon'][i]}`, `${label} time`]),
+    ...['run', 'ride', 'walk', 'hike', 'swim'].map((s) => [`distance:${s}`, `Longest ${c.sports[s].toLowerCase()}`]), ['duration:', 'Longest session'], ['lift:', 'A lift']];
+  const say = (r) => (r.kind === 'race' || r.kind === 'duration' ? clock(r.value) : r.kind === 'distance' ? c.fmtDist(r.value, 2)
+    : `${Math.round((lb() ? r.value * 2.20462 : r.value) * 10) / 10} ${lb() ? 'lb' : 'kg'} × ${r.reps}`);
+  const title = (r) => (r.kind === 'lift' ? r.exercise : KINDS.find(([k]) => k === `${r.kind}:${r.key || ''}`)?.[1]);
+  const load = async () => {
+    let list;
+    try { list = (await c.api('/api/own-records')).records; } catch (e) { return c.showError(box, e); }
+    const msg = h('div', { role: 'alert' });
+    const save = async (next) => { try { await c.api('/api/own-records', { method: 'PUT', body: { records: next.map(({ match, ...r }) => r) } }); load(); } catch (e) { c.showError(msg, e); } };
+    const kind = h('select', { 'aria-label': 'Record' }, KINDS.map(([k, label]) => h('option', { value: k }, label)));
+    const exercise = h('input', { type: 'text', maxlength: 60 });
+    const reps = h('input', { type: 'text', inputmode: 'numeric', value: '1' });
+    const value = h('input', { type: 'text', required: true });
+    const date = h('input', { type: 'date' });
+    const valueLabel = h('span', {});
+    const liftFields = h('div', { class: 'form-grid' }, field(h, 'Exercise', exercise), field(h, 'Reps', reps));
+    const shape = () => {
+      const k = kind.value.split(':')[0];
+      liftFields.hidden = k !== 'lift';
+      valueLabel.textContent = k === 'lift' ? `Weight (${lb() ? 'lb' : 'kg'})` : k === 'distance' ? `Distance (${c.mi() ? 'miles' : 'km'})` : 'Time (h:mm:ss or mm:ss)';
+    };
+    kind.addEventListener('change', shape);
+    shape();
+    const submit = (e) => {
+      e.preventDefault();
+      const [k, key] = kind.value.split(':');
+      const text = value.value.trim().replace(',', '.');
+      let n = Number(text);
+      if (k === 'race' || k === 'duration') {
+        n = /^(\d+:)?\d{1,3}:\d{2}$/.test(text) ? text.split(':').reduce((t, p) => t * 60 + Number(p), 0) : NaN;
+      } else if (k === 'distance') n *= unit();
+      else if (lb()) n = Math.round((n / 2.20462) * 100) / 100;
+      if (!(n > 0)) return c.showError(msg, new Error(k === 'race' || k === 'duration' ? 'Enter the time like 22:15 or 1:45:30' : 'Enter a number'));
+      save([...list, { kind: k, key: key || undefined, value: n, date: date.value || null, ...(k === 'lift' ? { exercise: exercise.value, reps: Number(reps.value) } : {}) }]);
+    };
+    c.fill(box, h('h2', {}, 'Your records'),
+      h('p', { class: 'muted small' }, 'Enter a record and Voyageur looks for the workout it came from. It counts either way. Adding the date helps find it.'),
+      list.map((r, i) => h('div', { class: 'goal' },
+        h('div', { class: 'row tight' }, h('strong', { class: 'grow' }, title(r)), h('span', { class: 'num' }, say(r)),
+          h('button', { class: 'quiet', type: 'button', 'aria-label': 'Delete record', onclick: () => { if (confirm('Delete this record?')) save(list.filter((_, k) => k !== i)); } }, '✕')),
+        h('div', { class: 'small muted' }, r.date ? `${c.fmtDate(r.date)} · ` : '',
+          r.match ? h('a', { href: r.match.activity || r.match.id ? `/activities/${r.match.activity || r.match.id}` : `/strength?session=${r.match.session}`, onclick: nav }, `Matched your workout on ${c.fmtDate(r.match.date)}`) : 'No matching workout found yet'))),
+      h('form', { class: 'stack', onsubmit: submit }, field(h, 'Record', kind), liftFields,
+        h('div', { class: 'form-grid' }, h('label', { class: 'field' }, valueLabel, value), field(h, 'Date (optional)', date)),
+        h('button', { class: 'primary', type: 'submit' }, 'Add record'), msg));
+  };
+  load();
+  return box;
+}
+
 export function goalSettings(c) {
   const { h } = c;
   const box = h('div', { class: 'stack' }, h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Loading goals…')));
@@ -132,7 +189,8 @@ export function goalSettings(c) {
         try { await c.api('/api/settings', { method: 'PUT', body: patch }); load('Goals saved.'); } catch (x) { c.showError(msg, x); }
       } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
       h('p', { class: 'muted small' }, 'Leave a box empty to turn that goal off.'), h('button', { class: 'primary', type: 'submit' }, 'Save goals'), msg)),
-    goalsCard(c, g.goals, () => load(), { edit: true }));
+    goalsCard(c, g.goals, () => load(), { edit: true }),
+    ownRecordsCard(c));
   };
   load();
   return box;
@@ -199,17 +257,20 @@ export async function viewRecords(c) {
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
   const r = d.records;
-  const rec = (label, x, value) => (x ? h('a', { class: 'card tile link', href: `/activities/${x.id}`, onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, c.fmtDate(x.date))) : null);
+  // A record opens its workout, or the strength log entry. One typed in with no match opens Profile.
+  const hrefOf = (x) => (x.activity || x.id ? `/activities/${x.activity || x.id}` : x.session ? `/strength?session=${x.session}` : '/profile');
+  const when = (x) => [x.date ? c.fmtDate(x.date) : '', x.own ? 'entered by you' : ''].filter(Boolean).join(' · ');
+  const rec = (label, x, value) => (x ? h('a', { class: 'card tile link', href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
   const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1))),
     rec('Longest strength session', r.longestStrength, clock(r.longestStrength?.value || 0)),
     rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
-  const link = (x, cls, ...kids) => h('a', { class: cls, href: `/activities/${x.id}`, onclick: nav }, ...kids);
+  const link = (x, cls, ...kids) => h('a', { class: cls, href: hrefOf(x), onclick: nav }, ...kids);
   const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];
   const lb = c.mi();
   const weight = (kg) => `${Math.round(lb ? kg * 2.20462 : kg).toLocaleString('en-US')} ${lb ? 'lb' : 'kg'}`;
   // The watch's recording of that day if there is one, otherwise the entry in the strength log.
-  const lift = (label, x, value) => (x ? h('li', {}, h('a', { href: x.activity ? `/activities/${x.activity}` : `/strength?session=${x.session}`, onclick: nav },
-    h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, c.fmtDate(x.date))), h('strong', { class: 'num' }, value), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))) : null);
+  const lift = (label, x, value) => (x ? h('li', {}, h('a', { href: hrefOf(x), onclick: nav },
+    h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, when(x))), h('strong', { class: 'num' }, value), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))) : null);
   // One line per lift; its records open on tap. Only the most trained show at first.
   const SHOWN = 6;
   const liftRow = (x) => h('details', { class: 'lift-row' },
@@ -219,7 +280,7 @@ export async function viewRecords(c) {
       lift('One-rep max', x.oneRm, x.oneRm ? `${x.oneRm.estimated ? '≈' : ''}${weight(x.oneRm.value)}` : ''),
       lift('Most volume', x.volume, x.volume ? weight(x.volume.value) : ''),
       lift('Most reps', x.reps, x.reps ? `${x.reps.value}` : '')),
-    h('div', { class: 'tiny muted' }, `${x.sessions} session${x.sessions === 1 ? '' : 's'}`));
+    h('div', { class: 'tiny muted' }, x.sessions ? `${x.sessions} session${x.sessions === 1 ? '' : 's'}` : ''));
   const rest = d.lifts.slice(SHOWN);
   const more = rest.length ? h('button', { type: 'button', class: 'quiet', onclick: () => more.replaceWith(...rest.map(liftRow)) }, `Show all ${d.lifts.length} lifts`) : null;
   const lifts = d.lifts.length ? h('div', { class: 'card stack lift-records' }, h('h2', {}, 'Strength records'),
@@ -231,14 +292,14 @@ export async function viewRecords(c) {
   c.fill(body,
     r.races.length ? h('div', { class: 'stack' }, h('h2', {}, 'Race distances'),
       h('div', { class: 'grid races' }, r.races.map((x) => h('div', { class: 'card race' },
-        h('div', { class: 'row' }, h('h3', { class: 'grow' }, x.label), h('span', { class: 'badge' }, `${x.count.toLocaleString('en-US')} run${x.count === 1 ? '' : 's'}`)),
+        h('div', { class: 'row' }, h('h3', { class: 'grow' }, x.label), h('span', { class: 'badge' }, x.count ? `${x.count.toLocaleString('en-US')} run${x.count === 1 ? '' : 's'}` : 'Yours')),
         link(x.fastest, 'race-best', time(x.fastest)),
-        h('div', { class: 'small muted' }, link(x.fastest, '', c.fmtDate(x.fastest.date)), ' · ', link(x.first, '', `first on ${c.fmtDate(x.first.date)}`)),
+        h('div', { class: 'small muted' }, link(x.fastest, '', when(x.fastest) || 'entered by you'), x.count ? [' · ', link(x.first, '', `first on ${c.fmtDate(x.first.date)}`)] : null),
         x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => link(y, y.time_s === x.fastest.time_s ? 'best' : '', h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
       h('p', { class: 'muted small' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null,
     h('div', { class: 'grid tiles' }, tiles),
-    h('p', { class: 'muted small' }, tiles.length ? 'Records count GPS workouts, pool swims and strength sessions. Treadmill and other indoor cardio is left out.'
-      : 'No records yet. They count GPS workouts, pool swims and strength sessions.'),
+    h('p', { class: 'muted small' }, tiles.length ? 'Treadmill and other indoor cardio is left out. Add records from before your watch under Profile.'
+      : 'No records yet. Sync some workouts, or add your own records under Profile.'),
     lifts,
     h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
       h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
