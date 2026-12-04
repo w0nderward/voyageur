@@ -1,5 +1,5 @@
 // Kudos, comments and monthly challenges.
-const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Time' };
+const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Time', steps: 'Steps' };
 
 export const friendTabs = ({ h, nav }, current) => h('nav', { class: 'subtabs', 'aria-label': 'Friend views' },
   [['/friends', 'Friends'], ['/challenges', 'Challenges']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
@@ -37,26 +37,27 @@ export async function viewChallenges(c) {
   try { d = await c.api('/api/challenges'); } catch (e) { return c.showError(body, e); }
   const msg = h('div', { role: 'alert' });
   const run = (method, path, json) => async () => { try { await c.api(path, { method, body: json }); viewChallenges(c); } catch (e) { c.showError(msg, e); } };
-  const amount = (m, v) => (m === 'distance' ? c.fmtDist(v, 1) : m === 'time' ? `${(v / 3600).toFixed(1)} h` : String(v));
+  const amount = (m, v) => (m === 'distance' ? c.fmtDist(v, 1) : m === 'time' ? `${(v / 3600).toFixed(1)} h` : v.toLocaleString());
   const monthName = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
   const now = new Date();
   const title = h('input', { type: 'text', maxlength: 80, required: true });
   const metric = h('select', {}, Object.entries(METRIC).map(([k, v]) => h('option', { value: k }, v)));
   const sport = h('select', {}, h('option', { value: '' }, 'All sports'), Object.entries(c.sports).map(([k, v]) => h('option', { value: k }, v)));
+  metric.addEventListener('change', () => { sport.disabled = metric.value === 'steps'; if (sport.disabled) sport.value = ''; });
   const month = h('select', {}, [0, 1, 2].map((n) => { const x = new Date(now.getFullYear(), now.getMonth() + n, 1); const v = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; return h('option', { value: v }, monthName(v)); }));
   c.fill(body, msg,
     d.items.length ? d.items.map((x) => h('div', { class: 'card stack' },
       h('h2', {}, x.title),
       h('p', { class: 'muted small' }, `${METRIC[x.metric]} · ${x.sport ? c.sports[x.sport] : 'All sports'} · ${monthName(x.month)} · by ${x.mine ? 'you' : x.creator} · ${x.members} joined`),
       x.board ? h('ol', { class: 'board' }, x.board.map((r) => h('li', { class: r.me ? 'me' : null }, h('span', { class: 'grow' }, r.me ? 'You' : r.name), h('strong', {}, amount(x.metric, r.value)))))
-        : h('p', { class: 'small' }, `Joining shows your ${METRIC[x.metric].toLowerCase()} for this challenge to everyone in it, including friends of ${x.creator}.`),
+        : h('p', { class: 'small' }, x.metric === 'steps' ? `Friends don’t normally see your steps. Joining shows your step total for ${monthName(x.month)} to everyone in this challenge, including friends of ${x.creator}.` : `Joining shows your ${METRIC[x.metric].toLowerCase()} for this challenge to everyone in it, including friends of ${x.creator}.`),
       h('div', { class: 'row' },
-        x.joined ? h('button', { onclick: run('DELETE', `/api/challenges/${x.id}/join`) }, 'Leave') : h('button', { class: 'primary', onclick: run('POST', `/api/challenges/${x.id}/join`) }, 'Join'),
+        x.joined ? h('button', { onclick: run('DELETE', `/api/challenges/${x.id}/join`) }, 'Leave') : h('button', { class: 'primary', onclick: () => { if (x.metric !== 'steps' || confirm('Share your step total for this month with everyone in this challenge?')) run('POST', `/api/challenges/${x.id}/join`)(); } }, 'Join'),
         x.mine ? h('button', { class: 'danger', onclick: () => { if (confirm(`Delete “${x.title}” for everyone?`)) run('DELETE', `/api/challenges/${x.id}`)(); } }, 'Delete') : null)))
       : h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No challenges yet. Start one for you and your friends.')),
     h('details', { class: 'card' }, h('summary', {}, 'Start a challenge'),
-      h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); run('POST', '/api/challenges', { title: title.value, metric: metric.value, sport: sport.value, month: month.value })(); } },
+      h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); if (metric.value !== 'steps' || confirm('You join your own challenge, so your step total for that month is shared with everyone who joins. Continue?')) run('POST', '/api/challenges', { title: title.value, metric: metric.value, sport: sport.value, month: month.value })(); } },
         h('div', { class: 'form-grid' }, field('Name', title), field('Count', metric), field('Sport', sport), field('Month', month)),
         h('p', { class: 'muted small' }, 'Your friends can see it and choose to join. People who join see each other’s names and totals.'),
         h('button', { class: 'primary', type: 'submit' }, 'Create challenge'))));

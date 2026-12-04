@@ -5,10 +5,10 @@ import { now } from './db.js';
 import { HttpError, readJson, RateLimiter } from './security.js';
 import { SPORTS } from './sports.js';
 
-const METRICS = { distance: 'distance_m', sessions: null, time: 'duration_s' };
+const METRICS = { distance: 'distance_m', sessions: null, time: 'duration_s', steps: null };
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 
-export function createSocial({ db, friends }) {
+export function createSocial({ db, friends, stepsOf }) {
   const q = {
     activity: db.prepare('SELECT id, user_id, hidden FROM activities WHERE id = ?'),
     shown: db.prepare('SELECT id FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc DESC LIMIT 5'),
@@ -56,7 +56,8 @@ export function createSocial({ db, friends }) {
   function describe(c, viewer) {
     const members = q.members.all(c.id).map((m) => m.user_id).filter((u) => current(c.creator_id, u) && friends.nameOf(u) !== null);
     const joined = members.includes(viewer);
-    const score = (u) => q.range.all(u, `${c.month}-01`, `${c.month}-31`).filter((a) => !c.sport || a.sport === c.sport)
+    // Steps are shown only here, only as a month total, and only among people who joined.
+    const score = (u) => c.metric === 'steps' ? stepsOf(u, `${c.month}-01`, `${c.month}-31`) : q.range.all(u, `${c.month}-01`, `${c.month}-31`).filter((a) => !c.sport || a.sport === c.sport)
       .reduce((s, a) => s + (c.metric === 'sessions' ? 1 : a[METRICS[c.metric]] || 0), 0);
     return {
       id: c.id, title: c.title, metric: c.metric, sport: c.sport, month: c.month, creator: friends.nameOf(c.creator_id), mine: c.creator_id === viewer, joined, members: members.length,
@@ -115,7 +116,7 @@ export function createSocial({ db, friends }) {
       const title = clean(b.title, 80);
       if (!title) throw new HttpError(400, 'Name the challenge');
       if (!(b.metric in METRICS)) throw new HttpError(400, 'Choose what to count');
-      if (b.sport !== '' && !SPORTS.includes(b.sport)) throw new HttpError(400, 'Unknown sport');
+      if (b.sport !== '' && (!SPORTS.includes(b.sport) || b.metric === 'steps')) throw new HttpError(400, 'Unknown sport');
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(b.month)) || b.month < month) throw new HttpError(400, 'Choose this month or a later one');
       if (q.created.get(s.userId, month).n >= 10) throw new HttpError(400, 'You already have 10 running challenges');
       const { id } = q.addChallenge.get(s.userId, title, b.metric, b.sport, b.month, now());

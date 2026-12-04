@@ -12,6 +12,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - Weather for a workout with a route (looked up only when you ask, from Open-Meteo).
 - A share image for a single workout.
 - Evening streak reminders as phone notifications, a private calendar feed, and a Scriptable widget.
+- Monthly step challenges between friends, shared only by joining.
+- Off-server backups: each backup can also be copied to a WebDAV folder (Admin, Jobs & backups).
 - Week-by-week training plan for each race, a strength log, and photos on activities (location data removed).
 
 ### Changed

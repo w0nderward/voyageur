@@ -11,7 +11,7 @@ function setup() {
   const user = (name) => db.prepare("INSERT INTO users (iss, sub, name, created_at) VALUES ('t', ?, ?, 0) RETURNING id").get(name, name).id;
   const [ann, bob, eve] = ['Ann', 'Bob', 'Eve'].map(user);
   const friends = createFriends({ cfg: {}, db, auth: {}, audit: {}, mailer: {}, log: {} });
-  const social = createSocial({ db, friends });
+  const social = createSocial({ db, friends, stepsOf: (u, from, to) => Object.values(store.daily(u, from, to, ['apple'])).reduce((n, d) => n + (d.steps?.value || 0), 0) });
   db.prepare('INSERT INTO friendships (user_a, user_b, created_at) VALUES (?,?,0)').run(ann, bob);
   const start = Math.floor(Date.now() / 1000) - 3600;
   const today = new Date().toISOString().slice(0, 10);
@@ -27,7 +27,7 @@ function setup() {
     } catch (e) { out = { status: e.status, body: { error: e.message } }; }
     return out;
   }
-  return { db, ann, bob, eve, act, call, month: today.slice(0, 7) };
+  return { db, store, ann, bob, eve, act, call, today, month: today.slice(0, 7) };
 }
 
 test('only friends can react, and comments are not shown to other friends', async () => {
@@ -53,4 +53,14 @@ test('challenge totals are only shown to people who joined', async () => {
   await call(bob, 'POST', `/api/challenges/${id}/join`);
   assert.deepEqual((await call(bob, 'GET', '/api/challenges')).body.items[0].board.map((r) => [r.name, r.value]), [['Ann', 2000], ['Bob', 0]]);
   assert.equal((await call(bob, 'DELETE', `/api/challenges/${id}`)).status, 403);
+});
+
+test('steps are shared only as a month total, and only after joining a step challenge', async () => {
+  const { store, ann, bob, call, today, month } = setup();
+  store.ingest(ann, 'apple', ['apple'], { daily: [{ date: today, metric: 'steps', value: 4321 }] });
+  assert.equal((await call(ann, 'POST', '/api/challenges', { title: 'Walk', metric: 'steps', sport: 'run', month })).status, 400);
+  const { id } = (await call(ann, 'POST', '/api/challenges', { title: 'Walk', metric: 'steps', sport: '', month })).body;
+  assert.equal((await call(bob, 'GET', '/api/challenges')).body.items[0].board, null);
+  await call(bob, 'POST', `/api/challenges/${id}/join`);
+  assert.deepEqual((await call(bob, 'GET', '/api/challenges')).body.items[0].board.map((r) => r.value), [4321, 0]);
 });

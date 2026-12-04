@@ -63,7 +63,13 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
 
   function vapid() {
     const saved = q.get.get('vapid')?.v;
-    if (saved) return JSON.parse(sealer.open(saved, 'vapid'));
+    if (saved) {
+      try { return JSON.parse(sealer.open(saved, 'vapid')); } catch {
+        // SECRET_KEY changed. Devices subscribed with the old key cannot be reached any more.
+        log.warn('notification key could not be read; reminders need turning on again');
+        db.prepare('DELETE FROM push_subs').run();
+      }
+    }
     const keys = newVapidKeys();
     q.set.run('vapid', sealer.seal(JSON.stringify(keys), 'vapid'));
     return keys;

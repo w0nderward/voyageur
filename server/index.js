@@ -21,6 +21,7 @@ import { parseFileActivity, parseTrack } from './files.js';
 import { createPlaces } from './places.js';
 import { createLog } from './log.js';
 import { createPhone } from './phone.js';
+import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
@@ -90,7 +91,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const sealer = makeSealer(cfg.secretKey);
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
-  const social = createSocial({ db, friends });
+  const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
   friends.attach(social);
   const notifier = createNotifier({ cfg, db, mailer, log });
   const garmin = createGarminClient(cfg, log);
@@ -171,10 +172,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
   const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, ...pushOptions });
 
+  const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
+
   const runBackup = (actor = null) => {
     const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
     q.metaSet.run('last_backup_at', String(now()));
     audit.log('admin.backup', { actor, detail: `${r.file} (${Math.round(r.size / 1024)} KB)` });
+    offsite.afterBackup();
     return r;
   };
   function startBackups() {
@@ -843,6 +847,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }
       audit.log(`admin.${action}`, { user: target.id, actor: s.userId, detail: who, ip });
       return send(res, 200, { ok: true });
+    }
+    if (p === '/api/admin/offsite' && m === 'GET') { requireAdmin(req); return send(res, 200, offsite.publicSettings()); }
+    if (p === '/api/admin/offsite' && (m === 'PUT' || m === 'DELETE')) {
+      const s = requireAdmin(req, { mutate: true });
+      if (m === 'DELETE') { offsite.clear(); audit.log('admin.offsite_removed', { actor: s.userId, ip }); }
+      else audit.log('admin.offsite_saved', { actor: s.userId, detail: offsite.save(await readJson(req, 4096)), ip });
+      return send(res, 200, offsite.publicSettings());
+    }
+    if (p === '/api/admin/offsite/send' && m === 'POST') {
+      requireAdmin(req, { mutate: true });
+      try { return send(res, 200, { message: `Copied ${await offsite.send()}` }); } catch (e) { throw new HttpError(400, e.message); }
     }
     if (p === '/api/admin/jobs' && m === 'POST') {
       const s = requireAdmin(req, { mutate: true });

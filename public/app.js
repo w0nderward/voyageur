@@ -1043,6 +1043,7 @@ async function adminJobs(body, msg) {
         o.backups.length ? h('table', { class: 'list small' }, h('tbody', {}, o.backups.map((b) => h('tr', {},
           h('td', { class: 'nowrap' }, h('code', {}, b.file)), h('td', { class: 'r nowrap' }, fmtBytes(b.size)), h('td', { class: 'r muted nowrap' }, fmtAgo(b.at)))))) : h('p', { class: 'muted' }, 'No backups yet.'),
         h('p', { class: 'muted small' }, 'Stored inside the container in /var/lib/voyageur/backups. To restore, run ', h('code', {}, 'voyageur restore FILE'), ' in the container. Also add the container to a Proxmox backup job.'))),
+    offsiteCard(),
     h('div', { class: 'card stack' }, h('h2', {}, 'Command line'),
       h('p', { class: 'small' }, 'Inside the container (', h('code', {}, 'pct enter <CTID>'), '), or from the Proxmox host with ', h('code', {}, 'pct exec <CTID> -- /usr/local/bin/voyageur …'), ':'),
       h('table', { class: 'list' }, h('tbody', {},
@@ -1059,6 +1060,31 @@ async function adminJobs(body, msg) {
         cmd('show-key', 'Print SECRET_KEY to store offline'),
         cmd('config', 'Edit settings, then restart'),
         cmd('restart', 'Restart the app')))));
+}
+
+function offsiteCard() {
+  const box = h('div', { class: 'card stack' }, h('h2', {}, 'Off-server backups'), h('p', { class: 'muted' }, 'Loading…'));
+  const msg = h('div', { role: 'status' });
+  const show = (s) => {
+    const input = (label, props) => { const el = h('input', props); return [el, h('label', { class: 'field' }, h('span', {}, label), el)]; };
+    const [url, urlF] = input('WebDAV folder address', { type: 'url', required: true, value: s.url || '', placeholder: 'https://cloud.example.com/remote.php/dav/files/me/voyageur/' });
+    const [user, userF] = input('User name', { type: 'text', value: s.username || '', autocomplete: 'off' });
+    const [pw, pwF] = input(s.hasPassword ? 'Password (leave empty to keep)' : 'Password', { type: 'password', autocomplete: 'new-password' });
+    const [keep, keepF] = input('Copies to keep', { type: 'number', min: 1, max: 90, value: s.keep || 7 });
+    const act = (fn) => async () => { try { await fn(); } catch (e) { showError(msg, e); } };
+    const save = act(async () => { const next = await api('/api/admin/offsite', { method: 'PUT', body: { url: url.value, username: user.value, password: pw.value, keep: Number(keep.value) } }); show(next); flash(msg, 'Saved.'); });
+    const st = s.status;
+    fill(box, h('h2', {}, 'Off-server backups', st?.error ? h('span', { class: 'badge' }, 'Last copy failed') : st?.at ? h('span', { class: 'badge ok' }, 'Working') : null),
+      h('p', { class: 'small muted' }, 'Each new backup is also copied to a folder on a NAS or cloud drive that supports WebDAV. The copies hold everyone’s data and are not encrypted separately, so use storage you trust. Restoring also needs your SECRET_KEY, which is not copied.'),
+      st ? h('p', { class: 'small' }, st.error ? `${fmtAgo(st.failedAt)}: ${st.error}` : `${st.file} copied ${fmtAgo(st.at)}.`) : null,
+      h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); save(); } }, urlF, h('div', { class: 'form-grid' }, userF, pwF, keepF),
+        h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save'),
+          s.configured ? h('button', { type: 'button', onclick: act(async () => { const r = await api('/api/admin/offsite/send', { method: 'POST', body: {} }); show(await api('/api/admin/offsite')); flash(msg, r.message); }) }, 'Send latest now') : null,
+          s.configured ? h('button', { type: 'button', class: 'danger', onclick: act(async () => { if (confirm('Stop copying backups? Copies already sent stay where they are.')) show(await api('/api/admin/offsite', { method: 'DELETE' })); }) }, 'Remove') : null)),
+      msg);
+  };
+  api('/api/admin/offsite').then(show, (e) => showError(box, e));
+  return box;
 }
 
 async function adminAudit(body) {
