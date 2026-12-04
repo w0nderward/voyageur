@@ -15,6 +15,7 @@ usage() {
   cat <<'EOF'
 Voyageur admin commands   (vy is a shortcut for voyageur)
 
+  vy url                           the local address, public URL and Authentik redirect URI
   vy update [--check|--force]      get the newest version from GitHub (backs up first, rolls back on failure)
   vy rollback                      put the previous version of the app back
   vy set-token                     save a GitHub token so updates work from a private repo
@@ -159,6 +160,14 @@ shift || true
 case "$cmd" in
   help|-h|--help) usage ;;
   version) "$NODE" -p "require('$APP_DIR/package.json').version" ;;
+  url)
+    need_root
+    . "$ENV_FILE"
+    ip=$(hostname -I | awk '{print $1}')
+    echo "Local address:           http://${ip}:${PORT:-3000}   (point the reverse proxy here)"
+    echo "Public URL:              ${APP_URL}"
+    echo "Authentik redirect URI:  ${APP_URL}/auth/callback"
+    ;;
   update) do_update "$@" ;;
   rollback)
     need_root

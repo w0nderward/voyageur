@@ -134,16 +134,32 @@ pct exec "$CTID" -- rm -f /root/voyageur-settings.env
 # Remember which GitHub version this is, so "vy update" knows when it is already current.
 [[ -n "${VY_REVISION:-}" ]] && pct exec "$CTID" -- bash -c "echo $VY_REVISION > /etc/voyageur/revision"
 
+IP=""
+for _ in $(seq 1 15); do
+  IP=$(pct exec "$CTID" -- hostname -I 2>/dev/null | awk '{print $1}')
+  [[ -n "$IP" ]] && break
+  sleep 2
+done
+IP=${IP:-<container-ip>}
 install -m 0755 "$SRC_DIR/deploy/proxmox/vy-host" /usr/local/bin/vy
-IP=$(pct exec "$CTID" -- hostname -I | awk '{print $1}')
 pct exec "$CTID" -- /usr/local/bin/voyageur version >/dev/null || die "the voyageur command is not working in the container"
 cat <<EOF
 
-  ------------------------------------------------------------------
-  Container $CTID is running Voyageur at http://${IP}:${VY_PORT}
-  Proxy ${VY_APP_URL} to it with TLS; Authentik redirect URI: ${VY_APP_URL}/auth/callback
+  ==================================================================
+   Voyageur is running
+  ==================================================================
+   Container:         $CTID  ($CT_HOSTNAME)
+   Local address:     http://${IP}:${VY_PORT}      <- point your reverse proxy here
+   Public URL:        ${VY_APP_URL}
+   Authentik redirect URI:  ${VY_APP_URL}/auth/callback
+  ==================================================================
+   Next:  1. reverse proxy ${VY_APP_URL} -> http://${IP}:${VY_PORT} (with TLS)
+          2. set that redirect URI in the Authentik provider
+          3. open ${VY_APP_URL} and sign in
+          (forgot these later?  run:  vy url)
 
   Useful commands on this Proxmox host (the new "vy" command):
+    vy url             this address and the Authentik redirect URI again
     vy update          snapshot, then update Voyageur from GitHub
     vy status          is it running? last backup?
     vy show-key        the encryption key - save a copy offline now!
