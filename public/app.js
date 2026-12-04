@@ -108,7 +108,7 @@ function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) =>
 }
 
 // ---------- charts ----------
-function barChart(values, { labels = [], ref = null, height = 140, highlightLast = false } = {}) {
+function barChart(values, { labels = [], ref = null, height = 140, highlightLast = false, describe = null } = {}) {
   const w = window.innerWidth <= 640 ? 360 : 600; // a narrower drawing keeps the labels readable on phones
   const pad = { l: 26, r: 6, t: 8, b: 20 };
   const max = Math.max(1, ref || 0, ...values);
@@ -126,7 +126,35 @@ function barChart(values, { labels = [], ref = null, height = 140, highlightLast
     }
   });
   if (ref) svg.append(s('line', { class: 'ref', x1: pad.l, x2: w - pad.r, y1: y(ref), y2: y(ref) }, s('title', {}, `Usual week: ${ref}`)));
-  return svg;
+  return describe ? readable(svg, values.length, (x) => Math.floor((x * w - pad.l) / bw), describe) : svg;
+}
+
+// Says which bar is under the cursor or finger, in a line above the chart. Arrow keys work too.
+function readable(svg, count, indexAt, describe) {
+  const bars = [...svg.querySelectorAll('rect')];
+  const hint = 'Point at or tap a bar';
+  const out = h('div', { class: 'readout small', 'aria-live': 'polite' }, hint);
+  let at = -1;
+  const pick = (i) => {
+    bars[at]?.classList.remove('picked');
+    at = i < 0 ? -1 : Math.min(count - 1, i);
+    bars[at]?.classList.add('picked');
+    out.textContent = at < 0 ? hint : describe(at);
+  };
+  const point = (e) => { const r = svg.getBoundingClientRect(); pick(Math.max(0, indexAt((e.clientX - r.left) / r.width))); };
+  svg.querySelectorAll('title').forEach((t) => t.remove());
+  svg.classList.add('pickable');
+  svg.setAttribute('tabindex', '0');
+  svg.addEventListener('pointermove', point);
+  svg.addEventListener('pointerdown', point);
+  // A finger lifting also "leaves", so only a mouse clears the choice.
+  svg.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') pick(-1); });
+  svg.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    pick(at < 0 ? count - 1 : Math.max(0, at + (e.key === 'ArrowLeft' ? -1 : 1)));
+  });
+  return h('div', {}, out, svg);
 }
 
 function lineChart(series, { height = 90 } = {}) {
@@ -300,6 +328,31 @@ function showError(where, err) {
 // ---------- views ----------
 const localDate = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
+// Sports by time or by distance. The choice is remembered on this device.
+function sportsCard(bySport) {
+  const card = h('div', { class: 'card sports' });
+  let by = 'duration_s';
+  try { if (localStorage.getItem('vy-sports') === 'distance_m') by = 'distance_m'; } catch { /* no storage */ }
+  const draw = () => {
+    const sports = Object.entries(bySport).sort((a, b) => b[1][by] - a[1][by] || b[1].duration_s - a[1].duration_s);
+    const max = Math.max(1, ...sports.map(([, v]) => v[by]));
+    const choose = (key) => () => {
+      by = key;
+      try { localStorage.setItem('vy-sports', key); } catch { /* no storage */ }
+      draw();
+      card.querySelector('[aria-pressed="true"]')?.focus();
+    };
+    fill(card, h('div', { class: 'card-head' }, h('h3', {}, 'Sports'),
+      h('div', { class: 'switch', role: 'group', 'aria-label': 'Compare sports by' }, [['duration_s', 'Hours'], ['distance_m', 'Distance']].map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(by === key), onclick: choose(key) }, label)))),
+      sports.length ? h('div', { class: 'bars' }, sports.map(([k, v]) => h('div', { class: 'bar-row' },
+        h('span', {}, SPORT_LABEL[k] || k),
+        h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: `width:${((v[by] / max) * 100).toFixed(1)}%` })),
+        h('span', { class: 'muted small num' }, `${v.sessions} · ${by === 'duration_s' ? fmtHours(v.duration_s) : v.distance_m ? fmtDist(v.distance_m, 0) : 'no distance'}`)))) : h('p', { class: 'muted' }, 'No sessions this year.'));
+  };
+  draw();
+  return card;
+}
+
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const reload = () => viewDashboard();
@@ -324,8 +377,6 @@ async function viewDashboard() {
 
   const weeks = d.weeks;
   const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-  const sports = Object.entries(d.bySport).sort((a, b) => b[1].duration_s - a[1].duration_s);
-  const maxSport = Math.max(1, ...sports.map(([, v]) => v.duration_s));
   const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
   const records = Object.entries(recLabel).filter(([k]) => d.records[k]);
 
@@ -334,7 +385,6 @@ async function viewDashboard() {
       h('span', { style: 'font-size:2rem' }, '🎬'),
       h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
       h('span', { class: 'play' }, 'Play ▶')) : null,
-    isCurrentYear ? todaySection(c, d, reload) : null,
     totalsPanel(c, isCurrentYear ? d.year : `All of ${d.year}`, [
       ['Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)],
       ['Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))],
@@ -343,16 +393,15 @@ async function viewDashboard() {
       ['Active days', t.active_days.toLocaleString()],
       ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`],
     ], t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null),
+    isCurrentYear ? todaySection(c, d, reload) : null,
     h('div', { class: 'grid cols-2' },
-      h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear }),
+      h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear,
+          describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
         h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
-      h('div', { class: 'card' }, h('h3', {}, `Distance by month (${mi() ? 'mi' : 'km'})`), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months }))),
+      h('div', { class: 'card' }, h('h3', {}, `Distance by month (${mi() ? 'mi' : 'km'})`), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months,
+        describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
     h('div', { class: 'grid cols-2' },
-      h('div', { class: 'card' }, h('h3', {}, 'Sports'),
-        sports.length ? h('div', { class: 'bars' }, sports.map(([k, v]) => h('div', { class: 'bar-row' },
-          h('span', {}, SPORT_LABEL[k] || k),
-          h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: `width:${((v.duration_s / maxSport) * 100).toFixed(1)}%` })),
-          h('span', { class: 'muted small num' }, `${v.sessions} · ${fmtHours(v.duration_s)}`)))) : h('p', { class: 'muted' }, 'No sessions this year.')),
+      sportsCard(d.bySport),
       records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
         const r = d.records[k];
         const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
