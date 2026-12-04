@@ -3,6 +3,7 @@ import { activityTabs, viewActivity, viewCalendar, removedList } from './activit
 import { homeTabs, viewProgress, viewRecords, emailCard, streakCards } from './progress.js';
 import { viewChallenges } from './social.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
+import { readinessCard, onThisDayCard } from './insights.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -339,7 +340,7 @@ async function viewDashboard() {
       h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
       h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
       h('p', { class: 'spacer verdict' }, verdict)) : null,
-    isCurrentYear ? streakCards(activityContext(), d, reload) : null,
+    isCurrentYear ? [readinessCard(activityContext(), d.readiness), streakCards(activityContext(), d, reload), onThisDayCard(activityContext(), d.onThisDay)] : null,
     h('div', { class: 'grid tiles', style: null }, [
       tile('Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)),
       tile('Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))),
@@ -419,7 +420,7 @@ async function viewActivities() {
 }
 
 const activityContext = () => ({
-  h, api, shell, fill, showError, nav, go, render, barChart, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
+  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
 });
 

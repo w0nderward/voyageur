@@ -15,6 +15,7 @@ import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
 import { stepStreak, dayStreak, weekStreak, parseTimeOff } from './streaks.js';
+import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
@@ -264,6 +265,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const isoToday = () => new Date().toISOString().slice(0, 10);
 
+  const tracksOf = (userId) => q.exportTracks.all(userId).map((r) => ({ id: r.activity_id, points: JSON.parse(r.points) }));
+  const maxHrOf = (s) => maxHeartRate(s.settings.maxHr, tracksOf(s.userId).map((t) => t.points));
+  function zonesSince(s, activities, from) {
+    const recent = new Set(activities.filter((a) => a.local_date >= from).map((a) => a.id));
+    const tracks = tracksOf(s.userId);
+    const max = maxHeartRate(s.settings.maxHr, tracks.map((t) => t.points));
+    const seconds = [0, 0, 0, 0, 0];
+    if (max) for (const t of tracks.filter((x) => recent.has(x.id))) zoneSeconds(t.points, max.value).forEach((v, i) => { seconds[i] += v; });
+    return { max, seconds };
+  }
+
   async function api(req, res, url, ip) {
     const p = url.pathname;
     const m = req.method;
@@ -321,6 +333,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.weeklyGoal !== null && !(Number.isInteger(b.weeklyGoal) && b.weeklyGoal >= 1 && b.weeklyGoal <= 30)) throw new HttpError(400, 'A weekly goal is 1 to 30 workouts');
         next.weeklyGoal = b.weeklyGoal;
       }
+      if (b.weightGoalKg !== undefined) {
+        if (b.weightGoalKg !== null && !(typeof b.weightGoalKg === 'number' && b.weightGoalKg >= 20 && b.weightGoalKg <= 400)) throw new HttpError(400, 'Enter a goal weight');
+        next.weightGoalKg = b.weightGoalKg;
+      }
+      if (b.maxHr !== undefined) {
+        if (b.maxHr !== null && !(Number.isInteger(b.maxHr) && b.maxHr >= 100 && b.maxHr <= 240)) throw new HttpError(400, 'Maximum heart rate is a whole number from 100 to 240');
+        next.maxHr = b.maxHr;
+      }
       if (b.storyBody !== undefined) {
         if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
         next.storyBody = b.storyBody;
@@ -361,8 +381,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
       const steps = stepStreak(history, stepGoal, today, timeOff);
       const sleep = dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff);
-      const weekly = weekStreak(q.allActivities.all(s.userId), weeklyGoal, today, timeOff);
-      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, review: reviewWindow(year, today) });
+      const everything = q.allActivities.all(s.userId);
+      const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
+      const ready = readiness(everything, history, today);
+      const memories = onThisDay(everything, history, today);
+      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -398,6 +421,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         load: trainingLoad(activities, today),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
+        fitness: fitnessSeries(activities, today, maxHrOf(s)?.value),
+        weight: weightTrend(store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), s.settings.weightGoalKg, today),
+        zones: zonesSince(s, activities, new Date(Date.now() - 28 * 86400_000).toISOString().slice(0, 10)),
       });
     }
     if (p === '/api/records' && m === 'GET') {
@@ -441,7 +467,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const missing = () => { throw new HttpError(404, 'Activity not found'); };
       if (!am[2] && m === 'GET') {
         const s = requireSession(req);
-        return send(res, 200, store.activity(s.userId, id) || missing());
+        const found = store.activity(s.userId, id) || missing();
+        const max = found.track ? maxHrOf(s) : null;
+        return send(res, 200, { ...found, zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);

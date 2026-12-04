@@ -1,4 +1,5 @@
 // Goals, race plans, training load, recovery trends, records, achievements and email choices.
+import { fitnessCard, weightCard, zonesCard } from './insights.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Hours' };
@@ -182,6 +183,9 @@ export async function viewProgress(c) {
   c.fill(body,
     goalsCard(c, d.goals, reload),
     timeOffCard(c, d.timeOff, reload),
+    fitnessCard(c, d.fitness),
+    weightCard(c, d.weight, reload),
+    zonesCard(c, d.zones, reload),
     racesCard(c, d.races, reload),
     h('div', { class: 'card stack' }, h('h2', {}, 'Training load', h('span', { class: `badge ${cls}` }, title)),
       h('p', {}, `${(l.recent_s / 3600).toFixed(1)} h in the last 7 days. Your recent average is ${(l.usual_s / 3600).toFixed(1)} h a week.`),
