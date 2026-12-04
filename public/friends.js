@@ -1,10 +1,10 @@
 // Friends: the Friends page, the card on Profile, invitation pages and the admin Email tab.
 // Everything shared with app.js is passed in, so this file has no state of its own.
 
-import { friendTabs, reactionBar } from './social.js';
+import { friendTabs } from './social.js';
 
 const PENDING = 'vy-pending';
-const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'My last 5 workouts (sport and date)']];
+const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (first and last 200 m hidden)'], ['photos', 'Workout photos']];
 const store = {
   get() { try { return JSON.parse(sessionStorage.getItem(PENDING)); } catch { return null; } },
   set(v) { try { sessionStorage.setItem(PENDING, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -60,7 +60,7 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
     return show('Invitation', h('div', { class: 'notice err' }, e.message), h('a', { class: 'btn primary', href: '/' }, 'Continue'));
   }
   if (signedIn) {
-    return show(`${inv.from} invited you`, h('p', {}, 'Friends can see each other’s training totals, streaks and recent workouts. You choose what you share on your Profile. Heart rate, sleep and weight are never shared.'), msg,
+    return show(`${inv.from} invited you`, h('p', {}, 'Friends can see each other’s training totals, streaks and workouts, including names, photos and route maps with the ends hidden. You choose what you share on your Profile. Heart rate, sleep, weight and steps are never shared.'), msg,
       h('button', { class: 'primary', onclick: async () => {
         try { await api('/api/invites/accept', { method: 'POST', body: { token: pending.token } }); done('You are now friends'); } catch (e) { showError(msg, e); }
       } }, 'Accept'), leave());
@@ -92,10 +92,10 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
     h('button', { class: form ? '' : 'primary', onclick: signIn }, 'I already have an account'));
 }
 
-export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, fmtDate, sportLabel, nav }) {
+export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav }) {
   const c = { h, api, fill, showError, nav };
   const wrap = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
-  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), wrap));
+  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends/people'), wrap));
   let d;
   try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
   const manage = h('a', { class: 'btn', href: '/profile#friends', onclick: nav }, 'Invite & manage friends');
@@ -110,13 +110,7 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
       h('h2', {}, f.name),
       h('div', { class: 'friend-stats' },
         stat(f.thisWeek, 'this week'), stat(f.streak, 'day streak'), stat(f.totals.sessions, `sessions in ${f.year}`),
-        stat(f.totals.distance_m, `distance in ${f.year}`, (m) => fmtDist(m, 0)), stat(f.totals.duration_s, `time in ${f.year}`, fmtDuration)),
-      f.recent === null ? h('p', { class: 'muted small' }, 'Doesn’t share recent workouts.')
-        : f.recent.length ? h('div', {}, f.recent.map((a) => h('div', { class: 'friend-act small' },
-          h('div', { class: 'row' }, h('div', { class: 'grow' }, sportLabel(a.sport), h('div', { class: 'muted' }, fmtDate(a.local_date))),
-            h('div', { class: 'num' }, a.distance_m ? fmtDist(a.distance_m) : '', a.duration_s === null ? null : h('div', { class: 'muted' }, fmtDuration(a.duration_s)))),
-          reactionBar(c, a.id, a.reactions))))
-          : h('p', { class: 'muted small' }, 'No workouts yet.')))),
+        stat(f.totals.distance_m, `distance in ${f.year}`, (m) => fmtDist(m, 0)), stat(f.totals.duration_s, `time in ${f.year}`, fmtDuration))))),
     h('div', {}, manage));
 }
 
@@ -178,7 +172,7 @@ export function friendsCard({ h, api, fill, showError, flash }) {
 
       h('fieldset', { class: 'share' }, h('legend', {}, 'What your friends can see'),
         SHARE_LABELS.map(([key, label]) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: d.share[key], onchange: (e) => run(() => api('/api/settings', { method: 'PUT', body: { share: { [key]: e.target.checked } } }), 'Saved.')() }), label)),
-        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also cover your recent workouts. Heart rate, sleep, weight, steps, workout names and your email are never on your friends’ list.')));
+        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also apply to the feed. Route maps leave out everything within 200 m of where you started and finished; photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
   }
   load().then(() => { if (location.hash === '#friends') card.scrollIntoView(); });
   return card;

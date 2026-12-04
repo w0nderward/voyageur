@@ -1,5 +1,6 @@
 // Goals, race plans, training load, recovery trends, all-time records and achievements.
 // Everything is worked out from the canonical activities when asked; only goals and races are stored.
+import { LEVELS } from './plan.js';
 import { HttpError } from './security.js';
 import { SPORTS } from './sports.js';
 import { raceMilestones, RACE_DISTANCES, countsForRecords } from './wrapped.js';
@@ -35,7 +36,11 @@ export function parseRaces(list) {
     if (!validDate(String(r.date))) bad('Enter the race date');
     if (!inRange(r.distance_m, 100, 1_000_000)) bad('Enter the race distance');
     if (r.goal_s != null && !inRange(r.goal_s, 60, 7 * 86400)) bad('Goal time is out of range');
-    return { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null };
+    const level = r.level ?? 'auto';
+    if (level !== 'auto' && !LEVELS[level]) bad('Choose a plan level');
+    if (r.days != null && !(Number.isInteger(r.days) && r.days >= 3 && r.days <= 6)) bad('Training days are 3 to 6 a week');
+    if (r.long_day != null && !(Number.isInteger(r.long_day) && r.long_day >= 0 && r.long_day <= 6)) bad('Choose a day for the long run');
+    return { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null, level, days: r.days ?? null, long_day: r.long_day ?? 6 };
   });
 }
 
@@ -95,7 +100,7 @@ export function recoveryWeeks(activities, daily, today) {
 
 export function racePlans(races, activities, today) {
   const weeks = weekly(activities, today, 8);
-  return races.map((r) => ({ ...r, daysLeft: dayNum(r.date) - dayNum(today), weeks: weeks.map((w) => ({ start: w.start, run_m: w.run_m })) }))
+  return races.map((r, n) => ({ ...r, n, daysLeft: dayNum(r.date) - dayNum(today), weeks: weeks.map((w) => ({ start: w.start, run_m: w.run_m })) }))
     .sort((a, b) => (a.daysLeft < 0) - (b.daysLeft < 0) || a.date.localeCompare(b.date));
 }
 

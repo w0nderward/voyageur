@@ -154,6 +154,12 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   assert.deepEqual(Object.keys(seen.recent[0]).sort(), ['distance_m', 'duration_s', 'id', 'local_date', 'reactions', 'sport']);
   assert.ok(!/Home Street|bob@example|avg_hr|kcal/.test(JSON.stringify(list.friends)));
   assert.equal((await call(bob, 'PUT', '/api/settings', { share: { heartRate: true } })).status, 400);
+  const shared = (await call(ada, 'GET', '/api/feed')).body.items;
+  assert.deepEqual(shared.map((a) => [a.owner.name, a.name, a.mine]), [['Bob', 'Home Street loop', false]]);
+  assert.ok(!/bob@example|avg_hr|kcal/.test(JSON.stringify(shared)));
+  assert.equal((await call(bob, 'GET', '/api/activities/cards?year=' + today.slice(0, 4))).body.items[0].avg_hr, 151);
+  assert.equal((await call(s.guest(), 'GET', '/api/feed')).status, 401);
+  assert.equal((await s.guest().fetch('/friends/people')).status, 200);
   await call(bob, 'PUT', '/api/settings', { share: { distance: false } });
   let hidden = (await call(ada, 'GET', '/api/friends')).body.friends.find((f) => f.id === bobId);
   assert.equal(hidden.totals.distance_m, null);

@@ -4,14 +4,15 @@
 import { now } from './db.js';
 import { HttpError, readJson, RateLimiter } from './security.js';
 import { SPORTS } from './sports.js';
+import { FEED_DAYS } from './feed.js';
+import { iso } from './streaks.js';
 
 const METRICS = { distance: 'distance_m', sessions: null, time: 'duration_s', steps: null };
 const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
 
 export function createSocial({ db, friends, stepsOf }) {
   const q = {
-    activity: db.prepare('SELECT id, user_id, hidden FROM activities WHERE id = ?'),
-    shown: db.prepare('SELECT id FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc DESC LIMIT 5'),
+    activity: db.prepare('SELECT id, user_id, hidden, local_date FROM activities WHERE id = ?'),
     addKudos: db.prepare('INSERT OR IGNORE INTO kudos (activity_id, user_id, created_at) VALUES (?,?,?)'),
     delKudos: db.prepare('DELETE FROM kudos WHERE activity_id = ? AND user_id = ?'),
     kudos: db.prepare('SELECT user_id FROM kudos WHERE activity_id = ? ORDER BY created_at'),
@@ -46,7 +47,7 @@ export function createSocial({ db, friends, stepsOf }) {
   function visibleActivity(viewer, id) {
     const a = q.activity.get(id);
     const ok = a && !a.hidden && (a.user_id === viewer
-      || (friends.areFriends(viewer, a.user_id) && friends.sharesRecent(a.user_id) && q.shown.all(a.user_id).some((r) => r.id === a.id)));
+      || (friends.areFriends(viewer, a.user_id) && friends.sharesRecent(a.user_id) && a.local_date >= iso(Math.floor(Date.now() / 86400_000) - FEED_DAYS)));
     if (!ok) throw new HttpError(404, 'Activity not found');
     return a;
   }

@@ -23,15 +23,17 @@ Voyageur is written from scratch as a multi-user server app.
   audit log of sign-ins, admin actions and account changes.
 - **Friends:** invite people from your Profile by email or with a one-time link, or share a custom
   `/friend/your-name` address and approve who asks. You choose what friends see: sessions this week, streak, year session
-  count, distance, time and recent workouts. Heart rate, sleep, weight, steps and workout names are never shared.
-- **Activities:** every session with a badge showing where it came from (Garmin, Apple, or both).
+  count, distance, time and their workouts. Heart rate, sleep, weight and steps are never shared.
+- **Feed:** your own and friends' workouts from the last 90 days as cards, with the workout name, route map
+  and photos. Each can be switched off on your Profile, and friends never get the first or last 200 m of a route.
+- **Activities:** as cards or a compact list. Every session has a badge showing where it came from (Garmin, Apple, or both).
   Open one to see its details, fix it, add notes and effort, or remove a bad recording. You can also
   add sessions by hand.
 - **Calendar:** a month view and a heatmap of the year.
 - **Routes and best efforts:** import GPX, TCX or FIT files, or a Strava export ZIP, for a route line,
   elevation, heart rate, splits and exact best efforts. The Apple Health export brings its workout routes
   too. Files are read on your device. Routes are shown on a street map; OpenStreetMap can see the area you view.
-  The heatmap opens around your current location if you allow it (https only). Friends never see routes.
+  The heatmap opens around your current location if you allow it (https only). Friends see routes only with the first and last 200 m cut off, and only if you leave that sharing on.
 - **Strength:** Garmin sync reads the sets recorded on your watch into a log you can correct or add
   to, with records for each lift.
 - **Progress and records:** goals, a race planner, training load and recovery trends, all-time bests and
@@ -44,7 +46,8 @@ Voyageur is written from scratch as a multi-user server app.
   weight goal and "on this day". Rough guides, not medical advice. Only you see them.
 - **Routes:** heatmap, repeats of a route, your own segments, side-by-side comparison, share images, and
   weather when you ask for it (sends the date and a start point rounded to about 1 km to Open-Meteo).
-- **Training:** week-by-week race plans, a strength log and activity photos.
+- **Training:** day-by-day race plans at a beginner, intermediate or advanced level, or picked from your
+  recent runs, past times and goal. Add them to an iPhone or Android calendar. Also a strength log and activity photos.
 - **On your phone:** evening streak reminders, a calendar feed and a Scriptable widget, set up in Profile.
   Notifications go through your browser maker's push service, encrypted. On iPhone, install the app first.
 - **Step challenges:** friends don't see your steps unless you join a step challenge, which shows your month total

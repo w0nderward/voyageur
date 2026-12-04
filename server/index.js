@@ -20,9 +20,10 @@ import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { createPlaces } from './places.js';
 import { createLog } from './log.js';
-import { createPhone } from './phone.js';
+import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
+import { createFeed } from './feed.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { parseOwnRecords, matchRecords, withOwnRecords, withOwnRaces } from './own-records.js';
@@ -41,7 +42,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -93,6 +94,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
+  const feed = createFeed({ db, friends, social });
   friends.attach(social);
   const notifier = createNotifier({ cfg, db, mailer, log });
   const garmin = createGarminClient(cfg, log);
@@ -431,7 +433,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const from = new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10);
       return send(res, 200, {
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
-        races: racePlans(s.settings.races || [], activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today) })),
+        races: racePlans(s.settings.races || [], activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units }) })),
         load: trainingLoad(activities, today),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
@@ -500,10 +502,25 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, await places.fetchWeather(s.userId, Number(extra[1])));
     }
     // Calendar apps and widgets cannot sign in, so each has its own secret that can only read these summaries.
-    const feed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
-    if (feed && m === 'GET') {
+    if (p === '/api/feed' && m === 'GET') return send(res, 200, feed.feed(requireSession(req).userId, url.searchParams.get('before')));
+    if (p === '/api/activities/cards' && m === 'GET') {
+      const s = requireSession(req);
+      const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
+      return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset)));
+    }
+    if (p === '/api/races/calendar.ics' && m === 'GET') {
+      const s = requireSession(req);
+      const n = Number(url.searchParams.get('race'));
+      const race = (s.settings.races || [])[n];
+      if (!race) throw new HttpError(404, 'Race not found');
+      const today = isoToday();
+      const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units });
+      return send(res, 200, calendarFeed(planEvents(s.userId, race, plan, today), `${today.replaceAll('-', '')}T000000Z`), { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="voyageur-training-plan.ics"' });
+    }
+    const subscribed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
+    if (subscribed && m === 'GET') {
       if (!limits.ingest.take(`feed${ip}`)) throw new HttpError(429, 'Too many requests');
-      const text = phone.calendar(feed[1]);
+      const text = phone.calendar(subscribed[1]);
       if (!text) throw new HttpError(404, 'Not found');
       return send(res, 200, text, { 'Content-Type': 'text/calendar; charset=utf-8' });
     }
@@ -540,7 +557,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const upload = p.match(/^\/api\/activities\/(\d{1,12})\/photos$/);
     if (upload && m === 'POST') { const s = mutating(req); const b = await readJson(req, 1_300_000); return send(res, 201, { token: diary.addPhoto(s.userId, Number(upload[1]), b.jpeg) }); }
     const photo = p.match(/^\/api\/photos\/([0-9a-f-]{36})$/);
-    if (photo && m === 'GET') return send(res, 200, Buffer.from(diary.photo(requireSession(req).userId, photo[1])), { 'Content-Type': 'image/jpeg' });
+    if (photo && m === 'GET') return send(res, 200, Buffer.from(feed.photo(requireSession(req).userId, photo[1])), { 'Content-Type': 'image/jpeg' });
     if (photo && m === 'DELETE') { diary.removePhoto(mutating(req).userId, photo[1]); return send(res, 200, { ok: true }); }
     if (p === '/api/heatmap' && m === 'GET') return send(res, 200, { tracks: places.heatmap(requireSession(req).userId) });
     if (p === '/api/segments' && m === 'GET') return send(res, 200, { items: places.segments(requireSession(req).userId) });

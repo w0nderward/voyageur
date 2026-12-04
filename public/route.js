@@ -14,7 +14,7 @@ function line(coords, { width, height, cls, label, stretch = true }) {
   return el;
 }
 
-export const mapNote = 'Map tiles come from OpenStreetMap, which can see the area shown. Friends never see your routes.';
+export const mapNote = 'Map tiles come from OpenStreetMap, which can see the area shown. Friends who see your workouts get the route with its first and last 200 m cut off, unless you turn that off on your Profile.';
 
 export function mapCard(h, tracks, title, style = '') {
   const lines = tracks.map((points) => points.filter((p) => p[1] != null && p[2] != null)).filter((l) => l.length > 1);

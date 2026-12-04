@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { trainingPlan } from '../server/plan.js';
 import { createLog, stripJpeg } from '../server/log.js';
+import { calendarFeed, planEvents } from '../server/phone.js';
 import { openDb } from '../server/db.js';
 import { createStore } from '../server/store.js';
 import { dayNum, iso } from '../server/streaks.js';
@@ -37,4 +38,36 @@ test('photos lose their camera details and stay private', () => {
   log.addSession(me, { date: '2026-12-01', sets: [{ exercise: 'Squat', sets: 3, reps: 5, weight_kg: 80 }] });
   log.addSession(me, { date: '2026-12-03', sets: [{ exercise: 'squat', sets: 3, reps: 5, weight_kg: 85 }] });
   assert.deepEqual([log.strength(me).exercises[0].best_kg, log.strength(other).sessions.length], [85, 0]);
+});
+
+test('plans follow the level, give every day of the week and export to a calendar', () => {
+  const today = '2026-03-02';
+  const runs = Array.from({ length: 12 }, (_, i) => ({ sport: 'run', local_date: iso(dayNum(today) - 1 - i * 2), distance_m: 7000, duration_s: 2310, indoor: 0 }));
+  const race = { name: 'City 10K', date: '2026-05-03', distance_m: 10000, goal_s: 3300 };
+  const auto = trainingPlan(race, runs, today);
+  assert.deepEqual([auto.auto, auto.level, auto.assessment.goal], [true, 'intermediate', 'a stretch']);
+  assert.equal(trainingPlan(race, [], today).level, 'beginner');
+  const count = (p) => p.weeks[1].days.filter((d) => d.type !== 'rest').length;
+  const easy = trainingPlan({ ...race, level: 'beginner' }, runs, today);
+  const hard = trainingPlan({ ...race, level: 'advanced', days: 6, long_day: 5 }, runs, today);
+  assert.deepEqual([count(easy), count(auto), count(hard)], [3, 4, 6]);
+  assert.ok(!easy.weeks.flatMap((w) => w.days).some((d) => d.type === 'tempo' || d.type === 'intervals'));
+  assert.equal(hard.weeks[1].days[5].type, 'long');
+  for (const w of hard.weeks) {
+    assert.deepEqual(w.days.map((d) => dayNum(d.date) - dayNum(w.start)), [0, 1, 2, 3, 4, 5, 6]);
+    if (w.phase !== 'race') assert.ok(w.days.every((d) => d.distance_m <= w.long_m || d.type === 'long'));
+  }
+  const last = auto.weeks.at(-1).days;
+  assert.equal(last[6].type, 'race');
+  assert.equal(last[5].type, 'rest');
+  // A treadmill or impossibly fast run does not set the paces.
+  const odd = trainingPlan(race, [...runs, { sport: 'run', local_date: today, distance_m: 10000, duration_s: 1800, indoor: 1 }, { sport: 'run', local_date: today, distance_m: 5000, duration_s: 300, indoor: 0 }], today);
+  assert.equal(odd.assessment.based_on.distance_m, 7000);
+
+  const text = calendarFeed(planEvents(1, race, auto, today), '20260302T000000Z');
+  assert.ok(text.split('\r\n').every((line) => Buffer.byteLength(line) <= 75));
+  const unfolded = text.replaceAll('\r\n ', '');
+  assert.match(unfolded, /SUMMARY:Race: City 10K/);
+  assert.match(unfolded, /SUMMARY:Long run /);
+  assert.ok(!unfolded.includes('SUMMARY:Rest'));
 });
