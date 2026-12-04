@@ -34,6 +34,34 @@ export function exerciseBests(sessions) {
   return [...out.values()].sort((a, b) => b.last.date.localeCompare(a.last.date));
 }
 
+// Bests for each lift: heaviest weight, estimated one-rep max, most weight moved in a session and,
+// for bodyweight work, most reps in a set. A tie keeps the earlier date.
+export function liftRecords(sessions) {
+  const out = new Map();
+  for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
+    const volume = new Map();
+    for (const x of s.sets) {
+      const key = x.exercise.toLowerCase().replace(/\s+/g, ' ');
+      const e = out.get(key) || { exercise: x.exercise, sessions: new Set(), heaviest: null, oneRm: null, volume: null, reps: null };
+      out.set(key, e);
+      e.sessions.add(s.id);
+      const at = { date: s.date, session: s.id };
+      const keep = (field, value, extra) => { if (value > 0 && (!e[field] || value > e[field].value)) e[field] = { ...at, value, ...extra }; };
+      if (x.weight_kg > 0) {
+        keep('heaviest', x.weight_kg, { reps: x.reps });
+        // Epley's formula, which stops being meaningful for long sets.
+        if (x.reps <= 12) keep('oneRm', x.reps === 1 ? x.weight_kg : x.weight_kg * (1 + x.reps / 30), { estimated: x.reps > 1 });
+        volume.set(key, (volume.get(key) || 0) + x.sets * x.reps * x.weight_kg);
+      } else keep('reps', x.reps);
+    }
+    for (const [key, value] of volume) {
+      const e = out.get(key);
+      if (!e.volume || value > e.volume.value) e.volume = { date: s.date, session: s.id, value };
+    }
+  }
+  return [...out.values()].map((e) => ({ ...e, sessions: e.sessions.size })).sort((a, b) => b.sessions - a.sessions || a.exercise.localeCompare(b.exercise));
+}
+
 // Drops everything but the picture itself, so no location or camera details are ever stored.
 export function stripJpeg(buf) {
   const fail = () => bad('Only JPEG pictures can be added');
@@ -71,7 +99,14 @@ export function createLog(db) {
   const missing = (what) => { throw new HttpError(404, `${what} not found`); };
   return {
     sessions,
-    strength(userId) { const all = sessions(userId); return { sessions: all.slice(0, 60), exercises: exerciseBests(all) }; },
+    strength(userId) { const all = sessions(userId); return { sessions: all, exercises: exerciseBests(all) }; },
+    // `workouts` are the person's activities, so a lift can open the watch's recording of that day.
+    lifts(userId, workouts) {
+      const onDay = new Map(workouts.filter((a) => a.sport === 'strength').map((a) => [a.local_date, a.id]));
+      const lifts = liftRecords(sessions(userId));
+      for (const lift of lifts) for (const r of [lift.heaviest, lift.oneRm, lift.volume, lift.reps]) if (r && onDay.has(r.date)) r.activity = onDay.get(r.date);
+      return lifts;
+    },
     addSession(userId, body) {
       const s = parseStrength(body);
       if (q.count.get(userId).n >= 3000) bad('The log is full');

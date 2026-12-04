@@ -4,6 +4,7 @@ import { openDb } from '../server/db.js';
 import { createStore } from '../server/store.js';
 import { allTimeRecords } from '../server/progress.js';
 import { buildDashboard } from '../server/stats.js';
+import { liftRecords } from '../server/log.js';
 
 test('an indoor recording with an inflated distance sets no records', () => {
   const db = openDb(':memory:');
@@ -23,4 +24,19 @@ test('an indoor recording with an inflated distance sets no records', () => {
   const outside = add('road', '2026-11-01', points(true, 5010), { '5k': 1600 });
   const five = allTimeRecords(read()).races[0];
   assert.deepEqual([five.fastest.id, five.fastest.time_s, five.count, five.byYear[0].id], [outside, 1600, 1, outside]);
+});
+
+test('pool swims and strength sessions count without GPS', () => {
+  const act = (id, sport, duration_s, distance_m) => ({ id, sport, duration_s, distance_m, local_date: '2026-03-01', start_utc: id, gps: null });
+  const r = allTimeRecords([act(1, 'swim', 2400, 1500), act(2, 'strength', 3600, null), act(3, 'ride', 9000, 40000)]);
+  assert.deepEqual([r.longest.map((x) => x.sport), r.longestStrength.id, r.longestTime.id], [['swim'], 2, 2]);
+});
+
+test('each lift keeps its own records', () => {
+  const [squat, pull] = liftRecords([
+    { id: 1, date: '2026-01-01', sets: [{ exercise: 'Squat', sets: 3, reps: 5, weight_kg: 100 }, { exercise: 'Pull-up', sets: 3, reps: 8, weight_kg: null }] },
+    { id: 2, date: '2026-02-01', sets: [{ exercise: 'squat', sets: 1, reps: 1, weight_kg: 112 }, { exercise: 'squat', sets: 1, reps: 20, weight_kg: 60 }] },
+  ]).sort((a, b) => b.exercise.localeCompare(a.exercise));
+  assert.deepEqual([squat.heaviest.value, squat.heaviest.session, Math.round(squat.oneRm.value), squat.oneRm.session, squat.volume.value, squat.reps], [112, 2, 117, 1, 1500, null]);
+  assert.deepEqual([pull.reps.value, pull.heaviest, pull.sessions], [8, null, 1]);
 });

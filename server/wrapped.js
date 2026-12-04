@@ -44,8 +44,9 @@ export function distanceBySport(activities) {
   return [...rows.values()].filter((r) => r.sessions);
 }
 
-// Records only count workouts recorded with GPS. Treadmill and hand-entered distances are not comparable.
-export const hasGps = (a) => !!a.gps;
+// Records count workouts recorded with GPS, plus pool swims and strength sessions. Treadmill and other
+// indoor distances are not comparable.
+export const countsForRecords = (a) => !!a.gps || a.sport === 'swim' || a.sport === 'strength';
 // The file's own fastest stretch is believed only when it adds up to about the distance of the activity.
 const consistent = (a) => a.track_m > 0 && Math.abs(a.track_m - a.distance_m) <= a.distance_m * 0.1;
 
@@ -53,7 +54,7 @@ const consistent = (a) => a.track_m > 0 && Math.abs(a.track_m - a.distance_m) <=
 // longer run counts at its average pace and is marked as estimated.
 export function raceMilestones(activities, earlier = []) {
   const covering = (list, meters, key) => list
-    .filter((a) => hasGps(a) && a.sport === 'run' && a.distance_m >= meters * 0.99 && a.duration_s > 0
+    .filter((a) => countsForRecords(a) && a.sport === 'run' && a.distance_m >= meters * 0.99 && a.duration_s > 0
       && a.duration_s / (a.distance_m / 1000) >= FASTEST_PLAUSIBLE)
     .sort((a, b) => a.start_utc - b.start_utc)
     .map((a) => {
@@ -164,7 +165,7 @@ export function buildWrapped({ year, today, activities, prevActivities, earlierR
   const weeksElapsed = Math.max(1, Math.floor((dayNum(lastDay) - firstMonday) / 7) + 1);
 
   // Highlights.
-  const routed = acts.filter(hasGps);
+  const routed = acts.filter(countsForRecords);
   const withDistance = routed.filter((a) => a.distance_m > 0);
   const highlights = {
     longest: routed.length ? pickAct(maxBy(routed, (a) => a.duration_s)) : null,

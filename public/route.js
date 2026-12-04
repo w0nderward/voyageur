@@ -50,6 +50,7 @@ export function splits(points, unit) {
 const outdoors = (points) => points.filter((p) => p[1] != null && p[2] != null).length * 2 >= points.length;
 
 export function trackCards(c, track, activity) {
+  const pool = activity?.sport === 'swim';
   const { h } = c;
   const unit = c.mi() ? 1609.344 : 1000;
   const elevation = profile(track.points, 4, 'Elevation along the route');
@@ -66,5 +67,5 @@ export function trackCards(c, track, activity) {
     elevation ? card('Elevation', elevation) : null,
     heart ? card('Heart rate', heart) : null,
     efforts.length ? card('Best efforts', h('table', { class: 'list' }, h('tbody', {}, efforts.map(([k, v]) => h('tr', {}, h('td', {}, LABEL[k]), h('td', { class: 'r' }, clock(v))))))) : null,
-    each.length ? card('Splits', gps ? null : h('p', { class: 'muted small' }, 'No GPS, so these are evened out to match the activity’s total distance, including any treadmill calibration. Indoor workouts don’t count toward records.'), h('table', { class: 'list' }, h('tbody', {}, each.map((s, i) => h('tr', {}, h('td', {}, `${c.mi() ? 'Mile' : 'Km'} ${i + 1}`), h('td', { class: 'r' }, clock(s))))))) : null);
+    each.length ? card('Splits', gps ? null : h('p', { class: 'muted small' }, `No GPS, so these are evened out to match the activity’s total distance${pool ? '.' : ', including any treadmill calibration. Treadmill and other indoor cardio doesn’t count toward records.'}`), h('table', { class: 'list' }, h('tbody', {}, each.map((s, i) => h('tr', {}, h('td', {}, `${c.mi() ? 'Mile' : 'Km'} ${i + 1}`), h('td', { class: 'r' }, clock(s))))))) : null);
 }

@@ -201,9 +201,25 @@ export async function viewRecords(c) {
   const r = d.records;
   const rec = (label, x, value) => (x ? h('a', { class: 'card tile link', href: `/activities/${x.id}`, onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, c.fmtDate(x.date))) : null);
   const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1))),
+    rec('Longest strength session', r.longestStrength, clock(r.longestStrength?.value || 0)),
     rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
   const link = (x, cls, ...kids) => h('a', { class: cls, href: `/activities/${x.id}`, onclick: nav }, ...kids);
   const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];
+  const lb = c.mi();
+  const weight = (kg) => `${Math.round(lb ? kg * 2.20462 : kg).toLocaleString('en-US')} ${lb ? 'lb' : 'kg'}`;
+  // The watch's recording of that day if there is one, otherwise the entry in the strength log.
+  const lift = (label, x, value) => (x ? h('li', {}, h('a', { href: x.activity ? `/activities/${x.activity}` : `/strength?session=${x.session}`, onclick: nav },
+    h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, c.fmtDate(x.date))), h('strong', { class: 'num' }, value), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))) : null);
+  const lifts = d.lifts.length ? h('div', { class: 'stack' }, h('h2', {}, 'Strength records'),
+    h('div', { class: 'grid races' }, d.lifts.map((x) => h('div', { class: 'card' },
+      h('div', { class: 'row' }, h('h3', { class: 'grow' }, x.exercise), h('span', { class: 'badge' }, `${x.sessions} session${x.sessions === 1 ? '' : 's'}`)),
+      h('ul', { class: 'dash-records' },
+        lift('Heaviest', x.heaviest, x.heaviest ? `${weight(x.heaviest.value)} × ${x.heaviest.reps}` : ''),
+        lift('One-rep max', x.oneRm, x.oneRm ? `${x.oneRm.estimated ? '≈' : ''}${weight(x.oneRm.value)}` : ''),
+        lift('Most volume', x.volume, x.volume ? weight(x.volume.value) : ''),
+        lift('Most reps', x.reps, x.reps ? `${x.reps.value}` : ''))))),
+    h('p', { class: 'muted small' }, 'From your strength log. ≈ is estimated from sets of up to 12 reps; volume is sets × reps × weight in one session.'))
+    : h('div', { class: 'card stack' }, h('h2', {}, 'Strength records'), h('p', { class: 'muted small' }, 'Log your lifts to see records for each exercise.'), h('div', {}, h('a', { href: '/strength', onclick: nav }, 'Open the strength log')));
   const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const coming = d.achievements.filter((a) => !a.date && a.progress > 0);
   c.fill(body,
@@ -215,8 +231,9 @@ export async function viewRecords(c) {
         x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => link(y, y.time_s === x.fastest.time_s ? 'best' : '', h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
       h('p', { class: 'muted small' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null,
     h('div', { class: 'grid tiles' }, tiles),
-    h('p', { class: 'muted small' }, tiles.length ? 'Records only count workouts recorded with GPS, so treadmill and other indoor sessions are left out.'
-      : 'No records yet. They only count workouts recorded with GPS; Garmin sync brings routes in, and you can import files on the Sync page.'),
+    h('p', { class: 'muted small' }, tiles.length ? 'Records count GPS workouts, pool swims and strength sessions. Treadmill and other indoor cardio is left out.'
+      : 'No records yet. They count GPS workouts, pool swims and strength sessions.'),
+    lifts,
     h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
       h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
       coming.length ? [h('h3', {}, 'Coming up'), coming.sort((a, b) => b.progress - a.progress).slice(0, 4).map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), bar(h, a.progress)))] : null));

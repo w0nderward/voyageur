@@ -579,3 +579,4 @@ a.medal { color: inherit; text-decoration: none; }
 
 .map.big { height: clamp(420px, 70vh, 860px); }
 .map svg.route .here { fill: #2563eb; stroke: #fff; stroke-width: 3; }
+.picked-session { border-color: var(--accent); }

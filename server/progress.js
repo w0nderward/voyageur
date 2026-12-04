@@ -2,7 +2,7 @@
 // Everything is worked out from the canonical activities when asked; only goals and races are stored.
 import { HttpError } from './security.js';
 import { SPORTS } from './sports.js';
-import { raceMilestones, RACE_DISTANCES, hasGps } from './wrapped.js';
+import { raceMilestones, RACE_DISTANCES, countsForRecords } from './wrapped.js';
 
 const DAY = 86400_000;
 const dayNum = (d) => Math.floor(Date.parse(`${d}T00:00:00Z`) / DAY);
@@ -109,11 +109,11 @@ export function allTimeRecords(activities) {
     return { key: r.key, label: r.label, count: r.count, first: r.first, fastest: r.fastest, byYear };
   });
   const best = (filter, field) => {
-    const a = activities.filter((x) => hasGps(x) && filter(x) && x[field] > 0).reduce((p, x) => (!p || x[field] > p[field] ? x : p), null);
+    const a = activities.filter((x) => countsForRecords(x) && filter(x) && x[field] > 0).reduce((p, x) => (!p || x[field] > p[field] ? x : p), null);
     return a ? { id: a.id, date: a.local_date, sport: a.sport, name: a.name, value: a[field] } : null;
   };
   const longest = ['run', 'ride', 'walk', 'hike', 'swim'].flatMap((s) => { const r = best((x) => x.sport === s, 'distance_m'); return r ? [r] : []; });
-  return { races, longest, longestTime: best(() => true, 'duration_s'), mostClimb: best(() => true, 'elevation_m') };
+  return { races, longest, longestStrength: best((x) => x.sport === 'strength', 'duration_s'), longestTime: best(() => true, 'duration_s'), mostClimb: best(() => true, 'elevation_m') };
 }
 
 export function achievements(activities, units) {

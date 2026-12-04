@@ -36,7 +36,11 @@ export async function viewStrength(c) {
     });
     try { await c.api('/api/strength', { method: 'POST', body: { date: date.value, notes: notes.value, sets } }); viewStrength(c); } catch (x) { c.showError(msg, x); }
   };
+  const sessionLines = (s) => [s.sets.map((x) => h('div', { class: 'small' }, `${x.exercise}: ${x.sets} × ${x.reps} at ${weight(x.weight_kg)}`)), s.notes ? h('div', { class: 'small muted' }, s.notes) : null];
+  // Opened from a record: that session goes on top.
+  const wanted = d.sessions.find((s) => s.id === Number(new URLSearchParams(location.search).get('session')));
   c.fill(body,
+    wanted ? h('div', { class: 'card stack picked-session' }, h('h2', {}, c.fmtDate(wanted.date)), sessionLines(wanted)) : null,
     h('div', { class: 'card' }, h('h2', {}, 'Log a session'), h('form', { class: 'stack', onsubmit: save }, field(h, 'Date', date), names, lines,
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => addLine() }, 'Add exercise')), field(h, 'Notes', notes), h('button', { class: 'primary', type: 'submit' }, 'Save session'), msg)),
     d.exercises.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Exercises'), d.exercises.map((e) => h('div', { class: 'goal' },
@@ -45,7 +49,7 @@ export async function viewStrength(c) {
       e.history.length > 2 ? c.lineChart(e.history.map(([day, kg]) => [day, lb ? kg * 2.20462 : kg]), { height: 60 }) : null))) : null,
     d.sessions.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Recent sessions'), d.sessions.slice(0, 20).map((s) => h('div', { class: 'goal' },
       h('div', { class: 'row' }, h('strong', { class: 'grow' }, c.fmtDate(s.date)), h('button', { class: 'quiet', 'aria-label': 'Delete session', onclick: async () => { if (confirm('Delete this session?')) { try { await c.api(`/api/strength/${s.id}`, { method: 'DELETE' }); viewStrength(c); } catch (x) { c.showError(msg, x); } } } }, '✕')),
-      s.sets.map((x) => h('div', { class: 'small' }, `${x.exercise}: ${x.sets} × ${x.reps} at ${weight(x.weight_kg)}`)), s.notes ? h('div', { class: 'small muted' }, s.notes) : null))) : null);
+      sessionLines(s)))) : null);
 }
 
 // Redrawn on the device before upload: smaller, upright, and without the camera's location data.

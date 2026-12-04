@@ -402,7 +402,7 @@ async function viewDashboard() {
         describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
     h('div', { class: 'grid cols-2' },
       sportsCard(d.bySport),
-      records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'GPS workouts only'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
+      records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'GPS workouts, swims and strength'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
         const r = d.records[k];
         const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
         return h('li', {}, h('a', { href: `/activities/${r.id}`, onclick: nav }, h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`)), h('strong', { class: 'num' }, v), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));

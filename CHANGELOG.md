@@ -12,8 +12,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
   calibration entered afterwards.
 
 ### Changed
-- Records, race distances and the year in review's big days only count workouts recorded with GPS.
+- Records, race distances and the year in review's big days count GPS workouts, pool swims and strength
+  sessions. Treadmill and other indoor cardio is left out.
 - Tap a record or an achievement to open its workout.
+- Strength records for each lift: heaviest weight, one-rep max, most volume and most bodyweight reps,
+  plus your longest strength session.
 - Maps are always shown; the Show map and Hide map buttons are gone. OpenStreetMap can see the area you view.
 - The heatmap is larger and opens around your current location (if you allow it), or your latest route.
 

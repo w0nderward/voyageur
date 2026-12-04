@@ -441,7 +441,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/records' && m === 'GET') {
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { records: allTimeRecords(activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+      return send(res, 200, { records: allTimeRecords(activities), lifts: diary.lifts(s.userId, activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
