@@ -20,6 +20,7 @@ import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { createPlaces } from './places.js';
 import { createLog } from './log.js';
+import { createPhone } from './phone.js';
 import { trainingPlan } from './plan.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
@@ -82,7 +83,7 @@ function localToday(url) {
 // A year's review can only be watched during December of that year.
 export const reviewOpen = (year, today) => today.startsWith(`${year}-12-`);
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {} } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {} } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -168,6 +169,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const priorityFor = (userId) => priorityOf(settingsOf(userId));
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
+  const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, ...pushOptions });
 
   const runBackup = (actor = null) => {
     const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
@@ -346,6 +348,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.maxHr !== null && !(Number.isInteger(b.maxHr) && b.maxHr >= 100 && b.maxHr <= 240)) throw new HttpError(400, 'Maximum heart rate is a whole number from 100 to 240');
         next.maxHr = b.maxHr;
       }
+      if (b.reminder !== undefined) next.reminder = phone.parseReminder(b.reminder);
       if (b.storyBody !== undefined) {
         if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
         next.storyBody = b.storyBody;
@@ -478,6 +481,38 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       if (!limits.manualSync.take(`wx${s.userId}`)) throw new HttpError(429, 'Too many weather lookups. Try again later.');
       return send(res, 200, await places.fetchWeather(s.userId, Number(extra[1])));
+    }
+    // Calendar apps and widgets cannot sign in, so each has its own secret that can only read these summaries.
+    const feed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
+    if (feed && m === 'GET') {
+      if (!limits.ingest.take(`feed${ip}`)) throw new HttpError(429, 'Too many requests');
+      const text = phone.calendar(feed[1]);
+      if (!text) throw new HttpError(404, 'Not found');
+      return send(res, 200, text, { 'Content-Type': 'text/calendar; charset=utf-8' });
+    }
+    if (p === '/api/widget' && m === 'GET') {
+      if (!limits.ingest.take(`widget${ip}`)) throw new HttpError(429, 'Too many requests');
+      const data = phone.widget(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), localToday(url));
+      if (!data) throw new HttpError(401, 'Unknown widget key');
+      return send(res, 200, data);
+    }
+    if (p === '/api/phone' && m === 'GET') { const s = requireSession(req); return send(res, 200, { ...phone.status(s.userId, s.settings), publicKey: phone.publicKey() }); }
+    if (p === '/api/phone/subscribe' && (m === 'POST' || m === 'DELETE')) {
+      const s = mutating(req);
+      const b = await readJson(req, 4096);
+      if (m === 'POST') phone.subscribe(s.userId, b); else phone.unsubscribe(s.userId, b.endpoint);
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/phone/test' && m === 'POST') {
+      const s = mutating(req);
+      if (!limits.manualSync.take(`push${s.userId}`)) throw new HttpError(429, 'Too many tests. Try again later.');
+      return send(res, 200, { sent: await phone.notify(s.userId, { title: 'Voyageur', body: 'Reminders are working.' }) });
+    }
+    const key = p.match(/^\/api\/phone\/feeds\/(calendar|widget)$/);
+    if (key && (m === 'POST' || m === 'DELETE')) {
+      const s = mutating(req);
+      if (m === 'DELETE') { phone.removeFeed(s.userId, key[1]); return send(res, 200, { ok: true }); }
+      return send(res, 201, { token: phone.createFeed(s.userId, key[1]) });
     }
     if (p === '/api/strength' && m === 'GET') return send(res, 200, diary.strength(requireSession(req).userId));
     if (p === '/api/strength' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: diary.addSession(s.userId, await readJson(req, 32 * 1024)) }); }
@@ -884,7 +919,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         return p === '/auth/login' ? await auth.login(req, res) : await auth.callback(req, res, url);
       }
 
-      if (p.startsWith('/api/') || p === '/auth/logout') return await api(req, res, url, ip);
+      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') return await api(req, res, url, ip);
 
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
       const versioned = p.match(/^\/v\/([0-9a-f]{12})(\/.+)$/);
@@ -906,13 +941,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         }
         return send(res, e.status, { error: e.message, ...(e.extra || {}) });
       }
-      log.error('unhandled error', req.method, url.pathname, e);
+      log.error('unhandled error', req.method, url.pathname.replace(/^\/feed\/.*/, '/feed/…'), e);
       return send(res, 500, { error: 'Something went wrong' });
     }
   }
 
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
-  return { server, db, sync, store, audit, auth, notifier, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
+  return { server, db, sync, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -926,6 +961,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const app = createApp(cfg);
   app.sync.startScheduler();
   app.notifier.start();
+  app.phone.start();
   app.startBackups();
   app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };

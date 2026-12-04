@@ -268,6 +268,23 @@ const MIGRATIONS = [
   );
   CREATE INDEX photos_activity ON photos(activity_id);
   `,
+  // v12: notification devices and private feed keys.
+  `
+  CREATE TABLE push_subs (
+    endpoint TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE feed_tokens (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, kind)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(dataDir) {

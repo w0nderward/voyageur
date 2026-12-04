@@ -5,12 +5,13 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-04
+## [0.4.1] - 2026-12-04
 
 ### Added
 - Heatmap of all your routes, repeats of the same route, your own segments, and side-by-side comparison.
 - Weather for a workout with a route (looked up only when you ask, from Open-Meteo).
 - A share image for a single workout.
+- Evening streak reminders as phone notifications, a private calendar feed, and a Scriptable widget.
 - Week-by-week training plan for each race, a strength log, and photos on activities (location data removed).
 
 ### Changed

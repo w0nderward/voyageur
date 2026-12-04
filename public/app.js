@@ -6,6 +6,7 @@ import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { readinessCard, onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
+import { phoneCard } from './phone.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -800,6 +801,7 @@ async function viewProfile() {
 
     signInCard(p),
     goalSettings(activityContext()),
+    phoneCard(activityContext()),
 
     friendsCard({ h, api, fill, showError, flash }),
 

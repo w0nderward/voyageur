@@ -37,6 +37,11 @@ Voyageur is written from scratch as a multi-user server app.
 - **Kudos, comments and challenges:** react to the workouts friends share and join monthly challenges.
 - **Optional emails:** a warning when syncing stops, and weekly or monthly recaps with training totals.
 - **Step streak:** set a daily step goal and see your current and best streak on Home. Only you see it.
+- **Routes:** heatmap, repeats of a route, your own segments, side-by-side comparison, share images, and
+  weather when you ask for it (sends the date and a start point rounded to about 1 km to Open-Meteo).
+- **Training:** week-by-week race plans, a strength log and activity photos.
+- **On your phone:** evening streak reminders, a calendar feed and a Scriptable widget, set up in Profile.
+  Notifications go through your browser maker's push service, encrypted. On iPhone, install the app first.
 - **Refresh:** a refresh button, and swipe down in the installed app.
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
