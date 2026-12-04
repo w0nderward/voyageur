@@ -1,4 +1,4 @@
-// Ridgeline PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
+// Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname };
 const $app = document.getElementById('app');
@@ -144,7 +144,7 @@ function shell(content) {
   const link = (href, label) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, label);
   $app.replaceChildren(
     h('header', { class: 'top' },
-      h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: '/icon.svg', alt: '' }), 'Ridgeline'),
+      h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: '/icon.svg', alt: '' }), 'Voyageur'),
       h('nav', { class: 'tabs' }, link('/', 'Dashboard'), link('/activities', 'Activities'), link('/sync', 'Sync'), link('/profile', 'Profile'),
         state.me.user.isAdmin ? link('/admin', 'Admin') : null)),
     h('main', { class: 'page' }, content),
@@ -301,7 +301,7 @@ async function viewSync() {
   const shortcutCard = h('div', { class: 'card stack' });
   const logCard = h('div', { class: 'card' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
-    h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Ridgeline keeps it once.'),
+    h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
     h('div', { class: 'grid cols-2' }, garminCard, appleCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, logCard)));
 
   let src;
@@ -545,7 +545,7 @@ async function viewProfile() {
         h('a', { class: 'btn', href: '/sync', onclick: nav }, 'Manage sync & Shortcut tokens')),
       h('div', { class: 'card stack' }, h('h2', {}, 'Your data'),
         h('p', { class: 'small' }, 'Download everything stored about you as a JSON file.'),
-        h('a', { class: 'btn', href: '/api/export', download: 'ridgeline-export.json' }, 'Export my data'),
+        h('a', { class: 'btn', href: '/api/export', download: 'voyageur-export.json' }, 'Export my data'),
         h('details', {}, h('summary', { class: 'small muted' }, 'Delete my account'),
           h('div', { class: 'stack', style: 'margin-top:.75rem' },
             h('p', { class: 'small' }, 'Removes your account, all synced data, your Garmin key, your tokens and your sessions from this server. It cannot be undone. Your Authentik account is not affected.'),
@@ -625,10 +625,10 @@ async function adminOverview(body) {
           kv('Public URL', o.appUrl),
           kv('Identity provider', o.issuer),
           kv('Allowed groups', o.allowedGroups.join(', ') || 'Anyone Authentik lets in'),
-          kv('Admin groups', o.adminGroups.join(', ') || 'None (admins set in Ridgeline)'),
+          kv('Admin groups', o.adminGroups.join(', ') || 'None (admins set in Voyageur)'),
           kv('Backups', o.backupHours ? `Every ${o.backupHours} h` : 'Off'),
           kv('Memory', fmtBytes(o.memory_rss)))),
-        h('p', { class: 'muted small' }, 'Change settings with ', h('code', {}, 'ridgeline config'), ' in the container.'))));
+        h('p', { class: 'muted small' }, 'Change settings with ', h('code', {}, 'voyageur config'), ' in the container.'))));
 }
 
 async function adminPeople(body, msg) {
@@ -691,7 +691,7 @@ async function adminJobs(body, msg) {
       try { const r = await api('/api/admin/jobs', { method: 'POST', body: { job: key } }); flash(msg, r.message); adminJobs(body, msg); } catch (err) { showError(msg, err); }
       e.target.disabled = false;
     } }, 'Run'));
-  const cmd = (c, what) => h('tr', {}, h('td', {}, h('code', {}, `ridgeline ${c}`)), h('td', { class: 'muted small' }, what));
+  const cmd = (c, what) => h('tr', {}, h('td', {}, h('code', {}, `voyageur ${c}`)), h('td', { class: 'muted small' }, what));
   fill(body,
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Jobs'),
@@ -704,9 +704,9 @@ async function adminJobs(body, msg) {
       h('div', { class: 'card stack' }, h('h2', {}, 'Backups'),
         o.backups.length ? h('table', { class: 'list small' }, h('tbody', {}, o.backups.map((b) => h('tr', {},
           h('td', { class: 'nowrap' }, h('code', {}, b.file)), h('td', { class: 'r nowrap' }, fmtBytes(b.size)), h('td', { class: 'r muted nowrap' }, fmtAgo(b.at)))))) : h('p', { class: 'muted' }, 'No backups yet.'),
-        h('p', { class: 'muted small' }, 'Stored inside the container in /var/lib/ridgeline/backups. To restore, run ', h('code', {}, 'ridgeline restore FILE'), ' in the container. Also add the container to a Proxmox backup job.'))),
+        h('p', { class: 'muted small' }, 'Stored inside the container in /var/lib/voyageur/backups. To restore, run ', h('code', {}, 'voyageur restore FILE'), ' in the container. Also add the container to a Proxmox backup job.'))),
     h('div', { class: 'card stack' }, h('h2', {}, 'Command line'),
-      h('p', { class: 'small' }, 'Inside the container (', h('code', {}, 'pct enter <CTID>'), '), or from the Proxmox host with ', h('code', {}, 'pct exec <CTID> -- /usr/local/bin/ridgeline …'), ':'),
+      h('p', { class: 'small' }, 'Inside the container (', h('code', {}, 'pct enter <CTID>'), '), or from the Proxmox host with ', h('code', {}, 'pct exec <CTID> -- /usr/local/bin/voyageur …'), ':'),
       h('table', { class: 'list' }, h('tbody', {},
         cmd('status', 'Is it running? Users, Garmin syncs, last backup'),
         cmd('logs -f', 'Follow the log'),
@@ -776,7 +776,7 @@ async function viewWrapped() {
 function viewLogin() {
   $app.replaceChildren(h('main', { class: 'center-card' },
     h('img', { src: '/icon.svg', alt: '' }),
-    h('h1', {}, 'Ridgeline'),
+    h('h1', {}, 'Voyageur'),
     h('p', { class: 'muted' }, 'Your training, on your own server.'),
     h('a', { class: 'btn primary', href: '/auth/login' }, 'Sign in')));
 }

@@ -130,7 +130,7 @@ export function openDb(dataDir) {
   if (dataDir !== ':memory:') {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     try { chmodSync(dataDir, 0o700); } catch { /* best effort */ }
-    path = join(dataDir, 'ridgeline.db');
+    path = join(dataDir, 'voyageur.db');
   }
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;');
@@ -151,7 +151,7 @@ export function openDb(dataDir) {
     }
   }
   if (path !== ':memory:') {
-    for (const f of ['ridgeline.db', 'ridgeline.db-wal', 'ridgeline.db-shm']) {
+    for (const f of ['voyageur.db', 'voyageur.db-wal', 'voyageur.db-shm']) {
       try { chmodSync(join(dataDir, f), 0o600); } catch { /* may not exist yet */ }
     }
   }

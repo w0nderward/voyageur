@@ -14,7 +14,7 @@ function loadEnvFile(path) {
 }
 
 export function loadConfig(env = process.env) {
-  if (env === process.env) loadEnvFile(env.RIDGELINE_ENV_FILE || '.env');
+  if (env === process.env) loadEnvFile(env.VOYAGEUR_ENV_FILE || '.env');
   const errors = [];
   const req = (k) => {
     const v = env[k];
@@ -30,7 +30,7 @@ export function loadConfig(env = process.env) {
     appOrigin = u.origin;
     secure = u.protocol === 'https:';
   } catch {
-    errors.push('APP_URL must be a full URL like https://ridgeline.example.com');
+    errors.push('APP_URL must be a full URL like https://voyageur.example.com');
   }
   const allowInsecure = env.ALLOW_INSECURE_HTTP === '1';
   if (!secure && !allowInsecure) {
@@ -54,7 +54,7 @@ export function loadConfig(env = process.env) {
     adminGroups: (env.OIDC_ADMIN_GROUPS || '').split(',').map((s) => s.trim()).filter(Boolean),
   };
   if (!devAuth) {
-    if (!env.OIDC_ISSUER) errors.push('OIDC_ISSUER is required (e.g. https://auth.example.com/application/o/ridgeline/)');
+    if (!env.OIDC_ISSUER) errors.push('OIDC_ISSUER is required (e.g. https://auth.example.com/application/o/voyageur/)');
     if (!oidc.clientId) errors.push('OIDC_CLIENT_ID is required');
     if (!oidc.clientSecret) errors.push('OIDC_CLIENT_SECRET is required');
   } else if (secure || !allowInsecure) {

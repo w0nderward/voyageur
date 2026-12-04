@@ -73,8 +73,8 @@ export function verifyJwt(token, { keys, hmacSecret, issuer, clientId, nonce, cl
 
 export function createAuth(cfg, db, log, audit) {
   const secure = cfg.secure;
-  const SESSION_COOKIE = secure ? '__Host-ridgeline' : 'ridgeline';
-  const FLOW_COOKIE = secure ? '__Host-ridgeline-flow' : 'ridgeline-flow';
+  const SESSION_COOKIE = secure ? '__Host-voyageur' : 'voyageur';
+  const FLOW_COOKIE = secure ? '__Host-voyageur-flow' : 'voyageur-flow';
   let meta = null;
   let metaAt = 0;
   let jwks = { keys: [] };

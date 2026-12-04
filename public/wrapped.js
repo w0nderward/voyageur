@@ -1,7 +1,7 @@
 // Year in review: a full-screen story you tap through, ending in a shareable image.
 // Tap right / left (or arrow keys) to move, hold to pause, Esc to close.
 
-const APP_NAME = document.title || 'Ridgeline';
+const APP_NAME = document.title || 'Voyageur';
 const SPORT = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga', row: 'Paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
 const SPORT_ICON = { run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', strength: '🏋️', yoga: '🧘', row: '🚣', ski: '⛷️', cardio: '❤️', other: '✨' };
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

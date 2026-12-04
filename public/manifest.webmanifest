@@ -1,6 +1,6 @@
 {
-  "name": "Ridgeline",
-  "short_name": "Ridgeline",
+  "name": "Voyageur",
+  "short_name": "Voyageur",
   "description": "Your training, on your own server.",
   "start_url": "/",
   "scope": "/",

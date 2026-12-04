@@ -1,0 +1,232 @@
+#!/usr/bin/env bash
+# The `voyageur` admin command (shortcut: `vy`), installed at /usr/local/bin/voyageur inside the container.
+# From the Proxmox host:  vy <command>   (see deploy/proxmox/vy-host)  or  pct exec <CTID> -- vy <command>
+set -euo pipefail
+
+APP_DIR=/opt/voyageur
+ENV_FILE=/etc/voyageur/voyageur.env
+UPDATE_CONF=/etc/voyageur/update.conf
+TOKEN_FILE=/etc/voyageur/github-token
+REV_FILE=/etc/voyageur/revision
+PREV_DIR=/opt/voyageur.prev
+NODE=/usr/bin/node
+
+usage() {
+  cat <<'EOF'
+Voyageur admin commands   (vy is a shortcut for voyageur)
+
+  vy update [--check|--force]      get the newest version from GitHub (backs up first, rolls back on failure)
+  vy rollback                      put the previous version of the app back
+  vy set-token                     save a GitHub token so updates work from a private repo
+
+  voyageur status                 is it running? users, Garmin syncs, last backup
+  voyageur logs [-f]              recent log lines (-f to follow)
+  voyageur restart                restart the app
+  voyageur check                  check settings, database, encryption key and backups
+
+  voyageur users                  list everyone with their role and status
+  voyageur make-admin EMAIL       give someone admin rights
+  voyageur remove-admin EMAIL     take admin rights away
+  voyageur disable EMAIL          block someone from signing in (keeps their data)
+  voyageur enable EMAIL           let them sign in again
+  voyageur signout EMAIL|--all    end someone's sessions, or everyone's
+
+  voyageur sync [EMAIL|--all]     run a Garmin sync now
+  voyageur backup                 make a database backup now (also runs daily)
+  voyageur backups                list backups
+  voyageur restore FILE           restore a backup (makes a safety backup first)
+  voyageur audit [N]              the last N audit-log entries (default 30)
+
+  voyageur show-key               print SECRET_KEY - keep a copy offline!
+  voyageur config                 open the settings file in an editor, then restart
+  voyageur version                installed version
+
+On the Proxmox host, "vy update" snapshots the container first, then updates it.
+EOF
+}
+
+need_root() { [[ $EUID -eq 0 ]] || { echo "Run this as root (or with sudo)." >&2; exit 1; }; }
+
+run_node() {
+  need_root
+  [[ -r "$ENV_FILE" ]] || { echo "Settings file $ENV_FILE not found. Is Voyageur installed?" >&2; exit 1; }
+  # Run as the service user with the service's settings, so file ownership stays right.
+  ( set -a; . "$ENV_FILE"; set +a
+    export VOYAGEUR_ENV_FILE=/nonexistent
+    cd "$APP_DIR" && runuser -u voyageur --preserve-environment -- "$NODE" --disable-warning=ExperimentalWarning "$APP_DIR/server/cli.js" "$@" )
+}
+
+# ---------- updates ----------
+load_update_conf() {
+  VY_UPDATE_REPO=w0nderward/voyageur; VY_UPDATE_BRANCH=main
+  [[ -r "$UPDATE_CONF" ]] && . "$UPDATE_CONF"
+  [[ "$VY_UPDATE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "Bad VY_UPDATE_REPO in $UPDATE_CONF" >&2; exit 1; }
+  [[ "$VY_UPDATE_BRANCH" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "Bad VY_UPDATE_BRANCH in $UPDATE_CONF" >&2; exit 1; }
+}
+
+# gh_get ACCEPT URL [curl args...]  - the token (if any) goes in via stdin so it never shows in `ps`.
+gh_get() {
+  local accept=$1 url=$2; shift 2
+  { printf 'header = "Accept: %s"\n' "$accept"
+    echo 'header = "User-Agent: voyageur-updater"'
+    if [[ -s "$TOKEN_FILE" ]]; then printf 'header = "Authorization: Bearer %s"\n' "$(tr -d '[:space:]' < "$TOKEN_FILE")"; fi
+  } | curl -fsSL --config - --proto '=https' --max-time 180 "$@" "$url"
+}
+
+latest_revision() {
+  local sha
+  sha=$(gh_get application/vnd.github.sha "https://api.github.com/repos/$VY_UPDATE_REPO/commits/$VY_UPDATE_BRANCH") || return 1
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+  printf '%s' "$sha"
+}
+
+healthy() {
+  local port; port=$(. "$ENV_FILE"; echo "${PORT:-3000}")
+  for _ in $(seq 1 20); do
+    curl -fsS -m 2 "http://127.0.0.1:${port}/healthz" >/dev/null 2>&1 && return 0
+    sleep 1
+  done
+  return 1
+}
+
+rollback_code() {
+  [[ -x "$PREV_DIR/deploy/voyageur" ]] || { echo "No previous version is stored ($PREV_DIR)." >&2; return 1; }
+  rsync -a --delete "$PREV_DIR/" "$APP_DIR/"
+  install -m 0755 -o root -g root "$APP_DIR/deploy/voyageur" /usr/local/bin/voyageur
+  install -m 0644 "$APP_DIR/deploy/voyageur.service" /etc/systemd/system/voyageur.service
+  systemctl daemon-reload
+  systemctl restart voyageur
+}
+
+do_update() {
+  need_root
+  local check=0 force=0
+  for a in "$@"; do case "$a" in --check) check=1 ;; --force) force=1 ;; *) echo "Unknown option: $a" >&2; exit 1 ;; esac; done
+  load_update_conf
+  local cur=none; [[ -r "$REV_FILE" ]] && cur=$(cat "$REV_FILE")
+  local oldver; oldver=$("$NODE" -p "require('$APP_DIR/package.json').version")
+  local latest
+  if ! latest=$(latest_revision); then
+    echo "Could not read $VY_UPDATE_REPO ($VY_UPDATE_BRANCH) on GitHub." >&2
+    echo "  - Is the repository name right?  (see $UPDATE_CONF)" >&2
+    echo "  - Private repository?  Run: vy set-token" >&2
+    echo "  - Does this container have internet access?" >&2
+    exit 1
+  fi
+  echo "Installed: $oldver (${cur:0:7})"
+  echo "Latest:    $VY_UPDATE_REPO@$VY_UPDATE_BRANCH (${latest:0:7})"
+  if [[ "$cur" == "$latest" && $force -eq 0 ]]; then echo "Already up to date."; return 0; fi
+  if [[ $check -eq 1 ]]; then echo "A newer version is available. Run: vy update"; return 0; fi
+
+  local tmp; tmp=$(mktemp -d /var/tmp/voyageur-update.XXXXXX)
+  trap "rm -rf '$tmp'" EXIT
+  echo "==> Downloading"
+  gh_get application/vnd.github+json "https://api.github.com/repos/$VY_UPDATE_REPO/tarball/$latest" -o "$tmp/src.tgz" \
+    || { echo "Download failed." >&2; exit 1; }
+  mkdir "$tmp/src"
+  tar -xzf "$tmp/src.tgz" -C "$tmp/src" --strip-components=1 --no-same-owner
+  for f in server/index.js package.json deploy/install.sh deploy/voyageur deploy/voyageur.service; do
+    [[ -f "$tmp/src/$f" ]] || { echo "The download does not look like Voyageur (missing $f). Nothing was changed." >&2; exit 1; }
+  done
+  local newver; newver=$("$NODE" -p "require('$tmp/src/package.json').version")
+  echo "==> Updating $oldver -> $newver"
+
+  echo "==> Backing up the database first"
+  run_node backup || { [[ $force -eq 1 ]] || { echo "Backup failed, so nothing was changed. (--force skips this check.)" >&2; exit 1; }; }
+
+  rm -rf "$PREV_DIR"; cp -a "$APP_DIR" "$PREV_DIR"
+  echo "==> Installing"
+  if ! bash "$tmp/src/deploy/install.sh" >"$tmp/install.log" 2>&1 || ! healthy; then
+    tail -n 25 "$tmp/install.log" >&2 || true
+    echo >&2
+    echo "The new version did not start. Putting the previous version back..." >&2
+    if rollback_code && healthy; then
+      echo "Rolled back: the previous version is running again. Your data was not touched by the code change." >&2
+      echo "(If the failed version already changed the database, restore with: voyageur restore <latest backup>)" >&2
+    else
+      echo "Rollback failed too. Check: voyageur logs   - a backup is in: voyageur backups" >&2
+    fi
+    exit 1
+  fi
+  printf '%s\n' "$latest" > "$REV_FILE"
+  echo "==> Updated to Voyageur $newver (${latest:0:7}). Health check passed."
+  echo "    The previous version is kept; undo with: vy rollback"
+}
+
+
+cmd=${1:-help}
+shift || true
+case "$cmd" in
+  help|-h|--help) usage ;;
+  version) "$NODE" -p "require('$APP_DIR/package.json').version" ;;
+  update) do_update "$@" ;;
+  rollback)
+    need_root
+    read -r -p "Go back to the previous version of the app? [y/N] " ok
+    [[ "$ok" == [yY]* ]] || { echo "Cancelled."; exit 0; }
+    run_node backup || true
+    rollback_code && healthy && { rm -f "$REV_FILE"; echo "Previous version restored: $("$NODE" -p "require('$APP_DIR/package.json').version")"; } \
+      || { echo "Rollback did not work. Check: voyageur logs" >&2; exit 1; }
+    ;;
+  set-token)
+    need_root
+    echo "Paste a GitHub fine-grained token with read-only 'Contents' access to your Voyageur repository."
+    read -r -s -p "Token (hidden): " tok; echo
+    [[ "$tok" =~ ^[A-Za-z0-9_]+$ ]] || { echo "That does not look like a GitHub token." >&2; exit 1; }
+    install -m 0600 -o root -g root /dev/null "$TOKEN_FILE"
+    printf '%s\n' "$tok" > "$TOKEN_FILE"
+    echo "Saved to $TOKEN_FILE (readable by root only). Try: vy update --check"
+    ;;
+  status)
+    need_root
+    . "$ENV_FILE"
+    state=$(systemctl is-active voyageur 2>/dev/null || true)
+    since=$(systemctl show voyageur -p ActiveEnterTimestamp --value 2>/dev/null || true)
+    ip=$(hostname -I | awk '{print $1}')
+    health=$(curl -fsS -m 3 "http://127.0.0.1:${PORT:-3000}/healthz" >/dev/null 2>&1 && echo ok || echo "not answering")
+    echo "Voyageur $("$NODE" -p "require('$APP_DIR/package.json').version")"
+    echo "  Revision:       $( [[ -r "$REV_FILE" ]] && cut -c1-7 "$REV_FILE" || echo 'local install (no update yet)')"
+    echo "  Service:        $state${since:+ since $since}"
+    echo "  Health check:   $health"
+    echo "  Public URL:     ${APP_URL}"
+    echo "  Local address:  http://${ip}:${PORT:-3000}"
+    echo "  Disk free:      $(df -h "$DATA_DIR" | awk 'NR==2 {print $4 " of " $2}')"
+    run_node info
+    ;;
+  logs)
+    if [[ "${1:-}" == "-f" ]]; then journalctl -u voyageur -f; else journalctl -u voyageur -n "${1:-100}" --no-pager; fi ;;
+  restart) need_root; systemctl restart voyageur; sleep 1; systemctl is-active voyageur ;;
+  show-key)
+    need_root
+    . "$ENV_FILE"
+    echo "SECRET_KEY=$SECRET_KEY"
+    echo
+    echo "Keep this somewhere safe and offline (password manager). Restoring a backup on a new"
+    echo "install needs this key, or everyone has to re-enter their Garmin key."
+    ;;
+  config)
+    need_root
+    "${EDITOR:-nano}" "$ENV_FILE"
+    run_node check >/dev/null && systemctl restart voyageur && echo "Saved and restarted." || echo "Settings have a problem; run: voyageur check"
+    ;;
+  restore)
+    need_root
+    . "$ENV_FILE"
+    file=${1:?usage: voyageur restore FILE   (see: voyageur backups)}
+    [[ -f "$file" ]] || file="$DATA_DIR/backups/$file"
+    [[ -f "$file" ]] || { echo "Backup not found: $1" >&2; exit 1; }
+    "$NODE" -e "const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(process.argv[1],{readOnly:true});const r=d.prepare('PRAGMA integrity_check').get();if(Object.values(r)[0]!=='ok')process.exit(1)" "$file" 2>/dev/null \
+      || { echo "That file is not a healthy Voyageur database." >&2; exit 1; }
+    read -r -p "Replace the current data with $(basename "$file")? Everything since then is lost. [y/N] " ok
+    [[ "$ok" == [yY]* ]] || { echo "Cancelled."; exit 0; }
+    run_node backup
+    systemctl stop voyageur
+    rm -f "$DATA_DIR/voyageur.db-wal" "$DATA_DIR/voyageur.db-shm"
+    install -m 0600 -o voyageur -g voyageur "$file" "$DATA_DIR/voyageur.db"
+    systemctl start voyageur
+    echo "Restored $(basename "$file"). (A safety backup of the replaced data was made first.)"
+    ;;
+  info|users|make-admin|remove-admin|disable|enable|signout|sync|backup|backups|check|audit)
+    run_node "$cmd" "$@" ;;
+  *) echo "Unknown command: $cmd" >&2; usage; exit 1 ;;
+esac

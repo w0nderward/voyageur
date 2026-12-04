@@ -1,11 +1,11 @@
 # Apple Health
 
 Web apps (including PWAs) on iPhone **cannot read Apple Health**. Apple only lets native apps use
-HealthKit. Ridgeline therefore offers two ways in, and you can use both:
+HealthKit. Voyageur therefore offers two ways in, and you can use both:
 
 | | Export file (in the PWA) | iOS Shortcut (automatic) |
 |---|---|---|
-| What | Health app → *Export All Health Data* → upload in Ridgeline | A Shortcut posts recent data to Ridgeline |
+| What | Health app → *Export All Health Data* → upload in Voyageur | A Shortcut posts recent data to Voyageur |
 | History | Everything, years back | Last few days each run |
 | Effort | Manual, a minute or two | Set up once, runs daily |
 | Data | Workouts, steps, sleep, resting HR, HRV, weight, VO₂ max | What you add to the Shortcut |
@@ -14,13 +14,13 @@ Re-importing is always safe. Records are matched, never stacked.
 
 ## Install the PWA
 
-Open your Ridgeline URL in Safari → Share → **Add to Home Screen**.
+Open your Voyageur URL in Safari → Share → **Add to Home Screen**.
 
 ## Export file
 
 1. Health app → tap your picture (top right) → **Export All Health Data** → **Export**.
 2. **Save to Files**.
-3. In Ridgeline: **Sync → Apple Health → Choose file** → pick `export.zip` → **Import**.
+3. In Voyageur: **Sync → Apple Health → Choose file** → pick `export.zip` → **Import**.
 
 The file is unzipped and read **on your phone** (in a background worker). Only per-day numbers and
 workout summaries are uploaded, not the raw file, heart-rate samples or GPS routes.
@@ -28,7 +28,7 @@ Large exports (1-3 GB) take a few minutes; set *Only import from* to speed up la
 
 How duplicates are avoided:
 
-- **Steps:** iPhone and Apple Watch both count steps. For each day Ridgeline takes the larger
+- **Steps:** iPhone and Apple Watch both count steps. For each day Voyageur takes the larger
   device's total instead of adding them.
 - **Sleep:** overlapping sleep stages are merged per source; the source with the most sleep wins.
 - **Workouts:** the same workout from Watch, iPhone or Garmin Connect (which writes into Apple
@@ -37,7 +37,7 @@ How duplicates are avoided:
 
 ## Automatic sync with a Shortcut
 
-1. In Ridgeline: **Sync → Automatic Apple Health sync → Create token**. Copy the token.
+1. In Voyageur: **Sync → Automatic Apple Health sync → Create token**. Copy the token.
 2. In the Shortcuts app create a new shortcut:
    1. **Find Health Samples** where *Type* is *Steps*, *Start Date* is *in the last 3 days*,
       *Group by* *Day*. (Shortcuts sums each day.)
@@ -49,8 +49,8 @@ How duplicates are avoided:
    3. Repeat steps 1-2 for other types if you like: *Resting Heart Rate* → `resting_hr`,
       *Heart Rate Variability* → `hrv`, *Weight* → `weight_kg` (or `weight_lb`).
       For sleep, add the hours as `sleep_hours`.
-   4. **Get Contents of URL**: `https://ridgeline.example.com/api/ingest/apple`,
-      Method **POST**, Header `Authorization` = `Bearer rl_…your token…`,
+   4. **Get Contents of URL**: `https://voyageur.example.com/api/ingest/apple`,
+      Method **POST**, Header `Authorization` = `Bearer vy_…your token…`,
       Request Body **JSON** with one field `metrics` = the `metrics` variable.
 3. **Automation** tab → *Time of Day* (e.g. 07:00, daily) → run the shortcut → turn off *Ask Before Running*.
 

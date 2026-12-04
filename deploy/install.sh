@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# Installs or updates Ridgeline on Debian 12/13 (an LXC container, a VM or bare metal).
+# Installs or updates Voyageur on Debian 12/13 (an LXC container, a VM or bare metal).
 # Run as root from the unpacked source folder:   bash deploy/install.sh
 # Re-running it updates the app and keeps your settings and data.
 #
-# Settings can come from a file (RL_CONFIG_FILE=/path) or environment variables, otherwise you are asked:
-#   RL_APP_URL            public https URL, e.g. https://ridgeline.example.com
-#   RL_OIDC_ISSUER        e.g. https://auth.example.com/application/o/ridgeline/
-#   RL_OIDC_CLIENT_ID     from the Authentik provider
-#   RL_OIDC_CLIENT_SECRET from the Authentik provider
-#   RL_OIDC_ALLOWED_GROUPS  optional, comma separated Authentik group names
-#   RL_OIDC_ADMIN_GROUPS    optional, Authentik group(s) whose members are Ridgeline admins
-#   RL_PORT               default 3000
+# Settings can come from a file (VY_CONFIG_FILE=/path) or environment variables, otherwise you are asked:
+#   VY_APP_URL            public https URL, e.g. https://voyageur.example.com
+#   VY_OIDC_ISSUER        e.g. https://auth.example.com/application/o/voyageur/
+#   VY_OIDC_CLIENT_ID     from the Authentik provider
+#   VY_OIDC_CLIENT_SECRET from the Authentik provider
+#   VY_OIDC_ALLOWED_GROUPS  optional, comma separated Authentik group names
+#   VY_OIDC_ADMIN_GROUPS    optional, Authentik group(s) whose members are Voyageur admins
+#   VY_PORT               default 3000
 set -euo pipefail
 
-APP_DIR=/opt/ridgeline
-DATA_DIR=/var/lib/ridgeline
-ENV_DIR=/etc/ridgeline
-ENV_FILE=$ENV_DIR/ridgeline.env
+APP_DIR=/opt/voyageur
+DATA_DIR=/var/lib/voyageur
+ENV_DIR=/etc/voyageur
+ENV_FILE=$ENV_DIR/voyageur.env
 NODE_MAJOR=${NODE_MAJOR:-22}
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -24,12 +24,12 @@ say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "run as root"
-[[ -f "$SRC_DIR/server/index.js" ]] || die "run this from the Ridgeline source folder"
+[[ -f "$SRC_DIR/server/index.js" ]] || die "run this from the Voyageur source folder"
 . /etc/os-release
 [[ "${ID:-}" == "debian" ]] || die "this script supports Debian 12 or 13 (found ${PRETTY_NAME:-unknown})"
 
-if [[ -n "${RL_CONFIG_FILE:-}" && -f "$RL_CONFIG_FILE" ]]; then
-  set -a; . "$RL_CONFIG_FILE"; set +a
+if [[ -n "${VY_CONFIG_FILE:-}" && -f "$VY_CONFIG_FILE" ]]; then
+  set -a; . "$VY_CONFIG_FILE"; set +a
 fi
 
 say "Installing system packages"
@@ -53,9 +53,9 @@ say "Enabling automatic security updates"
 echo 'APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";' > /etc/apt/apt.conf.d/20auto-upgrades
 
-if ! id ridgeline >/dev/null 2>&1; then
-  say "Creating the ridgeline system user"
-  useradd --system --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin ridgeline
+if ! id voyageur >/dev/null 2>&1; then
+  say "Creating the voyageur system user"
+  useradd --system --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin voyageur
 fi
 
 say "Copying the app to $APP_DIR"
@@ -63,7 +63,7 @@ install -d -m 0755 -o root -g root "$APP_DIR"
 rsync -a --delete --exclude '.git' --exclude 'data' --exclude 'node_modules' --exclude '.env' "$SRC_DIR/" "$APP_DIR/"
 chown -R root:root "$APP_DIR"
 chmod -R u=rwX,go=rX "$APP_DIR"
-install -d -m 0700 -o ridgeline -g ridgeline "$DATA_DIR"
+install -d -m 0700 -o voyageur -g voyageur "$DATA_DIR"
 
 ask() { # ask VAR "question" [default]
   local var=$1 q=$2 def=${3:-} val=${!1:-}
@@ -80,29 +80,29 @@ if [[ -f "$ENV_FILE" ]]; then
   say "Keeping existing settings in $ENV_FILE"
 else
   say "Configuring (see docs/AUTHENTIK.md for the Authentik side)"
-  ask RL_APP_URL "Public URL of Ridgeline (https://...)"
-  ask RL_OIDC_ISSUER "Authentik OpenID issuer URL (…/application/o/<slug>/)"
-  ask RL_OIDC_CLIENT_ID "Authentik client ID"
-  ask RL_OIDC_CLIENT_SECRET "Authentik client secret"
-  ask RL_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = anyone the Authentik app allows)" ""
-  ask RL_OIDC_ADMIN_GROUPS "Authentik group(s) for Ridgeline admins (empty = the first person to sign in becomes admin)" ""
-  ask RL_PORT "Port to listen on" "3000"
-  [[ "$RL_APP_URL" == https://* ]] || die "the public URL must start with https:// (PWAs and secure cookies need it)"
+  ask VY_APP_URL "Public URL of Voyageur (https://...)"
+  ask VY_OIDC_ISSUER "Authentik OpenID issuer URL (…/application/o/<slug>/)"
+  ask VY_OIDC_CLIENT_ID "Authentik client ID"
+  ask VY_OIDC_CLIENT_SECRET "Authentik client secret"
+  ask VY_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = anyone the Authentik app allows)" ""
+  ask VY_OIDC_ADMIN_GROUPS "Authentik group(s) for Voyageur admins (empty = the first person to sign in becomes admin)" ""
+  ask VY_PORT "Port to listen on" "3000"
+  [[ "$VY_APP_URL" == https://* ]] || die "the public URL must start with https:// (PWAs and secure cookies need it)"
   install -d -m 0700 -o root -g root "$ENV_DIR"
   umask 077
   cat > "$ENV_FILE" <<EOF
-# Ridgeline settings. Keep this file private: it holds the encryption key for stored Garmin keys.
-APP_URL="${RL_APP_URL%/}"
+# Voyageur settings. Keep this file private: it holds the encryption key for stored Garmin keys.
+APP_URL="${VY_APP_URL%/}"
 HOST="0.0.0.0"
-PORT="$RL_PORT"
+PORT="$VY_PORT"
 TRUST_PROXY="1"
 DATA_DIR="$DATA_DIR"
 SECRET_KEY="$(openssl rand -base64 32)"
-OIDC_ISSUER="$RL_OIDC_ISSUER"
-OIDC_CLIENT_ID="$RL_OIDC_CLIENT_ID"
-OIDC_CLIENT_SECRET="$RL_OIDC_CLIENT_SECRET"
-OIDC_ALLOWED_GROUPS="$RL_OIDC_ALLOWED_GROUPS"
-OIDC_ADMIN_GROUPS="${RL_OIDC_ADMIN_GROUPS:-}"
+OIDC_ISSUER="$VY_OIDC_ISSUER"
+OIDC_CLIENT_ID="$VY_OIDC_CLIENT_ID"
+OIDC_CLIENT_SECRET="$VY_OIDC_CLIENT_SECRET"
+OIDC_ALLOWED_GROUPS="$VY_OIDC_ALLOWED_GROUPS"
+OIDC_ADMIN_GROUPS="${VY_OIDC_ADMIN_GROUPS:-}"
 BACKUP_HOURS="24"
 BACKUP_KEEP="14"
 GARMIN_SYNC_HOURS="6"
@@ -111,24 +111,35 @@ EOF
   NEW_KEY=1
 fi
 
-say "Installing the ridgeline admin command"
-install -m 0755 -o root -g root "$APP_DIR/deploy/ridgeline" /usr/local/bin/ridgeline
-ln -sf /usr/local/bin/ridgeline /usr/sbin/ridgeline   # found even with a minimal PATH (pct exec)
-/usr/local/bin/ridgeline version >/dev/null || die "the ridgeline command does not run"
+say "Installing the voyageur admin command"
+install -m 0755 -o root -g root "$APP_DIR/deploy/voyageur" /usr/local/bin/voyageur
+ln -sf /usr/local/bin/voyageur /usr/sbin/voyageur   # found even with a minimal PATH (pct exec)
+ln -sf /usr/local/bin/voyageur /usr/local/bin/vy    # the short name
+ln -sf /usr/local/bin/voyageur /usr/sbin/vy
+if [[ ! -f "$ENV_DIR/update.conf" ]]; then
+  cat > "$ENV_DIR/update.conf" <<EOF
+# Where "vy update" gets new versions. Change these if you keep the code in another repository.
+VY_UPDATE_REPO="${VY_UPDATE_REPO:-w0nderward/voyageur}"
+VY_UPDATE_BRANCH="${VY_UPDATE_BRANCH:-main}"
+EOF
+  chmod 0644 "$ENV_DIR/update.conf"
+fi
+/usr/local/bin/voyageur version >/dev/null || die "the voyageur command does not run"
+/usr/local/bin/vy version >/dev/null || die "the vy shortcut does not run"
 
 say "Checking configuration"
-( set -a; . "$ENV_FILE"; set +a; cd "$APP_DIR"; RIDGELINE_ENV_FILE=/nonexistent node --disable-warning=ExperimentalWarning --input-type=module \
+( set -a; . "$ENV_FILE"; set +a; cd "$APP_DIR"; VOYAGEUR_ENV_FILE=/nonexistent node --disable-warning=ExperimentalWarning --input-type=module \
   -e "import('$APP_DIR/server/config.js').then(m => m.loadConfig()).catch(e => { console.error(e.message); process.exit(1); })" ) \
   || die "fix $ENV_FILE and run this script again"
 
 say "Installing the systemd service"
-install -m 0644 "$APP_DIR/deploy/ridgeline.service" /etc/systemd/system/ridgeline.service
+install -m 0644 "$APP_DIR/deploy/voyageur.service" /etc/systemd/system/voyageur.service
 systemctl daemon-reload
-systemctl enable ridgeline >/dev/null 2>&1
-systemctl restart ridgeline
+systemctl enable voyageur >/dev/null 2>&1
+systemctl restart voyageur
 sleep 2
-if ! systemctl is-active --quiet ridgeline; then
-  journalctl -u ridgeline -n 30 --no-pager
+if ! systemctl is-active --quiet voyageur; then
+  journalctl -u voyageur -n 30 --no-pager
   die "the service did not start (log above)"
 fi
 
@@ -137,15 +148,19 @@ IP=$(hostname -I | awk '{print $1}')
 curl -fsS "http://127.0.0.1:${PORT}/healthz" >/dev/null && say "Health check passed"
 cat <<EOF
 
-Ridgeline $(/usr/local/bin/ridgeline version) is running on http://${IP}:${PORT}
+Voyageur $(/usr/local/bin/voyageur version) is running on http://${IP}:${PORT}
 EOF
 if [[ -n "${NEW_KEY:-}" ]]; then
   cat <<EOF
 
 !! A new SECRET_KEY was created. Save a copy OFFLINE (password manager):
-       ridgeline show-key
+       voyageur show-key
    You need it to restore backups on a new install.
 EOF
+fi
+if [[ -z "${NEW_KEY:-}" ]]; then
+  echo "Updated. Settings and data were kept."
+  exit 0
 fi
 cat <<EOF
 
@@ -156,13 +171,14 @@ Next steps:
        ${APP_URL}/auth/callback
   3. Open ${APP_URL} and sign in.
 
-Useful commands (inside the container; 'ridgeline help' lists them all):
-  ridgeline status        is it running? users, syncs, last backup
-  ridgeline users         who has an account
-  ridgeline make-admin EMAIL
-  ridgeline backup        backup now (automatic daily, newest 14 kept)
-  ridgeline logs -f       follow the log
-  ridgeline show-key      the encryption key - keep a copy offline
+Useful commands (inside the container; 'vy help' lists them all):
+  vy update              get the newest version (backs up first)
+  vy status              is it running? users, syncs, last backup
+  vy users               who has an account
+  vy make-admin EMAIL
+  vy backup              backup now (automatic daily, newest 14 kept)
+  vy logs -f             follow the log
+  vy show-key            the encryption key - keep a copy offline
 
 Data: ${DATA_DIR}  (also covered by Proxmox backups of this container)
 EOF

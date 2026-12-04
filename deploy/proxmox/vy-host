@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# `vy` for the Proxmox host: run Voyageur commands in its container without typing pct exec.
+#
+#   vy update            snapshot the container, then update Voyageur from GitHub
+#   vy status            is it running? users, syncs, last backup
+#   vy users | backup | logs -f | help ...   any `voyageur` command
+#   vy shell             a shell inside the container
+#   vy -c 120 status     pick the container when you have more than one Voyageur
+#
+# Finds the container by its "voyageur" tag (set by create-lxc.sh) or its name. Install with:
+#   install -m 0755 deploy/proxmox/vy-host /usr/local/bin/vy
+set -euo pipefail
+
+die() { printf 'vy: %s\n' "$*" >&2; exit 1; }
+command -v pct >/dev/null || die "run this on the Proxmox host (pct not found)"
+[[ $EUID -eq 0 ]] || die "run as root"
+
+CTID=${VY_CTID:-}
+if [[ "${1:-}" == "-c" ]]; then
+  CTID=${2:-}; [[ "$CTID" =~ ^[0-9]+$ ]] || die "usage: vy -c <CTID> <command>"; shift 2
+fi
+
+if [[ -z "$CTID" ]]; then
+  found=()
+  while read -r id _ _ name; do
+    [[ "$id" =~ ^[0-9]+$ ]] || continue
+    if pct config "$id" 2>/dev/null | grep -Eq '^tags:.*(^|[ ;,])voyageur($|[ ;,])' || [[ "$name" == voyageur ]]; then found+=("$id"); fi
+  done < <(pct list)
+  case ${#found[@]} in
+    0) die "no Voyageur container found. Create one with deploy/proxmox/create-lxc.sh, or use: vy -c <CTID> ..." ;;
+    1) CTID=${found[0]} ;;
+    *) die "more than one Voyageur container (${found[*]}). Pick one: vy -c <CTID> $*" ;;
+  esac
+fi
+[[ "$(pct status "$CTID" 2>/dev/null)" == *running* ]] || die "container $CTID is not running (pct start $CTID)"
+
+cmd=${1:-help}
+case "$cmd" in
+  shell) exec pct enter "$CTID" ;;
+  update)
+    # A snapshot (not needed for a read-only --check)
+    if [[ " $* " == *" --check "* ]]; then shift; exec pct exec "$CTID" -- /usr/local/bin/voyageur update "$@" --check; fi
+    # A snapshot lets you undo even a database change. Keep the newest three.
+    snap="vy-pre-update-$(date +%Y%m%d%H%M)"
+    if pct snapshot "$CTID" "$snap" >/dev/null 2>&1; then
+      echo "Snapshot taken: $snap  (undo with: pct rollback $CTID $snap)"
+      mapfile -t old < <(pct listsnapshot "$CTID" 2>/dev/null | grep -Eo 'vy-pre-update-[0-9]{12}' | sort -u | head -n -3)
+      for s in "${old[@]}"; do [[ -n "$s" ]] && pct delsnapshot "$CTID" "$s" >/dev/null 2>&1 || true; done
+    else
+      echo "(No snapshot: this storage does not support them. The database is still backed up first.)"
+    fi
+    shift
+    exec pct exec "$CTID" -- /usr/local/bin/voyageur update "$@"
+    ;;
+  *) exec pct exec "$CTID" -- /usr/local/bin/voyageur "$@" ;;
+esac

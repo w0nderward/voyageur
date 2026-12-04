@@ -1,17 +1,17 @@
 [Unit]
-Description=Ridgeline training dashboard
+Description=Voyageur training dashboard
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=ridgeline
-Group=ridgeline
-WorkingDirectory=/opt/ridgeline
+User=voyageur
+Group=voyageur
+WorkingDirectory=/opt/voyageur
 Environment=NODE_ENV=production
-Environment=RIDGELINE_ENV_FILE=/nonexistent
-EnvironmentFile=/etc/ridgeline/ridgeline.env
-ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/ridgeline/server/index.js
+Environment=VOYAGEUR_ENV_FILE=/nonexistent
+EnvironmentFile=/etc/voyageur/voyageur.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/voyageur/server/index.js
 Restart=on-failure
 RestartSec=5
 
@@ -20,7 +20,7 @@ UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=/var/lib/ridgeline
+ReadWritePaths=/var/lib/voyageur
 PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelTunables=yes

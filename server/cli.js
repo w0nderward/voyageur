@@ -1,5 +1,5 @@
-// Admin commands that work on the database. Called by the `ridgeline` shell command
-// (deploy/ridgeline), which runs this as the ridgeline user with the server's settings loaded.
+// Admin commands that work on the database. Called by the `voyageur` shell command
+// (deploy/voyageur), which runs this as the voyageur user with the server's settings loaded.
 import { loadConfig } from './config.js';
 import { openDb, now } from './db.js';
 import { createStore, priorityOf } from './store.js';
@@ -22,7 +22,7 @@ function findUser(ref) {
   const u = /^\d+$/.test(ref)
     ? db.prepare('SELECT * FROM users WHERE id = ?').get(Number(ref))
     : db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(ref);
-  if (!u) die(`No user matches "${ref}". See: ridgeline users`);
+  if (!u) die(`No user matches "${ref}". See: voyageur users`);
   return u;
 }
 const settingsOf = (id) => { try { return JSON.parse(db.prepare('SELECT settings FROM users WHERE id = ?').get(id).settings); } catch { return {}; } };
@@ -40,7 +40,7 @@ const commands = {
     console.log(`  Activities:     ${c.activities} (${c.merged} recorded by both Garmin and Apple, kept once)`);
     console.log(`  Garmin:         ${c.garmin} connected, last sync ${fmt(c.garmin_last)} UTC${c.garmin_err ? `, ${c.garmin_err} with errors` : ''}`);
     console.log(`  Last backup:    ${fmt(Number(c.last_backup))} UTC, ${b.length} kept in ${cfg.dataDir}/backups`);
-    if (!c.admins) console.log('  !! No admin yet: the next person to sign in becomes admin (or run: ridgeline make-admin EMAIL)');
+    if (!c.admins) console.log('  !! No admin yet: the next person to sign in becomes admin (or run: voyageur make-admin EMAIL)');
   },
 
   users() {
@@ -117,9 +117,9 @@ const commands = {
   },
   backups() {
     const b = listBackups(cfg.dataDir);
-    if (!b.length) return console.log('No backups yet. Make one with: ridgeline backup');
+    if (!b.length) return console.log('No backups yet. Make one with: voyageur backup');
     for (const x of b) console.log(`${x.file}   ${size(x.size).padStart(8)}   ${fmt(x.at)} UTC`);
-    console.log(`\nKept: the newest ${cfg.backupKeep}. Restore one with: ridgeline restore <file>`);
+    console.log(`\nKept: the newest ${cfg.backupKeep}. Restore one with: voyageur restore <file>`);
   },
 
   check() {
@@ -151,7 +151,7 @@ const commands = {
 };
 
 const fn = commands[cmd];
-if (!fn) die(`Unknown command "${cmd || ''}". See: ridgeline help`);
+if (!fn) die(`Unknown command "${cmd || ''}". See: voyageur help`);
 try {
   await fn(args);
 } catch (e) {

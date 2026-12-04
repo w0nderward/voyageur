@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Creates a small unprivileged Debian LXC container on a Proxmox VE host and installs Ridgeline in it.
-# Run on the Proxmox host as root, from the Ridgeline source folder:
+# Creates a small unprivileged Debian LXC container on a Proxmox VE host and installs Voyageur in it.
+# Run on the Proxmox host as root, from the Voyageur source folder:
 #
 #   bash deploy/proxmox/create-lxc.sh
 #
 # Optional overrides (environment variables):
-#   CTID=120  CT_HOSTNAME=ridgeline  STORAGE=local-lvm  TEMPLATE_STORAGE=local  BRIDGE=vmbr0
+#   CTID=120  CT_HOSTNAME=voyageur  STORAGE=local-lvm  TEMPLATE_STORAGE=local  BRIDGE=vmbr0
 #   NET=dhcp | NET="192.168.1.50/24,gw=192.168.1.1"   VLAN=20   CORES=1  MEMORY=1024  DISK=4
 #   SSH_KEY=/root/.ssh/id_ed25519.pub   (adds an SSH key for root in the container)
 #
-# To update an existing container later:   bash deploy/proxmox/update-lxc.sh <CTID>
+# To update later, on the Proxmox host:   vy update      (installed by this script)
 set -euo pipefail
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
@@ -18,10 +18,10 @@ die() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 [[ $EUID -eq 0 ]] || die "run as root on the Proxmox host"
 command -v pct >/dev/null || die "pct not found. Run this on a Proxmox VE host."
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-[[ -f "$SRC_DIR/server/index.js" ]] || die "cannot find the Ridgeline source next to this script"
+[[ -f "$SRC_DIR/server/index.js" ]] || die "cannot find the Voyageur source next to this script"
 
 CTID=${CTID:-$(pvesh get /cluster/nextid)}
-CT_HOSTNAME=${CT_HOSTNAME:-ridgeline}
+CT_HOSTNAME=${CT_HOSTNAME:-voyageur}
 STORAGE=${STORAGE:-local-lvm}
 TEMPLATE_STORAGE=${TEMPLATE_STORAGE:-local}
 BRIDGE=${BRIDGE:-vmbr0}
@@ -39,16 +39,16 @@ ask() {
   [[ "$val" != *'"'* && "$val" != *'\'* ]] || die "$var must not contain quotes or backslashes"
   printf -v "$var" '%s' "$val"
 }
-echo "Ridgeline settings (see docs/AUTHENTIK.md to create the Authentik provider first)"
-ask RL_APP_URL "Public URL of Ridgeline (https://...)"
-[[ "$RL_APP_URL" == https://* ]] || die "the public URL must start with https://"
-ask RL_OIDC_ISSUER "Authentik OpenID issuer URL (…/application/o/<slug>/)"
-ask RL_OIDC_CLIENT_ID "Authentik client ID"
-read -r -s -p "Authentik client secret: " RL_OIDC_CLIENT_SECRET; echo
-[[ -n "$RL_OIDC_CLIENT_SECRET" && "$RL_OIDC_CLIENT_SECRET" != *'"'* ]] || die "invalid client secret"
-ask RL_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = no extra check)" ""
-ask RL_OIDC_ADMIN_GROUPS "Authentik group(s) for Ridgeline admins (empty = first person to sign in becomes admin)" ""
-ask RL_PORT "Port inside the container" "3000"
+echo "Voyageur settings (see docs/AUTHENTIK.md to create the Authentik provider first)"
+ask VY_APP_URL "Public URL of Voyageur (https://...)"
+[[ "$VY_APP_URL" == https://* ]] || die "the public URL must start with https://"
+ask VY_OIDC_ISSUER "Authentik OpenID issuer URL (…/application/o/<slug>/)"
+ask VY_OIDC_CLIENT_ID "Authentik client ID"
+read -r -s -p "Authentik client secret: " VY_OIDC_CLIENT_SECRET; echo
+[[ -n "$VY_OIDC_CLIENT_SECRET" && "$VY_OIDC_CLIENT_SECRET" != *'"'* ]] || die "invalid client secret"
+ask VY_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = no extra check)" ""
+ask VY_OIDC_ADMIN_GROUPS "Authentik group(s) for Voyageur admins (empty = first person to sign in becomes admin)" ""
+ask VY_PORT "Port inside the container" "3000"
 
 say "Finding a Debian container template"
 pveam update >/dev/null || true
@@ -74,7 +74,7 @@ pct create "$CTID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" \
   --hostname "$CT_HOSTNAME" --cores "$CORES" --memory "$MEMORY" --swap 512 \
   --rootfs "$STORAGE:$DISK" --net0 "$NET0" \
   --unprivileged 1 --features nesting=1 --onboot 1 --ostype debian \
-  --tags ridgeline --description "Ridgeline training dashboard" "${EXTRA[@]}"
+  --tags voyageur --description "Voyageur training dashboard" "${EXTRA[@]}"
 pct start "$CTID"
 
 say "Waiting for the container network"
@@ -84,43 +84,45 @@ for _ in $(seq 1 60); do
 done
 pct exec "$CTID" -- getent hosts deb.debian.org >/dev/null 2>&1 || die "container has no network/DNS"
 
-say "Copying Ridgeline into the container"
+say "Copying Voyageur into the container"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-tar -C "$SRC_DIR" --exclude .git --exclude data --exclude node_modules --exclude .env -czf "$TMP/ridgeline.tgz" .
+tar -C "$SRC_DIR" --exclude .git --exclude data --exclude node_modules --exclude .env -czf "$TMP/voyageur.tgz" .
 umask 077
 cat > "$TMP/settings.env" <<EOF
-RL_APP_URL="$RL_APP_URL"
-RL_OIDC_ISSUER="$RL_OIDC_ISSUER"
-RL_OIDC_CLIENT_ID="$RL_OIDC_CLIENT_ID"
-RL_OIDC_CLIENT_SECRET="$RL_OIDC_CLIENT_SECRET"
-RL_OIDC_ALLOWED_GROUPS="$RL_OIDC_ALLOWED_GROUPS"
-RL_OIDC_ADMIN_GROUPS="$RL_OIDC_ADMIN_GROUPS"
-RL_PORT="$RL_PORT"
+VY_APP_URL="$VY_APP_URL"
+VY_OIDC_ISSUER="$VY_OIDC_ISSUER"
+VY_OIDC_CLIENT_ID="$VY_OIDC_CLIENT_ID"
+VY_OIDC_CLIENT_SECRET="$VY_OIDC_CLIENT_SECRET"
+VY_OIDC_ALLOWED_GROUPS="$VY_OIDC_ALLOWED_GROUPS"
+VY_OIDC_ADMIN_GROUPS="$VY_OIDC_ADMIN_GROUPS"
+VY_PORT="$VY_PORT"
 EOF
-pct push "$CTID" "$TMP/ridgeline.tgz" /root/ridgeline.tgz
-pct push "$CTID" "$TMP/settings.env" /root/ridgeline-settings.env --perms 0600
-pct exec "$CTID" -- bash -c 'rm -rf /root/ridgeline-src && mkdir -p /root/ridgeline-src && tar -xzf /root/ridgeline.tgz -C /root/ridgeline-src && rm /root/ridgeline.tgz'
+pct push "$CTID" "$TMP/voyageur.tgz" /root/voyageur.tgz
+pct push "$CTID" "$TMP/settings.env" /root/voyageur-settings.env --perms 0600
+pct exec "$CTID" -- bash -c 'rm -rf /root/voyageur-src && mkdir -p /root/voyageur-src && tar -xzf /root/voyageur.tgz -C /root/voyageur-src && rm /root/voyageur.tgz'
 
 say "Installing inside the container"
-pct exec "$CTID" -- env RL_CONFIG_FILE=/root/ridgeline-settings.env bash /root/ridgeline-src/deploy/install.sh
-pct exec "$CTID" -- rm -f /root/ridgeline-settings.env
+pct exec "$CTID" -- env VY_CONFIG_FILE=/root/voyageur-settings.env bash /root/voyageur-src/deploy/install.sh
+pct exec "$CTID" -- rm -f /root/voyageur-settings.env
 
+install -m 0755 "$SRC_DIR/deploy/proxmox/vy-host" /usr/local/bin/vy
 IP=$(pct exec "$CTID" -- hostname -I | awk '{print $1}')
-pct exec "$CTID" -- /usr/local/bin/ridgeline version >/dev/null || die "the ridgeline command is not working in the container"
+pct exec "$CTID" -- /usr/local/bin/voyageur version >/dev/null || die "the voyageur command is not working in the container"
 cat <<EOF
 
   ------------------------------------------------------------------
-  Container $CTID is running Ridgeline at http://${IP}:${RL_PORT}
-  Proxy ${RL_APP_URL} to it with TLS; Authentik redirect URI: ${RL_APP_URL}/auth/callback
+  Container $CTID is running Voyageur at http://${IP}:${VY_PORT}
+  Proxy ${VY_APP_URL} to it with TLS; Authentik redirect URI: ${VY_APP_URL}/auth/callback
 
-  Useful commands on this Proxmox host:
-    pct exec $CTID -- /usr/local/bin/ridgeline status      is it running? last backup?
-    pct exec $CTID -- /usr/local/bin/ridgeline show-key    the encryption key - save a copy offline now!
-    pct exec $CTID -- /usr/local/bin/ridgeline users       who has an account
-    pct exec $CTID -- /usr/local/bin/ridgeline help        everything else
-    pct enter $CTID                                         a shell inside the container
-    bash deploy/proxmox/update-lxc.sh $CTID                 install a newer version (snapshots first)
+  Useful commands on this Proxmox host (the new "vy" command):
+    vy update          snapshot, then update Voyageur from GitHub
+    vy status          is it running? last backup?
+    vy show-key        the encryption key - save a copy offline now!
+    vy users           who has an account
+    vy help            everything else
+    vy shell           a shell inside the container
+  Inside the container the same short command works:  pct enter $CTID, then  vy status
 
   Also add the container to a Proxmox backup job (Datacenter > Backup).
 EOF

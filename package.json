@@ -1,5 +1,5 @@
 {
-  "name": "ridgeline",
+  "name": "voyageur",
   "version": "1.0.0",
   "description": "Self-hosted training dashboard: Garmin + Apple Health, Authentik login, no duplicate data.",
   "private": true,

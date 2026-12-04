@@ -1,11 +1,11 @@
-# Ridgeline
+# Voyageur
 
 A self-hosted training dashboard for you and the people on your Authentik. It pulls workouts and
 body metrics from **Garmin** (personal API key) and/or **Apple Health** (export file in the PWA, or
 an iOS Shortcut) and keeps every session and day **once**, however many sources recorded it.
 
 Inspired by [peakreel](https://github.com/peakreel/peakreel), which is a single-user, local-only tool.
-Ridgeline is written from scratch as a multi-user server app.
+Voyageur is written from scratch as a multi-user server app.
 
 - **Dashboard:** "am I on track?" (this week vs your usual week), year totals vs the same point last
   year, sessions per week, distance by month, sports, records, streaks, and body trends (resting HR,
@@ -31,12 +31,12 @@ You need: a Proxmox VE host, Authentik, and a reverse proxy with TLS (Nginx Prox
 Traefik...). PWAs and secure cookies require https.
 
 1. **Authentik:** create the application and provider - see [docs/AUTHENTIK.md](docs/AUTHENTIK.md).
-   Redirect URI: `https://ridgeline.example.com/auth/callback`.
+   Redirect URI: `https://voyageur.example.com/auth/callback`.
 2. **Proxmox host shell** (as root):
 
    ```bash
-   # copy this folder to the host first (scp, git clone of your own repo, ...)
-   cd ridgeline
+   git clone https://github.com/w0nderward/voyageur.git   # or copy this folder to the host (scp)
+   cd voyageur
    bash deploy/proxmox/create-lxc.sh
    ```
 
@@ -44,47 +44,73 @@ Traefik...). PWAs and secure cookies require https.
    (1 core, 1 GB RAM, 4 GB disk, DHCP), installs Node.js 22 from the signed NodeSource repository,
    creates a locked-down systemd service, and prints the container's IP.
    Override defaults with variables, e.g. `CTID=150 STORAGE=local-zfs NET="192.168.1.50/24,gw=192.168.1.1" bash deploy/proxmox/create-lxc.sh`.
-3. **Reverse proxy:** forward `ridgeline.example.com` to `http://<container-ip>:3000` with TLS.
+3. **Reverse proxy:** forward `voyageur.example.com` to `http://<container-ip>:3000` with TLS.
    Caddy example:
 
    ```
-   ridgeline.example.com {
+   voyageur.example.com {
        reverse_proxy 192.168.1.50:3000
    }
    ```
 
 4. Open the URL, sign in, go to **Sync**.
 
-**Admin command** (inside the container, or `pct exec <CTID> -- /usr/local/bin/ridgeline …` from the host):
+**The `vy` shortcut.** `create-lxc.sh` installs a `vy` command on the Proxmox host that finds the
+container for you (by its `voyageur` tag), so you never type `pct exec`:
+
+```bash
+vy update      # snapshot the container, then update from GitHub
+vy status      # is it running? users, syncs, last backup
+vy shell       # a shell inside the container
+vy -c 120 users   # choose the container when you run more than one
+```
+
+Inside the container `vy` is the same as `voyageur`, so `vy status` works there too. Every command in the
+table below works either way (`vy users`, `vy backup`, ...).
+
+**Admin command** (`voyageur`, or `vy` for short):
 
 | Command | What it does |
 |---|---|
-| `ridgeline status` | running? users, Garmin syncs, last backup, disk |
-| `ridgeline logs [-f]` / `restart` | log lines / restart the app |
-| `ridgeline check` | settings, database integrity, encryption key, backups |
-| `ridgeline users` | everyone, with role and status |
-| `ridgeline make-admin EMAIL` / `remove-admin` | admin rights |
-| `ridgeline disable EMAIL` / `enable` | block sign-in, keep data |
-| `ridgeline signout EMAIL\|--all` | end sessions |
-| `ridgeline sync [EMAIL\|--all]` | Garmin sync now |
-| `ridgeline backup` / `backups` / `restore FILE` | backups (also automatic daily, newest 14 kept) |
-| `ridgeline audit [N]` | last N audit entries |
-| `ridgeline show-key` | print SECRET_KEY - keep a copy offline |
-| `ridgeline config` | edit settings, check, restart |
+| `vy update [--check]` | get the newest version from GitHub: backs up first, rolls back by itself if it won't start |
+| `vy rollback` | put the previous version of the app back |
+| `vy set-token` | save a GitHub token so updates work from a private repository |
+| `voyageur status` | running? users, Garmin syncs, last backup, disk |
+| `voyageur logs [-f]` / `restart` | log lines / restart the app |
+| `voyageur check` | settings, database integrity, encryption key, backups |
+| `voyageur users` | everyone, with role and status |
+| `voyageur make-admin EMAIL` / `remove-admin` | admin rights |
+| `voyageur disable EMAIL` / `enable` | block sign-in, keep data |
+| `voyageur signout EMAIL\|--all` | end sessions |
+| `voyageur sync [EMAIL\|--all]` | Garmin sync now |
+| `voyageur backup` / `backups` / `restore FILE` | backups (also automatic daily, newest 14 kept) |
+| `voyageur audit [N]` | last N audit entries |
+| `voyageur show-key` | print SECRET_KEY - keep a copy offline |
+| `voyageur config` | edit settings, check, restart |
 
 **Admins:** members of `OIDC_ADMIN_GROUPS` in Authentik are admins. If you leave that empty, the
 first person to sign in becomes admin, and admins can promote others on the Admin page or with
-`ridgeline make-admin`.
+`voyageur make-admin`.
 
-**Update:** copy the newer folder to the host and run `bash deploy/proxmox/update-lxc.sh <CTID>`
-(it snapshots the container first; settings and data are kept).
-**Backup:** include the container in Proxmox backups. Everything lives in `/var/lib/ridgeline`
-(database) and `/etc/ridgeline/ridgeline.env` (settings + encryption key) inside it.
+**Update:** run `vy update` on the Proxmox host. It takes a container snapshot (keeping the newest three),
+backs up the database, downloads the latest version from your GitHub repository, installs it and checks
+that it starts. If it does not start, the previous version is put back automatically. Settings and data are
+kept. `vy update --check` only tells you whether a newer version exists.
+
+- The repository it pulls from is in `/etc/voyageur/update.conf` inside the container (`VY_UPDATE_REPO`,
+  `VY_UPDATE_BRANCH`). If your repo is **private**, run `vy set-token` once and paste a fine-grained GitHub
+  token with read-only *Contents* access to that one repository. The token is stored root-only in the container.
+- Testing changes that are not on GitHub yet? `bash deploy/proxmox/update-lxc.sh <CTID>` updates from a local copy.
+- If an update changed the database and you want to go back further than `vy rollback`, restore the Proxmox
+  snapshot printed by `vy update` (`pct rollback <CTID> <name>`) or use `vy restore`.
+
+**Backup:** include the container in Proxmox backups. Everything lives in `/var/lib/voyageur`
+(database) and `/etc/voyageur/voyageur.env` (settings + encryption key) inside it.
 **Not on Proxmox?** `deploy/install.sh` works on any Debian 12/13 machine or VM.
 
 ## Syncing
 
-**Garmin:** create a personal API key in Garmin Connect, paste it on the Sync page. Ridgeline checks
+**Garmin:** create a personal API key in Garmin Connect, paste it on the Sync page. Voyageur checks
 it with Garmin, stores it encrypted, pulls about 3 years of history, then syncs every 6 hours.
 It only makes read requests.
 
@@ -152,16 +178,17 @@ Requires Node.js 22.13 or newer.
 ```
 server/       index.js (HTTP + API), auth.js (OIDC), store.js (dedup engine), garmin.js,
               apple.js (input validation), stats.js (dashboard), wrapped.js (year in review),
-              audit.js, backup.js, cli.js (the `ridgeline` command), security.js, db.js, config.js
+              audit.js, backup.js, cli.js (the `voyageur` command), security.js, db.js, config.js
 public/       PWA: app.js, wrapped.js (story player + share image), apple-health.js (on-device export parser), sw.js
-deploy/       install.sh, ridgeline (admin command), ridgeline.service, proxmox/create-lxc.sh, proxmox/update-lxc.sh
+deploy/       install.sh, voyageur (admin command, also `vy`), voyageur.service,
+              proxmox/create-lxc.sh, proxmox/update-lxc.sh, proxmox/vy-host (the `vy` command for the Proxmox host)
 docs/         AUTHENTIK.md, APPLE_HEALTH.md
 test/         node:test suites
 ```
 
 ## Notes
 
-- The Garmin Personal API endpoints are the same ones peakreel uses. Ridgeline was tested against a
+- The Garmin Personal API endpoints are the same ones peakreel uses. Voyageur was tested against a
   mock of that API; field names are read defensively, but if Garmin changes a response shape, check
   `server/garmin.js` (`mapActivity`, `mapDaily`).
 - Not affiliated with Garmin or Apple. For information only, not medical advice.

@@ -13,7 +13,7 @@ export function safeEqual(a, b) {
 // AES-256-GCM with a key derived from SECRET_KEY. `context` is bound as AAD so a
 // ciphertext copied to another user's row will not decrypt.
 export function makeSealer(secretKey) {
-  const key = Buffer.from(hkdfSync('sha256', secretKey, Buffer.alloc(0), 'ridgeline/secrets/v1', 32));
+  const key = Buffer.from(hkdfSync('sha256', secretKey, Buffer.alloc(0), 'voyageur/secrets/v1', 32));
   return {
     seal(plaintext, context) {
       const iv = randomBytes(12);

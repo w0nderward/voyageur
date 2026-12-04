@@ -1,4 +1,4 @@
-// Ridgeline HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
+// Voyageur HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, extname, dirname } from 'node:path';
@@ -139,7 +139,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
   function overview() {
     let dbBytes = 0;
-    for (const f of ['ridgeline.db', 'ridgeline.db-wal']) {
+    for (const f of ['voyageur.db', 'voyageur.db-wal']) {
       try { dbBytes += statSync(join(cfg.dataDir, f)).size; } catch { /* none */ }
     }
     let disk = null;
@@ -385,7 +385,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const b = await readJson(req, 2048);
       const label = (typeof b.label === 'string' ? b.label : '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) || 'iOS Shortcut';
       if (q.tokenCount.get(s.userId).n >= 10) throw new HttpError(400, 'You already have 10 tokens. Revoke one first.');
-      const token = `rl_${randomToken(32)}`;
+      const token = `vy_${randomToken(32)}`;
       const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now()).id;
       audit.log('token.created', { user: s.userId, detail: label, ip });
       return send(res, 201, { id, token, label });
@@ -405,7 +405,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         activity_sources: q.exportSources.all(s.userId).map((r) => ({ ...r, data: JSON.parse(r.data) })),
         daily_values: q.exportDaily.all(s.userId),
       };
-      return send(res, 200, body, { 'Content-Disposition': 'attachment; filename="ridgeline-export.json"' });
+      return send(res, 200, body, { 'Content-Disposition': 'attachment; filename="voyageur-export.json"' });
     }
 
     if (p === '/api/account' && m === 'DELETE') {
@@ -601,7 +601,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const app = createApp(cfg);
   app.sync.startScheduler();
   app.startBackups();
-  app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Ridgeline listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
+  app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

@@ -28,19 +28,19 @@ async function fakeAuthentik() {
   let port;
   const srv = createServer((req, res) => {
     const u = new URL(req.url, `http://127.0.0.1:${port}`);
-    const iss = `http://127.0.0.1:${port}/application/o/ridgeline/`;
+    const iss = `http://127.0.0.1:${port}/application/o/voyageur/`;
     const json = (o, s = 200) => { res.writeHead(s, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
-    if (u.pathname === '/application/o/ridgeline/.well-known/openid-configuration') {
+    if (u.pathname === '/application/o/voyageur/.well-known/openid-configuration') {
       return json({
         issuer: iss,
         authorization_endpoint: `http://127.0.0.1:${port}/application/o/authorize/`,
         token_endpoint: `http://127.0.0.1:${port}/application/o/token/`,
         userinfo_endpoint: `http://127.0.0.1:${port}/application/o/userinfo/`,
-        jwks_uri: `http://127.0.0.1:${port}/application/o/ridgeline/jwks/`,
-        end_session_endpoint: `http://127.0.0.1:${port}/application/o/ridgeline/end-session/`,
+        jwks_uri: `http://127.0.0.1:${port}/application/o/voyageur/jwks/`,
+        end_session_endpoint: `http://127.0.0.1:${port}/application/o/voyageur/end-session/`,
       });
     }
-    if (u.pathname === '/application/o/ridgeline/jwks/') return json({ keys: [jwk] });
+    if (u.pathname === '/application/o/voyageur/jwks/') return json({ keys: [jwk] });
     if (u.pathname === '/application/o/token/') {
       let body = '';
       req.on('data', (c) => { body += c; });
@@ -49,10 +49,10 @@ async function fakeAuthentik() {
         const auth = Buffer.from(String(req.headers.authorization).slice(6), 'base64').toString();
         const c = codes.get(p.get('code'));
         codes.delete(p.get('code'));
-        if (auth !== 'ridgeline:s3cret' || !c) return json({ error: 'invalid_grant' }, 400);
+        if (auth !== 'voyageur:s3cret' || !c) return json({ error: 'invalid_grant' }, 400);
         if (createHash('sha256').update(p.get('code_verifier')).digest('base64url') !== c.challenge) return json({ error: 'invalid_grant', d: 'pkce' }, 400);
         const t = Math.floor(Date.now() / 1000);
-        const id_token = signJwt({ iss, aud: 'ridgeline', sub: c.sub, exp: t + 300, iat: t, nonce: c.nonce, email: `${c.sub}@example.com`, name: c.sub, groups: c.groups }, rsa.privateKey, 'k1');
+        const id_token = signJwt({ iss, aud: 'voyageur', sub: c.sub, exp: t + 300, iat: t, nonce: c.nonce, email: `${c.sub}@example.com`, name: c.sub, groups: c.groups }, rsa.privateKey, 'k1');
         json({ access_token: `at-${c.sub}`, id_token, token_type: 'Bearer' });
       });
       return;
@@ -126,14 +126,14 @@ class Browser {
 test('full flow: Authentik login, Garmin + Apple sync without duplicates, security checks', async (t) => {
   const idp = await fakeAuthentik();
   const garmin = await fakeGarmin();
-  const dataDir = mkdtempSync(join(tmpdir(), 'ridgeline-test-'));
+  const dataDir = mkdtempSync(join(tmpdir(), 'voyageur-test-'));
   const holder = createServer();
   const port = await listen(holder);
   holder.close();
   const cfg = loadConfig({
     APP_URL: `http://127.0.0.1:${port}`, ALLOW_INSECURE_HTTP: '1', SECRET_KEY: randomBytes(32).toString('base64'),
-    OIDC_ISSUER: `http://127.0.0.1:${idp.port}/application/o/ridgeline/`, OIDC_CLIENT_ID: 'ridgeline', OIDC_CLIENT_SECRET: 's3cret',
-    OIDC_ALLOWED_GROUPS: 'ridgeline-users', DATA_DIR: dataDir, GARMIN_BASE_URL: `http://127.0.0.1:${garmin.port}`, GARMIN_PAUSE_MS: '0',
+    OIDC_ISSUER: `http://127.0.0.1:${idp.port}/application/o/voyageur/`, OIDC_CLIENT_ID: 'voyageur', OIDC_CLIENT_SECRET: 's3cret',
+    OIDC_ALLOWED_GROUPS: 'voyageur-users', DATA_DIR: dataDir, GARMIN_BASE_URL: `http://127.0.0.1:${garmin.port}`, GARMIN_PAUSE_MS: '0',
   });
   const quiet = { debug() {}, info() {}, warn() {}, error: console.error };
   const app = createApp(cfg, { log: quiet });
@@ -158,7 +158,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await denied.b.fetch('/api/me')).status, 401);
 
   // Allowed user.
-  const { b, r2, state } = await signIn('alice', ['ridgeline-users']);
+  const { b, r2, state } = await signIn('alice', ['voyageur-users']);
   assert.equal(r2.status, 302);
   const me = await (await b.fetch('/api/me')).json();
   assert.equal(me.user.email, 'alice@example.com');
@@ -202,10 +202,10 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
 
   // And again from an iOS Shortcut with a bearer token -> still no duplicates.
   const tok = await (await b.fetch('/api/tokens', { method: 'POST', json: { label: 'phone' } })).json();
-  assert.match(tok.token, /^rl_/);
+  assert.match(tok.token, /^vy_/);
   const shortcut = (auth) => fetch(`${cfg.appUrl}/api/ingest/apple`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: auth },
     body: JSON.stringify({ workouts: [{ type: 'Running', start: '2026-12-01T17:00:00-06:00', end: '2026-12-01T17:30:00-06:00' }], metrics: [{ type: 'steps', date: '2026-12-02', value: 8000 }] }) });
-  assert.equal((await shortcut('Bearer rl_wrong')).status, 401);
+  assert.equal((await shortcut('Bearer vy_wrong')).status, 401);
   const sc = await (await shortcut(`Bearer ${tok.token}`)).json();
   assert.equal(sc.counts.created, 0);
 
@@ -233,7 +233,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(run2.distance_m, 4989);
 
   // Another user can't see Alice's data.
-  const bob = (await signIn('bob', ['ridgeline-users'])).b;
+  const bob = (await signIn('bob', ['voyageur-users'])).b;
   assert.equal((await (await bob.fetch('/api/activities?year=2026')).json()).items.length, 0);
 
   // ---- Admin & profile ----
@@ -252,13 +252,13 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   // Disabling Bob ends his session and blocks sign-in until enabled.
   assert.equal((await b.fetch(`/api/admin/users/${bobRow.id}`, { method: 'POST', json: { action: 'disable' } })).status, 200);
   assert.equal((await bob.fetch('/api/me')).status, 401);
-  assert.equal((await signIn('bob', ['ridgeline-users'])).r2.status, 403);
+  assert.equal((await signIn('bob', ['voyageur-users'])).r2.status, 403);
   assert.equal((await b.fetch(`/api/admin/users/${bobRow.id}`, { method: 'POST', json: { action: 'enable' } })).status, 200);
-  const bob2 = (await signIn('bob', ['ridgeline-users'])).b;
+  const bob2 = (await signIn('bob', ['voyageur-users'])).b;
   bob2.csrf = (await (await bob2.fetch('/api/me')).json()).csrf;
   // Jobs and backups.
   const bk = await (await b.fetch('/api/admin/jobs', { method: 'POST', json: { job: 'backup' } })).json();
-  assert.match(bk.message, /Backup saved: ridgeline-/);
+  assert.match(bk.message, /Backup saved: voyageur-/);
   assert.equal((await (await b.fetch('/api/admin/overview')).json()).backups.length, 1);
   assert.match((await (await b.fetch('/api/admin/jobs', { method: 'POST', json: { job: 'integrity' } })).json()).message, /ok/);
   // Audit log records it all.
@@ -267,7 +267,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
     assert.ok(auditRows.includes(a), `audit has ${a}`);
   }
   // Profile: devices list, sign out other devices.
-  const extra = await signIn('alice', ['ridgeline-users']);
+  const extra = await signIn('alice', ['voyageur-users']);
   const prof = await (await b.fetch('/api/profile')).json();
   assert.equal(prof.sessions.length, 2);
   assert.equal(prof.sessions.filter((x) => x.current).length, 1);

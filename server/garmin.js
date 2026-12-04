@@ -13,7 +13,7 @@ const RANGES = [
   { name: 'vo2', path: (s, e) => [`/metrics-service/metrics/maxmet/daily/${s}/${e}`, {}], maxDays: 366 },
 ];
 const TOKEN_TTL_MS = 20 * 3600 * 1000;
-const UA = 'Ridgeline (self-hosted, personal use)';
+const UA = 'Voyageur (self-hosted, personal use)';
 
 export class GarminAuthError extends Error {}
 
