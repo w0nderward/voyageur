@@ -210,15 +210,21 @@ export async function viewRecords(c) {
   // The watch's recording of that day if there is one, otherwise the entry in the strength log.
   const lift = (label, x, value) => (x ? h('li', {}, h('a', { href: x.activity ? `/activities/${x.activity}` : `/strength?session=${x.session}`, onclick: nav },
     h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, c.fmtDate(x.date))), h('strong', { class: 'num' }, value), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))) : null);
-  const lifts = d.lifts.length ? h('div', { class: 'stack' }, h('h2', {}, 'Strength records'),
-    h('div', { class: 'grid races' }, d.lifts.map((x) => h('div', { class: 'card' },
-      h('div', { class: 'row' }, h('h3', { class: 'grow' }, x.exercise), h('span', { class: 'badge' }, `${x.sessions} session${x.sessions === 1 ? '' : 's'}`)),
-      h('ul', { class: 'dash-records' },
-        lift('Heaviest', x.heaviest, x.heaviest ? `${weight(x.heaviest.value)} × ${x.heaviest.reps}` : ''),
-        lift('One-rep max', x.oneRm, x.oneRm ? `${x.oneRm.estimated ? '≈' : ''}${weight(x.oneRm.value)}` : ''),
-        lift('Most volume', x.volume, x.volume ? weight(x.volume.value) : ''),
-        lift('Most reps', x.reps, x.reps ? `${x.reps.value}` : ''))))),
-    h('p', { class: 'muted small' }, 'From your strength log, including sets synced from Garmin. ≈ is estimated from sets of up to 12 reps; volume is sets × reps × weight in one session.'))
+  // One line per lift; its records open on tap. Only the most trained show at first.
+  const SHOWN = 6;
+  const liftRow = (x) => h('details', { class: 'lift-row' },
+    h('summary', {}, h('span', { class: 'name' }, x.exercise), h('strong', { class: 'num' }, x.heaviest ? `${weight(x.heaviest.value)} × ${x.heaviest.reps}` : x.reps ? `${x.reps.value} reps` : '')),
+    h('ul', { class: 'dash-records' },
+      lift('Heaviest', x.heaviest, x.heaviest ? `${weight(x.heaviest.value)} × ${x.heaviest.reps}` : ''),
+      lift('One-rep max', x.oneRm, x.oneRm ? `${x.oneRm.estimated ? '≈' : ''}${weight(x.oneRm.value)}` : ''),
+      lift('Most volume', x.volume, x.volume ? weight(x.volume.value) : ''),
+      lift('Most reps', x.reps, x.reps ? `${x.reps.value}` : '')),
+    h('div', { class: 'tiny muted' }, `${x.sessions} session${x.sessions === 1 ? '' : 's'}`));
+  const rest = d.lifts.slice(SHOWN);
+  const more = rest.length ? h('button', { type: 'button', class: 'quiet', onclick: () => more.replaceWith(...rest.map(liftRow)) }, `Show all ${d.lifts.length} lifts`) : null;
+  const lifts = d.lifts.length ? h('div', { class: 'card stack lift-records' }, h('h2', {}, 'Strength records'),
+    h('div', {}, d.lifts.slice(0, SHOWN).map(liftRow), more),
+    h('p', { class: 'muted tiny' }, 'Tap a lift for its records. ≈ is estimated from sets of up to 12 reps; volume is sets × reps × weight in one session.'))
     : h('div', { class: 'card stack' }, h('h2', {}, 'Strength records'), h('p', { class: 'muted small' }, 'Sync a strength workout from Garmin, or log your lifts, to see records for each exercise.'), h('div', {}, h('a', { href: '/strength', onclick: nav }, 'Open the strength log')));
   const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const coming = d.achievements.filter((a) => !a.date && a.progress > 0);

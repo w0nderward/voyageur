@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-04
+
+### Changed
+- Strength records are a compact list: one line per lift, details on tap, and the six most trained first.
+
 ## [0.4.4] - 2026-12-04
 
 ### Added
