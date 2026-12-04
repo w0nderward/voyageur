@@ -57,13 +57,19 @@ ask VY_PORT "Port inside the container" "3000"
 [[ -z "${VY_REVISION:-}" || "$VY_REVISION" =~ ^[0-9a-f]{40}$ ]] || die "invalid VY_REVISION"
 
 say "Finding a Debian container template"
+# The template must match this host's CPU (amd64 or arm64); pveam also lists the other architecture.
+case "$(dpkg --print-architecture 2>/dev/null || uname -m)" in
+  amd64|x86_64) ARCH=amd64 ;;
+  arm64|aarch64) ARCH=arm64 ;;
+  *) die "unsupported CPU architecture: $(uname -m)" ;;
+esac
 pveam update >/dev/null || true
 TEMPLATE=""
 for v in ${DEBIAN_VERSION:-13 12}; do
-  TEMPLATE=$(pveam available --section system | awk -v v="debian-$v-standard" '$2 ~ v {print $2}' | sort -V | tail -1)
+  TEMPLATE=$(pveam available --section system | awk -v v="debian-$v-standard" -v a="_${ARCH}.tar" '$2 ~ v && index($2, a) {print $2}' | sort -V | tail -1)
   [[ -n "$TEMPLATE" ]] && break
 done
-[[ -n "$TEMPLATE" ]] || die "no Debian 12/13 template available from pveam"
+[[ -n "$TEMPLATE" ]] || die "no Debian 12/13 template for $ARCH available from pveam"
 if ! pveam list "$TEMPLATE_STORAGE" | grep -q "$TEMPLATE"; then
   say "Downloading $TEMPLATE"
   pveam download "$TEMPLATE_STORAGE" "$TEMPLATE"
