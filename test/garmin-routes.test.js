@@ -6,6 +6,7 @@ import { openDb } from '../server/db.js';
 import { createStore } from '../server/store.js';
 import { createGarminClient, createGarminSync } from '../server/garmin.js';
 import { makeSealer } from '../server/security.js';
+import { createLog } from '../server/log.js';
 import { makeZip } from './helpers.js';
 import { listen } from './fixtures.js';
 
@@ -70,4 +71,54 @@ test('Garmin sync fetches a route for each activity once, and a refusal does not
   asked.length = 0;
   await sync.syncUser(me, { full: true });
   assert.deepEqual(asked, [], 'neither the stored route nor the missing file is asked for again');
+});
+
+// A FIT file of a lifting session: two equal sets, a rest, a warm-up and a custom exercise.
+function liftingFit() {
+  const setDef = Buffer.from([0x40, 0, 0, 225, 0, 5, 5, 1, 0x00, 3, 2, 0x84, 4, 2, 0x84, 7, 4, 0x84, 8, 4, 0x84]);
+  const set = (type, reps, kg, category, name) => {
+    const b = Buffer.alloc(14);
+    b.writeUInt8(type, 1); b.writeUInt16LE(reps, 2); b.writeUInt16LE(kg === null ? 0xffff : Math.round(kg * 16), 4);
+    b.writeUInt16LE(category, 6); b.writeUInt16LE(0xffff, 8); b.writeUInt16LE(name, 10); b.writeUInt16LE(0xffff, 12);
+    return b;
+  };
+  const titleDef = Buffer.from([0x41, 0, 0, 8, 1, 3, 0, 2, 0x84, 1, 2, 0x84, 2, 12, 0x07]);
+  titleDef.writeUInt16LE(264, 3);
+  const title = Buffer.alloc(17); title[0] = 1; title.writeUInt16LE(65534, 1); title.writeUInt16LE(0, 3); title.write('Zercher hold', 5);
+  const body = Buffer.concat([setDef, set(1, 5, 100, 28, 6), set(0, 0, null, 65534, 65535), set(1, 5, 100, 28, 6), set(1, 10, null, 31, 0), set(1, 8, 40, 65534, 0), titleDef, title]);
+  const head = Buffer.alloc(14); head[0] = 14; head.writeUInt32LE(body.length, 4); head.write('.FIT', 8);
+  return Buffer.concat([head, body, Buffer.alloc(2)]);
+}
+
+test('Garmin sets become strength sessions that can be corrected', async (t) => {
+  let files = 0;
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, 'http://x').pathname;
+    if (path.endsWith('/token')) return res.end('tok');
+    if (path.startsWith('/download-service')) { files += 1; return res.end(makeZip({ '1.fit': liftingFit() })); }
+    if (path.includes('activitylist')) return res.end(JSON.stringify([{ activityId: 7, beginTimestamp: Date.now() - 86400_000, duration: 1800, activityType: { typeKey: 'strength_training' } }]));
+    return res.end('[]');
+  });
+  const port = await listen(server);
+  t.after(() => server.close());
+  const db = openDb(':memory:');
+  const store = createStore(db);
+  const sealer = makeSealer(randomBytes(32).toString('base64'));
+  const me = db.prepare("INSERT INTO users (iss, sub, created_at) VALUES ('t','a',0) RETURNING id").get().id;
+  db.prepare("INSERT INTO garmin_accounts (user_id, key_enc, status, created_at) VALUES (?,?,'ok',0)").run(me, sealer.seal('key', `garmin:${me}`));
+  const cfg = { garminBase: `http://127.0.0.1:${port}`, garminPauseMs: 0, garminHistoryDays: 30, garminRoutesPerSync: 300 };
+  const log = { info() {}, warn() {} };
+  const sync = createGarminSync({ cfg, db, store, garmin: createGarminClient(cfg, log), sealer, log, priorityFor: () => ['garmin', 'apple'] });
+  const diary = createLog(db);
+
+  assert.match((await sync.syncUser(me)).summary, /1 strength workout added/);
+  const [session] = diary.strength(me).sessions;
+  assert.deepEqual(session.sets.map((x) => [x.exercise, x.sets, x.reps, x.weight_kg, x.code]), [['Squat', 2, 5, 100, '28:6'], ['Zercher hold', 1, 8, 40, null]]);
+  assert.equal(diary.forActivity(me, session.activity_id).length, 1);
+
+  diary.rename(me, { from: 'squat', to: 'Back squat' });
+  assert.equal(diary.lifts(me, []).find((l) => l.exercise === 'Back squat').heaviest.activity, session.activity_id);
+  diary.removeSession(me, session.id);
+  await sync.syncUser(me, { full: true });
+  assert.deepEqual([diary.strength(me).sessions.length, files], [0, 1], 'a deleted import stays deleted');
 });

@@ -1,8 +1,8 @@
-// A small street map under a route, using OpenStreetMap tiles. Nothing is requested until the person
-// asks for the map, because the tile server learns which area is being viewed.
+// A small street map under a route, using OpenStreetMap tiles. The tile server learns which area is
+// being viewed, which the page says under each map.
 const NS = 'http://www.w3.org/2000/svg';
 const TILE = 256;
-const HEIGHT = 320;
+const AREA_ZOOM = 12; // roughly a town and its surroundings
 
 // Web Mercator position of a place, as a share of the whole world (0 to 1).
 export function project(lat, lon) {
@@ -21,8 +21,9 @@ export function fit(points, width, height) {
   return { xy, z, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
 }
 
-// `lines` holds one or more routes, each a list of [seconds, latitude, longitude, ...].
-export function routeMap(h, lines, style = '') {
+// `lines` holds one or more routes, each a list of [seconds, latitude, longitude, ...]. With
+// `around` ([latitude, longitude]) the map opens on that area instead of fitting every route.
+export function routeMap(h, lines, style = '', around = null) {
   const geo = lines.flat();
   const box = h('div', { class: 'map', role: 'img', 'aria-label': 'Map of the route' });
   const tiles = h('div', {});
@@ -32,19 +33,28 @@ export function routeMap(h, lines, style = '') {
   const dots = ['start', 'finish'].map((cls) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('class', cls); c.setAttribute('r', '6'); return c; });
   const single = lines.length === 1;
   overlay.append(path, ...(single ? dots : []));
+  const here = document.createElementNS(NS, 'circle');
+  here.setAttribute('class', 'here');
+  here.setAttribute('r', '8');
   const shown = new Map();
   let view = null;
+  let area = around;
+  let located = null;
 
   function draw() {
     const width = box.clientWidth;
-    if (!width) return;
-    view ||= fit(geo, width, HEIGHT);
+    const height = box.clientHeight;
+    if (!width || !height) return;
+    if (!view) {
+      view = fit(geo, width, height);
+      if (area) { [view.cx, view.cy] = project(...area); view.z = AREA_ZOOM; }
+    }
     const world = TILE * 2 ** view.z;
     const left = view.cx * world - width / 2;
-    const top = view.cy * world - HEIGHT / 2;
+    const top = view.cy * world - height / 2;
     const wanted = new Set();
     for (let x = Math.floor(left / TILE); x * TILE < left + width; x++) {
-      for (let y = Math.floor(top / TILE); y * TILE < top + HEIGHT; y++) {
+      for (let y = Math.floor(top / TILE); y * TILE < top + height; y++) {
         const count = 2 ** view.z;
         if (y < 0 || y >= count) continue;
         const key = `${view.z}/${((x % count) + count) % count}/${y}`;
@@ -62,15 +72,29 @@ export function routeMap(h, lines, style = '') {
     }
     for (const [key, img] of shown) if (!wanted.has(key)) { img.remove(); shown.delete(key); }
     const at = ([x, y]) => [x * world - left, y * world - top];
-    overlay.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
+    overlay.setAttribute('viewBox', `0 0 ${width} ${height}`);
     let k = 0;
     path.setAttribute('d', lines.map((line) => line.map((_, i) => `${i ? 'L' : 'M'}${at(view.xy[k++]).map((v) => v.toFixed(1)).join(',')}`).join('')).join(''));
     [view.xy[0], view.xy[view.xy.length - 1]].forEach((p, i) => { const [x, y] = at(p); dots[i].setAttribute('cx', x.toFixed(1)); dots[i].setAttribute('cy', y.toFixed(1)); });
+    if (located) {
+      const [x, y] = at(project(...located));
+      here.setAttribute('cx', x.toFixed(1));
+      here.setAttribute('cy', y.toFixed(1));
+      if (!here.parentNode) overlay.append(here);
+    }
   }
 
-  const zoom = (by) => { if (view) { view.z = Math.max(2, Math.min(18, view.z + by)); draw(); } };
+  let moved = false;
+  box.showAll = () => { moved = true; area = null; view = null; draw(); };
+  // Moves to the person's own position, unless they have already started looking somewhere else.
+  box.goTo = (lat, lon, asked) => {
+    located = [lat, lon];
+    if (asked || !moved) { area = located; view = null; }
+    draw();
+  };
+  const zoom = (by) => { moved = true; if (view) { view.z = Math.max(2, Math.min(18, view.z + by)); draw(); } };
   let drag = null;
-  box.addEventListener('pointerdown', (e) => { if (e.target.closest('button, a')) return; drag = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointerdown', (e) => { if (e.target.closest('button, a')) return; moved = true; drag = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); });
   box.addEventListener('pointermove', (e) => {
     if (!drag || !view) return;
     const world = TILE * 2 ** view.z;

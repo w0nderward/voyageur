@@ -568,3 +568,19 @@ svg.chart.pickable rect.picked { fill: var(--warn); }
 .sports .bars { grid-template-columns: 6.5rem minmax(0, 1fr) auto; align-items: center; column-gap: .6rem; }
 .sports .bar-row { display: contents; font-size: .9rem; }
 .sports .bar-row > :last-child { text-align: right; }
+
+/* ---------- records that open their workout ---------- */
+a.race-best { display: block; color: inherit; text-decoration: none; }
+.race .small a { color: inherit; }
+.race-years > a { display: grid; gap: .1rem; padding: .4rem .5rem; border-radius: 8px; background: var(--surface-2); border: 1px solid transparent; font-variant-numeric: tabular-nums; color: inherit; text-decoration: none; }
+.race-years > a.best { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); }
+a.medal { color: inherit; text-decoration: none; }
+.dash-records li > a { display: flex; flex: 1; min-width: 0; gap: .75rem; align-items: center; color: inherit; text-decoration: none; }
+
+.map.big { height: clamp(420px, 70vh, 860px); }
+.map svg.route .here { fill: #2563eb; stroke: #fff; stroke-width: 3; }
+.picked-session { border-color: var(--accent); }
+button[hidden] { display: none; }
+.row.tight { flex-wrap: nowrap; gap: .4rem; }
+.row.tight > strong { min-width: 0; }
+.row.tight > button { flex: none; padding-inline: .5rem; }

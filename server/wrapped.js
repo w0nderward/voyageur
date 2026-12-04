@@ -44,19 +44,25 @@ export function distanceBySport(activities) {
   return [...rows.values()].filter((r) => r.sessions);
 }
 
-// First and fastest run of each race distance in the year. Only whole activities are known, so a
+// Records count workouts recorded with GPS, plus pool swims and strength sessions. Treadmill and other
+// indoor distances are not comparable.
+export const countsForRecords = (a) => !!a.gps || a.sport === 'swim' || a.sport === 'strength';
+// The file's own fastest stretch is believed only when it adds up to about the distance of the activity.
+const consistent = (a) => a.track_m > 0 && Math.abs(a.track_m - a.distance_m) <= a.distance_m * 0.1;
+
+// First and fastest GPS run of each race distance in the year. Without a usable fastest stretch, a
 // longer run counts at its average pace and is marked as estimated.
 export function raceMilestones(activities, earlier = []) {
   const covering = (list, meters, key) => list
-    .filter((a) => a.sport === 'run' && a.distance_m >= meters * 0.99 && a.duration_s > 0
+    .filter((a) => countsForRecords(a) && a.sport === 'run' && a.distance_m >= meters * 0.99 && a.duration_s > 0
       && a.duration_s / (a.distance_m / 1000) >= FASTEST_PLAUSIBLE)
     .sort((a, b) => a.start_utc - b.start_utc)
     .map((a) => {
-      // An imported file gives the real fastest stretch, unless the figures were corrected by hand.
-      const exact = !/"(distance_m|duration_s)"/.test(a.edits || '') ? JSON.parse(a.efforts || '{}')[key] : undefined;
-      if (exact) return { date: a.local_date, distance_m: a.distance_m, estimated: false, time_s: exact };
+      // Not when the figures were corrected by hand.
+      const exact = consistent(a) && !/"(distance_m|duration_s)"/.test(a.edits || '') ? JSON.parse(a.efforts || '{}')[key] : undefined;
+      if (exact) return { id: a.id, date: a.local_date, distance_m: a.distance_m, estimated: false, time_s: exact };
       const estimated = a.distance_m > meters * RACE_EXACT;
-      return { date: a.local_date, distance_m: a.distance_m, estimated, time_s: Math.round(estimated ? a.duration_s * (meters / a.distance_m) : a.duration_s) };
+      return { id: a.id, date: a.local_date, distance_m: a.distance_m, estimated, time_s: Math.round(estimated ? a.duration_s * (meters / a.distance_m) : a.duration_s) };
     });
   const quickest = (list) => list.reduce((best, x) => (x.time_s < best.time_s ? x : best));
   return RACE_DISTANCES.flatMap(({ key, label, meters }) => {
@@ -159,11 +165,12 @@ export function buildWrapped({ year, today, activities, prevActivities, earlierR
   const weeksElapsed = Math.max(1, Math.floor((dayNum(lastDay) - firstMonday) / 7) + 1);
 
   // Highlights.
-  const withDistance = acts.filter((a) => a.distance_m > 0);
+  const routed = acts.filter(countsForRecords);
+  const withDistance = routed.filter((a) => a.distance_m > 0);
   const highlights = {
-    longest: pickAct(maxBy(acts, (a) => a.duration_s)),
+    longest: routed.length ? pickAct(maxBy(routed, (a) => a.duration_s)) : null,
     farthest: withDistance.length ? pickAct(maxBy(withDistance, (a) => a.distance_m)) : null,
-    highest: acts.some((a) => a.elevation_m > 0) ? pickAct(maxBy(acts, (a) => a.elevation_m)) : null,
+    highest: routed.some((a) => a.elevation_m > 0) ? pickAct(maxBy(routed, (a) => a.elevation_m)) : null,
     first: pickAct([...acts].sort((a, b) => a.start_utc - b.start_utc)[0]),
   };
 

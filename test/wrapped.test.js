@@ -4,7 +4,7 @@ import { buildWrapped, choosePersona, distanceBySport, raceMilestones } from '..
 
 const act = (date, sport, mins, km, climb, time = '07:00', sources = 'garmin') => ({
   local_date: date, local_time: time, sport, name: null, duration_s: mins * 60, distance_m: km * 1000, elevation_m: climb,
-  start_utc: Date.parse(`${date}T${time}:00Z`) / 1000, sources,
+  start_utc: Date.parse(`${date}T${time}:00Z`) / 1000, sources, gps: 1,
 });
 
 test('year in review facts', () => {

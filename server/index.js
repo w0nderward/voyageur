@@ -103,14 +103,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const q = {
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     saveSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
-    runsBefore: db.prepare(`SELECT local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts FROM activities a
+    runsBefore: db.prepare(`SELECT a.id, local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts, t.gps, t.track_m FROM activities a
       LEFT JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
-    activitiesRange: db.prepare('SELECT a.*, t.efforts FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+    activitiesRange: db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
-    allActivities: db.prepare('SELECT a.*, t.efforts FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc'),
+    allActivities: db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc'),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     removed: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 1 ORDER BY start_utc DESC LIMIT 200'),
@@ -441,7 +441,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/records' && m === 'GET') {
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { records: allTimeRecords(activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+      return send(res, 200, { records: allTimeRecords(activities), lifts: diary.lifts(s.userId, activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
@@ -520,7 +520,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/strength' && m === 'GET') return send(res, 200, diary.strength(requireSession(req).userId));
     if (p === '/api/strength' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: diary.addSession(s.userId, await readJson(req, 32 * 1024)) }); }
+    if (p === '/api/strength/rename' && m === 'POST') { const s = mutating(req); diary.rename(s.userId, await readJson(req, 1024)); return send(res, 200, { ok: true }); }
     const lift = p.match(/^\/api\/strength\/(\d{1,12})$/);
+    if (lift && m === 'PUT') { const s = mutating(req); diary.editSession(s.userId, Number(lift[1]), await readJson(req, 32 * 1024)); return send(res, 200, { ok: true }); }
     if (lift && m === 'DELETE') { diary.removeSession(mutating(req).userId, Number(lift[1])); return send(res, 200, { ok: true }); }
     const upload = p.match(/^\/api\/activities\/(\d{1,12})\/photos$/);
     if (upload && m === 'POST') { const s = mutating(req); const b = await readJson(req, 1_300_000); return send(res, 201, { token: diary.addPhoto(s.userId, Number(upload[1]), b.jpeg) }); }
@@ -540,7 +542,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), photos: diary.photos(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);

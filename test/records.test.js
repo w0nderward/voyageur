@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { openDb } from '../server/db.js';
+import { createStore } from '../server/store.js';
+import { allTimeRecords } from '../server/progress.js';
+import { buildDashboard } from '../server/stats.js';
+import { liftRecords } from '../server/log.js';
+
+test('an indoor recording with an inflated distance sets no records', () => {
+  const db = openDb(':memory:');
+  const store = createStore(db);
+  const me = db.prepare("INSERT INTO users (iss, sub, created_at) VALUES ('t','a',0) RETURNING id").get().id;
+  const add = (external_id, day, track, efforts) => {
+    const start = Date.parse(`${day}T12:00:00Z`) / 1000;
+    const rec = { start_utc: start, end_utc: start + 1615, local_date: day, sport: 'run', duration_s: 1615, distance_m: 5005 };
+    return store.addFile(me, { external_id, rec, track: { points: track, efforts } }, ['garmin']).activityId;
+  };
+  const points = (gps, metres) => Array.from({ length: 11 }, (_, i) => [i * 160, gps ? 41 + i / 1000 : null, gps ? -87 : null, (metres * i) / 10, null, 150]);
+  add('indoor', '2026-10-29', points(false, 7100), { '5k': 1132 });
+  const read = () => db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id').all();
+  assert.deepEqual(allTimeRecords(read()).races, []);
+  assert.equal(allTimeRecords(read()).longestTime, null);
+  assert.deepEqual(buildDashboard({ year: 2026, today: '2026-12-04', activities: read().map((a) => ({ ...a })), prevActivities: [], daily: {} }).records, {});
+  const outside = add('road', '2026-11-01', points(true, 5010), { '5k': 1600 });
+  const five = allTimeRecords(read()).races[0];
+  assert.deepEqual([five.fastest.id, five.fastest.time_s, five.count, five.byYear[0].id], [outside, 1600, 1, outside]);
+});
+
+test('pool swims and strength sessions count without GPS', () => {
+  const act = (id, sport, duration_s, distance_m) => ({ id, sport, duration_s, distance_m, local_date: '2026-03-01', start_utc: id, gps: null });
+  const r = allTimeRecords([act(1, 'swim', 2400, 1500), act(2, 'strength', 3600, null), act(3, 'ride', 9000, 40000)]);
+  assert.deepEqual([r.longest.map((x) => x.sport), r.longestStrength.id, r.longestTime.id], [['swim'], 2, 2]);
+});
+
+test('each lift keeps its own records', () => {
+  const [squat, pull] = liftRecords([
+    { id: 1, date: '2026-01-01', sets: [{ exercise: 'Squat', sets: 3, reps: 5, weight_kg: 100 }, { exercise: 'Pull-up', sets: 3, reps: 8, weight_kg: null }] },
+    { id: 2, date: '2026-02-01', sets: [{ exercise: 'squat', sets: 1, reps: 1, weight_kg: 112 }, { exercise: 'squat', sets: 1, reps: 20, weight_kg: 60 }] },
+  ]).sort((a, b) => b.exercise.localeCompare(a.exercise));
+  assert.deepEqual([squat.heaviest.value, squat.heaviest.session, Math.round(squat.oneRm.value), squat.oneRm.session, squat.volume.value, squat.reps], [112, 2, 117, 1, 1500, null]);
+  assert.deepEqual([pull.reps.value, pull.heaviest, pull.sessions], [8, null, 1]);
+});

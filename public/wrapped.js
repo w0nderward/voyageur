@@ -201,12 +201,14 @@ export function buildSlides(w, f) {
     h('div', { class: 'w-card-label' }, label),
     h('div', { class: 'w-card-value' }, value),
     h('div', { class: 'w-card-sub' }, `${SPORT_ICON[a.sport] || ''} ${a.name || SPORT[a.sport] || ''} · ${shortDate(a.date)}`)) : null);
-  slide(4,
-    h('p', { class: 'w-kicker' }, 'Your big days'),
-    h('div', { class: 'w-cards' },
-      card('Longest session', hl.longest, f.duration(hl.longest?.duration_s)),
-      card('Farthest', hl.farthest, hl.farthest ? f.distText(hl.farthest.distance_m) : ''),
-      card('Most climbing', hl.highest, hl.highest ? f.elevText(hl.highest.elevation_m) : '')));
+  if (hl.longest || hl.farthest || hl.highest) {
+    slide(4,
+      h('p', { class: 'w-kicker' }, 'Your big days'),
+      h('div', { class: 'w-cards' },
+        card('Longest session', hl.longest, f.duration(hl.longest?.duration_s)),
+        card('Farthest', hl.farthest, hl.farthest ? f.distText(hl.farthest.distance_m) : ''),
+        card('Most climbing', hl.highest, hl.highest ? f.elevText(hl.highest.elevation_m) : '')));
+  }
 
   // Two distances to a slide, so they fit on a small phone.
   const races = w.races || [];

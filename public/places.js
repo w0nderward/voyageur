@@ -1,5 +1,6 @@
 // Heatmap, segments, comparing two workouts, repeats of a route, weather and a share card.
-import { mapCard } from './route.js';
+import { mapCard, mapNote } from './route.js';
+import { routeMap } from './map.js';
 import { activityTabs } from './activities.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -21,13 +22,32 @@ export async function viewHeatmap(c) {
   if (!d.tracks.length) return c.fill(body, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'Your routes appear here, layered on one map. Garmin sync brings them in; you can also import files on the Sync page.')));
   const sports = [...new Set(d.tracks.map((t) => t.sport))];
   const area = h('div');
+  const msg = h('p', { class: 'muted small', role: 'status' });
+  let map = null;
+  let position = null;
   const draw = (sport) => {
     const list = d.tracks.filter((t) => !sport || t.sport === sport);
-    c.fill(area, mapCard(h, list.map((t) => asTrack(t.points)), `${list.length} route${list.length === 1 ? '' : 's'}`, 'heat-lines'));
+    const lines = list.map((t) => asTrack(t.points));
+    // Until the position is known (or if it is refused), open on where the latest route started.
+    map = routeMap(h, lines, 'heat-lines', position || lines[0][0].slice(1, 3));
+    map.classList.add('big');
+    c.fill(area, h('div', { class: 'card stack' }, h('h2', {}, `${list.length} route${list.length === 1 ? '' : 's'}`), map));
+    if (position) map.goTo(...position);
   };
-  const pick = h('select', { 'aria-label': 'Sport', onchange: (e) => draw(e.target.value) }, h('option', { value: '' }, 'All sports'), sports.map((s) => h('option', { value: s }, c.sports[s] || s)));
+  const locate = (asked) => {
+    const failed = () => c.fill(msg, 'Your location isn’t available, so the map shows the area of your latest route. Browsers only share it over https, and only if you allow it.');
+    if (!navigator.geolocation) return failed();
+    navigator.geolocation.getCurrentPosition((p) => {
+      position = [p.coords.latitude, p.coords.longitude];
+      c.fill(msg);
+      map.goTo(...position, asked);
+    }, failed, { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  };
+  const pick = sports.length > 1 ? h('select', { 'aria-label': 'Sport', onchange: (e) => draw(e.target.value) }, h('option', { value: '' }, 'All sports'), sports.map((s) => h('option', { value: s }, c.sports[s] || s))) : null;
   draw('');
-  c.fill(body, sports.length > 1 ? pick : null, area, h('p', { class: 'muted small' }, 'Routes far apart make the map zoom out. Drag and use + to look closer.'));
+  c.fill(body, pick, h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => locate(true) }, 'My location'), h('button', { type: 'button', onclick: () => map.showAll() }, 'All routes')), msg, area,
+    h('p', { class: 'muted small' }, `${mapNote} Your location is used on this device to place the map and isn’t saved.`));
+  locate(false);
 }
 
 export async function viewSegments(c) {
@@ -39,7 +59,7 @@ export async function viewSegments(c) {
   if (!d.items.length) return c.fill(body, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'Open a workout with a route and save a stretch of it as a segment. Every time you cover it is listed here.')));
   c.fill(body, d.items.map((s) => h('div', { class: 'card stack' }, h('h2', {}, s.name),
     h('div', { class: 'muted small' }, `${c.sports[s.sport] || s.sport} · ${c.fmtDist(s.length_m, 2)} · ${s.count} time${s.count === 1 ? '' : 's'}`),
-    h('details', {}, h('summary', { class: 'small' }, 'Where it is'), mapCard(h, [asTrack(s.shape)], null)),
+    mapCard(h, [asTrack(s.shape)], null),
     h('table', { class: 'list' }, h('tbody', {}, s.efforts.map((e, i) => h('tr', {}, h('td', {}, `${i + 1}.`), h('td', {}, h('a', { href: `/activities/${e.id}`, onclick: nav }, c.fmtDate(e.local_date))), h('td', { class: 'r' }, clock(e.time_s)))))),
     h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: async () => { if (confirm(`Delete the segment ${s.name}?`)) { try { await c.api(`/api/segments/${s.id}`, { method: 'DELETE' }); viewSegments(c); } catch (e) { c.showError(body, e); } } } }, 'Delete segment')))));
 }

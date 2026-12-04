@@ -1,4 +1,5 @@
 // Dashboard numbers, computed from canonical (already de-duplicated) data.
+import { countsForRecords } from './wrapped.js';
 const DAY = 86400_000;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const dayNum = (d) => Math.floor(Date.parse(`${d}T00:00:00Z`) / DAY);
@@ -27,7 +28,7 @@ export function buildDashboard({ year, today, activities, prevActivities, daily 
   const days = new Set();
   const records = {};
   const keep = (key, a, value) => {
-    if (value && (!records[key] || value > records[key].value)) records[key] = { value, id: a.id, date: a.local_date, sport: a.sport, name: a.name };
+    if (countsForRecords(a) && value && (!records[key] || value > records[key].value)) records[key] = { value, id: a.id, date: a.local_date, sport: a.sport, name: a.name };
   };
   for (const a of activities) {
     totals.sessions += 1;

@@ -55,7 +55,7 @@ test('a Strava-style ZIP is read, and the import joins the synced activity', asy
   assert.equal(r.action, 'merged');
   const full = store.activity(me, r.activityId);
   assert.equal(full.activity.name, 'Garmin name');
-  const row = db.prepare('SELECT a.*, t.efforts FROM activities a JOIN activity_tracks t ON t.activity_id = a.id').get();
+  const row = db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a JOIN activity_tracks t ON t.activity_id = a.id').get();
   const five = raceMilestones([row])[0].fastest;
   assert.deepEqual([five.estimated, five.time_s], [false, a.track.efforts['5k']]);
   store.deleteSource(me, 'file', ['garmin', 'apple']);

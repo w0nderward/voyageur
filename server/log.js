@@ -1,6 +1,7 @@
 // Strength sessions and activity photos. Only their owner can read them.
 import { randomUUID } from 'node:crypto';
 import { HttpError } from './security.js';
+import { UNNAMED } from './garmin-sets.js';
 import { now } from './db.js';
 
 const bad = (m) => { throw new HttpError(400, m); };
@@ -8,13 +9,15 @@ const clean = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').tr
 
 export function parseStrength(b) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(b?.date) || !Number.isFinite(Date.parse(b.date))) bad('Choose the date');
-  if (!Array.isArray(b.sets) || !b.sets.length || b.sets.length > 60) bad('Add between 1 and 60 lines');
+  if (!Array.isArray(b.sets) || !b.sets.length || b.sets.length > 100) bad('Add between 1 and 100 lines');
   const sets = b.sets.map((x) => {
     const exercise = clean(x?.exercise, 60);
     if (!exercise) bad('Name each exercise');
     if (!(Number.isInteger(x.sets) && x.sets >= 1 && x.sets <= 50 && Number.isInteger(x.reps) && x.reps >= 1 && x.reps <= 1000)) bad('Enter sets and reps as whole numbers');
     if (x.weight_kg != null && !(typeof x.weight_kg === 'number' && x.weight_kg >= 0 && x.weight_kg <= 1000)) bad('Weight is out of range');
-    return { exercise, sets: x.sets, reps: x.reps, weight_kg: x.weight_kg ?? null };
+    // The watch's exercise code stays with an imported line, so a corrected name is used next time.
+    const code = /^\d{1,5}:\d{1,5}$/.test(x.code) ? { code: x.code } : {};
+    return { exercise, sets: x.sets, reps: x.reps, weight_kg: x.weight_kg ?? null, ...code };
   });
   return { date: b.date, notes: clean(b.notes, 500), sets };
 }
@@ -32,6 +35,35 @@ export function exerciseBests(sessions) {
     }
   }
   return [...out.values()].sort((a, b) => b.last.date.localeCompare(a.last.date));
+}
+
+// Bests for each lift: heaviest weight, estimated one-rep max, most weight moved in a session and,
+// for bodyweight work, most reps in a set. A tie keeps the earlier date.
+export function liftRecords(sessions) {
+  const out = new Map();
+  for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)) {
+    const volume = new Map();
+    for (const x of s.sets) {
+      if (x.exercise === UNNAMED) continue;
+      const key = x.exercise.toLowerCase().replace(/\s+/g, ' ');
+      const e = out.get(key) || { exercise: x.exercise, sessions: new Set(), heaviest: null, oneRm: null, volume: null, reps: null };
+      out.set(key, e);
+      e.sessions.add(s.id);
+      const at = { date: s.date, session: s.id };
+      const keep = (field, value, extra) => { if (value > 0 && (!e[field] || value > e[field].value)) e[field] = { ...at, value, ...extra }; };
+      if (x.weight_kg > 0) {
+        keep('heaviest', x.weight_kg, { reps: x.reps });
+        // Epley's formula, which stops being meaningful for long sets.
+        if (x.reps <= 12) keep('oneRm', x.reps === 1 ? x.weight_kg : x.weight_kg * (1 + x.reps / 30), { estimated: x.reps > 1 });
+        volume.set(key, (volume.get(key) || 0) + x.sets * x.reps * x.weight_kg);
+      } else keep('reps', x.reps);
+    }
+    for (const [key, value] of volume) {
+      const e = out.get(key);
+      if (!e.volume || value > e.volume.value) e.volume = { date: s.date, session: s.id, value };
+    }
+  }
+  return [...out.values()].map((e) => ({ ...e, sessions: e.sessions.size })).sort((a, b) => b.sessions - a.sessions || a.exercise.localeCompare(b.exercise));
 }
 
 // Drops everything but the picture itself, so no location or camera details are ever stored.
@@ -55,7 +87,13 @@ export function stripJpeg(buf) {
 
 export function createLog(db) {
   const q = {
-    sessions: db.prepare('SELECT id, date, data FROM strength WHERE user_id = ? ORDER BY date DESC, id DESC'),
+    // An imported session goes with its Garmin activity, and is out of sight while that is removed.
+    sessions: db.prepare(`SELECT s.id, s.date, s.data, s.external_id, a.id AS activity_id FROM strength s
+      LEFT JOIN activity_sources x ON x.user_id = s.user_id AND x.source = 'garmin' AND x.external_id = s.external_id
+      LEFT JOIN activities a ON a.id = x.activity_id AND a.hidden = 0
+      WHERE s.user_id = ? AND (s.external_id IS NULL OR a.id IS NOT NULL) ORDER BY s.date DESC, s.id DESC`),
+    update: db.prepare('UPDATE strength SET date = ?, data = ? WHERE id = ? AND user_id = ?'),
+    rows: db.prepare('SELECT id, date, data FROM strength WHERE user_id = ?'),
     count: db.prepare('SELECT count(*) AS n FROM strength WHERE user_id = ?'),
     add: db.prepare('INSERT INTO strength (user_id, date, data, created_at) VALUES (?,?,?,?) RETURNING id'),
     del: db.prepare('DELETE FROM strength WHERE id = ? AND user_id = ?'),
@@ -67,16 +105,46 @@ export function createLog(db) {
     delPhoto: db.prepare('DELETE FROM photos WHERE token = ? AND user_id = ?'),
     allPhotos: db.prepare('SELECT activity_id, created_at, data FROM photos WHERE user_id = ?'),
   };
-  const sessions = (userId) => q.sessions.all(userId).map((r) => ({ id: r.id, date: r.date, ...JSON.parse(r.data) }));
+  const sessions = (userId) => q.sessions.all(userId).map((r) => ({ id: r.id, date: r.date, ...JSON.parse(r.data), ...(r.external_id ? { garmin: true, activity_id: r.activity_id } : {}) }));
   const missing = (what) => { throw new HttpError(404, `${what} not found`); };
   return {
     sessions,
-    strength(userId) { const all = sessions(userId); return { sessions: all.slice(0, 60), exercises: exerciseBests(all) }; },
+    strength(userId) { const all = sessions(userId); return { sessions: all, exercises: exerciseBests(all) }; },
+    // `workouts` are the person's activities, so a lift can open the watch's recording of that day.
+    lifts(userId, workouts) {
+      const onDay = new Map(workouts.filter((a) => a.sport === 'strength').map((a) => [a.local_date, a.id]));
+      const all = sessions(userId);
+      const recorded = new Map(all.filter((s) => s.activity_id).map((s) => [s.id, s.activity_id]));
+      const lifts = liftRecords(all);
+      for (const lift of lifts) for (const r of [lift.heaviest, lift.oneRm, lift.volume, lift.reps]) if (r) r.activity = recorded.get(r.session) ?? onDay.get(r.date);
+      return lifts;
+    },
     addSession(userId, body) {
       const s = parseStrength(body);
       if (q.count.get(userId).n >= 3000) bad('The log is full');
       return q.add.get(userId, s.date, JSON.stringify({ notes: s.notes, sets: s.sets }), now()).id;
     },
+    editSession(userId, id, body) {
+      const s = parseStrength(body);
+      if (!q.update.run(s.date, JSON.stringify({ notes: s.notes, sets: s.sets }), id, userId).changes) missing('Session');
+    },
+    // Renames an exercise everywhere, which also joins it to another of the new name.
+    rename(userId, body) {
+      const from = clean(body?.from, 60).toLowerCase();
+      const to = clean(body?.to, 60);
+      if (!from || !to) bad('Name the exercise');
+      let changed = 0;
+      for (const row of q.rows.all(userId)) {
+        const data = JSON.parse(row.data);
+        const hits = data.sets.filter((x) => x.exercise.toLowerCase() === from);
+        if (!hits.length) continue;
+        for (const x of hits) x.exercise = to;
+        changed += hits.length;
+        q.update.run(row.date, JSON.stringify(data), row.id, userId);
+      }
+      if (!changed) missing('Exercise');
+    },
+    forActivity: (userId, activityId) => sessions(userId).filter((s) => s.activity_id === activityId),
     removeSession(userId, id) { if (!q.del.run(id, userId).changes) missing('Session'); },
     photos: (userId, activityId) => q.photos.all(activityId, userId).map((r) => r.token),
     addPhoto(userId, activityId, base64) {
