@@ -13,6 +13,9 @@ import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
+import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
+import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
+import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
 import { createMailer } from './mailer.js';
 import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
@@ -28,7 +31,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/calendar', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const SPA_ROUTES = new Set(['/', '/progress', '/records', '/calendar', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -62,13 +65,14 @@ function loadStatic(dir) {
   return { files, build };
 }
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {} } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {} } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
   const sealer = makeSealer(cfg.secretKey);
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
+  const notifier = createNotifier({ cfg, db, mailer, log });
   const garmin = createGarminClient(cfg, log);
   const { files: statics, build } = loadStatic(join(ROOT, 'public'));
   const headers = securityHeaders(cfg);
@@ -84,6 +88,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
+    allActivities: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     removed: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 1 ORDER BY start_utc DESC LIMIT 200'),
     garminAcct: db.prepare('SELECT status, last_error, last_sync_at, last_full_sync_at, created_at FROM garmin_accounts WHERE user_id = ?'),
@@ -269,6 +274,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           storyBody: s.settings.storyBody !== false,
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           share: sharingOf(s.settings),
+          notify: notifyOf(s.settings),
         },
         years: q.years.all(s.userId).map((r) => Number(r.y)),
       });
@@ -294,6 +300,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const valid = b.share && typeof b.share === 'object' && Object.entries(b.share).every(([k, v]) => SHARE_KEYS.includes(k) && typeof v === 'boolean');
         if (!valid) throw new HttpError(400, `share can set ${SHARE_KEYS.join(', ')} to true or false`);
         next.share = { ...sharingOf(s.settings), ...b.share };
+      }
+      if (b.notify !== undefined) {
+        const valid = b.notify && typeof b.notify === 'object' && Object.entries(b.notify).every(([k, v]) => NOTIFY_KEYS.includes(k) && typeof v === 'boolean');
+        if (!valid) throw new HttpError(400, `notify can set ${NOTIFY_KEYS.join(', ')} to true or false`);
+        next.notify = { ...notifyOf(s.settings), ...b.notify };
       }
       let reprioritise = false;
       if (b.priority !== undefined) {
@@ -338,6 +349,31 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
       return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, limit, offset) });
+    }
+
+    if (p === '/api/progress' && m === 'GET') {
+      const s = requireSession(req);
+      const today = isoToday();
+      const activities = q.allActivities.all(s.userId);
+      const from = new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10);
+      return send(res, 200, {
+        goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
+        races: racePlans(s.settings.races || [], activities, today),
+        load: trainingLoad(activities, today),
+        recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
+      });
+    }
+    if (p === '/api/records' && m === 'GET') {
+      const s = requireSession(req);
+      const activities = q.allActivities.all(s.userId);
+      return send(res, 200, { records: allTimeRecords(activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+    }
+    if ((p === '/api/goals' || p === '/api/races') && m === 'PUT') {
+      const s = mutating(req);
+      const b = await readJson(req, 16384);
+      const next = p === '/api/goals' ? { goals: parseGoals(b.goals) } : { races: parseRaces(b.races) };
+      q.saveSettings.run(JSON.stringify({ ...s.settings, ...next }), s.userId);
+      return send(res, 200, { ok: true });
     }
 
     if (p === '/api/calendar' && m === 'GET') {
@@ -556,6 +592,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
 
     // ----- admin -----
+    if (p === '/api/admin/update-check' && m === 'POST') {
+      requireAdmin(req, { mutate: true });
+      return send(res, 200, await checkForUpdate({ current: VERSION, ...updateOptions }));
+    }
     if (p === '/api/admin/overview' && m === 'GET') {
       requireAdmin(req);
       return send(res, 200, overview());
@@ -722,7 +762,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   }
 
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
-  return { server, db, sync, store, audit, auth, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
+  return { server, db, sync, store, audit, auth, notifier, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -735,6 +775,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const app = createApp(cfg);
   app.sync.startScheduler();
+  app.notifier.start();
   app.startBackups();
   app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };

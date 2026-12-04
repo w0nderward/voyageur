@@ -5,18 +5,18 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-04
+## [0.3.0] - 2026-12-04
 
 ### Added
+- Progress: goals with an on-pace check, a race planner with countdown, training load and recovery trends.
+- Records: all-time bests at race distances, longest efforts, and achievements.
+- Optional emails: a warning when syncing stops, and weekly or monthly recaps.
+- Admin: check for a newer release.
 - Activity pages: tap a workout to see pace or speed, heart rate, energy and what each source recorded.
 - Fix an activity's name, sport, distance, time or climb. Corrections survive later syncs.
 - Add activities by hand, with private notes and an effort rating on any activity.
 - Remove a bad recording from your totals, and restore it later.
 - Calendar: a month view and a year heatmap.
-
-## [0.3.0] - 2026-12-04
-
-### Added
 - A refresh button on Home, Activities, Friends and Sync that checks Garmin and reloads the page.
 - Swipe down from the top to refresh in the installed app.
 - Year in review: distance split into run, bike, walk and hike (indoor and outdoor together).

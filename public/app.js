@@ -1,5 +1,6 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
+import { homeTabs, viewProgress, viewRecords, emailCard } from './progress.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -154,12 +155,12 @@ const ICONS = {
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/calendar', '/activities', '/friends', '/sync'];
+const REFRESHABLE = ['/', '/progress', '/records', '/calendar', '/activities', '/friends', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = state.route === '/calendar' || state.route.startsWith('/activities/') ? '/activities' : state.route;
+  const here = state.route === '/progress' || state.route === '/records' ? '/' : state.route === '/calendar' || state.route.startsWith('/activities/') ? '/activities' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -291,7 +292,7 @@ function showError(where, err) {
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const reload = () => viewDashboard();
-  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), body));
+  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
   let d;
   try { d = await api(`/api/dashboard?year=${state.year}`); } catch (e) { return showError(body, e); }
 
@@ -411,7 +412,7 @@ async function viewActivities() {
 }
 
 const activityContext = () => ({
-  h, api, shell, fill, showError, nav, go, render, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
+  h, api, shell, fill, showError, nav, go, render, barChart, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
 });
 
@@ -717,6 +718,7 @@ async function viewProfile() {
         h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
         radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
         radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
+      emailCard({ h }, st.notify, save),
       h('div', { class: 'card stack' }, h('h2', {}, 'Connections'),
         h('div', { class: 'row' }, h('span', { class: 'badge garmin' }, 'Garmin'), h('span', { class: 'small' },
           g.connected ? `${g.status === 'ok' ? 'Connected' : g.status === 'auth_error' ? 'Key rejected' : g.status} · last sync ${fmtWhen(g.last_sync_at)}` : 'Not connected')),
@@ -780,6 +782,21 @@ async function viewAdmin() {
   } catch (e) { showError(body, e); }
 }
 
+function updateCard() {
+  const out = h('div', { role: 'status' });
+  const button = h('button', { onclick: async () => {
+    button.disabled = true;
+    try {
+      const r = await api('/api/admin/update-check', { method: 'POST' });
+      fill(out, r.error ? h('div', { class: 'notice err' }, r.error)
+        : r.newer ? h('div', { class: 'notice' }, `Version ${r.latest} is available. On the server, run: `, h('code', {}, 'vy update'))
+          : h('div', { class: 'notice' }, `You are on the latest release (${r.current}).`));
+    } catch (e) { showError(out, e); }
+    button.disabled = false;
+  } }, 'Check for updates');
+  return h('div', { class: 'card stack update-card' }, h('h2', {}, 'Updates'), h('p', { class: 'muted small' }, 'Asks GitHub for the newest release, only when you press the button.'), h('div', {}, button), out);
+}
+
 async function adminOverview(body) {
   const o = await api('/api/admin/overview');
   const c = o.counts;
@@ -787,7 +804,7 @@ async function adminOverview(body) {
   const backupAge = o.lastBackupAt ? (Date.now() / 1000 - o.lastBackupAt) / 3600 : null;
   const gs = Object.fromEntries(o.garmin.map((x) => [x.status, x.n]));
   const kv = (k, v) => h('tr', {}, h('td', { class: 'muted' }, k), h('td', {}, v));
-  fill(body,
+  fill(body, updateCard(),
     h('div', { class: 'grid tiles' },
       tile('Version', o.version, `Node ${o.node} · up ${fmtUptime(o.uptime_s)}`),
       tile('People', c.users, c.disabled ? `${c.disabled} disabled` : `${c.sessions} active sessions`),
@@ -1069,6 +1086,8 @@ function render() {
   if (state.route === '/friends') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, fmtDate, sportLabel: (s) => SPORT_LABEL[s] || 'Other', nav });
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
+  if (state.route === '/progress') return viewProgress(activityContext());
+  if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route.startsWith('/activities/')) return viewActivity(activityContext(), state.route.split('/')[2]);
   if (state.route === '/sync') return viewSync();
@@ -1088,7 +1107,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/progress', '/records', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 
