@@ -7,6 +7,10 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.4.5] - 2026-12-04
 
+### Fixed
+- The Sync page no longer blinks while Garmin is syncing, and a restart during a sync no longer leaves it
+  showing as still syncing.
+
 ### Changed
 - Strength records are a compact list: one line per lift, details on tap, and the six most trained first.
 
