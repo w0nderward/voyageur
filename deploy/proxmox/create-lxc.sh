@@ -35,7 +35,8 @@ pct status "$CTID" >/dev/null 2>&1 && die "container $CTID already exists (use u
 # Ask for the app settings here, on the host, so the container install can run unattended.
 ask() {
   local var=$1 q=$2 def=${3:-} val=${!1:-}
-  if [[ -z "$val" ]]; then read -r -p "$q${def:+ [$def]}: " val; val=${val:-$def}; fi
+  # Only ask when the variable is not set at all; set-but-empty means "the answer is empty".
+  if [[ -z "${!var+x}" ]]; then read -r -p "$q${def:+ [$def]}: " val; val=${val:-$def}; elif [[ -z "$val" ]]; then val=$def; fi
   [[ "$val" != *'"'* && "$val" != *'\'* ]] || die "$var must not contain quotes or backslashes"
   printf -v "$var" '%s' "$val"
 }
@@ -44,11 +45,15 @@ ask VY_APP_URL "Public URL of Voyageur (https://...)"
 [[ "$VY_APP_URL" == https://* ]] || die "the public URL must start with https://"
 ask VY_OIDC_ISSUER "Authentik OpenID issuer URL (…/application/o/<slug>/)"
 ask VY_OIDC_CLIENT_ID "Authentik client ID"
-read -r -s -p "Authentik client secret: " VY_OIDC_CLIENT_SECRET; echo
+if [[ -z "${VY_OIDC_CLIENT_SECRET:-}" ]]; then read -r -s -p "Authentik client secret: " VY_OIDC_CLIENT_SECRET; echo; fi
 [[ -n "$VY_OIDC_CLIENT_SECRET" && "$VY_OIDC_CLIENT_SECRET" != *'"'* ]] || die "invalid client secret"
 ask VY_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = no extra check)" ""
 ask VY_OIDC_ADMIN_GROUPS "Authentik group(s) for Voyageur admins (empty = first person to sign in becomes admin)" ""
 ask VY_PORT "Port inside the container" "3000"
+[[ "${VY_UPDATE_TOKEN:-}" =~ ^[A-Za-z0-9_]*$ ]] || die "invalid GitHub token"
+[[ "${VY_UPDATE_REPO:-w0nderward/voyageur}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "invalid VY_UPDATE_REPO"
+[[ "${VY_UPDATE_BRANCH:-main}" =~ ^[A-Za-z0-9_./-]+$ ]] || die "invalid VY_UPDATE_BRANCH"
+[[ -z "${VY_REVISION:-}" || "$VY_REVISION" =~ ^[0-9a-f]{40}$ ]] || die "invalid VY_REVISION"
 
 say "Finding a Debian container template"
 pveam update >/dev/null || true
@@ -97,6 +102,9 @@ VY_OIDC_CLIENT_SECRET="$VY_OIDC_CLIENT_SECRET"
 VY_OIDC_ALLOWED_GROUPS="$VY_OIDC_ALLOWED_GROUPS"
 VY_OIDC_ADMIN_GROUPS="$VY_OIDC_ADMIN_GROUPS"
 VY_PORT="$VY_PORT"
+VY_UPDATE_REPO="${VY_UPDATE_REPO:-w0nderward/voyageur}"
+VY_UPDATE_BRANCH="${VY_UPDATE_BRANCH:-main}"
+VY_UPDATE_TOKEN="${VY_UPDATE_TOKEN:-}"
 EOF
 pct push "$CTID" "$TMP/voyageur.tgz" /root/voyageur.tgz
 pct push "$CTID" "$TMP/settings.env" /root/voyageur-settings.env --perms 0600
@@ -105,6 +113,8 @@ pct exec "$CTID" -- bash -c 'rm -rf /root/voyageur-src && mkdir -p /root/voyageu
 say "Installing inside the container"
 pct exec "$CTID" -- env VY_CONFIG_FILE=/root/voyageur-settings.env bash /root/voyageur-src/deploy/install.sh
 pct exec "$CTID" -- rm -f /root/voyageur-settings.env
+# Remember which GitHub version this is, so "vy update" knows when it is already current.
+[[ -n "${VY_REVISION:-}" ]] && pct exec "$CTID" -- bash -c "echo $VY_REVISION > /etc/voyageur/revision"
 
 install -m 0755 "$SRC_DIR/deploy/proxmox/vy-host" /usr/local/bin/vy
 IP=$(pct exec "$CTID" -- hostname -I | awk '{print $1}')

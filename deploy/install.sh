@@ -67,10 +67,12 @@ install -d -m 0700 -o voyageur -g voyageur "$DATA_DIR"
 
 ask() { # ask VAR "question" [default]
   local var=$1 q=$2 def=${3:-} val=${!1:-}
-  if [[ -z "$val" ]]; then
+  if [[ -z "${!var+x}" ]]; then   # not provided at all: ask (a provided empty value is an answer)
     [[ -t 0 || -e /dev/tty ]] || die "$var is not set and there is no terminal to ask"
     read -r -p "$q${def:+ [$def]}: " val </dev/tty || true
     val=${val:-$def}
+  elif [[ -z "$val" ]]; then
+    val=$def
   fi
   [[ "$val" != *'"'* && "$val" != *'\'* && "$val" != *$'\n'* ]] || die "$var must not contain quotes, backslashes or newlines"
   printf -v "$var" '%s' "$val"
@@ -109,6 +111,12 @@ GARMIN_SYNC_HOURS="6"
 EOF
   chmod 0600 "$ENV_FILE"
   NEW_KEY=1
+fi
+
+if [[ -n "${VY_UPDATE_TOKEN:-}" ]]; then
+  [[ "$VY_UPDATE_TOKEN" =~ ^[A-Za-z0-9_]+$ ]] || die "VY_UPDATE_TOKEN does not look like a GitHub token"
+  install -m 0600 -o root -g root /dev/null "$ENV_DIR/github-token"
+  printf '%s\n' "$VY_UPDATE_TOKEN" > "$ENV_DIR/github-token"
 fi
 
 say "Installing the voyageur admin command"

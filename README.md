@@ -32,18 +32,26 @@ Traefik...). PWAs and secure cookies require https.
 
 1. **Authentik:** create the application and provider - see [docs/AUTHENTIK.md](docs/AUTHENTIK.md).
    Redirect URI: `https://voyageur.example.com/auth/callback`.
-2. **Proxmox host shell** (as root):
+2. **Proxmox host shell** (as root; the node's **Shell** in the web UI works). One line:
 
    ```bash
-   git clone https://github.com/w0nderward/voyageur.git   # or copy this folder to the host (scp)
-   cd voyageur
-   bash deploy/proxmox/create-lxc.sh
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/w0nderward/voyageur/main/deploy/proxmox/setup.sh)"
    ```
 
-   It asks for the public URL and the Authentik details, then creates an unprivileged Debian LXC
-   (1 core, 1 GB RAM, 4 GB disk, DHCP), installs Node.js 22 from the signed NodeSource repository,
-   creates a locked-down systemd service, and prints the container's IP.
-   Override defaults with variables, e.g. `CTID=150 STORAGE=local-zfs NET="192.168.1.50/24,gw=192.168.1.1" bash deploy/proxmox/create-lxc.sh`.
+   A short menu asks for **Default** (1 core, 1 GB RAM, 4 GB disk, DHCP) or **Advanced** (container ID,
+   resources, network, VLAN, storage, admin groups), then your Authentik details. It downloads Voyageur from
+   GitHub, creates an unprivileged Debian LXC, installs Node.js 22 from the signed NodeSource repository,
+   creates a locked-down systemd service, installs the `vy` command on the host, and prints the container's IP.
+
+   - **Private repository?** The one-liner can't download from a private repo. Clone it instead
+     (`git clone https://github.com/w0nderward/voyageur.git && cd voyageur`) and run
+     `GITHUB_TOKEN=<read-only token> bash deploy/proxmox/setup.sh`. The token is stored root-only in the
+     container so `vy update` works.
+   - **Unattended:** set `VY_MODE=default` and the `VY_APP_URL`, `VY_OIDC_ISSUER`, `VY_OIDC_CLIENT_ID`,
+     `VY_OIDC_CLIENT_SECRET` variables and it asks nothing. `VY_DRY_RUN=1` shows the plan without creating anything.
+   - **From a local copy:** `bash deploy/proxmox/create-lxc.sh` does the same without downloading
+     (override defaults with variables, e.g. `CTID=150 STORAGE=local-zfs NET="192.168.1.50/24,gw=192.168.1.1"`).
+
 3. **Reverse proxy:** forward `voyageur.example.com` to `http://<container-ip>:3000` with TLS.
    Caddy example:
 
@@ -181,7 +189,7 @@ server/       index.js (HTTP + API), auth.js (OIDC), store.js (dedup engine), ga
               audit.js, backup.js, cli.js (the `voyageur` command), security.js, db.js, config.js
 public/       PWA: app.js, wrapped.js (story player + share image), apple-health.js (on-device export parser), sw.js
 deploy/       install.sh, voyageur (admin command, also `vy`), voyageur.service,
-              proxmox/create-lxc.sh, proxmox/update-lxc.sh, proxmox/vy-host (the `vy` command for the Proxmox host)
+              proxmox/setup.sh (one-line setup), proxmox/create-lxc.sh, proxmox/update-lxc.sh, proxmox/vy-host (the `vy` command for the Proxmox host)
 docs/         AUTHENTIK.md, APPLE_HEALTH.md
 test/         node:test suites
 ```
