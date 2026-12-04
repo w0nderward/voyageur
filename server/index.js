@@ -15,7 +15,7 @@ import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements, stepStreak } from './progress.js';
 import { createSocial } from './social.js';
-import { parseFileActivity } from './files.js';
+import { parseFileActivity, parseTrack } from './files.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
@@ -503,6 +503,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       store.deleteSource(s.userId, 'file', priorityOf(s.settings));
       audit.log('files.deleted', { user: s.userId, ip });
       return send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/apple/route' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 256 * 1024);
+      const [workout] = normalizeApplePayload({ workouts: [b.workout], daily: [] }).activities;
+      if (!workout) throw new HttpError(400, 'Unknown workout');
+      return send(res, 200, { ok: true, attached: store.addAppleRoute(s.userId, workout.external_id, parseTrack(b.track || {})) });
     }
 
     if (p === '/api/apple' && m === 'DELETE') {

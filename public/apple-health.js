@@ -43,7 +43,7 @@ async function bytes(blob, start, end) {
 }
 const u64 = (dv, o) => dv.getUint32(o, true) + dv.getUint32(o + 4, true) * 2 ** 32;
 
-export async function openZipEntry(blob, pick) {
+export async function listZip(blob) {
   const tailStart = Math.max(0, blob.size - 65557);
   const tail = await bytes(blob, tailStart, blob.size);
   let eocd = -1;
@@ -95,8 +95,16 @@ export async function openZipEntry(blob, pick) {
     entries.push({ name, method, comp, uncomp, offset });
     p = extraEnd + commentLen;
   }
-  const entry = pick(entries);
+  return entries;
+}
+
+export async function openZipEntry(blob, pick) {
+  const entry = pick(await listZip(blob));
   if (!entry) throw new Error('Could not find export.xml inside the ZIP. Is this the Apple Health export?');
+  return entryData(blob, entry);
+}
+
+export async function entryData(blob, entry) {
   const lh = await bytes(blob, entry.offset, entry.offset + 30);
   if (lh.getUint32(0, true) !== 0x04034b50) throw new Error('Corrupt ZIP entry.');
   const dataStart = entry.offset + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
@@ -309,12 +317,13 @@ export function createAggregator({ since = '' } = {}) {
       if (m) out.elevation_m = finite(toMeters(parseFloat(m[1]), m[2]));
     }
     for (const k of Object.keys(out)) if (out[k] === 0 && k !== 'type') out[k] = null;
+    if (w.route) out.route = w.route; // a GPX file inside the export
     workouts.push(out);
   }
 
   const wants = (name) => {
     if (name === 'Record') return (type) => RECORD_TYPES.has(type);
-    return name === 'Workout' || (current && (name === 'WorkoutStatistics' || name === 'MetadataEntry'));
+    return name === 'Workout' || (current && (name === 'WorkoutStatistics' || name === 'MetadataEntry' || name === 'FileReference'));
   };
 
   function onTag(name, a, selfClosing) {
@@ -326,6 +335,7 @@ export function createAggregator({ since = '' } = {}) {
     }
     if (!current) return;
     if (name === 'WorkoutStatistics') current.stats.push(a);
+    else if (name === 'FileReference') current.route = a.path;
     else if (name === 'MetadataEntry' && a.key === 'HKElevationAscended') current.elevation = a.value;
   }
   function onClose(name) {

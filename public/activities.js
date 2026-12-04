@@ -147,7 +147,7 @@ export async function viewActivity(c, id) {
         h('td', {}, SOURCE[s.source] || s.source),
         h('td', { class: 'r' }, s.distance_m ? c.fmtDist(s.distance_m, 2) : '—'),
         h('td', { class: 'r' }, s.duration_s ? clock(s.duration_s) : '—'))))),
-      d.track ? null : h('p', { class: 'muted small' }, 'Import this workout’s GPX, TCX or FIT file on the Sync page to see its route, splits and exact best efforts.')),
+      d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, on the Sync page.')),
     msg,
     a.hidden ? null : h('p', {}, h('button', { class: 'danger', onclick: () => {
       if (confirm('Remove this activity from your totals? You can restore it from the Activities page.')) act('DELETE', `/api/activities/${a.id}`);

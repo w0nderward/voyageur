@@ -231,6 +231,10 @@ const MIGRATIONS = [
   );
   CREATE INDEX activity_tracks_user ON activity_tracks(user_id);
   `,
+  // v9: routes also come from the Apple Health export.
+  `
+  ALTER TABLE activity_tracks ADD COLUMN source TEXT NOT NULL DEFAULT 'file';
+  `,
 ];
 
 export function openDb(dataDir) {

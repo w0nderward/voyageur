@@ -9,6 +9,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Added
 - Daily step goal on Home with your current and best streak, today's progress and the last 14 days.
+- A street map under a workout's route (OpenStreetMap, shown when you ask for it), with zoom and drag.
+- The Apple Health export import now brings in workout routes.
 
 ### Changed
 - The year in review is only available during December, for that year.

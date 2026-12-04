@@ -2,7 +2,7 @@
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, stepCard } from './progress.js';
 import { viewChallenges } from './social.js';
-import { readActivityFiles } from './tracks.js';
+import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -532,7 +532,7 @@ function renderApple(card, src) {
       for (let i = 0; i < batches; i++) {
         const last = i === batches - 1;
         const r = await api('/api/apple/import', { method: 'POST', body: {
-          workouts: result.workouts.slice(i * W, (i + 1) * W),
+          workouts: result.workouts.slice(i * W, (i + 1) * W).map(({ route, ...w }) => w),
           daily: result.daily.slice(i * D, (i + 1) * D),
           final: last,
           summary: last ? `Export file: ${result.workouts.length} workouts, ${result.daily.length} days` : undefined,
@@ -540,16 +540,37 @@ function renderApple(card, src) {
         for (const k of Object.keys(totals)) totals[k] += r.counts[k];
         bar.style.width = `${90 + ((i + 1) / batches) * 10}%`;
       }
+      let routes;
+      try { routes = await uploadRoutes(file, result.workouts.filter((w) => w.route)); } catch (e) { throw new Error(`Your workouts were imported, but adding routes stopped: ${e.message}`); }
       msg.replaceChildren(h('div', { class: 'notice' },
-        `Done. ${totals.created} new workouts, ${totals.merged} matched ones already here (kept once), ${totals.updated} unchanged or updated, ${totals.daily} daily values.`));
+        `Done. ${totals.created} new workouts, ${totals.merged} matched ones already here (kept once), ${totals.updated} unchanged or updated, ${totals.daily} daily values, ${routes} routes.`));
       fileInput.value = '';
     } catch (e) { showError(msg, e); }
     go.disabled = false;
   }
 
+  async function uploadRoutes(file, workouts) {
+    if (!workouts.length || !/\.zip$/i.test(file.name)) return 0;
+    let n = 0;
+    for await (const r of readAppleRoutes(file, workouts)) {
+      const send = () => api('/api/apple/route', { method: 'POST', body: r });
+      try {
+        let res;
+        try { res = await send(); } catch (e) {
+          if (!/Too many requests/.test(e.message)) throw e;
+          await new Promise((ok) => setTimeout(ok, 61_000));
+          res = await send();
+        }
+        if (res.attached) n += 1;
+      } catch (e) { if (!/could not be accepted/.test(e.message)) throw e; }
+      msg.replaceChildren(h('p', { class: 'muted small' }, `Adding routes: ${n} of ${workouts.length}. Keep this screen open.`));
+    }
+    return n;
+  }
+
   fill(card, 
     h('h2', {}, 'Apple Health', src.activityRecords.apple || src.dailyRecords.apple ? h('span', { class: 'badge apple' }, 'Has data') : null),
-    h('p', { class: 'small' }, 'Web apps can’t read Apple Health directly, so import the export file from the Health app. It is read on your phone; only the summaries are uploaded.'),
+    h('p', { class: 'small' }, 'Web apps can’t read Apple Health directly, so import the export file from the Health app. It is read on your phone; only summaries and workout routes are uploaded.'),
     h('ol', { class: 'steps small' },
       h('li', {}, 'Open the Health app, tap your picture (top right).'),
       h('li', {}, 'Tap “Export All Health Data”, then “Save to Files”.'),

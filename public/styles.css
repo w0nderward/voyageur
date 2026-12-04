@@ -462,3 +462,13 @@ svg.route .finish { fill: var(--warn); }
 .stepdays span { text-align: center; padding: 6px 0; border-radius: 8px; border: 1px solid var(--line); font-size: .75rem; }
 .stepdays .hit { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
 .stepdays .none { border-style: dashed; opacity: .55; }
+
+.map { position: relative; height: 320px; overflow: hidden; border-radius: 12px; background: #dfe3d8; touch-action: none; cursor: grab; user-select: none; }
+.map img { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.map svg.route { position: absolute; inset: 0; height: 100%; max-height: none; pointer-events: none; }
+.map svg.route path { stroke: #c2410c; stroke-width: 4; }
+.map svg.route .start { fill: #15803d; stroke: #fff; stroke-width: 2; }
+.map svg.route .finish { fill: #b91c1c; stroke: #fff; stroke-width: 2; }
+.map-zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 6px; }
+.map-zoom button { width: 40px; height: 40px; padding: 0; font-size: 1.3rem; background: #fff; color: #111; border: 1px solid #bbb; }
+.map-credit { position: absolute; right: 0; bottom: 0; padding: 2px 6px; font-size: .7rem; background: rgba(255,255,255,.85); color: #222; }

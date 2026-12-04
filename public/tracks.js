@@ -1,5 +1,7 @@
 // Reads activity files (GPX, TCX, FIT, optionally gzipped, or a Strava export ZIP) on the device.
 // Only a summary and a thinned-out track are uploaded.
+import { listZip, entryData } from './apple-health.js';
+
 const RACES = [['5k', 5000], ['10k', 10000], ['half', 21097.5], ['marathon', 42195]];
 const MAX_POINTS = 1500;
 const FIT_EPOCH = 631065600;
@@ -237,6 +239,22 @@ async function zipEntries(file) {
     at += 46 + nameLen + v.getUint16(at + 30, true) + v.getUint16(at + 32, true);
   }
   return out;
+}
+
+// The routes inside an Apple Health export, for the workouts that have one.
+export async function* readAppleRoutes(file, workouts) {
+  // The Health export can be very large (ZIP64), which the export reader already handles.
+  const entries = new Map((await listZip(file)).filter((x) => /\.gpx$/i.test(x.name)).map((x) => [x.name.split('/').pop(), x]));
+  for (const { route, ...workout } of workouts) {
+    const entry = entries.get(route.split('/').pop());
+    if (!entry) continue;
+    try {
+      const { raw, method } = await entryData(file, entry);
+      const data = new Uint8Array(await raw.arrayBuffer());
+      const activity = await readOne(entry.name, method === 0 ? data : await inflate(data, 'deflate-raw'), { sport: workout.type });
+      if (activity) yield { workout, track: { points: activity.points, efforts: activity.efforts } };
+    } catch { /* one unreadable route does not stop the rest */ }
+  }
 }
 
 // Yields { name, activity } or { name, error } for every activity file in the chosen files.
