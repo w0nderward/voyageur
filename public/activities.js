@@ -1,6 +1,7 @@
 import { reactionBar } from './social.js';
 import { trackCards } from './route.js';
 import { zoneRows } from './insights.js';
+import { placeCards, weatherCard, shareCard } from './places.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -9,7 +10,7 @@ const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 let month = new Date().getMonth();
 
 export const activityTabs = ({ h, nav }, current) => h('nav', { class: 'subtabs', 'aria-label': 'Activity views' },
-  [['/activities', 'List'], ['/calendar', 'Calendar']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
+  [['/activities', 'List'], ['/calendar', 'Calendar'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
 
 const clock = (sec) => (sec == null ? '' : `${Math.floor(sec / 3600)}:${pad(Math.floor((sec % 3600) / 60))}:${pad(Math.round(sec) % 60)}`);
 function parseClock(v) {
@@ -139,6 +140,9 @@ export async function viewActivity(c, id) {
     h('div', { class: 'grid tiles' }, stats.map(tile)),
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     d.track ? trackCards(c, d.track) : null,
+    weatherCard(c, d),
+    placeCards(c, d),
+    shareCard(c, d),
     d.zones ? h('div', { class: 'card stack' }, h('h2', {}, 'Heart rate zones'), zoneRows(c, d.zones.seconds), h('p', { class: 'muted small' }, `Based on a maximum of ${d.zones.max.value} bpm${d.zones.max.estimated ? ', your highest recorded' : ''}. Change it under Progress.`)) : null,
     given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),

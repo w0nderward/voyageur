@@ -18,6 +18,7 @@ import { stepStreak, dayStreak, weekStreak, parseTimeOff } from './streaks.js';
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
+import { createPlaces } from './places.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
@@ -35,7 +36,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -79,7 +80,7 @@ function localToday(url) {
 // A year's review can only be watched during December of that year.
 export const reviewOpen = (year, today) => today.startsWith(`${year}-12-`);
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {} } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -265,6 +266,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const isoToday = () => new Date().toISOString().slice(0, 10);
 
+  const places = createPlaces({ db, ...weatherOptions });
   const tracksOf = (userId) => q.exportTracks.all(userId).map((r) => ({ id: r.activity_id, points: JSON.parse(r.points) }));
   const maxHrOf = (s) => maxHeartRate(s.settings.maxHr, tracksOf(s.userId).map((t) => t.points));
   function zonesSince(s, activities, from) {
@@ -385,7 +387,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
       const ready = readiness(everything, history, today);
       const memories = onThisDay(everything, history, today);
-      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
+      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -431,6 +433,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const activities = q.allActivities.all(s.userId);
       return send(res, 200, { records: allTimeRecords(activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
     }
+    if (p === '/api/goals' && m === 'GET') {
+      const s = requireSession(req);
+      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, goals = [] } = s.settings;
+      const activities = q.allActivities.all(s.userId);
+      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, goals: goals.map((g) => goalProgress(g, activities, isoToday())) });
+    }
     if (p === '/api/time-off' && m === 'PUT') {
       const s = mutating(req);
       const timeOff = parseTimeOff((await readJson(req, 64 * 1024)).timeOff);
@@ -461,6 +469,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       return send(res, 200, { items: q.removed.all(s.userId) });
     }
+    const extra = p.match(/^\/api\/activities\/(\d{1,12})\/(related|weather)$/);
+    if (extra && extra[2] === 'related' && m === 'GET') return send(res, 200, places.related(requireSession(req).userId, Number(extra[1])));
+    if (extra && extra[2] === 'weather' && m === 'POST') {
+      const s = mutating(req);
+      if (!limits.manualSync.take(`wx${s.userId}`)) throw new HttpError(429, 'Too many weather lookups. Try again later.');
+      return send(res, 200, await places.fetchWeather(s.userId, Number(extra[1])));
+    }
+    if (p === '/api/heatmap' && m === 'GET') return send(res, 200, { tracks: places.heatmap(requireSession(req).userId) });
+    if (p === '/api/segments' && m === 'GET') return send(res, 200, { items: places.segments(requireSession(req).userId) });
+    if (p === '/api/segments' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: places.addSegment(s.userId, await readJson(req, 2048)) }); }
+    const seg = p.match(/^\/api\/segments\/(\d{1,12})$/);
+    if (seg && m === 'DELETE') { places.removeSegment(mutating(req).userId, Number(seg[1])); return send(res, 200, { ok: true }); }
     const am = p.match(/^\/api\/activities\/(\d{1,12})(\/restore)?$/);
     if (am) {
       const id = Number(am[1]);
@@ -469,7 +489,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);

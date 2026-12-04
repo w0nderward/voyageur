@@ -21,14 +21,17 @@ export function fit(points, width, height) {
   return { xy, z, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
 }
 
-export function routeMap(h, geo) {
+// `lines` holds one or more routes, each a list of [seconds, latitude, longitude, ...].
+export function routeMap(h, lines, style = '') {
+  const geo = lines.flat();
   const box = h('div', { class: 'map', role: 'img', 'aria-label': 'Map of the route' });
   const tiles = h('div', {});
   const overlay = document.createElementNS(NS, 'svg');
-  overlay.setAttribute('class', 'route');
+  overlay.setAttribute('class', `route ${style}`);
   const path = document.createElementNS(NS, 'path');
   const dots = ['start', 'finish'].map((cls) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('class', cls); c.setAttribute('r', '6'); return c; });
-  overlay.append(path, ...dots);
+  const single = lines.length === 1;
+  overlay.append(path, ...(single ? dots : []));
   const shown = new Map();
   let view = null;
 
@@ -60,7 +63,8 @@ export function routeMap(h, geo) {
     for (const [key, img] of shown) if (!wanted.has(key)) { img.remove(); shown.delete(key); }
     const at = ([x, y]) => [x * world - left, y * world - top];
     overlay.setAttribute('viewBox', `0 0 ${width} ${HEIGHT}`);
-    path.setAttribute('d', view.xy.map((p, i) => `${i ? 'L' : 'M'}${at(p).map((v) => v.toFixed(1)).join(',')}`).join(''));
+    let k = 0;
+    path.setAttribute('d', lines.map((line) => line.map((_, i) => `${i ? 'L' : 'M'}${at(view.xy[k++]).map((v) => v.toFixed(1)).join(',')}`).join('')).join(''));
     [view.xy[0], view.xy[view.xy.length - 1]].forEach((p, i) => { const [x, y] = at(p); dots[i].setAttribute('cx', x.toFixed(1)); dots[i].setAttribute('cy', y.toFixed(1)); });
   }
 

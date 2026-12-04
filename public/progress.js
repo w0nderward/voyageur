@@ -18,7 +18,7 @@ function amount(c, metric, v) {
   return `${Math.round(v * 10) / 10}`;
 }
 
-function goalsCard(c, goals, reload) {
+export function goalsCard(c, goals, reload, { edit = false } = {}) {
   const { h } = c;
   const msg = h('div', { role: 'alert' });
   const plain = goals.map(({ metric, period, sport, target }) => ({ metric, period, sport, target }));
@@ -27,10 +27,10 @@ function goalsCard(c, goals, reload) {
   const period = h('select', { 'aria-label': 'Period' }, ['week', 'month', 'year'].map((k) => h('option', { value: k, selected: k === 'year' }, `Per ${k}`)));
   const sport = h('select', { 'aria-label': 'Sport' }, h('option', { value: '' }, 'All sports'), Object.entries(c.sports).map(([k, v]) => h('option', { value: k }, v)));
   const target = h('input', { type: 'text', inputmode: 'decimal', required: true });
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Goals'),
+  return h('div', { class: 'card stack' }, h('h2', {}, edit ? 'Training goals' : 'Goals'),
     goals.length ? goals.map((g, i) => h('div', { class: 'goal' },
       h('div', { class: 'row' }, h('strong', { class: 'grow' }, `${g.sport ? c.sports[g.sport] : 'All sports'} · ${METRIC[g.metric].toLowerCase()} ${PERIOD[g.period]}`),
-        h('button', { class: 'quiet', 'aria-label': 'Delete goal', onclick: () => { if (confirm('Delete this goal?')) save(plain.filter((_, k) => k !== i)); } }, '✕')),
+        !edit ? null : h('button', { class: 'quiet', 'aria-label': 'Delete goal', onclick: () => { if (confirm('Delete this goal?')) save(plain.filter((_, k) => k !== i)); } }, '✕')),
       bar(h, g.done / g.target),
       h('div', { class: 'small' }, `${amount(c, g.metric, g.done)} of ${amount(c, g.metric, g.target)} · `,
         g.state === 'done' ? h('span', { class: 'badge ok' }, 'Reached')
@@ -38,7 +38,7 @@ function goalsCard(c, goals, reload) {
             : h('span', { class: 'badge err' }, `${amount(c, g.metric, g.expected - g.done)} behind pace`),
         h('span', { class: 'muted' }, ` · ${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left`))))
       : h('p', { class: 'muted' }, 'Set a target and see whether you are on pace for it.'),
-    h('details', {}, h('summary', {}, 'Add a goal'), h('form', { class: 'stack', onsubmit: (e) => {
+    !edit ? h('a', { class: 'small', href: '/profile', onclick: c.nav }, 'Edit goals in Profile') : h('details', {}, h('summary', {}, 'Add a goal'), h('form', { class: 'stack', onsubmit: (e) => {
       e.preventDefault();
       const n = Number(target.value.replace(',', '.'));
       const scale = metric.value === 'distance' ? (c.mi() ? 1609.344 : 1000) : metric.value === 'time' ? 3600 : 1;
@@ -93,18 +93,9 @@ const num = (v) => v.toLocaleString('en-US');
 const plural = (v, word) => `${num(v)} ${word}${v === 1 ? '' : 's'}`;
 const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-function goalForm(c, label, value, key, parse, reload, on) {
-  const { h } = c;
-  const msg = h('div', { role: 'alert' });
-  const input = h('input', { type: 'text', inputmode: 'decimal', required: true, value, 'aria-label': label });
-  const save = async (v) => { try { await c.api('/api/settings', { method: 'PUT', body: { [key]: v } }); reload(); } catch (e) { c.showError(msg, e); } };
-  const form = h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); save(parse(input.value)); } }, input, h('button', { class: 'primary', type: 'submit' }, 'Save'));
-  return on ? h('details', {}, h('summary', { class: 'small' }, 'Change goal'), form, h('button', { class: 'quiet', onclick: () => save(null) }, 'Turn off'), msg) : h('div', {}, form, msg);
-}
-
 function streakCard(c, s, o, reload) {
   const { h } = c;
-  if (!s.goal) return h('div', { class: 'card stack' }, h('h2', {}, o.title), h('p', { class: 'muted' }, o.invite), goalForm(c, o.label, o.initial, o.key, o.parse, reload, false));
+  if (!s?.goal) return null;
   const done = s.today != null && s.today >= s.goal;
   const msg = h('div', { role: 'alert' });
   const freeze = async () => {
@@ -123,27 +114,59 @@ function streakCard(c, s, o, reload) {
     s.waiting ? h('div', { class: 'small muted' }, 'Yesterday has not arrived yet. Sync to update your streak.') : null,
     h('div', { class: 'stepdays', role: 'img', 'aria-label': `Goal reached on ${s.days.filter((d) => d.value >= s.goal).length} of the last 14 days` },
       s.days.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : d.value == null ? 'none' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` }, String(Number(d.date.slice(8)))))),
-    done || s.offToday ? null : h('button', { class: 'quiet', onclick: freeze }, 'Freeze today (rest day)'),
-    goalForm(c, o.label, o.initialOf(s.goal), o.key, o.parse, reload, true), msg);
+    done || s.offToday ? null : h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: freeze }, 'Freeze today (rest day)')), msg);
 }
 
 const hm = (v) => `${Math.floor(v / 3600)}h ${pad(Math.floor((v % 3600) / 60))}m`;
 
-export function streakCards(c, d, reload) {
-  const { h } = c;
+// The goals as shown on the dashboard. They are set in Profile.
+export function dashboardGoals(c, d, reload) {
+  const { h, nav } = c;
   const w = d.weekly;
-  const weekly = { key: 'weeklyGoal', label: 'Workouts a week', parse: (v) => Number(v) };
-  return [
-    d.steps ? streakCard(c, d.steps, { title: 'Step streak', invite: 'Set a daily step goal to start counting your streak.', label: 'Daily step goal', initial: '10000', initialOf: String, key: 'stepGoal',
-      parse: (v) => Number(v.replace(/[,.\s]/g, '')), fmt: (v) => `${num(v)} steps`, goalText: (g) => `${num(g)} steps a day` }, reload) : null,
-    d.sleep ? streakCard(c, d.sleep, { title: 'Sleep streak', invite: 'Set a nightly sleep goal in hours.', label: 'Sleep goal in hours', initial: '7.5', initialOf: (g) => String(g / 3600), key: 'sleepGoalH',
-      parse: (v) => Number(v.replace(',', '.')), fmt: hm, goalText: (g) => `${hm(g)} a night` }, reload) : null,
-    h('div', { class: 'card stack' }, h('h2', {}, 'Weekly workout streak', w.goal && w.thisWeek >= w.goal ? h('span', { class: 'badge ok' }, 'Done this week') : null),
-      w.goal ? [h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big-time' }, `🔥 ${plural(w.current, 'week')}`), h('div', { class: 'muted small' }, `at ${plural(w.goal, 'workout')} a week`)),
+  const cards = [
+    streakCard(c, d.steps, { title: 'Step streak', fmt: (v) => `${num(v)} steps`, goalText: (g) => `${num(g)} steps a day` }, reload),
+    streakCard(c, d.sleep, { title: 'Sleep streak', fmt: hm, goalText: (g) => `${hm(g)} a night` }, reload),
+    !w.goal ? null : h('div', { class: 'card stack' }, h('h2', {}, 'Weekly workout streak', w.thisWeek >= w.goal ? h('span', { class: 'badge ok' }, 'Done this week') : null),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big-time' }, `🔥 ${plural(w.current, 'week')}`), h('div', { class: 'muted small' }, `at ${plural(w.goal, 'workout')} a week`)),
         h('div', {}, h('div', {}, h('strong', {}, plural(w.best, 'week'))), h('div', { class: 'muted small' }, 'best streak'))),
-      bar(h, w.thisWeek / w.goal), h('div', { class: 'small' }, `${w.thisWeek} of ${w.goal} this week.`)] : h('p', { class: 'muted' }, 'Set how many workouts a week keeps your streak going.'),
-      goalForm(c, weekly.label, String(w.goal || 3), weekly.key, weekly.parse, reload, !!w.goal)),
-  ];
+      bar(h, w.thisWeek / w.goal), h('div', { class: 'small' }, `${w.thisWeek} of ${w.goal} this week.`)),
+    d.goals.length ? goalsCard(c, d.goals, reload) : null,
+    d.weight.goal ? weightCard(c, d.weight) : null,
+  ].filter(Boolean);
+  return cards.length ? cards : h('div', { class: 'card stack' }, h('h2', {}, 'Goals'), h('p', { class: 'muted' }, 'Set step, sleep, workout, distance or weight goals to follow them here.'),
+    h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/profile', onclick: nav }, 'Set goals in Profile')));
+}
+
+// Every goal is entered here, on the Profile page.
+export function goalSettings(c) {
+  const { h } = c;
+  const box = h('div', { class: 'stack' }, h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Loading goals…')));
+  const load = async (note) => {
+    let g;
+    try { g = await c.api('/api/goals'); } catch (e) { return c.showError(box, e); }
+    const lb = c.mi();
+    const msg = h('div', { role: 'status' }, note ? h('div', { class: 'notice' }, note) : null);
+    const input = (value, hint) => h('input', { type: 'text', inputmode: 'decimal', value: value ?? '', placeholder: hint });
+    const shownWeight = g.weightGoalKg ? (lb ? g.weightGoalKg * 2.20462 : g.weightGoalKg).toFixed(1) : '';
+    const steps = input(g.stepGoal, 'e.g. 10000');
+    const sleep = input(g.sleepGoalH, 'e.g. 7.5');
+    const weekly = input(g.weeklyGoal, 'e.g. 3');
+    const weight = input(shownWeight, 'optional');
+    const read = (el) => { const t = el.value.trim().replace(/\s/g, ''); return t ? Number(t) : null; };
+    const decimal = (el) => { const t = el.value.trim().replace(',', '.'); return t ? Number(t) : null; };
+    c.fill(box, h('div', { class: 'card stack' }, h('h2', {}, 'Daily and weekly goals'),
+      h('form', { class: 'stack', onsubmit: async (e) => {
+        e.preventDefault();
+        const patch = { stepGoal: steps.value.trim() ? read({ value: steps.value.replace(/[,.]/g, '') }) : null, sleepGoalH: decimal(sleep), weeklyGoal: read(weekly) };
+        if (weight.value !== shownWeight) { const n = decimal(weight); patch.weightGoalKg = n === null ? null : Math.round((lb ? n / 2.20462 : n) * 100) / 100; }
+        if (Object.values(patch).some(Number.isNaN)) return c.showError(msg, new Error('Use numbers only'));
+        try { await c.api('/api/settings', { method: 'PUT', body: patch }); load('Goals saved.'); } catch (x) { c.showError(msg, x); }
+      } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
+      h('p', { class: 'muted small' }, 'Leave a box empty to turn that goal off.'), h('button', { class: 'primary', type: 'submit' }, 'Save goals'), msg)),
+    goalsCard(c, g.goals, () => load(), { edit: true }));
+  };
+  load();
+  return box;
 }
 
 function timeOffCard(c, list, reload) {
@@ -184,7 +207,7 @@ export async function viewProgress(c) {
     goalsCard(c, d.goals, reload),
     timeOffCard(c, d.timeOff, reload),
     fitnessCard(c, d.fitness),
-    weightCard(c, d.weight, reload),
+    weightCard(c, d.weight),
     zonesCard(c, d.zones, reload),
     racesCard(c, d.races, reload),
     h('div', { class: 'card stack' }, h('h2', {}, 'Training load', h('span', { class: `badge ${cls}` }, title)),
@@ -211,16 +234,17 @@ export async function viewRecords(c) {
   const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1))),
     rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
   if (!tiles.length) return c.fill(body, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'Records appear once you have some activities.')));
-  const approx = (e) => `${e.estimated ? '≈' : ''}${clock(e.time_s)}`;
+  const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];
   const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const coming = d.achievements.filter((a) => !a.date && a.progress > 0);
   c.fill(body,
-    r.races.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Race distances'),
-      r.races.map((x) => h('div', { class: 'goal' },
-        h('div', { class: 'row' }, h('strong', { class: 'grow' }, x.label), h('span', { class: 'big-time' }, approx(x.fastest))),
-        h('div', { class: 'small muted' }, `Best set ${c.fmtDate(x.fastest.date)} · first ${c.fmtDate(x.first.date)} · ${x.count} run${x.count === 1 ? '' : 's'}`),
-        x.byYear.length > 1 ? h('div', { class: 'small' }, x.byYear.map((y) => `${y.year}: ${approx(y)}`).join('  ·  ')) : null)),
-      h('p', { class: 'muted small' }, '≈ means estimated from the average pace of a longer run. Faster stretches inside a run are not detected yet.')) : null,
+    r.races.length ? h('div', { class: 'stack' }, h('h2', {}, 'Race distances'),
+      h('div', { class: 'grid races' }, r.races.map((x) => h('div', { class: 'card race' },
+        h('div', { class: 'row' }, h('h3', { class: 'grow' }, x.label), h('span', { class: 'badge' }, `${x.count.toLocaleString('en-US')} run${x.count === 1 ? '' : 's'}`)),
+        h('div', { class: 'race-best' }, time(x.fastest)),
+        h('div', { class: 'small muted' }, `${c.fmtDate(x.fastest.date)} · first on ${c.fmtDate(x.first.date)}`),
+        x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => h('div', { class: y.time_s === x.fastest.time_s ? 'best' : '' }, h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
+      h('p', { class: 'muted small' }, '≈ is estimated from the average pace of a longer run. Runs imported with a route show the exact fastest stretch.')) : null,
     h('div', { class: 'grid tiles' }, tiles),
     h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
       h('div', { class: 'badges' }, [...earned].reverse().map((a) => h('div', { class: 'medal' }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),

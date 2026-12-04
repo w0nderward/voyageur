@@ -235,6 +235,19 @@ const MIGRATIONS = [
   `
   ALTER TABLE activity_tracks ADD COLUMN source TEXT NOT NULL DEFAULT 'file';
   `,
+  // v10: weather on a recorded track, and saved segments.
+  `
+  ALTER TABLE activity_tracks ADD COLUMN weather TEXT;
+  CREATE TABLE segments (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    sport TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX segments_user ON segments(user_id);
+  `,
 ];
 
 export function openDb(dataDir) {

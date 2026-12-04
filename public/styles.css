@@ -480,3 +480,18 @@ svg.trend path.fitness { stroke: var(--accent); stroke-width: 2.5; }
 svg.trend path.fatigue { stroke: var(--warn); opacity: .7; }
 .key::before { content: ''; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; background: var(--accent); }
 .key.fatigue::before { background: var(--warn); }
+
+svg.route.heat-lines path { opacity: .55; stroke-width: 2; }
+.map svg.route.heat-lines path { stroke-width: 3; }
+
+/* ---------- race records ---------- */
+.grid.races { grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); }
+.race { display: grid; gap: .35rem; align-content: start; }
+.race h3 { margin: 0; font-size: 1rem; }
+.race-best { font-size: 2.2rem; font-weight: 750; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.approx { color: var(--muted); font-weight: 400; margin-right: .1em; }
+.race-years { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .35rem; margin-top: .5rem; }
+.race-years > div { display: grid; gap: .1rem; padding: .4rem .5rem; border-radius: 8px; background: var(--surface-2); border: 1px solid transparent; font-variant-numeric: tabular-nums; }
+.race-years span { font-size: .72rem; color: var(--muted); }
+.race-years strong { font-size: .92rem; }
+.race-years .best { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); }

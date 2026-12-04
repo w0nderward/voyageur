@@ -1,9 +1,10 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
-import { homeTabs, viewProgress, viewRecords, emailCard, streakCards } from './progress.js';
+import { homeTabs, viewProgress, viewRecords, emailCard, dashboardGoals, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { readinessCard, onThisDayCard } from './insights.js';
+import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -165,7 +166,7 @@ const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !sta
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = state.route === '/challenges' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : state.route === '/calendar' || state.route.startsWith('/activities/') ? '/activities' : state.route;
+  const here = state.route === '/challenges' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : ['/calendar', '/heatmap', '/segments', '/compare'].includes(state.route) || state.route.startsWith('/activities/') ? '/activities' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -340,7 +341,7 @@ async function viewDashboard() {
       h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
       h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
       h('p', { class: 'spacer verdict' }, verdict)) : null,
-    isCurrentYear ? [readinessCard(activityContext(), d.readiness), streakCards(activityContext(), d, reload), onThisDayCard(activityContext(), d.onThisDay)] : null,
+    isCurrentYear ? [readinessCard(activityContext(), d.readiness), dashboardGoals(activityContext(), d, reload), onThisDayCard(activityContext(), d.onThisDay)] : null,
     h('div', { class: 'grid tiles', style: null }, [
       tile('Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)),
       tile('Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))),
@@ -797,6 +798,7 @@ async function viewProfile() {
     p.identityProvider && p.signIn.linked.length ? h('p', { class: 'muted small' }, 'Your name, email and two-factor settings are managed in Authentik. They update here the next time you sign in with it.') : null,
 
     signInCard(p),
+    goalSettings(activityContext()),
 
     friendsCard({ h, api, fill, showError, flash }),
 
@@ -1193,6 +1195,9 @@ function render() {
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
+  if (state.route === '/heatmap') return viewHeatmap(activityContext());
+  if (state.route === '/segments') return viewSegments(activityContext());
+  if (state.route === '/compare') return viewCompare(activityContext());
   if (state.route.startsWith('/activities/')) return viewActivity(activityContext(), state.route.split('/')[2]);
   if (state.route === '/sync') return viewSync();
   if (state.route === '/settings' || state.route === '/profile') return viewProfile();
