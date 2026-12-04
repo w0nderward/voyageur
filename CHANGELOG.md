@@ -9,7 +9,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Added
 - A friends feed: your own and your friends' workouts from the last 90 days as cards, with kudos and comments.
-- Activities have a standard card view as well as the compact list.
+- Activities have a detailed card view as well as the compact list.
 - Race plans have a level (automatic, beginner, intermediate or advanced), a choice of running days and long
   run day, and a session for every day with paces.
 - A training plan can be downloaded as a calendar file for iPhone or Android. The calendar feed now carries

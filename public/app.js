@@ -445,7 +445,7 @@ async function viewDashboard() {
 let chosenView = null;
 function activityView() {
   if (!chosenView) { try { chosenView = localStorage.getItem('vy-activity-view'); } catch { /* private mode */ } }
-  return chosenView === 'compact' ? 'compact' : 'standard';
+  return chosenView === 'compact' ? 'compact' : 'detailed';
 }
 function setActivityView(view) {
   chosenView = view;
@@ -458,7 +458,7 @@ async function viewActivities() {
   let offset = 0;
   const tbody = h('tbody');
   const more = h('button', { onclick: () => load(false) }, 'Show more');
-  const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['standard', 'Standard'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { setActivityView(key); load(true); } }, label)));
+  const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['detailed', 'Detailed'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { setActivityView(key); load(true); } }, label)));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(activityContext(), '/activities'), h('div', { class: 'row filters' }, sportSel, yearPicker(() => load(true)), h('span', { class: 'spacer' }), views), list, removed));
@@ -468,7 +468,7 @@ async function viewActivities() {
     if (reset) { offset = 0; tbody.replaceChildren(); }
     const view = activityView();
     for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
-    if (view === 'standard') return list.replaceChildren(ownCards(activityContext(), { year: state.year, sport: state.sport }));
+    if (view === 'detailed') return list.replaceChildren(ownCards(activityContext(), { year: state.year, sport: state.sport }));
     let r;
     try { r = await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     offset += r.items.length;

@@ -1,4 +1,4 @@
-// Workout cards: the friends feed, and the standard view of your own activities.
+// Workout cards: the friends feed, and the detailed view of your own activities.
 import { friendTabs, reactionBar } from './social.js';
 import { routeMap } from './map.js';
 
