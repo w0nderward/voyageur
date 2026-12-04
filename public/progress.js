@@ -104,53 +104,7 @@ const LOAD = {
 };
 
 const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
-const num = (v) => v.toLocaleString('en-US');
-const plural = (v, word) => `${num(v)} ${word}${v === 1 ? '' : 's'}`;
 const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-function streakCard(c, s, o, reload) {
-  const { h } = c;
-  if (!s?.goal) return null;
-  const done = s.today != null && s.today >= s.goal;
-  const msg = h('div', { role: 'alert' });
-  const freeze = async () => {
-    try {
-      const { timeOff } = await c.api('/api/progress');
-      await c.api('/api/time-off', { method: 'PUT', body: { timeOff: [...timeOff, { from: todayIso(), to: todayIso(), kind: 'rest', note: 'Streak freeze' }] } });
-      reload();
-    } catch (e) { c.showError(msg, e); }
-  };
-  const line = s.today == null ? `Nothing received for today yet.${s.lastDate ? ` Latest: ${c.fmtDate(s.lastDate)}.` : ''}`
-    : done ? `Goal reached today: ${o.fmt(s.today)}.` : `${o.fmt(s.today)} today, ${o.fmt(s.goal - s.today)} to go.`;
-  return h('div', { class: 'card stack' }, h('h2', {}, o.title, done ? h('span', { class: 'badge ok' }, 'Done today') : s.offToday ? h('span', { class: 'badge' }, `${KIND[s.offToday]} day`) : null),
-    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big-time' }, `🔥 ${plural(s.current, 'day')}`), h('div', { class: 'muted small' }, `at ${o.goalText(s.goal)}`)),
-      h('div', {}, h('div', {}, h('strong', {}, plural(s.best, 'day'))), h('div', { class: 'muted small' }, 'best streak'))),
-    bar(h, (s.today || 0) / s.goal), h('div', { class: 'small' }, line),
-    s.waiting ? h('div', { class: 'small muted' }, 'Yesterday has not arrived yet. Sync to update your streak.') : null,
-    h('div', { class: 'stepdays', role: 'img', 'aria-label': `Goal reached on ${s.days.filter((d) => d.value >= s.goal).length} of the last 14 days` },
-      s.days.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : d.value == null ? 'none' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` }, String(Number(d.date.slice(8)))))),
-    done || s.offToday ? null : h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: freeze }, 'Freeze today (rest day)')), msg);
-}
-
-const hm = (v) => `${Math.floor(v / 3600)}h ${pad(Math.floor((v % 3600) / 60))}m`;
-
-// The goals as shown on the dashboard. They are set in Profile.
-export function dashboardGoals(c, d, reload) {
-  const { h, nav } = c;
-  const w = d.weekly;
-  const cards = [
-    streakCard(c, d.steps, { title: 'Step streak', fmt: (v) => `${num(v)} steps`, goalText: (g) => `${num(g)} steps a day` }, reload),
-    streakCard(c, d.sleep, { title: 'Sleep streak', fmt: hm, goalText: (g) => `${hm(g)} a night` }, reload),
-    !w.goal ? null : h('div', { class: 'card stack' }, h('h2', {}, 'Weekly workout streak', w.thisWeek >= w.goal ? h('span', { class: 'badge ok' }, 'Done this week') : null),
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big-time' }, `🔥 ${plural(w.current, 'week')}`), h('div', { class: 'muted small' }, `at ${plural(w.goal, 'workout')} a week`)),
-        h('div', {}, h('div', {}, h('strong', {}, plural(w.best, 'week'))), h('div', { class: 'muted small' }, 'best streak'))),
-      bar(h, w.thisWeek / w.goal), h('div', { class: 'small' }, `${w.thisWeek} of ${w.goal} this week.`)),
-    d.goals.length ? goalsCard(c, d.goals, reload) : null,
-    d.weight.goal ? weightCard(c, d.weight) : null,
-  ].filter(Boolean);
-  return cards.length ? cards : h('div', { class: 'card stack' }, h('h2', {}, 'Goals'), h('p', { class: 'muted' }, 'Set step, sleep, workout, distance or weight goals to follow them here.'),
-    h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/profile', onclick: nav }, 'Set goals in Profile')));
-}
 
 // Every goal is entered here, on the Profile page.
 export function goalSettings(c) {

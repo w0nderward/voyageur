@@ -458,10 +458,6 @@ svg.route .start { fill: var(--accent); }
 svg.route .finish { fill: var(--warn); }
 
 /* ---------- step streak ---------- */
-.stepdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.stepdays span { text-align: center; padding: 6px 0; border-radius: 8px; border: 1px solid var(--line); font-size: .75rem; }
-.stepdays .hit { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.stepdays .none { border-style: dashed; opacity: .55; }
 
 .map { position: relative; height: 320px; overflow: hidden; border-radius: 12px; background: #dfe3d8; touch-action: none; cursor: grab; user-select: none; }
 .map img { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; pointer-events: none; }
@@ -472,7 +468,6 @@ svg.route .finish { fill: var(--warn); }
 .map-zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 6px; }
 .map-zoom button { width: 40px; height: 40px; padding: 0; font-size: 1.3rem; background: #fff; color: #111; border: 1px solid #bbb; }
 .map-credit { position: absolute; right: 0; bottom: 0; padding: 2px 6px; font-size: .7rem; background: rgba(255,255,255,.85); color: #222; }
-.stepdays span.off, .cal-day.off { border: 1px dashed var(--warn); }
 
 svg.trend { width: 100%; height: 130px; display: block; }
 svg.trend path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
@@ -501,3 +496,61 @@ svg.route.heat-lines path { opacity: .55; stroke-width: 2; }
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .6rem; }
 .photos figure { margin: 0; display: grid; gap: .25rem; }
 .photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+
+/* ---------- home ---------- */
+.tiny { font-size: .75rem; }
+.dash-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin: .5rem 0 .6rem; }
+.dash-head h2 { margin: 0; }
+.dash-label { font-size: .72rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.dash-value { font-size: 1.35rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.dash-big { font-size: 1.5rem; font-weight: 700; line-height: 1.2; margin: .1rem 0 .35rem; }
+.dash-hero { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.dash-today { display: flex; gap: 1.1rem; align-items: flex-start; background: linear-gradient(150deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface) 65%); }
+.dash-today > .grow, .dash-goal > .grow { flex: 1; min-width: 0; }
+.dash-today p { margin: .35rem 0 0; }
+.ring { position: relative; width: 62px; height: 62px; flex: none; --tone: var(--accent); }
+.ring.large { width: 92px; height: 92px; }
+.ring.fair { --tone: var(--warn); }
+.ring.low { --tone: var(--warn); }
+.ring svg { width: 100%; height: 100%; }
+.ring circle { fill: none; stroke-width: 7; }
+.ring .ring-track { stroke: var(--surface-2); }
+.ring .ring-fill { stroke: var(--tone); stroke-linecap: round; }
+.ring span { position: absolute; inset: 0; display: grid; place-items: center; font-weight: 700; font-size: .9rem; font-variant-numeric: tabular-nums; }
+.ring.large span { font-size: 1.8rem; }
+.ring.done span { color: var(--accent); font-size: 1.4rem; }
+.ring.plain { display: block; border-radius: 50%; background: var(--surface-2); }
+.dash-parts { margin: 0 0 .5rem; display: grid; gap: .15rem; }
+.dash-parts > div { display: flex; justify-content: space-between; gap: .75rem; font-size: .875rem; }
+.dash-parts dt { color: var(--muted); }
+.dash-parts dd { margin: 0; display: flex; gap: .45rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dash-parts .up { color: var(--accent); }
+.dash-parts .down { color: var(--warn); }
+.dash-goals { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+.dash-goal { display: flex; gap: 1rem; align-items: flex-start; padding: .95rem 1rem; }
+.dots7 { display: flex; gap: 5px; margin-top: .55rem; }
+.dots7 span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: .65rem; font-weight: 650; background: var(--surface-2); color: var(--muted); }
+.dots7 .hit { background: var(--accent); color: #fff; }
+.dots7 .off { background: transparent; border: 1px dashed var(--warn); }
+@media (prefers-color-scheme: dark) { .dots7 .hit { color: #0d1f1a; } }
+button.linkish { background: none; border: 0; padding: .35rem 0 0; min-height: 30px; color: var(--accent); font-size: .85rem; }
+.dash-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .75rem; }
+@media (min-width: 800px) { .dash-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .dash-stats .dash-value { font-size: 1.15rem; } }
+.dash-note { margin: .85rem 0 0; padding-top: .7rem; border-top: 1px solid var(--line); }
+.dash-records { list-style: none; margin: 0; padding: 0; }
+.dash-records li { display: flex; gap: 1rem; align-items: center; padding: .5rem 0; border-top: 1px solid var(--line); }
+.dash-records li:first-child { border-top: 0; }
+.dash-records .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dash-body { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(min(46%, 190px), 1fr)); }
+.dash-body .card { padding: .85rem .9rem; display: flex; flex-direction: column; gap: .2rem; }
+.dash-body svg.chart { height: 44px; margin: .25rem 0; }
+.dash-body .badge { align-self: flex-start; }
+
+/* ---------- pop-up forms ---------- */
+dialog.modal { width: min(460px, calc(100% - 1.5rem)); max-height: calc(100% - 2rem); overflow: auto; box-sizing: border-box; padding: 1.25rem; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 20px 60px rgb(0 0 0 / 35%); }
+dialog.modal::backdrop { background: rgb(0 0 0 / 55%); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.modal-head h2 { margin: 0; }
+.modal .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.modal .form-grid > :first-child, .modal .form-grid > :last-child { grid-column: 1 / -1; }

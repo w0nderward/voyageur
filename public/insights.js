@@ -1,27 +1,6 @@
 // Readiness, "on this day", fitness and fatigue, weight goal and heart rate zones.
 const NS = 'http://www.w3.org/2000/svg';
-const LEVEL = { good: ['ok', 'Ready'], fair: ['', 'Fair'], low: ['err', 'Take it easy'] };
 const ZONES = ['Zone 1 · very easy', 'Zone 2 · easy', 'Zone 3 · moderate', 'Zone 4 · hard', 'Zone 5 · maximum'];
-const hm = (v) => `${Math.floor(v / 3600)}h ${String(Math.floor((v % 3600) / 60)).padStart(2, '0')}m`;
-const PART = {
-  sleep: ['Sleep', hm], resting_hr: ['Resting heart rate', (v) => `${Math.round(v)} bpm`], hrv: ['HRV', (v) => `${Math.round(v)} ms`], load: ['Training, 7 days', hm],
-};
-
-export function readinessCard(c, r) {
-  if (!r) return null;
-  const { h, nav } = c;
-  if (r.pending) {
-    return h('div', { class: 'card stack' }, h('h2', {}, 'Readiness', h('span', { class: 'badge' }, 'Not available yet')),
-      r.reason === 'today' ? [h('p', {}, `Today’s sleep, resting heart rate or HRV hasn’t synced yet. Latest received: ${c.fmtDate(r.lastDate)}.`),
-        h('div', { class: 'row' }, h('a', { class: 'btn', href: '/sync', onclick: nav }, 'Go to Sync'))]
-        : h('p', {}, 'Today’s data is here, but at least a week of earlier readings is needed to compare it with.'));
-  }
-  const [cls, label] = LEVEL[r.level];
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Readiness', h('span', { class: `badge ${cls}` }, label)),
-    h('div', { class: 'big-time' }, `${r.score} / 100`),
-    h('table', { class: 'list' }, h('tbody', {}, r.parts.map((p) => h('tr', {}, h('td', {}, PART[p.key][0]), h('td', { class: 'r' }, PART[p.key][1](p.value), h('div', { class: 'muted small' }, `usual ${PART[p.key][1](p.usual)}`)), h('td', { class: 'r' }, p.points > 0 ? `+${p.points}` : String(p.points)))))),
-    h('p', { class: 'muted small' }, 'A simple comparison with your last 30 days, not medical advice.'));
-}
 
 export function onThisDayCard(c, years) {
   if (!years?.length) return null;

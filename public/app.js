@@ -1,12 +1,13 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
-import { homeTabs, viewProgress, viewRecords, emailCard, dashboardGoals, goalSettings } from './progress.js';
+import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
-import { readinessCard, onThisDayCard } from './insights.js';
+import { onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
+import { todaySection, totalsPanel, section } from './home.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -164,7 +165,7 @@ const ICONS = {
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
 const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/friends', '/sync'];
-const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open');
+const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
@@ -314,76 +315,61 @@ async function viewDashboard() {
     return;
   }
 
+  const c = activityContext();
   const t = d.totals;
   const ytd = d.ytdCompare;
   const isCurrentYear = d.year === new Date().getFullYear();
-  const { thisWeek, usualWeek } = d.onTrack;
-  let verdict = 'Rest weeks count too. Your usual week is the middle of the last 52.';
-  if (isCurrentYear) {
-    if (usualWeek === 0) verdict = 'Once you have a few weeks of history, this compares each week with your usual one.';
-    else if (thisWeek >= usualWeek) verdict = 'You are on track: this week already matches your usual week.';
-    else verdict = `${usualWeek - thisWeek} more session${usualWeek - thisWeek === 1 ? '' : 's'} to reach your usual week.`;
-  }
-
-  const tile = (label, value, sub) => h('div', { class: 'card tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), sub ? h('div', { class: 'delta' }, sub) : null);
-  const vsLast = (cur, prev, fmt) => (prev ? `${cur >= prev ? '+' : '−'}${fmt(Math.abs(cur - prev))} vs this point last year` : null);
+  const { usualWeek } = d.onTrack;
+  const vsLast = (cur, prev, fmt) => (prev ? `${cur >= prev ? '+' : '−'}${fmt(Math.abs(cur - prev))} on last year` : null);
 
   const weeks = d.weeks;
   const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
   const sports = Object.entries(d.bySport).sort((a, b) => b[1].duration_s - a[1].duration_s);
   const maxSport = Math.max(1, ...sports.map(([, v]) => v.duration_s));
   const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
+  const records = Object.entries(recLabel).filter(([k]) => d.records[k]);
 
   fill(body,
     d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
       h('span', { style: 'font-size:2rem' }, '🎬'),
       h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
       h('span', { class: 'play' }, 'Play ▶')) : null,
-    isCurrentYear ? h('div', { class: 'card hero' },
-      h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
-      h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
-      h('p', { class: 'spacer verdict' }, verdict)) : null,
-    isCurrentYear ? [readinessCard(activityContext(), d.readiness), dashboardGoals(activityContext(), d, reload), onThisDayCard(activityContext(), d.onThisDay)] : null,
-    h('div', { class: 'grid tiles', style: null }, [
-      tile('Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)),
-      tile('Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))),
-      tile('Time', fmtHours(t.duration_s), vsLast(t.duration_s, ytd.duration_s, fmtHours)),
-      tile('Climbing', fmtElev(t.elevation_m)),
-      tile('Active days', t.active_days.toLocaleString()),
-      tile('Streak', `${d.streaks.current} d`, `Longest: ${d.streaks.longest} days`),
-    ]),
-    t.merged ? h('p', { class: 'muted small', style: null }, `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.`) : null,
-    h('div', { class: 'section-title' }, h('h2', {}, 'Sessions per week')),
-    h('div', { class: 'card' }, barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear }),
-      h('p', { class: 'muted small' }, 'Dashed line: your usual week.')),
-    h('div', { class: 'grid cols-2', style: null },
-      h('div', { class: 'card' }, h('h2', {}, 'Distance by month'),
-        barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months })),
-      h('div', { class: 'card' }, h('h2', {}, 'Sports'),
+    isCurrentYear ? todaySection(c, d, reload) : null,
+    totalsPanel(c, isCurrentYear ? d.year : `All of ${d.year}`, [
+      ['Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)],
+      ['Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))],
+      ['Time', fmtHours(t.duration_s), vsLast(t.duration_s, ytd.duration_s, fmtHours)],
+      ['Climbing', fmtElev(t.elevation_m)],
+      ['Active days', t.active_days.toLocaleString()],
+      ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`],
+    ], t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null),
+    h('div', { class: 'grid cols-2' },
+      h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear }),
+        h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
+      h('div', { class: 'card' }, h('h3', {}, `Distance by month (${mi() ? 'mi' : 'km'})`), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months }))),
+    h('div', { class: 'grid cols-2' },
+      h('div', { class: 'card' }, h('h3', {}, 'Sports'),
         sports.length ? h('div', { class: 'bars' }, sports.map(([k, v]) => h('div', { class: 'bar-row' },
           h('span', {}, SPORT_LABEL[k] || k),
           h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill', style: `width:${((v.duration_s / maxSport) * 100).toFixed(1)}%` })),
-          h('span', { class: 'muted small num' }, `${v.sessions} · ${fmtHours(v.duration_s)}`)))) : h('p', { class: 'muted' }, 'No sessions this year.'))),
-    Object.keys(d.records).length ? h('div', {},
-      h('div', { class: 'section-title' }, h('h2', {}, 'Records this year')),
-      h('div', { class: 'grid tiles' }, Object.entries(recLabel).filter(([k]) => d.records[k]).map(([k, label]) => {
+          h('span', { class: 'muted small num' }, `${v.sessions} · ${fmtHours(v.duration_s)}`)))) : h('p', { class: 'muted' }, 'No sessions this year.')),
+      records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
         const r = d.records[k];
         const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
-        return tile(label, v, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`);
-      }))) : null,
-    Object.keys(d.body).length ? h('div', {},
-      h('div', { class: 'section-title' }, h('h2', {}, 'Body'), h('span', { class: 'muted small' }, 'Line: 7-day average')),
-      h('div', { class: 'grid cols-2' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
+        return h('li', {}, h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`)), h('strong', { class: 'num' }, v));
+      }))) : null),
+    Object.keys(d.body).length ? section(c, 'Body', h('span', { class: 'muted small' }, '30-day averages'),
+      h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
         const b = d.body[k];
         const srcs = Object.keys(b.sources);
-        return h('div', { class: 'card' },
-          h('div', { class: 'row' }, h('h3', {}, meta.label), h('span', { class: 'spacer' }), srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])),
-          h('div', { class: 'tile' },
-            h('div', { class: 'value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
-            h('div', { class: 'label' }, b.avg30 != null ? '30-day average' : `Latest, ${fmtDate(b.latest[0])}`),
-            delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt })),
-          lineChart(b.series));
+        return h('div', { class: 'card tile' },
+          h('div', { class: 'dash-label' }, meta.label),
+          h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
+          b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
+          lineChart(b.series, { height: 150 }),
+          srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
       }))) : null,
+    isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
   );
 }
 

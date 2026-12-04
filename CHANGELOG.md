@@ -17,6 +17,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - Week-by-week training plan for each race, a strength log, and photos on activities (location data removed).
 
 ### Changed
+- Redesigned Home: readiness and this week at the top, goals as ring cards, the year's totals in one panel.
+- Challenges are started from a button that opens a pop-up.
 - All goals are set in Profile and shown on the Home dashboard.
 - The readiness score only appears once today's data has synced.
 - Cleaner race records, with each year at a glance.
