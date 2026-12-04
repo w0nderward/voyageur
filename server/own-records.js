@@ -69,8 +69,20 @@ function find(r, activities, sessions) {
 
 export const matchRecords = (list, activities, sessions) => list.map((r) => ({ ...r, match: find(r, activities, sessions) }));
 
-// An entered record takes the place of a computed one it beats. It counts whether or not a workout
-// was found for it.
+// A time the person entered always stands in for an estimated one.
+const replaces = (mine, computed) => computed.estimated || mine.time_s < computed.time_s;
+
+// An entered record takes the place of a computed one it beats, or of any estimate. It counts whether
+// or not a workout was found for it.
+// The same rule for the races of one year in review.
+export function withOwnRaces(races, own, year) {
+  return races.map((card) => own.filter((r) => r.kind === 'race' && r.key === card.key && (r.date || r.match?.date || '').startsWith(`${year}-`))
+    .reduce((x, r) => {
+      const mine = { id: r.match?.id ?? null, date: r.date || r.match.date, time_s: r.value, estimated: false, own: true, bestOnRecord: false };
+      return replaces(mine, x.fastest) ? { ...x, fastest: { ...x.fastest, ...mine } } : x;
+    }, card));
+}
+
 export function withOwnRecords(records, lifts, own) {
   const where = (r) => ({ own: true, date: r.date || r.match?.date || null, id: r.match?.id ?? null });
   const out = { ...records, races: [...records.races], longest: [...records.longest] };
@@ -80,7 +92,17 @@ export function withOwnRecords(records, lifts, own) {
       const mine = { ...where(r), time_s: r.value, estimated: false };
       const i = out.races.findIndex((x) => x.key === key);
       if (i < 0) out.races.push({ key, label, count: 0, first: mine, fastest: mine, byYear: [] });
-      else if (r.value < out.races[i].fastest.time_s) out.races[i] = { ...out.races[i], fastest: mine };
+      else {
+        const card = out.races[i];
+        const fastest = replaces(mine, card.fastest) ? mine : card.fastest;
+        let byYear = card.byYear;
+        const year = mine.date ? Number(mine.date.slice(0, 4)) : null;
+        const chip = byYear.find((y) => y.year === year);
+        if (year && (!chip || replaces(mine, chip))) byYear = [...byYear.filter((y) => y !== chip), { ...mine, year }].sort((a, b) => a.year - b.year);
+        // An estimate from another year can't stand above the time the person says is theirs.
+        if (fastest.own) byYear = byYear.filter((y) => !(y.estimated && y.time_s < fastest.time_s));
+        out.races[i] = { ...card, fastest, byYear };
+      }
     } else if (r.kind === 'distance') {
       const mine = { ...where(r), sport: r.key, value: r.value };
       const i = out.longest.findIndex((x) => x.sport === r.key);

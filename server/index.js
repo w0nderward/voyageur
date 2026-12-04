@@ -25,7 +25,7 @@ import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
-import { parseOwnRecords, matchRecords, withOwnRecords } from './own-records.js';
+import { parseOwnRecords, matchRecords, withOwnRecords, withOwnRaces } from './own-records.js';
 import { createAudit } from './audit.js';
 import { createMailer } from './mailer.js';
 import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
@@ -411,6 +411,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const earlierRuns = q.runsBefore.all(s.userId, `${year}-01-01`, RACE_MIN_M);
       const w = buildWrapped({ year, today: isoToday(), activities, prevActivities, earlierRuns, daily });
       if (s.settings.storyBody === false && w.body) w.body = {};
+      if (w.races && s.settings.records?.length) w.races = withOwnRaces(w.races, matchRecords(s.settings.records, activities, diary.sessions(s.userId)), year);
       return send(res, 200, { name: s.settings.nickname || s.name, ...w });
     }
 

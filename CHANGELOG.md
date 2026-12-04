@@ -5,6 +5,12 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-04
+
+### Fixed
+- A race time you entered now replaces an estimated (≈) one even when the estimate is faster, on Records
+  and in the year in review.
+
 ## [0.4.5] - 2026-12-04
 
 ### Added
