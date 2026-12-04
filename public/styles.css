@@ -240,6 +240,13 @@ body.w-open { overflow: hidden; }
 @keyframes w-grow-x { from { transform: scaleX(0); } }
 
 .w-pill { display: flex; gap: .8rem; align-items: center; margin-top: 1.4rem; background: rgb(255 255 255 / 14%); border-radius: 16px; padding: .8rem 1rem; }
+.w-dist li { grid-template-columns: 5.5rem 1fr 5.5rem; }
+.w-race { display: grid; gap: .55rem; }
+.w-race-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.15rem; }
+.w-race-line { display: grid; grid-template-columns: 4.2rem auto 1fr; column-gap: .6rem; align-items: baseline; }
+.w-race-time { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.w-race-line .w-card-sub { text-align: right; }
+.w-badge { grid-column: 2 / -1; justify-self: start; font-size: .75rem; font-weight: 700; background: rgb(255 255 255 / 22%); border-radius: 999px; padding: .1rem .55rem; }
 .w-cards, .w-body { display: grid; gap: .8rem; }
 .w-card, .w-body-row { background: rgb(255 255 255 / 14%); border-radius: 16px; padding: .9rem 1.1rem; }
 .w-body-row { display: flex; gap: .9rem; align-items: center; }

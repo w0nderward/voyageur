@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildWrapped, choosePersona } from '../server/wrapped.js';
+import { buildWrapped, choosePersona, distanceBySport, raceMilestones } from '../server/wrapped.js';
 
 const act = (date, sport, mins, km, climb, time = '07:00', sources = 'garmin') => ({
   local_date: date, local_time: time, sport, name: null, duration_s: mins * 60, distance_m: km * 1000, elevation_m: climb,
@@ -51,4 +51,32 @@ test('personas', () => {
   assert.equal(choosePersona({ ...base, climbPerKm: 25, elevation: 20000 }).key, 'mountain_goat');
   assert.equal(choosePersona({ ...base, activeWeekShare: 0.95 }).key, 'metronome');
   assert.equal(choosePersona({ ...base, sportCount: 6 }).key, 'all_rounder');
+});
+
+test('distance is split into run, bike, walk, hike and other', () => {
+  const rows = distanceBySport([act('2025-01-01', 'run', 30, 5, 0), act('2025-01-02', 'run', 30, 6, 0), act('2025-01-03', 'ride', 60, 30, 0), act('2025-01-04', 'swim', 30, 1, 0), act('2025-01-05', 'yoga', 30, 0, 0)]);
+  assert.deepEqual(rows.map((r) => [r.sport, r.sessions, r.distance_m]), [['run', 2, 11000], ['ride', 1, 30000], ['other', 1, 1000]]);
+});
+
+test('first and fastest race distances', () => {
+  const year = [
+    act('2025-05-01', 'run', 60, 10, 0),      // 10K in 60:00, also covers 5K at 30:00
+    act('2025-02-01', 'run', 31, 4.98, 0),    // GPS slightly short still counts as a 5K
+    act('2025-07-01', 'run', 24, 5.02, 0),    // fastest 5K
+    act('2025-08-01', 'run', 130, 21.2, 0),   // half marathon
+    act('2025-09-01', 'ride', 10, 10, 0),     // not a run
+    act('2025-09-02', 'run', 5, 10, 0),       // impossible pace: mislabelled
+  ];
+  const r = raceMilestones(year, [act('2024-04-01', 'run', 29, 5, 0)]);
+  assert.deepEqual(r.map((x) => x.key), ['5k', '10k', 'half']);
+  const [five, ten, half] = r;
+  assert.equal(five.count, 4);
+  const longOnly = raceMilestones([act('2025-01-01', 'run', 40, 8, 0)]);
+  assert.deepEqual([longOnly[0].fastest.time_s, longOnly[0].fastest.estimated], [1500, true]);
+  assert.deepEqual([five.first.date, five.first.time_s, five.first.firstOnRecord], ['2025-02-01', 1860, false]);
+  assert.deepEqual([five.fastest.date, five.fastest.time_s, five.fastest.estimated, five.fastest.bestOnRecord], ['2025-07-01', 1440, false, true]);
+  assert.equal(ten.first.firstOnRecord, true);
+  assert.deepEqual([ten.fastest.date, ten.fastest.estimated], ['2025-05-01', false]); // beats the half's average pace
+  assert.equal(ten.fastest.bestOnRecord, false);
+  assert.equal(half.first.time_s, 7800);
 });

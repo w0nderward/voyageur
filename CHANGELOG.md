@@ -5,6 +5,13 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+### Added
+- Year in review: distance split into run, bike, walk and hike (indoor and outdoor together).
+- Year in review: your first and fastest 5K, 10K, half marathon and marathon of the year, marked
+  when they are also a first or a best on record.
+
 ## [0.2.1] - 2026-12-04
 
 ### Changed

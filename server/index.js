@@ -11,7 +11,7 @@ import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
 import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
-import { buildWrapped } from './wrapped.js';
+import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { createAudit } from './audit.js';
 import { createMailer } from './mailer.js';
 import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
@@ -76,6 +76,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const q = {
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     saveSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
+    runsBefore: db.prepare(`SELECT local_date, start_utc, sport, duration_s, distance_m FROM activities
+      WHERE user_id = ? AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
     activitiesRange: db.prepare('SELECT * FROM activities WHERE user_id = ? AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
@@ -319,7 +321,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
-      const w = buildWrapped({ year, today: isoToday(), activities, prevActivities, daily });
+      const earlierRuns = q.runsBefore.all(s.userId, `${year}-01-01`, RACE_MIN_M);
+      const w = buildWrapped({ year, today: isoToday(), activities, prevActivities, earlierRuns, daily });
       if (s.settings.storyBody === false && w.body) w.body = {};
       return send(res, 200, { name: s.settings.nickname || s.name, ...w });
     }

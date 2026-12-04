@@ -19,6 +19,56 @@ function slot(time) {
 const pickAct = (a) => (a ? { date: a.local_date, sport: a.sport, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m } : null);
 const maxBy = (xs, f) => xs.reduce((best, x) => ((f(x) || 0) > (f(best) || 0) ? x : best), xs[0]);
 
+// Distance is split into these sports only. Indoor, outdoor, trail and treadmill variants are
+// already folded into one sport by normalizeSport.
+const DISTANCE_SPORTS = ['run', 'ride', 'walk', 'hike'];
+
+export const RACE_DISTANCES = [
+  { key: '5k', label: '5K', meters: 5000 },
+  { key: '10k', label: '10K', meters: 10000 },
+  { key: 'half', label: 'Half marathon', meters: 21097.5 },
+  { key: 'marathon', label: 'Marathon', meters: 42195 },
+];
+export const RACE_MIN_M = RACE_DISTANCES[0].meters * 0.99; // GPS often reads a little short
+const RACE_EXACT = 1.03; // up to 3% over, the run's own time is the time for the distance
+const FASTEST_PLAUSIBLE = 150; // seconds per km; anything quicker is a mislabelled activity
+
+export function distanceBySport(activities) {
+  const rows = new Map([...DISTANCE_SPORTS, 'other'].map((s) => [s, { sport: s, sessions: 0, distance_m: 0 }]));
+  for (const a of activities) {
+    if (!(a.distance_m > 0)) continue;
+    const r = rows.get(DISTANCE_SPORTS.includes(a.sport) ? a.sport : 'other');
+    r.sessions += 1;
+    r.distance_m += a.distance_m;
+  }
+  return [...rows.values()].filter((r) => r.sessions);
+}
+
+// First and fastest run of each race distance in the year. Only whole activities are known, so a
+// longer run counts at its average pace and is marked as estimated.
+export function raceMilestones(activities, earlier = []) {
+  const covering = (list, meters) => list
+    .filter((a) => a.sport === 'run' && a.distance_m >= meters * 0.99 && a.duration_s > 0
+      && a.duration_s / (a.distance_m / 1000) >= FASTEST_PLAUSIBLE)
+    .sort((a, b) => a.start_utc - b.start_utc)
+    .map((a) => {
+      const estimated = a.distance_m > meters * RACE_EXACT;
+      return { date: a.local_date, distance_m: a.distance_m, estimated, time_s: Math.round(estimated ? a.duration_s * (meters / a.distance_m) : a.duration_s) };
+    });
+  const quickest = (list) => list.reduce((best, x) => (x.time_s < best.time_s ? x : best));
+  return RACE_DISTANCES.flatMap(({ key, label, meters }) => {
+    const runs = covering(activities, meters);
+    if (!runs.length) return [];
+    const before = covering(earlier, meters);
+    const fastest = quickest(runs);
+    return [{
+      key, label, count: runs.length,
+      first: { ...runs[0], firstOnRecord: !before.length },
+      fastest: { ...fastest, bestOnRecord: before.length > 0 && fastest.time_s < quickest(before).time_s },
+    }];
+  });
+}
+
 export function choosePersona(f) {
   const rules = [
     { key: 'mountain_goat', when: f.climbPerKm >= 18 && f.elevation >= 3000, title: 'The Mountain Goat', line: 'Flat routes? Never heard of them. You went up whenever you could.' },
@@ -34,7 +84,7 @@ export function choosePersona(f) {
     : { key: 'steady_climber', title: 'The Steady Climber', line: 'Not flashy, just forward. One session at a time, you built a year.' };
 }
 
-export function buildWrapped({ year, today, activities, prevActivities, daily }) {
+export function buildWrapped({ year, today, activities, prevActivities, earlierRuns = [], daily }) {
   const acts = activities;
   if (!acts.length) return { year, hasData: false };
   const lastDay = today < `${year}-12-31` ? today : `${year}-12-31`;
@@ -163,6 +213,8 @@ export function buildWrapped({ year, today, activities, prevActivities, daily })
     hasData: true,
     complete: lastDay === `${year}-12-31`,
     totals,
+    distanceBySport: distanceBySport(acts),
+    races: raceMilestones(acts, earlierRuns),
     topSports: topSports.slice(0, 5),
     sportCount: topSports.length,
     months,
