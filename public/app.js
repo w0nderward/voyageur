@@ -402,7 +402,7 @@ async function viewDashboard() {
         describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
     h('div', { class: 'grid cols-2' },
       sportsCard(d.bySport),
-      records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'GPS workouts, swims and strength'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
+      records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'Indoor cardio not counted'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
         const r = d.records[k];
         const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
         return h('li', {}, h('a', { href: `/activities/${r.id}`, onclick: nav }, h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`)), h('strong', { class: 'num' }, v), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
@@ -478,15 +478,30 @@ async function viewSync() {
   renderApple(appleCard, src);
   renderFiles(filesCard, src);
   renderShortcut(shortcutCard);
-  fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
+  const drawLog = (src) => fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
     h('td', {}, h('span', { class: `badge ${l.source}` }, l.source === 'garmin' ? 'Garmin' : 'Apple')),
     h('td', { class: 'small' }, h('div', {}, l.summary || ''), h('div', { class: 'muted' }, fmtWhen(l.at))),
     h('td', { class: 'r' }, h('span', { class: `badge ${l.ok ? 'ok' : 'err'}` }, l.ok ? 'OK' : 'Error')))))) : h('p', { class: 'muted' }, 'No syncs yet.'));
+  drawLog(src);
 
-  // Refresh while a Garmin sync is running.
-  if (src.garmin.running || src.garmin.status === 'syncing' || src.garmin.status === 'new') {
-    setTimeout(() => { if (state.route === '/sync') viewSync(); }, 5000);
-  }
+  // While Garmin is syncing, check back and redraw only what changed. Rebuilding the page would make it
+  // blink, and would drop a chosen file or a running import.
+  const busy = (g) => g.running || g.status === 'syncing' || g.status === 'new';
+  const shown = (x) => JSON.stringify([x.garmin, x.activityRecords, x.dailyRecords, x.log]);
+  let seen = shown(src);
+  const check = () => setTimeout(async () => {
+    if (!logCard.isConnected) return;
+    let next;
+    try { next = await api('/api/sources'); } catch { return check(); }
+    if (!logCard.isConnected) return;
+    if (shown(next) !== seen) {
+      seen = shown(next);
+      renderGarmin(garminCard, next);
+      drawLog(next);
+    }
+    if (busy(next.garmin)) check();
+  }, 5000);
+  if (busy(src.garmin)) check();
 }
 
 function renderGarmin(card, src) {

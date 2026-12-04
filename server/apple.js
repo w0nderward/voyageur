@@ -93,6 +93,7 @@ export function normalizeApplePayload(body) {
       avg_hr: num(w.avg_hr, 20, 250),
       kcal: num(w.kcal, 0, 50_000),
       origin: str(w.source_name, 80),
+      ...(w.indoor === true ? { indoor: true } : {}),
     };
     out.activities.push({ external_id: workoutId(rec), rec });
   }

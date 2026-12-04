@@ -371,6 +371,8 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
   }
 
   function startScheduler() {
+    // A restart cuts off any sync in progress; without this the account would still say it is syncing.
+    db.prepare("UPDATE garmin_accounts SET status = CASE WHEN last_sync_at IS NULL THEN 'new' ELSE 'ok' END WHERE status = 'syncing'").run();
     if (!cfg.garminSyncHours) return;
     const tick = async () => {
       const cutoff = now() - cfg.garminSyncHours * 3600;

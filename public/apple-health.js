@@ -317,6 +317,7 @@ export function createAggregator({ since = '' } = {}) {
       if (m) out.elevation_m = finite(toMeters(parseFloat(m[1]), m[2]));
     }
     for (const k of Object.keys(out)) if (out[k] === 0 && k !== 'type') out[k] = null;
+    if (w.indoor) out.indoor = true;
     if (w.route) out.route = w.route; // a GPX file inside the export
     workouts.push(out);
   }
@@ -337,6 +338,7 @@ export function createAggregator({ since = '' } = {}) {
     if (name === 'WorkoutStatistics') current.stats.push(a);
     else if (name === 'FileReference') current.route = a.path;
     else if (name === 'MetadataEntry' && a.key === 'HKElevationAscended') current.elevation = a.value;
+    else if (name === 'MetadataEntry' && a.key === 'HKIndoorWorkout') current.indoor = a.value === '1';
   }
   function onClose(name) {
     if (name === 'Workout' && current) { finishWorkout(current); current = null; }

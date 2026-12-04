@@ -584,3 +584,14 @@ button[hidden] { display: none; }
 .row.tight { flex-wrap: nowrap; gap: .4rem; }
 .row.tight > strong { min-width: 0; }
 .row.tight > button { flex: none; padding-inline: .5rem; }
+
+/* ---------- strength records, one line a lift ---------- */
+.lift-row { border-bottom: 1px solid var(--line); }
+.lift-row > summary { display: flex; align-items: center; gap: .75rem; min-height: 44px; cursor: pointer; list-style: none; }
+.lift-row > summary::-webkit-details-marker { display: none; }
+.lift-row > summary::before { content: '›'; color: var(--muted); transition: transform .15s; }
+.lift-row[open] > summary::before { transform: rotate(90deg); }
+.lift-row > summary .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lift-row > ul { margin: 0 0 .25rem 1.25rem; }
+.lift-row > div { margin: 0 0 .6rem 1.25rem; }
+.form-grid[hidden] { display: none; }

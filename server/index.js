@@ -11,7 +11,7 @@ import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
 import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
-import { buildWrapped, RACE_MIN_M } from './wrapped.js';
+import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
 import { stepStreak, dayStreak, weekStreak, parseTimeOff } from './streaks.js';
@@ -25,6 +25,7 @@ import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
+import { parseOwnRecords, matchRecords, withOwnRecords } from './own-records.js';
 import { createAudit } from './audit.js';
 import { createMailer } from './mailer.js';
 import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
@@ -103,14 +104,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const q = {
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     saveSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
-    runsBefore: db.prepare(`SELECT a.id, local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts, t.gps, t.track_m FROM activities a
+    runsBefore: db.prepare(`SELECT a.id, local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts, t.gps, t.track_m, a.sources, ${INDOOR_SQL} FROM activities a
       LEFT JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
-    activitiesRange: db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+    activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
-    allActivities: db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc'),
+    allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     removed: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 1 ORDER BY start_utc DESC LIMIT 200'),
@@ -441,13 +442,24 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/records' && m === 'GET') {
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { records: allTimeRecords(activities), lifts: diary.lifts(s.userId, activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+      const own = matchRecords(s.settings.records || [], activities, diary.sessions(s.userId));
+      return send(res, 200, { ...withOwnRecords(allTimeRecords(activities), diary.lifts(s.userId, activities), own), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
       const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, goals = [] } = s.settings;
       const activities = q.allActivities.all(s.userId);
       return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, goals: goals.map((g) => goalProgress(g, activities, isoToday())) });
+    }
+    if (p === '/api/own-records' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, { records: matchRecords(s.settings.records || [], q.allActivities.all(s.userId), diary.sessions(s.userId)) });
+    }
+    if (p === '/api/own-records' && m === 'PUT') {
+      const s = mutating(req);
+      const records = parseOwnRecords((await readJson(req, 16384)).records);
+      q.saveSettings.run(JSON.stringify({ ...s.settings, records }), s.userId);
+      return send(res, 200, { ok: true });
     }
     if (p === '/api/time-off' && m === 'PUT') {
       const s = mutating(req);
