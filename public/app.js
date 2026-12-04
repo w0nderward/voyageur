@@ -1,4 +1,5 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
+import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname };
 const $app = document.getElementById('app');
@@ -145,7 +146,7 @@ function shell(content) {
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: '/icon.svg', alt: '' }), 'Voyageur'),
-      h('nav', { class: 'tabs' }, link('/', 'Dashboard'), link('/activities', 'Activities'), link('/sync', 'Sync'), link('/profile', 'Profile'),
+      h('nav', { class: 'tabs' }, link('/', 'Dashboard'), link('/activities', 'Activities'), link('/sync', 'Sync'), link('/friends', 'Friends'), link('/profile', 'Profile'),
         state.me.user.isAdmin ? link('/admin', 'Admin') : null)),
     h('main', { class: 'page' }, content),
   );
@@ -157,8 +158,8 @@ function nav(ev) {
   go(href);
 }
 function go(path) {
-  if (path !== location.pathname + location.search) history.pushState({}, '', path);
-  state.route = path.split('?')[0];
+  if (path !== location.pathname + location.search + location.hash) history.pushState({}, '', path);
+  state.route = path.split(/[?#]/)[0];
   render();
 }
 window.addEventListener('popstate', () => { state.route = location.pathname; render(); });
@@ -563,6 +564,8 @@ async function viewProfile() {
     'apple.deleted': 'Deleted Apple Health data', 'token.created': 'Created a Shortcut token', 'token.revoked': 'Revoked a Shortcut token',
     'session.revoked': 'Signed out a device', 'admin.bootstrap': 'Became admin (first user)',
     'login.failed': 'Failed sign-in attempt', 'password.changed': 'Changed password', 'password.set': 'Set a password', 'password.failed': 'Wrong current password',
+    'friend.added': 'Added a friend', 'friend.removed': 'Removed a friend', 'friend.requested': 'Sent a friend request', 'friend.handle': 'Changed personal link',
+    'invite.created': 'Created an invite link', 'invite.emailed': 'Emailed an invitation', 'invite.revoked': 'Cancelled an invitation',
     'identity.linked': 'Linked Authentik', 'identity.unlinked': 'Unlinked Authentik', 'account.created': 'Account created',
   }[a] || a.replace(/^admin\./, 'Admin: ').replace(/_/g, ' '));
 
@@ -578,6 +581,8 @@ async function viewProfile() {
     p.identityProvider && p.signIn.linked.length ? h('p', { class: 'muted small' }, 'Your name, email and two-factor settings are managed in Authentik. They update here the next time you sign in with it.') : null,
 
     signInCard(p),
+
+    friendsCard({ h, api, fill, showError, flash }),
 
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Preferences'),
@@ -639,7 +644,7 @@ const fmtUptime = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s
 async function viewAdmin() {
   if (!state.me.user.isAdmin) { shell(h('div', { class: 'card empty' }, h('h2', {}, 'Admins only'), h('p', { class: 'muted' }, 'Ask an admin if you need access.'))); return; }
   const tab = new URLSearchParams(location.search).get('tab') || 'overview';
-  const tabs = [['overview', 'Overview'], ['people', 'People'], ['jobs', 'Jobs & backups'], ['audit', 'Audit log']];
+  const tabs = [['overview', 'Overview'], ['people', 'People'], ['email', 'Email'], ['jobs', 'Jobs & backups'], ['audit', 'Audit log']];
   const msg = h('div');
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   shell(h('div', {},
@@ -648,6 +653,7 @@ async function viewAdmin() {
     msg, body));
   try {
     if (tab === 'people') await adminPeople(body, msg);
+    else if (tab === 'email') await adminEmail(body, msg, { h, api, fill, showError, flash, myEmail: state.me.user.email });
     else if (tab === 'jobs') await adminJobs(body, msg);
     else if (tab === 'audit') await adminAudit(body);
     else await adminOverview(body);
@@ -828,7 +834,7 @@ async function adminAudit(body) {
     api('/api/admin/users'),
   ]);
   const who = h('select', { 'aria-label': 'Person' }, h('option', { value: '' }, 'Everyone'), people.items.map((u) => h('option', { value: u.id, selected: String(u.id) === user }, u.email || u.name)));
-  const kind = h('select', { 'aria-label': 'Action' }, [['', 'All actions'], ['login', 'Sign-ins'], ['admin', 'Admin actions'], ['garmin', 'Garmin'], ['apple', 'Apple Health'], ['token', 'Tokens'], ['session', 'Sessions'], ['settings', 'Settings'], ['account', 'Account deletions']]
+  const kind = h('select', { 'aria-label': 'Action' }, [['', 'All actions'], ['login', 'Sign-ins'], ['admin', 'Admin actions'], ['garmin', 'Garmin'], ['apple', 'Apple Health'], ['token', 'Tokens'], ['friend', 'Friends'], ['invite', 'Invitations'], ['session', 'Sessions'], ['settings', 'Settings'], ['account', 'Account deletions']]
     .map(([v, l]) => h('option', { value: v, selected: v === action }, l)));
   const link = (pg) => `/admin?tab=audit&page=${pg}&user=${who.value}&action=${kind.value}`;
   const apply = () => go(link(1));
@@ -933,9 +939,14 @@ function viewMustChange() {
     h('button', { type: 'button', onclick: async () => { try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ } location.assign('/'); } }, 'Sign out')))));
 }
 
+const isInviteRoute = (r) => r === '/invite' || r.startsWith('/friend/');
+const showInvite = () => viewInvite({ h, api, showError, $app, signedIn: !!state.me, signIn: () => { history.pushState({}, '', '/'); state.route = '/'; viewLogin(); } });
+
 function render() {
-  if (!state.me) return viewLogin();
+  if (!state.me) return isInviteRoute(state.route) ? showInvite() : viewLogin();
   if (state.me.user.mustChangePassword) return viewMustChange();
+  if (isInviteRoute(state.route)) return showInvite();
+  if (state.route === '/friends') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, fmtDate, sportLabel: (s) => SPORT_LABEL[s] || 'Other', nav });
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/sync') return viewSync();
@@ -945,11 +956,18 @@ function render() {
 }
 
 async function boot() {
+  capturePending();
+  state.route = location.pathname;
   if (new URLSearchParams(location.search).get('linked') === '1') history.replaceState({}, '', location.pathname);
   try {
     state.me = await api('/api/me');
   } catch {
     state.me = null;
+  }
+  // Back from signing in with an invitation still waiting: return to it.
+  if (state.me && state.route === '/' && pendingInvite()) {
+    history.replaceState({}, '', '/invite');
+    state.route = '/invite';
   }
   render();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

@@ -99,7 +99,7 @@ main.page { max-width: 1100px; margin: 0 auto; padding: 1.25rem; }
 .spacer { flex: 1; }
 .stack > * + * { margin-top: .75rem; }
 
-button, .btn, select, input[type="text"], input[type="email"], input[type="password"], input[type="date"] {
+button, .btn, select, input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="date"] {
   font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
   padding: .5rem .85rem; min-height: 40px;
 }
@@ -108,7 +108,7 @@ button.primary, .btn.primary { background: var(--accent); border-color: var(--ac
 @media (prefers-color-scheme: dark) { button.primary, .btn.primary { color: #0d1f1a; } }
 button.danger { color: var(--danger); }
 button:disabled { opacity: .55; cursor: not-allowed; }
-input[type="text"], input[type="email"], input[type="password"] { width: 100%; }
+input[type="text"], input[type="email"], input[type="password"], input[type="number"] { width: 100%; }
 input[type="file"] { font: inherit; max-width: 100%; }
 label.field { display: block; }
 label.field > span { display: block; font-size: .875rem; color: var(--muted); margin-bottom: .25rem; }
@@ -302,3 +302,19 @@ table.list select { min-height: 34px; padding: .25rem .5rem; font-size: .9rem; }
 .login-card .btn, .login-card button.primary { width: 100%; box-sizing: border-box; }
 .login-card .or { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; }
 .login-card .or::before, .login-card .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+
+/* friends */
+.grow { flex: 1; min-width: 10rem; }
+.row.end { justify-content: flex-end; }
+.friend-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: .75rem; }
+.friend-stats .value { font-size: 1.35rem; font-weight: 650; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 640px) { nav.tabs a { padding: .4rem .45rem; font-size: .82rem; } }
+#friends { scroll-margin-top: 5rem; }
+/* A backdrop filter on the header would pin the "bottom" tab bar to the header instead of the screen. */
+@media (max-width: 640px) {
+  header.top { backdrop-filter: none; background: var(--bg); }
+  nav.tabs a { padding: .4rem .12rem; font-size: .72rem; }
+}
+fieldset.share { border: 0; padding: 0; margin-inline: 0; }
+fieldset.share legend { font-weight: 650; padding: 0; }

@@ -1,0 +1,30 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: App changes need a new version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE"...HEAD -- server public deploy; then exit 0; fi
+          old=$(git show "$BASE:package.json" | node -p "JSON.parse(require('fs').readFileSync(0)).version")
+          new=$(node -p "require('./package.json').version")
+          if [ "$old" = "$new" ]; then
+            echo "::error::The app changed but the version is still $new. Run: npm run release -- patch (or minor)"
+            exit 1
+          fi
