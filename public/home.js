@@ -19,8 +19,11 @@ function ring(h, share, middle, { tone = '', large = false, label } = {}) {
   const svg = el('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' });
   const length = 2 * Math.PI * 27;
   const part = Math.min(1, Math.max(0, share || 0));
-  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27 }));
-  if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * length).toFixed(1)} ${length.toFixed(1)}`, transform: 'rotate(-90 32 32)' }));
+  // The large gauge is open at the bottom; the small ones are full circles.
+  const sweep = large ? length * 0.75 : length;
+  const turn = `rotate(${large ? 135 : -90} 32 32)`;
+  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: turn, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
+  if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
   return h('div', { class: `ring ${large ? 'large' : ''} ${tone}`, role: 'img', 'aria-label': label || `${Math.round(part * 100)} percent` }, svg, h('span', {}, middle));
 }
 
@@ -50,8 +53,12 @@ function week(c, track) {
   if (usualWeek === 0) verdict = 'After a few weeks of history, this compares each week with your usual one.';
   else if (thisWeek >= usualWeek) verdict = 'On track: you have matched your usual week.';
   else { const n = Math.ceil(usualWeek - thisWeek); verdict = `${n} more session${n === 1 ? '' : 's'} to reach your usual week.`; }
-  return h('div', { class: 'card dash-today' }, ring(h, usualWeek ? thisWeek / usualWeek : 0, String(thisWeek), { large: true, label: `${thisWeek} sessions this week, usual ${usual}` }),
-    h('div', { class: 'grow' }, h('div', { class: 'dash-label' }, 'This week'), h('div', { class: 'dash-big' }, plural(thisWeek, 'session')), h('div', { class: 'small muted' }, `Your usual week is ${usual}.`), h('p', { class: 'small' }, verdict)));
+  const days = track.days || [];
+  const name = (i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'long' }); // 1 January 2024 was a Monday
+  return h('div', { class: 'card week-card stack' },
+    h('div', { class: 'dash-head' }, h('h2', {}, 'This week'), h('strong', {}, plural(thisWeek, 'session'))),
+    days.length ? c.barChart(days.map((s) => Math.round(s / 60)), { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], height: 110, y: 'Training time (minutes)', x: 'Day of week', describe: (i) => `${name(i)}: ${Math.round(days[i] / 60)} min` }) : null,
+    h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`));
 }
 
 const goalCard = (h, left, title, value, lines, extra) => h('div', { class: 'card dash-goal' }, left,

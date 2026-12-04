@@ -8,6 +8,10 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.4.7] - 2026-12-04
 
 ### Changed
+- A new look in light and dark: large titles, rounded cards, a floating tab bar on phones and segmented switches.
+- Home is now Summary, with an open readiness gauge, goal tiles two across on phones, and a chart of training minutes for each day this week.
+- An activity shows its map first, with its figures together in one card.
+- Records lists race times in one card and can show all, running or strength records.
 - The emoji are back.
 
 ## [0.4.6] - 2026-12-04

@@ -1,5 +1,5 @@
 import { reactionBar } from './social.js';
-import { trackCards } from './route.js';
+import { trackCards, mapCard } from './route.js';
 import { zoneRows } from './insights.js';
 import { placeCards, weatherCard, shareCard } from './places.js';
 import { photoCard, liftList } from './log.js';
@@ -122,7 +122,7 @@ export async function viewActivity(c, id) {
   try { [d, given] = await Promise.all([c.api(`/api/activities/${id}`), c.api(`/api/activities/${id}/reactions`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
   const a = d.activity;
   const msg = h('div', { role: 'alert' });
-  const tile = ([label, value]) => h('div', { class: 'card tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
+  const tile = ([label, value]) => h('div', {}, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
   const stats = [
     a.distance_m ? ['Distance', c.fmtDist(a.distance_m, 2)] : null,
     a.duration_s ? ['Time', clock(a.duration_s)] : null,
@@ -143,12 +143,13 @@ export async function viewActivity(c, id) {
   };
   const SOURCE = { garmin: 'Garmin', apple: 'Apple Health', manual: 'Added by hand', file: 'Imported file' };
   c.fill(body,
-    h('div', {}, h('h1', {}, a.name || c.sports[a.sport] || a.sport),
-      h('p', { class: 'muted' }, `${c.sports[a.sport] || a.sport} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources))),
+    h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, `${c.sports[a.sport] || a.sport} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources)),
+      h('h1', {}, a.name || c.sports[a.sport] || a.sport)),
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
-    h('div', { class: 'grid tiles' }, stats.map(tile)),
+    d.track ? mapCard(h, [d.track.points]) : null,
+    stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
-    d.track ? trackCards(c, d.track, d.activity) : null,
+    d.track ? trackCards(c, d.track, d.activity, { map: false }) : null,
     d.lifting?.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Sets'), d.lifting.map((s) => h('div', {}, liftList(c, s), h('a', { class: 'small', href: `/strength?session=${s.id}`, onclick: nav }, 'Edit in the strength log')))) : null,
     photoCard(c, d, () => viewActivity(c, id)),
     weatherCard(c, d),

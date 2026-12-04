@@ -55,7 +55,7 @@ export function splits(points, unit) {
 // Indoor recordings have no positions, and their second-by-second distance is only the watch's guess.
 const outdoors = (points) => points.filter((p) => p[1] != null && p[2] != null).length * 2 >= points.length;
 
-export function trackCards(c, track, activity) {
+export function trackCards(c, track, activity, { map = true } = {}) {
   const pool = activity?.sport === 'swim';
   const { h } = c;
   const unit = c.mi() ? 1609.344 : 1000;
@@ -69,7 +69,7 @@ export function trackCards(c, track, activity) {
   const efforts = gps ? Object.entries(track.efforts) : [];
   const card = (title, ...kids) => h('div', { class: 'card stack' }, h('h2', {}, title), kids);
   return h('div', { class: 'stack' },
-    mapCard(h, [track.points], 'Route'),
+    map ? mapCard(h, [track.points], 'Route') : null,
     elevation ? card('Elevation', elevation) : null,
     heart ? card('Heart rate', heart) : null,
     efforts.length ? card('Best efforts', h('table', { class: 'list' }, h('tbody', {}, efforts.map(([k, v]) => h('tr', {}, h('td', {}, LABEL[k]), h('td', { class: 'r' }, clock(v))))))) : null,

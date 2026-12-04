@@ -372,7 +372,9 @@ function sportsCard(bySport) {
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const reload = () => viewDashboard();
-  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
+  const now = state.year === new Date().getFullYear();
+  const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
   let d;
   try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return showError(body, e); }
 
@@ -446,7 +448,7 @@ async function viewActivities() {
   const more = h('button', { onclick: () => load(false) }, 'Show more');
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
-  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Activities'), h('div', { class: 'row' }, sportSel, yearPicker(() => load(true)), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add'))), activityTabs(activityContext(), '/activities'), list, removed));
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(activityContext(), '/activities'), h('div', { class: 'row filters' }, sportSel, yearPicker(() => load(true))), list, removed));
   removedList(activityContext(), removed);
 
   async function load(reset) {

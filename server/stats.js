@@ -58,6 +58,8 @@ export function buildDashboard({ year, today, activities, prevActivities, daily 
   // Weekly sessions for this year, and the "usual week" = median of the 52 weeks before this week.
   const allDays = new Map();
   for (const a of [...prevActivities, ...activities]) allDays.set(a.local_date, (allDays.get(a.local_date) || 0) + 1);
+  const secondsOn = new Map();
+  for (const a of [...prevActivities, ...activities]) secondsOn.set(a.local_date, (secondsOn.get(a.local_date) || 0) + (a.duration_s || 0));
   const thisMonday = mondayOf(lastDay);
   const weekCount = (monday) => {
     let n = 0;
@@ -132,7 +134,7 @@ export function buildDashboard({ year, today, activities, prevActivities, daily 
     today: lastDay,
     totals,
     ytdCompare,
-    onTrack: { thisWeek: weekCount(thisMonday), usualWeek },
+    onTrack: { thisWeek: weekCount(thisMonday), usualWeek, days: Array.from({ length: 7 }, (_, i) => secondsOn.get(iso((thisMonday + i) * DAY)) || 0) },
     weeks,
     byMonth,
     bySport,

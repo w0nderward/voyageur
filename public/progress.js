@@ -253,16 +253,16 @@ export async function viewProgress(c) {
 export async function viewRecords(c) {
   const { h, nav } = c;
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
-  c.shell(h('div', {}, h('h1', {}, 'Records'), homeTabs(c, '/records'), body));
+  c.shell(h('div', {}, h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), homeTabs(c, '/records'), body));
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
   const r = d.records;
   // A record opens its workout, or the strength log entry. One typed in with no match opens Profile.
   const hrefOf = (x) => (x.activity || x.id ? `/activities/${x.activity || x.id}` : x.session ? `/strength?session=${x.session}` : '/profile');
   const when = (x) => [x.date ? c.fmtDate(x.date) : '', x.own ? 'entered by you' : ''].filter(Boolean).join(' · ');
-  const rec = (label, x, value) => (x ? h('a', { class: 'card tile link', href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
-  const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1))),
-    rec('Longest strength session', r.longestStrength, clock(r.longestStrength?.value || 0)),
+  const rec = (label, x, value, group = '') => (x ? h('a', { class: 'card tile link', 'data-group': group, href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
+  const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '')),
+    rec('Longest strength session', r.longestStrength, clock(r.longestStrength?.value || 0), 'strength'),
     rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
   const link = (x, cls, ...kids) => h('a', { class: cls, href: hrefOf(x), onclick: nav }, ...kids);
   const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];
@@ -289,21 +289,33 @@ export async function viewRecords(c) {
     : h('div', { class: 'card stack' }, h('h2', {}, 'Strength records'), h('p', { class: 'muted small' }, 'Sync a strength workout from Garmin, or log your lifts, to see records for each exercise.'), h('div', {}, h('a', { href: '/strength', onclick: nav }, 'Open the strength log')));
   const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const coming = d.achievements.filter((a) => !a.date && a.progress > 0);
-  c.fill(body,
-    r.races.length ? h('div', { class: 'stack' }, h('h2', {}, 'Race distances'),
-      h('div', { class: 'grid races' }, r.races.map((x) => h('div', { class: 'card race' },
-        h('div', { class: 'row' }, h('h3', { class: 'grow' }, x.label), h('span', { class: 'badge' }, x.count ? `${x.count.toLocaleString('en-US')} run${x.count === 1 ? '' : 's'}` : 'Yours')),
-        link(x.fastest, 'race-best', time(x.fastest)),
-        h('div', { class: 'small muted' }, link(x.fastest, '', when(x.fastest) || 'entered by you'), x.count ? [' · ', link(x.first, '', `first on ${c.fmtDate(x.first.date)}`)] : null),
-        x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => link(y, y.time_s === x.fastest.time_s ? 'best' : '', h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
-      h('p', { class: 'muted small' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null,
-    h('div', { class: 'grid tiles' }, tiles),
-    h('p', { class: 'muted small' }, tiles.length ? 'Treadmill and other indoor cardio is left out. Add records from before your watch under Profile.'
-      : 'No records yet. Sync some workouts, or add your own records under Profile.'),
-    lifts,
-    h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
-      h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
-      coming.length ? [h('h3', {}, 'Coming up'), coming.sort((a, b) => b.progress - a.progress).slice(0, 4).map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), bar(h, a.progress)))] : null));
+  // Each part of the page says which choices of the switch it belongs to.
+  const part = (groups, el) => { if (el) el.dataset.group = groups; return el; };
+  const races = r.races.length ? h('div', { class: 'stack' }, h('h2', {}, 'Race distances'),
+    h('div', { class: 'card race-list' }, r.races.map((x) => h('div', { class: 'race' },
+      link(x.fastest, 'race-row', h('div', { class: 'grow' }, h('h3', {}, x.label), h('div', { class: 'small muted' }, when(x.fastest) || 'entered by you')),
+        h('span', { class: 'race-best' }, time(x.fastest)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+      x.count ? h('div', { class: 'tiny muted race-meta' }, `${x.count.toLocaleString('en-US')} run${x.count === 1 ? '' : 's'} · `, link(x.first, '', `first on ${c.fmtDate(x.first.date)}`)) : null,
+      x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => link(y, y.time_s === x.fastest.time_s ? 'best' : '', h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
+    h('p', { class: 'muted small' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null;
+  const longest = h('div', { class: 'grid tiles' }, tiles);
+  const note = h('p', { class: 'muted small' }, tiles.length ? 'Treadmill and other indoor cardio is left out. Add records from before your watch under Profile.'
+    : 'No records yet. Sync some workouts, or add your own records under Profile.');
+  const achievements = h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
+    h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
+    coming.length ? [h('h3', {}, 'Coming up'), coming.sort((a, b) => b.progress - a.progress).slice(0, 4).map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), bar(h, a.progress)))] : null);
+  const parts = [part('run', races), longest, part('', note), part('strength', lifts), part('', achievements)].filter(Boolean);
+  const choices = [['all', 'All'], ['run', 'Running'], ['strength', 'Strength']];
+  const buttons = choices.map(([key, label]) => h('button', { type: 'button', onclick: () => pick(key) }, label));
+  const pick = (key) => {
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(choices[i][0] === key)));
+    for (const el of parts) el.hidden = key !== 'all' && el !== longest && el.dataset.group !== key;
+    let shown = 0;
+    for (const tile of longest.children) { tile.hidden = key !== 'all' && tile.dataset.group !== key; shown += tile.hidden ? 0 : 1; }
+    longest.hidden = !shown;
+  };
+  pick('all');
+  c.fill(body, h('div', { class: 'switch wide', role: 'group', 'aria-label': 'Show records for' }, buttons), parts);
 }
 
 export function emailCard(c, notify, save) {
