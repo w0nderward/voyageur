@@ -33,8 +33,15 @@ export function overlapScore(a, b) {
   return { ratio: overlap / shorter, startDelta: Math.abs(a.start_utc - b.start_utc) };
 }
 
+// A recording many times longer than another (a watch left running) covers other workouts without
+// being a copy of any of them.
+const differentLengths = (a, b) => {
+  const [short, long] = [a.end_utc - a.start_utc, b.end_utc - b.start_utc].sort((x, y) => x - y);
+  return long > 3 * Math.max(1, short) && long - short > 3600;
+};
+
 export function isSameSession(a, b) {
-  if (!sportsCompatible(a.sport, b.sport)) return false;
+  if (!sportsCompatible(a.sport, b.sport) || differentLengths(a, b)) return false;
   const { ratio, startDelta } = overlapScore(a, b);
   return ratio >= MIN_OVERLAP || startDelta <= MATCH_WINDOW;
 }
@@ -61,7 +68,8 @@ export function createStore(db) {
         (SELECT group_concat(source) FROM activity_sources s WHERE s.activity_id = a.id) AS srcs
       FROM activities a WHERE a.user_id = ? AND a.start_utc < ? AND a.end_utc > ?`),
     insertActivity: db.prepare(`INSERT INTO activities (user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (?,?,?,?,?,?) RETURNING id`),
-    links: db.prepare('SELECT source, data FROM activity_sources WHERE activity_id = ?'),
+    links: db.prepare('SELECT id, source, data FROM activity_sources WHERE activity_id = ?'),
+    moveLink: db.prepare('UPDATE activity_sources SET activity_id = ? WHERE id = ?'),
     updateActivity: db.prepare(`UPDATE activities SET start_utc=?, end_utc=?, local_date=?, local_time=?, sport=?, sport_raw=?, name=?, duration_s=?, distance_m=?,
       elevation_m=?, avg_hr=?, kcal=?, sources=?, auto_sport=?, updated_at=? WHERE id = ?`),
     edits: db.prepare('SELECT edits FROM activities WHERE id = ?'),
@@ -89,7 +97,7 @@ export function createStore(db) {
   function rankLinks(links, priority) {
     const completeness = (d) => FIELDS.reduce((n, f) => n + (d[f] != null ? 1 : 0), 0);
     return links
-      .map((l) => ({ source: l.source, d: JSON.parse(l.data) }))
+      .map((l) => ({ id: l.id, source: l.source, d: JSON.parse(l.data) }))
       .sort((a, b) => (rankOf(priority, a.source) - rankOf(priority, b.source))
         || (completeness(b.d) - completeness(a.d))
         || ((b.d.end_utc - b.d.start_utc) - (a.d.end_utc - a.d.start_utc)));
@@ -148,13 +156,41 @@ export function createStore(db) {
     return { activityId, action };
   }
 
+  // Takes one recording out of an activity. It becomes a removed activity of its own, so syncing does
+  // not bring it back and it can be restored. The rest are matched among themselves again, because the
+  // one taken out may be all that held them together.
+  function removeRecording(userId, activityId, linkId, priority) {
+    const a = q.own.get(activityId, userId);
+    const ranked = a ? rankLinks(q.links.all(activityId), priority) : [];
+    const gone = ranked.find((l) => l.id === linkId);
+    if (!gone || ranked.length < 2) return null;
+    const groups = [];
+    for (const l of ranked.filter((x) => x !== gone)) {
+      const home = groups.find((g) => !(l.source === 'garmin' && g.some((x) => x.source === 'garmin')) && g.some((x) => isSameSession(l.d, x.d)));
+      if (home) home.push(l); else groups.push([l]);
+    }
+    const split = (links, hidden) => {
+      const r = links[0].d;
+      const id = q.insertActivity.get(userId, r.start_utc, r.end_utc, r.local_date, r.sport, now()).id;
+      for (const l of links) q.moveLink.run(id, l.id);
+      recompute(id, priority);
+      q.setHidden.run(hidden, now(), id, userId);
+    };
+    split([gone], 1);
+    for (const g of groups.slice(1)) split(g, a.hidden);
+    recompute(activityId, priority);
+    return { separated: groups.length - 1 };
+  }
+
   return {
+    removeRecording: (userId, activityId, linkId, priority) => tx(db, () => removeRecording(userId, activityId, linkId, priority)),
+
     // One activity with what each source said about it, or null if it is not this user's.
     activity(userId, id) {
       const a = q.own.get(id, userId);
       if (!a) return null;
       const t = q.track.get(id);
-      return { activity: a, track: t ? { points: JSON.parse(t.points), efforts: JSON.parse(t.efforts) } : null, edits: JSON.parse(a.edits || '{}'), sources: q.links.all(id).map((l) => ({ source: l.source, ...JSON.parse(l.data) })) };
+      return { activity: a, track: t ? { points: JSON.parse(t.points), efforts: JSON.parse(t.efforts) } : null, edits: JSON.parse(a.edits || '{}'), sources: q.links.all(id).map((l) => ({ ...JSON.parse(l.data), id: l.id, source: l.source })) };
     },
 
     // A hand-entered activity always starts as its own session; a later sync may attach to it.

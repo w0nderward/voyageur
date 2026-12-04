@@ -534,6 +534,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/segments' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: places.addSegment(s.userId, await readJson(req, 2048)) }); }
     const seg = p.match(/^\/api\/segments\/(\d{1,12})$/);
     if (seg && m === 'DELETE') { places.removeSegment(mutating(req).userId, Number(seg[1])); return send(res, 200, { ok: true }); }
+    const one = p.match(/^\/api\/activities\/(\d{1,12})\/recordings\/(\d{1,12})$/);
+    if (one && m === 'DELETE') {
+      const s = mutating(req);
+      const done = store.removeRecording(s.userId, Number(one[1]), Number(one[2]), priorityOf(s.settings));
+      if (!done) throw new HttpError(404, 'Recording not found');
+      return send(res, 200, done);
+    }
     const am = p.match(/^\/api\/activities\/(\d{1,12})(\/restore)?$/);
     if (am) {
       const id = Number(am[1]);

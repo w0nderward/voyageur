@@ -5,6 +5,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-04
+
+### Added
+- Remove a single recording from an activity that holds several, keeping the others.
+
+### Fixed
+- A recording many times longer than another, such as a watch left running, is no longer merged with it.
+
 ## [0.4.3] - 2026-12-04
 
 ### Added
