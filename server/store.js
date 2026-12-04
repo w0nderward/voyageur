@@ -67,6 +67,10 @@ export function createStore(db) {
     edits: db.prepare('SELECT edits FROM activities WHERE id = ?'),
     own: db.prepare('SELECT * FROM activities WHERE id = ? AND user_id = ?'),
     setEdits: db.prepare('UPDATE activities SET edits = ?, notes = ?, effort = ?, updated_at = ? WHERE id = ?'),
+    setTrack: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)
+      ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at`),
+    track: db.prepare('SELECT points, efforts FROM activity_tracks WHERE activity_id = ?'),
+    dropTracks: db.prepare("DELETE FROM activity_tracks WHERE user_id = ? AND activity_id NOT IN (SELECT activity_id FROM activity_sources WHERE user_id = ? AND source = 'file')"),
     setHidden: db.prepare('UPDATE activities SET hidden = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
     upsertDaily: db.prepare(`INSERT INTO daily_values (user_id, date, metric, source, value, updated_at) VALUES (?,?,?,?,?,?)
       ON CONFLICT(user_id, date, metric, source) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
@@ -145,7 +149,8 @@ export function createStore(db) {
     activity(userId, id) {
       const a = q.own.get(id, userId);
       if (!a) return null;
-      return { activity: a, edits: JSON.parse(a.edits || '{}'), sources: q.links.all(id).map((l) => ({ source: l.source, ...JSON.parse(l.data) })) };
+      const t = q.track.get(id);
+      return { activity: a, track: t ? { points: JSON.parse(t.points), efforts: JSON.parse(t.efforts) } : null, edits: JSON.parse(a.edits || '{}'), sources: q.links.all(id).map((l) => ({ source: l.source, ...JSON.parse(l.data) })) };
     },
 
     // A hand-entered activity always starts as its own session; a later sync may attach to it.
@@ -179,6 +184,15 @@ export function createStore(db) {
     // Removed activities are only hidden, so the next sync does not bring them back and they can be restored.
     setHidden(userId, id, hidden) {
       return q.setHidden.run(hidden ? 1 : 0, now(), id, userId).changes > 0;
+    },
+
+    // An imported file: matched against synced sessions like any other source, then given its track.
+    addFile(userId, { external_id, rec, track }, priority) {
+      return tx(db, () => {
+        const r = upsertActivity(userId, 'file', external_id, rec, priority);
+        q.setTrack.run(r.activityId, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
+        return r;
+      });
     },
 
     ingest(userId, source, priority, { activities = [], daily = [] }) {
@@ -218,6 +232,7 @@ export function createStore(db) {
         q.deleteOrphans.run(userId, userId);
         for (const id of ids) recompute(id, priority);
         q.deleteDailyForSource.run(userId, source);
+        q.dropTracks.run(userId, userId);
       });
     },
   };

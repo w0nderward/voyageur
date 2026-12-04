@@ -15,6 +15,7 @@ import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
 import { createSocial } from './social.js';
+import { parseFileActivity } from './files.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
@@ -85,13 +86,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const q = {
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     saveSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
-    runsBefore: db.prepare(`SELECT local_date, start_utc, sport, duration_s, distance_m FROM activities
-      WHERE user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
-    activitiesRange: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+    runsBefore: db.prepare(`SELECT local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts FROM activities a
+      LEFT JOIN activity_tracks t ON t.activity_id = a.id
+      WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
+    activitiesRange: db.prepare('SELECT a.*, t.efforts FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
-    allActivities: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc'),
+    allActivities: db.prepare('SELECT a.*, t.efforts FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc'),
+    exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     removed: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 1 ORDER BY start_utc DESC LIMIT 200'),
     garminAcct: db.prepare('SELECT status, last_error, last_sync_at, last_full_sync_at, created_at FROM garmin_accounts WHERE user_id = ?'),
@@ -473,6 +476,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }
 
+    if (p === '/api/files/import' && m === 'POST') {
+      const s = mutating(req);
+      const r = store.addFile(s.userId, parseFileActivity(await readJson(req, 256 * 1024)), priorityOf(s.settings));
+      return send(res, 200, { ok: true, activityId: r.activityId, action: r.action });
+    }
+    if (p === '/api/files' && m === 'DELETE') {
+      const s = mutating(req);
+      store.deleteSource(s.userId, 'file', priorityOf(s.settings));
+      audit.log('files.deleted', { user: s.userId, ip });
+      return send(res, 200, { ok: true });
+    }
+
     if (p === '/api/apple' && m === 'DELETE') {
       const s = mutating(req);
       store.deleteSource(s.userId, 'apple', priorityOf(s.settings));
@@ -522,6 +537,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         activities: q.exportActivities.all(s.userId),
         activity_sources: q.exportSources.all(s.userId).map((r) => ({ ...r, data: JSON.parse(r.data) })),
         daily_values: q.exportDaily.all(s.userId),
+        activity_tracks: q.exportTracks.all(s.userId).map((r) => ({ activity_id: r.activity_id, points: JSON.parse(r.points), efforts: JSON.parse(r.efforts) })),
       };
       return send(res, 200, body, { 'Content-Disposition': 'attachment; filename="voyageur-export.json"' });
     }
@@ -554,6 +570,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         signIn: {
           localLogin: cfg.localLogin,
           hasPassword: !!u.has_password,
+          twoStep: auth.mfa.enabled(s.userId),
           oidcEnabled: cfg.oidc.enabled,
           linked: q.identitiesOf.all(s.userId).map((i) => ({ provider: (() => { try { return new URL(i.iss).host; } catch { return i.iss; } })(), email: i.email, linkedAt: i.linked_at })),
         },
@@ -569,6 +586,28 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!limits.garminKey.take(`pw${s.userId}`)) throw new HttpError(429, 'Too many attempts. Try again later.');
       const b = await readJson(req, 2048);
       await auth.changePassword(s.userId, { current: b.current, next: b.next, keepSession: s.idHash, ip });
+      return send(res, 200, { ok: true });
+    }
+    const tf = p.match(/^\/api\/2fa\/(setup|enable|disable)$/);
+    if (tf && m === 'POST') {
+      const s = mutating(req);
+      if (!cfg.localLogin) throw new HttpError(403, 'Password sign-in is turned off on this server');
+      const b = await readJson(req, 2048);
+      if (tf[1] === 'enable') {
+        if (!limits.garminKey.take(`2fa${s.userId}`)) throw new HttpError(429, 'Too many attempts. Try again later.');
+        const codes = auth.mfa.confirm(s.userId, b.code);
+        if (!codes) throw new HttpError(400, 'That code is not right. Check the time on your phone and try the newest code.');
+        auth.signOutOthers(s.userId, s.idHash);
+        audit.log('mfa.enabled', { user: s.userId, ip });
+        return send(res, 200, { recoveryCodes: codes });
+      }
+      await auth.confirmPassword(s.userId, b.password, ip);
+      if (tf[1] === 'setup') {
+        if (auth.mfa.enabled(s.userId)) throw new HttpError(400, 'Two-step sign-in is already on');
+        return send(res, 200, auth.mfa.begin(s.userId));
+      }
+      auth.mfa.disable(s.userId);
+      audit.log('mfa.disabled', { user: s.userId, ip });
       return send(res, 200, { ok: true });
     }
     if (p === '/api/identity' && m === 'DELETE') {

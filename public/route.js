@@ -1,0 +1,72 @@
+// Route line, charts and splits for an activity with an imported file. No map service is contacted.
+const NS = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); el.append(...kids); return el; };
+const pad = (n) => String(n).padStart(2, '0');
+const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+const LABEL = { '5k': '5K', '10k': '10K', half: 'Half marathon', marathon: 'Marathon' };
+
+function line(coords, { width, height, cls, label, stretch = true }) {
+  const d = coords.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('');
+  const el = svg('svg', { viewBox: `0 0 ${width} ${height}`, class: cls, role: 'img', 'aria-label': label }, svg('path', { d }));
+  if (stretch) el.setAttribute('preserveAspectRatio', 'none');
+  return el;
+}
+
+function routeShape(points) {
+  const geo = points.filter((p) => p[1] != null && p[2] != null);
+  if (geo.length < 2) return null;
+  const k = Math.cos((geo[0][1] * Math.PI) / 180);
+  const xy = geo.map((p) => [p[2] * k, -p[1]]);
+  const xs = xy.map((p) => p[0]);
+  const ys = xy.map((p) => p[1]);
+  const [x0, y0] = [Math.min(...xs), Math.min(...ys)];
+  const size = Math.max(Math.max(...xs) - x0, Math.max(...ys) - y0) || 1;
+  const w = ((Math.max(...xs) - x0) / size) * 300;
+  const h = ((Math.max(...ys) - y0) / size) * 300;
+  const at = ([x, y]) => [((x - x0) / size) * 300 + 8, ((y - y0) / size) * 300 + 8];
+  const el = line(xy.map(at), { width: w + 16, height: h + 16, cls: 'route', label: 'Route', stretch: false });
+  for (const [p, cls] of [[xy[0], 'start'], [xy[xy.length - 1], 'finish']]) { const [cx, cy] = at(p); el.append(svg('circle', { cx, cy, r: 5, class: cls })); }
+  return el;
+}
+
+function profile(points, column, label) {
+  const have = points.filter((p) => p[column] != null);
+  if (have.length < 2) return null;
+  const vs = have.map((p) => p[column]);
+  const [lo, hi] = [Math.min(...vs), Math.max(...vs)];
+  const total = have[have.length - 1][3] || 1;
+  return line(have.map((p) => [(p[3] / total) * 600, 86 - ((p[column] - lo) / (hi - lo || 1)) * 80]), { width: 600, height: 90, cls: 'spark', label });
+}
+
+export function splits(points, unit) {
+  const out = [];
+  let from = 0;
+  let mark = unit;
+  for (let i = 1; i < points.length; i++) {
+    while (points[i][3] >= mark) {
+      const [a, b] = [points[i - 1], points[i]];
+      const t = a[0] + ((mark - a[3]) / (b[3] - a[3] || 1)) * (b[0] - a[0]);
+      out.push(t - from);
+      from = t;
+      mark += unit;
+    }
+  }
+  return out;
+}
+
+export function trackCards(c, track) {
+  const { h } = c;
+  const unit = c.mi() ? 1609.344 : 1000;
+  const shape = routeShape(track.points);
+  const elevation = profile(track.points, 4, 'Elevation along the route');
+  const heart = profile(track.points, 5, 'Heart rate along the route');
+  const each = splits(track.points, unit);
+  const efforts = Object.entries(track.efforts);
+  const card = (title, ...kids) => h('div', { class: 'card stack' }, h('h2', {}, title), kids);
+  return h('div', { class: 'stack' },
+    shape ? card('Route', shape, h('p', { class: 'muted small' }, 'Drawn on your server without a background map. Friends never see it.')) : null,
+    elevation ? card('Elevation', elevation) : null,
+    heart ? card('Heart rate', heart) : null,
+    efforts.length ? card('Best efforts', h('table', { class: 'list' }, h('tbody', {}, efforts.map(([k, v]) => h('tr', {}, h('td', {}, LABEL[k]), h('td', { class: 'r' }, clock(v))))))) : null,
+    each.length ? card('Splits', h('table', { class: 'list' }, h('tbody', {}, each.map((s, i) => h('tr', {}, h('td', {}, `${c.mi() ? 'Mile' : 'Km'} ${i + 1}`), h('td', { class: 'r' }, clock(s))))))) : null);
+}

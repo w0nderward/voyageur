@@ -47,19 +47,22 @@ export function distanceBySport(activities) {
 // First and fastest run of each race distance in the year. Only whole activities are known, so a
 // longer run counts at its average pace and is marked as estimated.
 export function raceMilestones(activities, earlier = []) {
-  const covering = (list, meters) => list
+  const covering = (list, meters, key) => list
     .filter((a) => a.sport === 'run' && a.distance_m >= meters * 0.99 && a.duration_s > 0
       && a.duration_s / (a.distance_m / 1000) >= FASTEST_PLAUSIBLE)
     .sort((a, b) => a.start_utc - b.start_utc)
     .map((a) => {
+      // An imported file gives the real fastest stretch, unless the figures were corrected by hand.
+      const exact = !/"(distance_m|duration_s)"/.test(a.edits || '') ? JSON.parse(a.efforts || '{}')[key] : undefined;
+      if (exact) return { date: a.local_date, distance_m: a.distance_m, estimated: false, time_s: exact };
       const estimated = a.distance_m > meters * RACE_EXACT;
       return { date: a.local_date, distance_m: a.distance_m, estimated, time_s: Math.round(estimated ? a.duration_s * (meters / a.distance_m) : a.duration_s) };
     });
   const quickest = (list) => list.reduce((best, x) => (x.time_s < best.time_s ? x : best));
   return RACE_DISTANCES.flatMap(({ key, label, meters }) => {
-    const runs = covering(activities, meters);
+    const runs = covering(activities, meters, key);
     if (!runs.length) return [];
-    const before = covering(earlier, meters);
+    const before = covering(earlier, meters, key);
     const fastest = quickest(runs);
     return [{
       key, label, count: runs.length,

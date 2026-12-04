@@ -112,6 +112,12 @@ const commands = {
     console.log(`Password set for ${u.email || u.name}. They were signed out everywhere.${flag('temp') ? ' They must choose a new one at next sign-in.' : ''}`);
   },
 
+  'disable-2fa'([ref]) {
+    const u = findUser(ref);
+    auth.mfa.disable(u.id);
+    logCli('admin.disable_2fa', u.id, u.email);
+    console.log(`Two-step sign-in is off for ${u.email || u.name}. Their password still works.`);
+  },
   'make-admin'([ref]) {
     const u = findUser(ref);
     db.prepare('UPDATE users SET admin_local = 1 WHERE id = ?').run(u.id);

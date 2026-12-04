@@ -8,6 +8,10 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.3.0] - 2026-12-04
 
 ### Added
+- Import GPX, TCX and FIT files or a Strava export ZIP: route line, elevation, heart rate, splits and
+  exact best efforts. Files are read on your device, and no map service is contacted.
+- Two-step sign-in (authenticator codes and recovery codes) for password accounts.
+  An admin can turn it off from the server with `voyageur disable-2fa EMAIL`.
 - Friends: kudos and comments on shared workouts, and monthly challenges that people choose to join.
 - Progress: goals with an on-pace check, a race planner with countdown, training load and recovery trends.
 - Records: all-time bests at race distances, longest efforts, and achievements.

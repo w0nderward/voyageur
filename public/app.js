@@ -2,6 +2,7 @@
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard } from './progress.js';
 import { viewChallenges } from './social.js';
+import { readActivityFiles } from './tracks.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -83,11 +84,13 @@ const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
 const fmtWhen = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 function sourceBadge(sources) {
   const all = String(sources || '').split(',').filter(Boolean);
-  const list = all.length > 1 ? all.filter((x) => x !== 'manual') : all;
+  const synced = all.filter((x) => x === 'garmin' || x === 'apple');
+  const list = synced.length ? synced : all;
   if (list.includes('garmin') && list.includes('apple')) return h('span', { class: 'badge both', title: 'Recorded by both, counted once' }, 'Garmin + Apple');
   if (list[0] === 'garmin') return h('span', { class: 'badge garmin' }, 'Garmin');
   if (list[0] === 'apple') return h('span', { class: 'badge apple' }, 'Apple');
   if (list[0] === 'manual') return h('span', { class: 'badge' }, 'Manual');
+  if (list[0] === 'file') return h('span', { class: 'badge' }, 'File');
   return null;
 }
 function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) => x } = {}) {
@@ -420,16 +423,18 @@ const activityContext = () => ({
 async function viewSync() {
   const garminCard = h('div', { class: 'card stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const appleCard = h('div', { class: 'card stack' });
+  const filesCard = h('div', { class: 'card stack' });
   const shortcutCard = h('div', { class: 'card stack' });
   const logCard = h('div', { class: 'card' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
-    h('div', { class: 'grid cols-2' }, garminCard, appleCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, logCard)));
+    h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, logCard)));
 
   let src;
   try { src = await api('/api/sources'); } catch (e) { return showError(garminCard, e); }
   renderGarmin(garminCard, src);
   renderApple(appleCard, src);
+  renderFiles(filesCard, src);
   renderShortcut(shortcutCard);
   fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
     h('td', {}, h('span', { class: `badge ${l.source}` }, l.source === 'garmin' ? 'Garmin' : 'Apple')),
@@ -559,6 +564,43 @@ function renderApple(card, src) {
   );
 }
 
+function renderFiles(card, src) {
+  const input = h('input', { type: 'file', multiple: true, accept: '.gpx,.tcx,.fit,.gz,.zip', 'aria-label': 'Activity files' });
+  const msg = h('div', { role: 'status' });
+  const button = h('button', { class: 'primary', onclick: async () => {
+    if (!input.files.length) return fill(msg, h('div', { class: 'notice err' }, 'Choose one or more files first.'));
+    button.disabled = true;
+    state.importing = true;
+    const n = { created: 0, merged: 0, updated: 0 };
+    const failed = [];
+    try {
+      for await (const r of readActivityFiles([...input.files])) {
+        if (r.error) { failed.push(`${r.name}: ${r.error}`); continue; }
+        try {
+          let res;
+          try { res = await api('/api/files/import', { method: 'POST', body: r.activity }); } catch (e) {
+            if (!/Too many requests/.test(e.message)) throw e;
+            await new Promise((ok) => setTimeout(ok, 61_000));
+            res = await api('/api/files/import', { method: 'POST', body: r.activity });
+          }
+          n[res.action] += 1;
+        } catch (e) { failed.push(`${r.name}: ${e.message}`); }
+        fill(msg, h('p', { class: 'muted small' }, `Imported ${n.created + n.merged + n.updated} so far. Keep this screen open.`));
+      }
+      fill(msg, h('div', { class: 'notice' }, `${n.created} new, ${n.merged} matched an existing activity, ${n.updated} updated.`),
+        failed.length ? h('details', {}, h('summary', { class: 'small' }, `${failed.length} could not be read`), h('ul', { class: 'small' }, failed.slice(0, 50).map((f) => h('li', {}, f)))) : null);
+    } finally { state.importing = false; button.disabled = false; }
+  } }, 'Import files');
+  fill(card, h('h2', {}, 'Activity files'),
+    h('p', { class: 'small' }, 'Add GPX, TCX or FIT files, or a Strava export ZIP. You get routes, splits and exact best efforts. A workout you already have is matched, not duplicated.'),
+    input, h('div', { class: 'row' }, button), msg,
+    src.activityRecords.file ? h('details', {}, h('summary', { class: 'small muted' }, `Remove imported files (${src.activityRecords.file})`),
+      h('button', { class: 'danger', onclick: async () => {
+        if (!confirm('Delete everything that came from imported files, including routes? Synced data stays.')) return;
+        try { await api('/api/files', { method: 'DELETE' }); viewSync(); } catch (e) { showError(msg, e); }
+      } }, 'Delete imported files')) : null);
+}
+
 async function renderShortcut(card) {
   const msg = h('div');
   const label = h('input', { type: 'text', placeholder: 'Name, e.g. “Jane’s iPhone”', maxlength: 60 });
@@ -593,6 +635,31 @@ function passwordInput(id, label, auto) {
   return { input, field: h('label', { class: 'field', for: id }, h('span', {}, label), input) };
 }
 
+function twoStep(on, msg) {
+  const area = h('div', { class: 'stack' });
+  const pw = passwordInput('twostep-pw', 'Your password', 'current-password');
+  const call = async (path, body, then) => { try { then(await api(`/api/2fa/${path}`, { method: 'POST', body })); } catch (e) { showError(msg, e); } };
+  const confirmStep = (r) => {
+    const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8, required: true, 'aria-label': '6-digit code' });
+    fill(area,
+      h('p', { class: 'small' }, 'On this iPhone, ', h('a', { href: r.uri }, 'add it to Passwords'), '. In another authenticator app, enter this key:'),
+      h('div', { class: 'secret' }, r.secret),
+      h('form', { class: 'row', onsubmit: (e) => {
+        e.preventDefault();
+        call('enable', { code: code.value }, (done) => fill(area, h('div', { class: 'notice' }, 'Two-step sign-in is on. Save these recovery codes now: each works once, and they are not shown again.'),
+          h('div', { class: 'secret' }, done.recoveryCodes.map((c) => h('div', {}, c))), h('button', { onclick: viewProfile }, 'I saved them')));
+      } }, code, h('button', { class: 'primary', type: 'submit' }, 'Turn on')));
+  };
+  fill(area, h('form', { class: 'stack', onsubmit: (e) => {
+    e.preventDefault();
+    if (on) call('disable', { password: pw.input.value }, () => viewProfile());
+    else call('setup', { password: pw.input.value }, confirmStep);
+  } }, pw.field, h('button', { type: 'submit', class: on ? 'danger' : 'primary' }, on ? 'Turn off two-step sign-in' : 'Continue')));
+  return h('div', { class: 'stack' },
+    h('div', { class: 'row' }, h('strong', {}, 'Two-step sign-in'), h('span', { class: `badge ${on ? 'ok' : ''}` }, on ? 'On' : 'Off')),
+    h('details', {}, h('summary', { class: 'small' }, on ? 'Turn off' : 'Set up'), area));
+}
+
 // Ways to sign in: a password, and a link to Authentik that can be added or removed later.
 function signInCard(p) {
   const si = p.signIn;
@@ -620,6 +687,8 @@ function signInCard(p) {
         h('p', { class: 'muted small' }, 'At least 12 characters. A few random words in a row is easy to remember and hard to guess.'),
         h('button', { class: 'primary', type: 'submit' }, 'Save password')))));
   }
+
+  if (si.localLogin && si.hasPassword) parts.push(twoStep(si.twoStep, msg));
 
   if (si.oidcEnabled) {
     const linked = si.linked[0];
@@ -688,7 +757,7 @@ async function viewProfile() {
     'login.failed': 'Failed sign-in attempt', 'password.changed': 'Changed password', 'password.set': 'Set a password', 'password.failed': 'Wrong current password',
     'friend.added': 'Added a friend', 'friend.removed': 'Removed a friend', 'friend.requested': 'Sent a friend request', 'friend.handle': 'Changed personal link',
     'invite.created': 'Created an invite link', 'invite.emailed': 'Emailed an invitation', 'invite.revoked': 'Cancelled an invitation',
-    'identity.linked': 'Linked Authentik', 'identity.unlinked': 'Unlinked Authentik', 'account.created': 'Account created',
+    'mfa.enabled': 'Turned on two-step sign-in', 'mfa.disabled': 'Turned off two-step sign-in', 'files.deleted': 'Deleted imported files', 'identity.linked': 'Linked Authentik', 'identity.unlinked': 'Unlinked Authentik', 'account.created': 'Account created',
   }[a] || a.replace(/^admin\./, 'Admin: ').replace(/_/g, ' '));
 
   fill(wrap,
@@ -1019,6 +1088,8 @@ async function viewLogin() {
   const email = h('input', { type: 'email', id: 'login-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
   const pw = h('input', { type: 'password', id: 'login-password', autocomplete: 'current-password', required: true });
   const submit = h('button', { class: 'primary', type: 'submit' }, 'Sign in');
+  const code = h('input', { type: 'text', id: 'login-code', inputmode: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' });
+  const codeField = h('label', { class: 'field', for: 'login-code', hidden: true }, h('span', {}, 'Code from your authenticator app, or a recovery code'), code);
   const form = methods.local ? h('form', { class: 'stack', onsubmit: async (e) => {
     e.preventDefault();
     submit.disabled = true;
@@ -1027,20 +1098,26 @@ async function viewLogin() {
       const res = await fetch('/auth/local', {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ email: email.value, password: pw.value }),
+        body: JSON.stringify({ email: email.value, password: pw.value, code: code.value || undefined }),
       });
       const data = await res.json().catch(() => ({}));
+      if (data.mfa) {
+        const first = codeField.hidden;
+        codeField.hidden = false;
+        code.value = '';
+        code.focus();
+        if (first) return;
+      }
       if (!res.ok) throw new Error(data.error || `Sign-in failed (${res.status})`);
       location.assign('/');
     } catch (x) {
       showError(err, x);
-      pw.value = '';
-      pw.focus();
+      if (codeField.hidden) { pw.value = ''; pw.focus(); }
     } finally { submit.disabled = false; }
   } },
   h('label', { class: 'field', for: 'login-email' }, h('span', {}, 'Email'), email),
   h('label', { class: 'field', for: 'login-password' }, h('span', {}, 'Password'), pw),
-  err, submit) : null;
+  codeField, err, submit) : null;
   const sso = methods.oidc ? h('a', { class: methods.local ? 'btn' : 'btn primary', href: '/auth/login' }, 'Sign in with Authentik') : null;
   $app.replaceChildren(h('main', { class: 'login-page' },
     h('div', { class: 'login-card' },

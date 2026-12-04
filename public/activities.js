@@ -1,4 +1,5 @@
 import { reactionBar } from './social.js';
+import { trackCards } from './route.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -129,13 +130,14 @@ export async function viewActivity(c, id) {
     a.effort ? ['Effort', `${a.effort} of 10`] : null,
   ].filter(Boolean);
   const act = async (method, path) => { try { await c.api(path, { method }); c.render(); } catch (e) { c.showError(msg, e); } };
-  const SOURCE = { garmin: 'Garmin', apple: 'Apple Health', manual: 'Added by hand' };
+  const SOURCE = { garmin: 'Garmin', apple: 'Apple Health', manual: 'Added by hand', file: 'Imported file' };
   c.fill(body,
     h('div', {}, h('h1', {}, a.name || c.sports[a.sport] || a.sport),
       h('p', { class: 'muted' }, `${c.sports[a.sport] || a.sport} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources))),
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     h('div', { class: 'grid tiles' }, stats.map(tile)),
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
+    d.track ? trackCards(c, d.track) : null,
     given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),
       activityForm(c, a, { adding: false }),
@@ -145,7 +147,7 @@ export async function viewActivity(c, id) {
         h('td', {}, SOURCE[s.source] || s.source),
         h('td', { class: 'r' }, s.distance_m ? c.fmtDist(s.distance_m, 2) : '—'),
         h('td', { class: 'r' }, s.duration_s ? clock(s.duration_s) : '—'))))),
-      h('p', { class: 'muted small' }, 'Splits, heart rate over time and routes are not stored yet.')),
+      d.track ? null : h('p', { class: 'muted small' }, 'Import this workout’s GPX, TCX or FIT file on the Sync page to see its route, splits and exact best efforts.')),
     msg,
     a.hidden ? null : h('p', {}, h('button', { class: 'danger', onclick: () => {
       if (confirm('Remove this activity from your totals? You can restore it from the Activities page.')) act('DELETE', `/api/activities/${a.id}`);

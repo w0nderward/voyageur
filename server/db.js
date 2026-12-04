@@ -213,6 +213,24 @@ const MIGRATIONS = [
     PRIMARY KEY (challenge_id, user_id)
   ) WITHOUT ROWID;
   `,
+  // v7: two-step sign-in for password accounts.
+  `
+  ALTER TABLE users ADD COLUMN totp_secret TEXT;
+  ALTER TABLE users ADD COLUMN totp_pending TEXT;
+  ALTER TABLE users ADD COLUMN totp_step INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN recovery TEXT;
+  `,
+  // v8: routes and exact best efforts from imported activity files.
+  `
+  CREATE TABLE activity_tracks (
+    activity_id INTEGER PRIMARY KEY REFERENCES activities(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    points TEXT NOT NULL,
+    efforts TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX activity_tracks_user ON activity_tracks(user_id);
+  `,
 ];
 
 export function openDb(dataDir) {
