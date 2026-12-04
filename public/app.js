@@ -372,7 +372,9 @@ function sportsCard(bySport) {
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const reload = () => viewDashboard();
-  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
+  const now = state.year === new Date().getFullYear();
+  const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
   let d;
   try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return showError(body, e); }
 
@@ -398,8 +400,9 @@ async function viewDashboard() {
 
   fill(body,
     d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+      h('span', { style: 'font-size:2rem' }, '🎬'),
       h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-      h('span', { class: 'play' }, 'Play')) : null,
+      h('span', { class: 'play' }, 'Play ▶')) : null,
     totalsPanel(c, isCurrentYear ? d.year : `All of ${d.year}`, [
       ['Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)],
       ['Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))],
@@ -445,7 +448,7 @@ async function viewActivities() {
   const more = h('button', { onclick: () => load(false) }, 'Show more');
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
-  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Activities'), h('div', { class: 'row' }, sportSel, yearPicker(() => load(true)), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add'))), activityTabs(activityContext(), '/activities'), list, removed));
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(activityContext(), '/activities'), h('div', { class: 'row filters' }, sportSel, yearPicker(() => load(true))), list, removed));
   removedList(activityContext(), removed);
 
   async function load(reset) {
@@ -976,7 +979,7 @@ async function adminOverview(body) {
       tile('Activities', c.activities.toLocaleString(), `${c.merged.toLocaleString()} merged from both sources`),
       tile('Daily values', c.daily_values.toLocaleString(), `${c.source_records.toLocaleString()} source records`),
       tile('Database', fmtBytes(o.dbBytes), o.disk ? `${fmtBytes(o.disk.free)} disk free` : null),
-      tile('Last backup', o.lastBackupAt ? fmtAgo(o.lastBackupAt) : 'Never', backupAge === null || backupAge > 48 ? 'Make one under Jobs & backups' : `${fmtDay(o.lastBackupAt)} · ${o.backups.length} kept`)),
+      tile('Last backup', o.lastBackupAt ? fmtAgo(o.lastBackupAt) : 'Never', backupAge === null || backupAge > 48 ? '⚠ Make one under Jobs & backups' : `${fmtDay(o.lastBackupAt)} · ${o.backups.length} kept`)),
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Garmin'),
         h('p', {}, `${(gs.ok || 0) + (gs.syncing || 0) + (gs.new || 0)} healthy · ${gs.error || 0} with errors · ${gs.auth_error || 0} with a rejected key`),

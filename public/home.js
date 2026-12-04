@@ -19,8 +19,11 @@ function ring(h, share, middle, { tone = '', large = false, label } = {}) {
   const svg = el('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' });
   const length = 2 * Math.PI * 27;
   const part = Math.min(1, Math.max(0, share || 0));
-  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27 }));
-  if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * length).toFixed(1)} ${length.toFixed(1)}`, transform: 'rotate(-90 32 32)' }));
+  // The large gauge is open at the bottom; the small ones are full circles.
+  const sweep = large ? length * 0.75 : length;
+  const turn = `rotate(${large ? 135 : -90} 32 32)`;
+  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: turn, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
+  if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
   return h('div', { class: `ring ${large ? 'large' : ''} ${tone}`, role: 'img', 'aria-label': label || `${Math.round(part * 100)} percent` }, svg, h('span', {}, middle));
 }
 
@@ -50,8 +53,12 @@ function week(c, track) {
   if (usualWeek === 0) verdict = 'After a few weeks of history, this compares each week with your usual one.';
   else if (thisWeek >= usualWeek) verdict = 'On track: you have matched your usual week.';
   else { const n = Math.ceil(usualWeek - thisWeek); verdict = `${n} more session${n === 1 ? '' : 's'} to reach your usual week.`; }
-  return h('div', { class: 'card dash-today' }, ring(h, usualWeek ? thisWeek / usualWeek : 0, String(thisWeek), { large: true, label: `${thisWeek} sessions this week, usual ${usual}` }),
-    h('div', { class: 'grow' }, h('div', { class: 'dash-label' }, 'This week'), h('div', { class: 'dash-big' }, plural(thisWeek, 'session')), h('div', { class: 'small muted' }, `Your usual week is ${usual}.`), h('p', { class: 'small' }, verdict)));
+  const days = track.days || [];
+  const name = (i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'long' }); // 1 January 2024 was a Monday
+  return h('div', { class: 'card week-card stack' },
+    h('div', { class: 'dash-head' }, h('h2', {}, 'This week'), h('strong', {}, plural(thisWeek, 'session'))),
+    days.length ? c.barChart(days.map((s) => Math.round(s / 60)), { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], height: 110, y: 'Training time (minutes)', x: 'Day of week', describe: (i) => `${name(i)}: ${Math.round(days[i] / 60)} min` }) : null,
+    h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`));
 }
 
 const goalCard = (h, left, title, value, lines, extra) => h('div', { class: 'card dash-goal' }, left,
@@ -72,7 +79,7 @@ function streak(c, s, o, reload) {
   const today = s.offToday ? `${KIND[s.offToday]} day` : s.today == null ? 'Nothing for today yet' : done ? `Done: ${o.fmt(s.today)}` : `${o.fmt(s.goal - s.today)} to go`;
   const recent = s.days.slice(-7);
   return goalCard(h, ring(h, (s.today || 0) / s.goal, done ? '✓' : `${Math.floor(Math.min(1, (s.today || 0) / s.goal) * 100)}%`, { tone: done ? 'done' : '' }),
-    o.title, `${s.current}-day streak`, [today, `Best ${plural(s.best, 'day')} · goal ${o.goalText(s.goal)}`, s.waiting ? 'Sync to bring in yesterday.' : null],
+    o.title, `🔥 ${plural(s.current, 'day')}`, [today, `Best ${plural(s.best, 'day')} · goal ${o.goalText(s.goal)}`, s.waiting ? 'Sync to bring in yesterday.' : null],
     [h('div', { class: 'dots7', role: 'img', 'aria-label': `Goal reached on ${recent.filter((d) => d.value >= s.goal).length} of the last 7 days` },
       recent.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` },
         new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })))),
@@ -89,11 +96,11 @@ function goals(c, d, reload) {
     streak(c, d.steps, { title: 'Steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload),
     streak(c, d.sleep, { title: 'Sleep', fmt: hm, goalText: hm }, reload),
     !w.goal ? null : goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${w.thisWeek}/${w.goal}`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
-      'Weekly workouts', `${w.current}-week streak`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]),
+      'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]),
     d.goals.map((g) => goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${Math.floor(Math.min(1, g.done / g.target) * 100)}%`, { tone: g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low' }),
       `${g.sport ? c.sports[g.sport] : 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`, amount(g.metric, g.done),
       [`of ${amount(g.metric, g.target)}`, `${g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(g.metric, g.expected - g.done)} behind pace`} · ${plural(g.daysLeft, 'day')} left`])),
-    !d.weight.goal ? null : goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, c.mi() ? 'lb' : 'kg')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
+    !d.weight.goal ? null : goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
       [d.weight.reached ? 'You are at your goal' : d.weight.latest ? `${kg(Math.abs(d.weight.goal - d.weight.latest))} to your goal of ${kg(d.weight.goal)}` : `Goal ${kg(d.weight.goal)}`,
         d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]),
   ].flat().filter(Boolean);

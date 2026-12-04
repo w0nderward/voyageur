@@ -17,9 +17,9 @@ export function reactionBar(c, activityId, start, { own = false } = {}) {
     const input = h('input', { type: 'text', maxlength: 500, placeholder: own ? 'Reply' : 'Say something', 'aria-label': 'Comment' });
     c.fill(box,
       h('div', { class: 'row' },
-        own ? h('span', {}, r.kudos ? `Kudos from ${r.from.join(', ')}` : 'No kudos yet')
-          : h('button', { class: `chip${r.mine ? ' on' : ''}`, 'aria-pressed': String(r.mine), onclick: () => act(r.mine ? 'DELETE' : 'POST', `/api/activities/${activityId}/kudos`) }, r.kudos ? `Kudos · ${r.kudos}` : 'Kudos'),
-        own ? null : h('button', { class: 'chip', onclick: () => { open = !open; draw(r); } }, r.comments.length ? `Comments · ${r.comments.length}` : 'Comment')),
+        own ? h('span', {}, r.kudos ? `👏 ${r.from.join(', ')}` : 'No kudos yet')
+          : h('button', { class: `chip${r.mine ? ' on' : ''}`, 'aria-pressed': String(r.mine), onclick: () => act(r.mine ? 'DELETE' : 'POST', `/api/activities/${activityId}/kudos`) }, `👏 ${r.kudos || 'Kudos'}`),
+        own ? null : h('button', { class: 'chip', onclick: () => { open = !open; draw(r); } }, `💬 ${r.comments.length || 'Comment'}`)),
       open ? [r.comments.map((x) => h('div', { class: 'comment' }, h('span', { class: 'grow' }, h('strong', {}, x.mine ? 'You' : x.name), ` ${x.text}`),
         x.mine || own ? h('button', { class: 'quiet', 'aria-label': 'Delete comment', onclick: () => act('DELETE', `/api/comments/${x.id}`) }, '✕') : null)),
       h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) act('POST', `/api/activities/${activityId}/comments`, { text: input.value }); } }, h('span', { class: 'grow' }, input), h('button', { type: 'submit' }, 'Send'))] : null,
