@@ -3,6 +3,7 @@ import { framed, tidy } from './axes.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
+import { viewFeed, ownCards } from './feed.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
@@ -208,12 +209,12 @@ const ICONS = {
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/friends', '/sync'];
+const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/friends', '/friends/people', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = state.route === '/challenges' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : ['/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/activities' : state.route;
+  const here = state.route === '/challenges' || state.route === '/friends/people' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : ['/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/activities' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -440,19 +441,34 @@ async function viewDashboard() {
   );
 }
 
+// How your own activities are listed, remembered on this device.
+let chosenView = null;
+function activityView() {
+  if (!chosenView) { try { chosenView = localStorage.getItem('vy-activity-view'); } catch { /* private mode */ } }
+  return chosenView === 'compact' ? 'compact' : 'standard';
+}
+function setActivityView(view) {
+  chosenView = view;
+  try { localStorage.setItem('vy-activity-view', view); } catch { /* private mode */ }
+}
+
 async function viewActivities() {
   const removed = h('div', { class: 'removed' });
   const list = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   let offset = 0;
   const tbody = h('tbody');
   const more = h('button', { onclick: () => load(false) }, 'Show more');
+  const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['standard', 'Standard'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { setActivityView(key); load(true); } }, label)));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(activityContext(), '/activities'), h('div', { class: 'row filters' }, sportSel, yearPicker(() => load(true))), list, removed));
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(activityContext(), '/activities'), h('div', { class: 'row filters' }, sportSel, yearPicker(() => load(true)), h('span', { class: 'spacer' }), views), list, removed));
   removedList(activityContext(), removed);
 
   async function load(reset) {
     if (reset) { offset = 0; tbody.replaceChildren(); }
+    const view = activityView();
+    for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    if (view === 'standard') return list.replaceChildren(ownCards(activityContext(), { year: state.year, sport: state.sport }));
     let r;
     try { r = await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     offset += r.items.length;
@@ -476,7 +492,7 @@ async function viewActivities() {
 }
 
 const activityContext = () => ({
-  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
+  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
 });
 
@@ -1285,7 +1301,8 @@ function render() {
   if (!state.me) return isInviteRoute(state.route) ? showInvite() : viewLogin();
   if (state.me.user.mustChangePassword) return viewMustChange();
   if (isInviteRoute(state.route)) return showInvite();
-  if (state.route === '/friends') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, fmtDate, sportLabel: (s) => SPORT_LABEL[s] || 'Other', nav });
+  if (state.route === '/friends') return viewFeed(activityContext());
+  if (state.route === '/friends/people') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav });
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/challenges') return viewChallenges(activityContext());
@@ -1314,7 +1331,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/progress', '/records', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/progress', '/records', '/activities', '/calendar', '/friends', '/friends/people'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 

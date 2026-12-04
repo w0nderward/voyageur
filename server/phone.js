@@ -1,4 +1,5 @@
 // Evening streak reminders, a private calendar feed, and a read-only feed for a home screen widget.
+import { INDOOR_SQL } from './wrapped.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError } from './security.js';
 import { now } from './db.js';
@@ -32,14 +33,34 @@ export function reminderText(settings, steps, weekly, today) {
 
 const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
 
+// A race and the sessions still ahead in its plan, as all-day events.
+export function planEvents(userId, race, plan, today) {
+  const days = (plan?.weeks || []).flatMap((w) => w.days).filter((d) => d.date >= today && d.type !== 'rest' && d.type !== 'race');
+  return [{ id: `race-${userId}-${race.date}-${race.distance_m}`, from: race.date, to: race.date, title: `Race: ${race.name}`, text: plan?.weeks.at(-1).days.find((d) => d.type === 'race')?.detail },
+    ...days.map((d) => ({ id: `run-${userId}-${race.date}-${race.distance_m}-${d.date}`, from: d.date, to: d.date, title: `${d.title} (${race.name})`, text: d.detail }))];
+}
+
+// Calendar files keep lines short: a long one continues on the next, after a space.
+function fold(line) {
+  const parts = [''];
+  let size = 0;
+  for (const ch of line) {
+    const n = Buffer.byteLength(ch);
+    if (size + n > 73) { parts.push(''); size = 0; }
+    parts[parts.length - 1] += ch;
+    size += n;
+  }
+  return parts.join('\r\n ');
+}
+
 export function calendarFeed(events, stamp) {
   const day = (d) => d.replaceAll('-', '');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Voyageur//EN', 'X-WR-CALNAME:Voyageur'];
   for (const e of events) {
-    lines.push('BEGIN:VEVENT', `UID:${e.id}@voyageur`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day(e.from)}`, `DTEND;VALUE=DATE:${day(iso(dayNum(e.to) + 1))}`, `SUMMARY:${esc(e.title)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT');
+    lines.push('BEGIN:VEVENT', `UID:${e.id}@voyageur`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day(e.from)}`, `DTEND;VALUE=DATE:${day(iso(dayNum(e.to) + 1))}`, `SUMMARY:${esc(e.title)}`, ...(e.text ? [`DESCRIPTION:${esc(e.text)}`] : []), 'TRANSP:TRANSPARENT', 'END:VEVENT');
   }
   lines.push('END:VCALENDAR');
-  return `${lines.join('\r\n')}\r\n`;
+  return `${lines.map(fold).join('\r\n')}\r\n`;
 }
 
 export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl = fetch }) {
@@ -51,7 +72,7 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
       ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`),
     delSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?'),
     dropSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ?'),
-    activities: db.prepare('SELECT id, local_date, sport, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc'),
+    activities: db.prepare(`SELECT a.id, a.local_date, a.sport, a.duration_s, a.distance_m, a.sources, ${INDOOR_SQL} FROM activities a WHERE a.user_id = ? AND a.hidden = 0 ORDER BY a.start_utc`),
     setFeed: db.prepare('INSERT INTO feed_tokens (user_id, kind, token_hash, created_at) VALUES (?,?,?,?) ON CONFLICT(user_id, kind) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at'),
     delFeed: db.prepare('DELETE FROM feed_tokens WHERE user_id = ? AND kind = ?'),
     feeds: db.prepare('SELECT kind, created_at FROM feed_tokens WHERE user_id = ?'),
@@ -154,14 +175,9 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
       const today = iso(Math.floor(at / 86400));
       const activities = q.activities.all(u.id);
       const events = [];
-      (s.races || []).forEach((r, i) => {
-        events.push({ id: `race-${u.id}-${i}-${r.date}`, from: r.date, to: r.date, title: `Race: ${r.name}` });
-        for (const w of trainingPlan(r, activities, today)?.weeks || []) {
-          if (w.phase === 'race' || dayNum(w.start) + 6 < dayNum(today)) continue;
-          const day = iso(dayNum(w.start) + 5);
-          const unit = s.units === 'mi' ? 1609.344 : 1000;
-          events.push({ id: `long-${u.id}-${i}-${w.start}`, from: day, to: day, title: `Long run ${Math.round(w.long_m / unit)} ${s.units === 'mi' ? 'mi' : 'km'} (${r.name})` });
-        }
+      (s.races || []).forEach((r) => {
+        const plan = trainingPlan(r, activities, today, { units: s.units });
+        events.push(...planEvents(u.id, r, plan, today));
       });
       // Only the kind of day off, never the private note.
       (s.timeOff || []).forEach((x) => events.push({ id: `off-${u.id}-${x.from}-${x.kind}`, from: x.from, to: x.to, title: { rest: 'Rest', illness: 'Day off', injury: 'Day off' }[x.kind] }));

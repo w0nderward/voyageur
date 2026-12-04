@@ -66,7 +66,7 @@ export function phoneCard(c) {
           s.reminder ? h('button', { onclick: turnOff }, 'Turn off') : null,
           s.reminder ? h('button', { class: 'quiet', onclick: act(async () => { const r = await c.api('/api/phone/test', { method: 'POST', body: {} }); c.fill(msg, h('div', { class: 'notice' }, r.sent ? 'Test sent.' : 'No device accepted it.')); }) }, 'Send a test') : null)]
         : h('p', { class: 'small muted' }, 'This browser can’t receive notifications. On iPhone, add Voyageur to your home screen and open it from there.'),
-      [['calendar', 'Calendar feed', 'Races, long runs and days off in your phone’s calendar.'], ['widget', 'Home screen widget', 'Your streaks on the home screen, using the free Scriptable app.']].map(([kind, title, text]) => [
+      [['calendar', 'Calendar feed', 'Races, each day of your training plans and days off, kept up to date in your phone’s calendar.'], ['widget', 'Home screen widget', 'Your streaks on the home screen, using the free Scriptable app.']].map(([kind, title, text]) => [
         h('h3', {}, title, s.feeds[kind] ? h('span', { class: 'badge ok' }, 'Set up') : null), h('p', { class: 'small muted' }, text),
         h('div', { class: 'row' }, h('button', { onclick: make(kind) }, s.feeds[kind] ? 'Make a new one' : 'Create'), s.feeds[kind] ? h('button', { class: 'quiet', onclick: remove(kind) }, 'Turn off') : null)]),
       out, msg);

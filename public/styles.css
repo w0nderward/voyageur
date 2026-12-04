@@ -684,3 +684,31 @@ nav.subtabs a[aria-current="page"] { background: var(--surface); box-shadow: 0 1
 [hidden] { display: none !important; }
 .row.filters { margin-bottom: .75rem; }
 .page-title { align-items: flex-end; }
+
+/* workout cards */
+.feed { display: grid; gap: 14px; max-width: 640px; }
+.feed-card { display: grid; gap: .7rem; min-width: 0; }
+.feed-head { display: flex; gap: .7rem; align-items: center; }
+.avatar { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 50%; background: var(--accent-soft); font-size: 1.3rem; }
+.feed-title { margin: 0; overflow-wrap: anywhere; }
+.feed-title a { color: inherit; text-decoration: none; }
+.feed-stats { display: flex; flex-wrap: wrap; gap: .5rem 1.4rem; margin: 0; }
+.feed-stats dt { font-size: .75rem; color: var(--muted); }
+.feed-stats dd { margin: 0; font-size: 1.15rem; font-weight: 600; white-space: nowrap; }
+.feed-map { height: 220px; border-radius: 14px; background: var(--surface-2); overflow: hidden; }
+.feed-map .map { height: 220px; }
+/* A still map lets a finger scroll the page over it. */
+.map.still { touch-action: auto; cursor: default; }
+.feed-photos { display: flex; gap: .5rem; overflow-x: auto; }
+.feed-photos a { flex: none; }
+.feed-photos img { display: block; width: 160px; height: 160px; object-fit: cover; border-radius: 12px; }
+
+/* training plan, day by day */
+.plan-week { list-style: none; margin: 0; padding: 0; }
+.plan-week li { display: flex; gap: .7rem; align-items: flex-start; padding: .55rem .5rem; border-bottom: 1px solid var(--line); }
+.plan-week li:last-child { border-bottom: 0; }
+.plan-week li.rest strong { color: var(--muted); font-weight: 600; }
+.plan-week li.today { background: var(--accent-soft); border-radius: 12px; }
+.plan-icon { width: 1.6rem; flex: none; text-align: center; }
+.plan h3 { margin: .25rem 0 0; }
+.plan-more { padding-left: .25rem; }

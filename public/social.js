@@ -2,14 +2,14 @@
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Time', steps: 'Steps' };
 
 export const friendTabs = ({ h, nav }, current) => h('nav', { class: 'subtabs', 'aria-label': 'Friend views' },
-  [['/friends', 'Friends'], ['/challenges', 'Challenges']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
+  [['/friends', 'Feed'], ['/friends/people', 'Friends'], ['/challenges', 'Challenges']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
 
 // Kudos button and comments under one workout. `own` is true on your own activity page.
-export function reactionBar(c, activityId, start, { own = false } = {}) {
+export function reactionBar(c, activityId, start, { own = false, open: startOpen = own } = {}) {
   const { h } = c;
   const box = h('div', { class: 'reactions' });
   const msg = h('div', { role: 'alert' });
-  let open = own;
+  let open = startOpen;
   const draw = (r) => {
     const act = async (method, path, body) => {
       try { await c.api(path, { method, body }); draw(await c.api(`/api/activities/${activityId}/reactions`)); } catch (e) { c.showError(msg, e); }
@@ -19,7 +19,7 @@ export function reactionBar(c, activityId, start, { own = false } = {}) {
       h('div', { class: 'row' },
         own ? h('span', {}, r.kudos ? `👏 ${r.from.join(', ')}` : 'No kudos yet')
           : h('button', { class: `chip${r.mine ? ' on' : ''}`, 'aria-pressed': String(r.mine), onclick: () => act(r.mine ? 'DELETE' : 'POST', `/api/activities/${activityId}/kudos`) }, `👏 ${r.kudos || 'Kudos'}`),
-        own ? null : h('button', { class: 'chip', onclick: () => { open = !open; draw(r); } }, `💬 ${r.comments.length || 'Comment'}`)),
+        own && startOpen ? null : h('button', { class: 'chip', onclick: () => { open = !open; draw(r); } }, `💬 ${r.comments.length || 'Comment'}`)),
       open ? [r.comments.map((x) => h('div', { class: 'comment' }, h('span', { class: 'grow' }, h('strong', {}, x.mine ? 'You' : x.name), ` ${x.text}`),
         x.mine || own ? h('button', { class: 'quiet', 'aria-label': 'Delete comment', onclick: () => act('DELETE', `/api/comments/${x.id}`) }, '✕') : null)),
       h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) act('POST', `/api/activities/${activityId}/comments`, { text: input.value }); } }, h('span', { class: 'grow' }, input), h('button', { type: 'submit' }, 'Send'))] : null,

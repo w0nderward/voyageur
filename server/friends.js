@@ -9,7 +9,7 @@ import { buildDashboard } from './stats.js';
 export const INVITE_DAYS = 7;
 const MAX_PENDING = 20;
 // What each person can switch on or off for their friends. All on until they change it.
-export const SHARE_KEYS = ['week', 'streak', 'sessions', 'distance', 'time', 'recent'];
+export const SHARE_KEYS = ['week', 'streak', 'sessions', 'distance', 'time', 'recent', 'name', 'map', 'photos'];
 export const sharingOf = (settings) => Object.fromEntries(SHARE_KEYS.map((k) => [k, settings?.share?.[k] !== false]));
 const HANDLE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
 

@@ -121,5 +121,5 @@ export function photoCard(c, d, reload) {
   return h('div', { class: 'card stack' }, h('h2', {}, 'Photos'),
     d.photos.length ? h('div', { class: 'photos' }, d.photos.map((token) => h('figure', {}, h('img', { src: `/api/photos/${token}`, alt: 'Activity photo', loading: 'lazy' }),
       h('button', { class: 'quiet', onclick: async () => { if (confirm('Delete this photo?')) { try { await c.api(`/api/photos/${token}`, { method: 'DELETE' }); reload(); } catch (e) { c.showError(msg, e); } } } }, 'Delete')))) : null,
-    input, h('p', { class: 'muted small' }, 'Only you can see these. Location details are removed.'), msg);
+    input, h('p', { class: 'muted small' }, 'Friends who see this workout see its photos, unless you turn that off on your Profile. Location details are removed.'), msg);
 }

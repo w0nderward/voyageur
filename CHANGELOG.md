@@ -5,6 +5,20 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.8] - 2026-12-04
+
+### Added
+- A friends feed: your own and your friends' workouts from the last 90 days as cards, with kudos and comments.
+- Activities have a standard card view as well as the compact list.
+- Race plans have a level (automatic, beginner, intermediate or advanced), a choice of running days and long
+  run day, and a session for every day with paces.
+- A training plan can be downloaded as a calendar file for iPhone or Android. The calendar feed now carries
+  every training day.
+
+### Changed
+- Friends can now see workout names, route maps (without the first and last 200 m) and photos. This is on by
+  default; switch any of them off under Profile, Friends. Heart rate, sleep, weight and steps stay private.
+
 ## [0.4.7] - 2026-12-04
 
 ### Changed

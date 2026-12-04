@@ -23,7 +23,7 @@ export function fit(points, width, height) {
 
 // `lines` holds one or more routes, each a list of [seconds, latitude, longitude, ...]. With
 // `around` ([latitude, longitude]) the map opens on that area instead of fitting every route.
-export function routeMap(h, lines, style = '', around = null) {
+export function routeMap(h, lines, style = '', around = null, { still = false } = {}) {
   const geo = lines.flat();
   const box = h('div', { class: 'map', role: 'img', 'aria-label': 'Map of the route' });
   const tiles = h('div', {});
@@ -94,7 +94,7 @@ export function routeMap(h, lines, style = '', around = null) {
   };
   const zoom = (by) => { moved = true; if (view) { view.z = Math.max(2, Math.min(18, view.z + by)); draw(); } };
   let drag = null;
-  box.addEventListener('pointerdown', (e) => { if (e.target.closest('button, a')) return; moved = true; drag = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); });
+  box.addEventListener('pointerdown', (e) => { if (still || e.target.closest('button, a')) return; moved = true; drag = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); });
   box.addEventListener('pointermove', (e) => {
     if (!drag || !view) return;
     const world = TILE * 2 ** view.z;
@@ -104,9 +104,10 @@ export function routeMap(h, lines, style = '', around = null) {
     draw();
   });
   for (const end of ['pointerup', 'pointercancel']) box.addEventListener(end, () => { drag = null; });
-  box.append(tiles, overlay,
-    h('div', { class: 'map-zoom' }, h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1) }, '+'), h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(-1) }, '−')),
-    h('a', { class: 'map-credit', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, '© OpenStreetMap contributors'));
+  if (still) box.classList.add('still');
+  box.append(...[tiles, overlay,
+    still ? null : h('div', { class: 'map-zoom' }, h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1) }, '+'), h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(-1) }, '−')),
+    h('a', { class: 'map-credit', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener noreferrer' }, '© OpenStreetMap contributors')].filter(Boolean));
   new ResizeObserver(draw).observe(box);
   return box;
 }
