@@ -10,6 +10,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ### Added
 - Point at or tap a bar in "Sessions per week" or "Distance by month" to see its numbers.
 - Sports can be compared by hours or by distance.
+- Garmin sync now brings in routes (with elevation and heart rate) for your activities, including past ones.
 
 ### Changed
 - The year's totals sit at the top of Home, right under the year in review.

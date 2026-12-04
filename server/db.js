@@ -285,6 +285,15 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, kind)
   ) WITHOUT ROWID;
   `,
+  // v13: Garmin activities whose file could not give a route, so they are not asked for forever.
+  `
+  CREATE TABLE route_tries (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    external_id TEXT NOT NULL,
+    tries INTEGER NOT NULL,
+    PRIMARY KEY (user_id, external_id)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(dataDir) {
