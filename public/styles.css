@@ -495,3 +495,9 @@ svg.route.heat-lines path { opacity: .55; stroke-width: 2; }
 .race-years span { font-size: .72rem; color: var(--muted); }
 .race-years strong { font-size: .92rem; }
 .race-years .best { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface-2)); }
+
+.lift { display: grid; grid-template-columns: minmax(0, 2.4fr) repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.lift input { min-width: 0; width: 100%; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .6rem; }
+.photos figure { margin: 0; display: grid; gap: .25rem; }
+.photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }

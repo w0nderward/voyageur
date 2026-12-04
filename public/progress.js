@@ -47,6 +47,20 @@ export function goalsCard(c, goals, reload, { edit = false } = {}) {
     h('button', { class: 'primary', type: 'submit' }, 'Add goal'))), msg);
 }
 
+const PHASE = { build: 'Build', easier: 'Easier week', taper: 'Taper', race: 'Race week' };
+
+function planList(c, plan) {
+  const { h } = c;
+  const unit = c.mi() ? 1609.344 : 1000;
+  const d = (m) => `${Math.round(m / unit)} ${c.mi() ? 'mi' : 'km'}`;
+  return h('details', {}, h('summary', {}, `Training plan (${plan.weeks.length} week${plan.weeks.length === 1 ? '' : 's'})`),
+    plan.startsLater ? h('p', { class: 'small muted' }, 'The plan covers the last 24 weeks. Until then, keep running comfortably.') : null,
+    plan.short ? h('p', { class: 'small' }, 'There is not much time to build up fully. Treat the race as a steady effort.') : null,
+    h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Week of'), h('th', { class: 'r' }, 'Total'), h('th', { class: 'r' }, 'Long run'), h('th', { class: 'r' }, 'Done'))),
+      h('tbody', {}, plan.weeks.map((w) => h('tr', {}, h('td', {}, c.fmtDate(w.start), h('div', { class: 'small muted' }, PHASE[w.phase])), h('td', { class: 'r' }, d(w.volume_m)), h('td', { class: 'r' }, d(w.long_m)), h('td', { class: 'r muted' }, w.done_m == null ? '' : d(w.done_m)))))),
+    h('p', { class: 'small muted' }, 'Spread the rest of each week over two or three easy runs, with rest days between. A general guide, not coaching or medical advice.'));
+}
+
 function racesCard(c, races, reload) {
   const { h } = c;
   const msg = h('div', { role: 'alert' });
@@ -66,7 +80,8 @@ function racesCard(c, races, reload) {
         h('div', { class: 'small' }, `${c.fmtDate(r.date)} · ${c.fmtDist(r.distance_m, 1)} · `, h('strong', {}, r.daysLeft > 0 ? `${r.daysLeft} days to go` : r.daysLeft === 0 ? 'Race day!' : 'Finished')),
         per ? h('div', { class: 'small muted' }, `Goal ${clock(r.goal_s)}, which is ${clock(per)} per ${c.mi() ? 'mile' : 'km'}.`) : null,
         r.daysLeft >= 0 ? [c.barChart(r.weeks.map((w) => w.run_m / unit), { labels: r.weeks.map((w) => String(Number(w.start.slice(8)))), height: 90, highlightLast: true }),
-          h('div', { class: 'small muted' }, `Running per week, last 8 weeks (${c.mi() ? 'miles' : 'km'})`)] : null);
+          h('div', { class: 'small muted' }, `Running per week, last 8 weeks (${c.mi() ? 'miles' : 'km'})`)] : null,
+        r.plan ? planList(c, r.plan) : null);
     }) : h('p', { class: 'muted' }, 'Add a race to get a countdown and watch your weekly running build up to it.'),
     h('details', {}, h('summary', {}, 'Add a race'), h('form', { class: 'stack', onsubmit: (e) => {
       e.preventDefault();

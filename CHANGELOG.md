@@ -11,6 +11,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - Heatmap of all your routes, repeats of the same route, your own segments, and side-by-side comparison.
 - Weather for a workout with a route (looked up only when you ask, from Open-Meteo).
 - A share image for a single workout.
+- Week-by-week training plan for each race, a strength log, and photos on activities (location data removed).
 
 ### Changed
 - All goals are set in Profile and shown on the Home dashboard.

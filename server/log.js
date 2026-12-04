@@ -1,0 +1,97 @@
+// Strength sessions and activity photos. Only their owner can read them.
+import { randomUUID } from 'node:crypto';
+import { HttpError } from './security.js';
+import { now } from './db.js';
+
+const bad = (m) => { throw new HttpError(400, m); };
+const clean = (v, n) => String(v || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, n);
+
+export function parseStrength(b) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(b?.date) || !Number.isFinite(Date.parse(b.date))) bad('Choose the date');
+  if (!Array.isArray(b.sets) || !b.sets.length || b.sets.length > 60) bad('Add between 1 and 60 lines');
+  const sets = b.sets.map((x) => {
+    const exercise = clean(x?.exercise, 60);
+    if (!exercise) bad('Name each exercise');
+    if (!(Number.isInteger(x.sets) && x.sets >= 1 && x.sets <= 50 && Number.isInteger(x.reps) && x.reps >= 1 && x.reps <= 1000)) bad('Enter sets and reps as whole numbers');
+    if (x.weight_kg != null && !(typeof x.weight_kg === 'number' && x.weight_kg >= 0 && x.weight_kg <= 1000)) bad('Weight is out of range');
+    return { exercise, sets: x.sets, reps: x.reps, weight_kg: x.weight_kg ?? null };
+  });
+  return { date: b.date, notes: clean(b.notes, 500), sets };
+}
+
+export function exerciseBests(sessions) {
+  const out = new Map();
+  for (const s of [...sessions].sort((a, b) => a.date.localeCompare(b.date))) {
+    for (const x of s.sets) {
+      const key = x.exercise.toLowerCase();
+      const e = out.get(key) || { exercise: x.exercise, best_kg: null, bestDate: null, last: null, history: [] };
+      if (x.weight_kg != null && (e.best_kg === null || x.weight_kg > e.best_kg)) { e.best_kg = x.weight_kg; e.bestDate = s.date; }
+      e.last = { date: s.date, sets: x.sets, reps: x.reps, weight_kg: x.weight_kg };
+      if (x.weight_kg != null) e.history.push([s.date, x.weight_kg]);
+      out.set(key, e);
+    }
+  }
+  return [...out.values()].sort((a, b) => b.last.date.localeCompare(a.last.date));
+}
+
+// Drops everything but the picture itself, so no location or camera details are ever stored.
+export function stripJpeg(buf) {
+  const fail = () => bad('Only JPEG pictures can be added');
+  if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8) fail();
+  const keep = [buf.subarray(0, 2)];
+  let at = 2;
+  while (at + 4 <= buf.length) {
+    if (buf[at] !== 0xff) fail();
+    const marker = buf[at + 1];
+    if (marker === 0xda) { keep.push(buf.subarray(at)); return Buffer.concat(keep); }
+    const end = at + 2 + buf.readUInt16BE(at + 2);
+    if (end > buf.length) fail();
+    const metadata = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
+    if (!metadata) keep.push(buf.subarray(at, end));
+    at = end;
+  }
+  return fail();
+}
+
+export function createLog(db) {
+  const q = {
+    sessions: db.prepare('SELECT id, date, data FROM strength WHERE user_id = ? ORDER BY date DESC, id DESC'),
+    count: db.prepare('SELECT count(*) AS n FROM strength WHERE user_id = ?'),
+    add: db.prepare('INSERT INTO strength (user_id, date, data, created_at) VALUES (?,?,?,?) RETURNING id'),
+    del: db.prepare('DELETE FROM strength WHERE id = ? AND user_id = ?'),
+    activity: db.prepare('SELECT id FROM activities WHERE id = ? AND user_id = ?'),
+    photos: db.prepare('SELECT token FROM photos WHERE activity_id = ? AND user_id = ? ORDER BY id'),
+    photoCount: db.prepare('SELECT count(*) AS n, count(*) FILTER (WHERE activity_id = ?) AS here FROM photos WHERE user_id = ?'),
+    addPhoto: db.prepare('INSERT INTO photos (token, user_id, activity_id, data, created_at) VALUES (?,?,?,?,?)'),
+    photo: db.prepare('SELECT data FROM photos WHERE token = ? AND user_id = ?'),
+    delPhoto: db.prepare('DELETE FROM photos WHERE token = ? AND user_id = ?'),
+    allPhotos: db.prepare('SELECT activity_id, created_at, data FROM photos WHERE user_id = ?'),
+  };
+  const sessions = (userId) => q.sessions.all(userId).map((r) => ({ id: r.id, date: r.date, ...JSON.parse(r.data) }));
+  const missing = (what) => { throw new HttpError(404, `${what} not found`); };
+  return {
+    sessions,
+    strength(userId) { const all = sessions(userId); return { sessions: all.slice(0, 60), exercises: exerciseBests(all) }; },
+    addSession(userId, body) {
+      const s = parseStrength(body);
+      if (q.count.get(userId).n >= 3000) bad('The log is full');
+      return q.add.get(userId, s.date, JSON.stringify({ notes: s.notes, sets: s.sets }), now()).id;
+    },
+    removeSession(userId, id) { if (!q.del.run(id, userId).changes) missing('Session'); },
+    photos: (userId, activityId) => q.photos.all(activityId, userId).map((r) => r.token),
+    addPhoto(userId, activityId, base64) {
+      if (!q.activity.get(activityId, userId)) missing('Activity');
+      const data = stripJpeg(Buffer.from(String(base64 || ''), 'base64'));
+      if (data.length > 900_000) bad('That picture is too large');
+      const n = q.photoCount.get(activityId, userId);
+      if (n.here >= 8) bad('Up to 8 pictures an activity');
+      if (n.n >= 500) bad('Up to 500 pictures in total');
+      const token = randomUUID();
+      q.addPhoto.run(token, userId, activityId, data, now());
+      return token;
+    },
+    photo: (userId, token) => q.photo.get(token, userId)?.data ?? missing('Picture'),
+    removePhoto(userId, token) { if (!q.delPhoto.run(token, userId).changes) missing('Picture'); },
+    exportPhotos: (userId) => q.allPhotos.all(userId).map((r) => ({ activity_id: r.activity_id, added_at: r.created_at, jpeg_base64: Buffer.from(r.data).toString('base64') })),
+  };
+}

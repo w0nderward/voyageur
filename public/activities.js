@@ -2,6 +2,7 @@ import { reactionBar } from './social.js';
 import { trackCards } from './route.js';
 import { zoneRows } from './insights.js';
 import { placeCards, weatherCard, shareCard } from './places.js';
+import { photoCard } from './log.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -10,7 +11,7 @@ const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 let month = new Date().getMonth();
 
 export const activityTabs = ({ h, nav }, current) => h('nav', { class: 'subtabs', 'aria-label': 'Activity views' },
-  [['/activities', 'List'], ['/calendar', 'Calendar'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
+  [['/activities', 'List'], ['/calendar', 'Calendar'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
 
 const clock = (sec) => (sec == null ? '' : `${Math.floor(sec / 3600)}:${pad(Math.floor((sec % 3600) / 60))}:${pad(Math.round(sec) % 60)}`);
 function parseClock(v) {
@@ -140,6 +141,7 @@ export async function viewActivity(c, id) {
     h('div', { class: 'grid tiles' }, stats.map(tile)),
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     d.track ? trackCards(c, d.track) : null,
+    photoCard(c, d, () => viewActivity(c)),
     weatherCard(c, d),
     placeCards(c, d),
     shareCard(c, d),

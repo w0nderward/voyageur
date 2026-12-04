@@ -19,6 +19,8 @@ import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeart
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { createPlaces } from './places.js';
+import { createLog } from './log.js';
+import { trainingPlan } from './plan.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
@@ -36,7 +38,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -266,6 +268,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const isoToday = () => new Date().toISOString().slice(0, 10);
 
+  const diary = createLog(db);
   const places = createPlaces({ db, ...weatherOptions });
   const tracksOf = (userId) => q.exportTracks.all(userId).map((r) => ({ id: r.activity_id, points: JSON.parse(r.points) }));
   const maxHrOf = (s) => maxHeartRate(s.settings.maxHr, tracksOf(s.userId).map((t) => t.points));
@@ -419,7 +422,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const from = new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10);
       return send(res, 200, {
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
-        races: racePlans(s.settings.races || [], activities, today),
+        races: racePlans(s.settings.races || [], activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today) })),
         load: trainingLoad(activities, today),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
@@ -476,6 +479,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!limits.manualSync.take(`wx${s.userId}`)) throw new HttpError(429, 'Too many weather lookups. Try again later.');
       return send(res, 200, await places.fetchWeather(s.userId, Number(extra[1])));
     }
+    if (p === '/api/strength' && m === 'GET') return send(res, 200, diary.strength(requireSession(req).userId));
+    if (p === '/api/strength' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: diary.addSession(s.userId, await readJson(req, 32 * 1024)) }); }
+    const lift = p.match(/^\/api\/strength\/(\d{1,12})$/);
+    if (lift && m === 'DELETE') { diary.removeSession(mutating(req).userId, Number(lift[1])); return send(res, 200, { ok: true }); }
+    const upload = p.match(/^\/api\/activities\/(\d{1,12})\/photos$/);
+    if (upload && m === 'POST') { const s = mutating(req); const b = await readJson(req, 1_300_000); return send(res, 201, { token: diary.addPhoto(s.userId, Number(upload[1]), b.jpeg) }); }
+    const photo = p.match(/^\/api\/photos\/([0-9a-f-]{36})$/);
+    if (photo && m === 'GET') return send(res, 200, Buffer.from(diary.photo(requireSession(req).userId, photo[1])), { 'Content-Type': 'image/jpeg' });
+    if (photo && m === 'DELETE') { diary.removePhoto(mutating(req).userId, photo[1]); return send(res, 200, { ok: true }); }
     if (p === '/api/heatmap' && m === 'GET') return send(res, 200, { tracks: places.heatmap(requireSession(req).userId) });
     if (p === '/api/segments' && m === 'GET') return send(res, 200, { items: places.segments(requireSession(req).userId) });
     if (p === '/api/segments' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: places.addSegment(s.userId, await readJson(req, 2048)) }); }
@@ -489,7 +501,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), photos: diary.photos(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);
@@ -630,6 +642,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         activities: q.exportActivities.all(s.userId),
         activity_sources: q.exportSources.all(s.userId).map((r) => ({ ...r, data: JSON.parse(r.data) })),
         daily_values: q.exportDaily.all(s.userId),
+        strength_sessions: diary.sessions(s.userId),
+        photos: diary.exportPhotos(s.userId),
         activity_tracks: q.exportTracks.all(s.userId).map((r) => ({ activity_id: r.activity_id, points: JSON.parse(r.points), efforts: JSON.parse(r.efforts) })),
       };
       return send(res, 200, body, { 'Content-Disposition': 'attachment; filename="voyageur-export.json"' });

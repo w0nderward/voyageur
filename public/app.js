@@ -5,6 +5,7 @@ import { viewChallenges } from './social.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { readinessCard, onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
+import { viewStrength } from './log.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -166,7 +167,7 @@ const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !sta
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = state.route === '/challenges' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : ['/calendar', '/heatmap', '/segments', '/compare'].includes(state.route) || state.route.startsWith('/activities/') ? '/activities' : state.route;
+  const here = state.route === '/challenges' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : ['/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/activities' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -1198,6 +1199,7 @@ function render() {
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());
   if (state.route === '/compare') return viewCompare(activityContext());
+  if (state.route === '/strength') return viewStrength(activityContext());
   if (state.route.startsWith('/activities/')) return viewActivity(activityContext(), state.route.split('/')[2]);
   if (state.route === '/sync') return viewSync();
   if (state.route === '/settings' || state.route === '/profile') return viewProfile();
