@@ -103,14 +103,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const q = {
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     saveSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
-    runsBefore: db.prepare(`SELECT local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts FROM activities a
+    runsBefore: db.prepare(`SELECT a.id, local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts, t.gps, t.track_m FROM activities a
       LEFT JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
-    activitiesRange: db.prepare('SELECT a.*, t.efforts FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+    activitiesRange: db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
-    allActivities: db.prepare('SELECT a.*, t.efforts FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc'),
+    allActivities: db.prepare('SELECT a.*, t.efforts, t.gps, t.track_m FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc'),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     removed: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 1 ORDER BY start_utc DESC LIMIT 200'),

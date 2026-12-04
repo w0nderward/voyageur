@@ -294,6 +294,21 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, external_id)
   ) WITHOUT ROWID;
   `,
+  // v14: whether a recorded track has GPS positions (indoor recordings do not) and the distance it adds up to.
+  `
+  ALTER TABLE activity_tracks ADD COLUMN gps INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE activity_tracks ADD COLUMN track_m REAL;
+  UPDATE activity_tracks SET gps = (SELECT COUNT(*) FROM json_each(activity_tracks.points) WHERE json_extract(value, '$[1]') IS NOT NULL AND json_extract(value, '$[2]') IS NOT NULL) * 2 >= json_array_length(activity_tracks.points),
+      track_m = json_extract(activity_tracks.points, '$[#-1][3]');
+  CREATE TRIGGER activity_tracks_added AFTER INSERT ON activity_tracks BEGIN
+    UPDATE activity_tracks SET gps = (SELECT COUNT(*) FROM json_each(NEW.points) WHERE json_extract(value, '$[1]') IS NOT NULL AND json_extract(value, '$[2]') IS NOT NULL) * 2 >= json_array_length(NEW.points),
+      track_m = json_extract(NEW.points, '$[#-1][3]') WHERE activity_id = NEW.activity_id;
+  END;
+  CREATE TRIGGER activity_tracks_changed AFTER UPDATE OF points ON activity_tracks BEGIN
+    UPDATE activity_tracks SET gps = (SELECT COUNT(*) FROM json_each(NEW.points) WHERE json_extract(value, '$[1]') IS NOT NULL AND json_extract(value, '$[2]') IS NOT NULL) * 2 >= json_array_length(NEW.points),
+      track_m = json_extract(NEW.points, '$[#-1][3]') WHERE activity_id = NEW.activity_id;
+  END;
+  `,
 ];
 
 export function openDb(dataDir) {

@@ -27,7 +27,7 @@ export function buildDashboard({ year, today, activities, prevActivities, daily 
   const days = new Set();
   const records = {};
   const keep = (key, a, value) => {
-    if (value && (!records[key] || value > records[key].value)) records[key] = { value, id: a.id, date: a.local_date, sport: a.sport, name: a.name };
+    if (a.gps && value && (!records[key] || value > records[key].value)) records[key] = { value, id: a.id, date: a.local_date, sport: a.sport, name: a.name };
   };
   for (const a of activities) {
     totals.sessions += 1;

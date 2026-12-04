@@ -7,7 +7,7 @@ import { createNotifier } from '../server/notify.js';
 import { isNewer } from '../server/updates.js';
 
 let n = 0;
-const act = (date, over = {}) => ({ id: ++n, local_date: date, start_utc: Date.parse(`${date}T12:00:00Z`) / 1000, sport: 'run', name: 'R', duration_s: 3600, distance_m: 10000, elevation_m: 100, ...over });
+const act = (date, over = {}) => ({ id: ++n, local_date: date, start_utc: Date.parse(`${date}T12:00:00Z`) / 1000, sport: 'run', name: 'R', duration_s: 3600, distance_m: 10000, elevation_m: 100, gps: 1, ...over });
 
 test('goals know whether you are on pace', () => {
   const goal = { metric: 'distance', period: 'year', sport: 'run', target: 365000 };

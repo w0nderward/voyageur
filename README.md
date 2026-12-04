@@ -30,8 +30,8 @@ Voyageur is written from scratch as a multi-user server app.
 - **Calendar:** a month view and a heatmap of the year.
 - **Routes and best efforts:** import GPX, TCX or FIT files, or a Strava export ZIP, for a route line,
   elevation, heart rate, splits and exact best efforts. The Apple Health export brings its workout routes
-  too. Files are read on your device. A street map (OpenStreetMap) is loaded only if you tap **Show map**,
-  and friends never see routes.
+  too. Files are read on your device. Routes are shown on a street map; OpenStreetMap can see the area you view.
+  The heatmap opens around your current location if you allow it (https only). Friends never see routes.
 - **Progress and records:** goals, a race planner, training load and recovery trends, all-time bests and
   achievements.
 - **Kudos, comments and challenges:** react to the workouts friends share and join monthly challenges.

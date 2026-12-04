@@ -142,7 +142,7 @@ export function securityHeaders(cfg) {
       "default-src 'self'",
       "script-src 'self'",
       "style-src 'self'",
-      "img-src 'self' data: blob: https://tile.openstreetmap.org", // street map under a route, only when asked for
+      "img-src 'self' data: blob: https://tile.openstreetmap.org", // street map under routes
       "font-src 'self'",
       "connect-src 'self'",
       "worker-src 'self'",
@@ -157,7 +157,7 @@ export function securityHeaders(cfg) {
     'Referrer-Policy': 'no-referrer',
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()',
   };
   if (cfg.secure) h['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
   return h;

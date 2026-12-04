@@ -5,6 +5,18 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-04
+
+### Fixed
+- Treadmill and other indoor runs no longer produce false records or splits: their splits now follow the activity's total distance, including a treadmill
+  calibration entered afterwards.
+
+### Changed
+- Records, race distances and the year in review's big days only count workouts recorded with GPS.
+- Tap a record or an achievement to open its workout.
+- Maps are always shown; the Show map and Hide map buttons are gone. OpenStreetMap can see the area you view.
+- The heatmap is larger and opens around your current location (if you allow it), or your latest route.
+
 ## [0.4.2] - 2026-12-04
 
 ### Added

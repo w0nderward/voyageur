@@ -2,7 +2,7 @@
 // Everything is worked out from the canonical activities when asked; only goals and races are stored.
 import { HttpError } from './security.js';
 import { SPORTS } from './sports.js';
-import { raceMilestones, RACE_DISTANCES } from './wrapped.js';
+import { raceMilestones, RACE_DISTANCES, hasGps } from './wrapped.js';
 
 const DAY = 86400_000;
 const dayNum = (d) => Math.floor(Date.parse(`${d}T00:00:00Z`) / DAY);
@@ -104,12 +104,12 @@ export function allTimeRecords(activities) {
     const years = [...new Set(activities.map((a) => a.local_date.slice(0, 4)))].sort();
     const byYear = years.flatMap((y) => {
       const m = raceMilestones(activities.filter((a) => a.local_date.startsWith(y))).find((x) => x.key === r.key);
-      return m ? [{ year: Number(y), time_s: m.fastest.time_s, estimated: m.fastest.estimated }] : [];
+      return m ? [{ year: Number(y), id: m.fastest.id, time_s: m.fastest.time_s, estimated: m.fastest.estimated }] : [];
     });
     return { key: r.key, label: r.label, count: r.count, first: r.first, fastest: r.fastest, byYear };
   });
   const best = (filter, field) => {
-    const a = activities.filter((x) => filter(x) && x[field] > 0).reduce((p, x) => (!p || x[field] > p[field] ? x : p), null);
+    const a = activities.filter((x) => hasGps(x) && filter(x) && x[field] > 0).reduce((p, x) => (!p || x[field] > p[field] ? x : p), null);
     return a ? { id: a.id, date: a.local_date, sport: a.sport, name: a.name, value: a[field] } : null;
   };
   const longest = ['run', 'ride', 'walk', 'hike', 'swim'].flatMap((s) => { const r = best((x) => x.sport === s, 'distance_m'); return r ? [r] : []; });
@@ -125,7 +125,7 @@ export function achievements(activities, units) {
     let i = 0;
     for (const a of sorted) {
       total += value(a) || 0;
-      while (i < steps.length && total >= steps[i]) { out.push({ key: `${key}_${steps[i]}`, title: title(steps[i]), date: a.local_date }); i += 1; }
+      while (i < steps.length && total >= steps[i]) { out.push({ key: `${key}_${steps[i]}`, title: title(steps[i]), date: a.local_date, id: a.id }); i += 1; }
     }
     if (i < steps.length) out.push({ key: `${key}_${steps[i]}`, title: title(steps[i]), date: null, progress: total / steps[i] });
   };
@@ -137,7 +137,7 @@ export function achievements(activities, units) {
   const milestones = raceMilestones(sorted);
   for (const d of RACE_DISTANCES) {
     const m = milestones.find((x) => x.key === d.key);
-    out.push({ key: `race_${d.key}`, title: `First ${d.label}`, date: m?.first.date ?? null, progress: m ? undefined : 0 });
+    out.push({ key: `race_${d.key}`, title: `First ${d.label}`, date: m?.first.date ?? null, id: m?.first.id, progress: m ? undefined : 0 });
   }
   const targets = [7, 30, 100, 365];
   let run = 0;

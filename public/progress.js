@@ -202,7 +202,7 @@ export async function viewRecords(c) {
   const rec = (label, x, value) => (x ? h('a', { class: 'card tile link', href: `/activities/${x.id}`, onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, c.fmtDate(x.date))) : null);
   const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1))),
     rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
-  if (!tiles.length) return c.fill(body, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'Records appear once you have some activities.')));
+  const link = (x, cls, ...kids) => h('a', { class: cls, href: `/activities/${x.id}`, onclick: nav }, ...kids);
   const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];
   const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const coming = d.achievements.filter((a) => !a.date && a.progress > 0);
@@ -210,13 +210,15 @@ export async function viewRecords(c) {
     r.races.length ? h('div', { class: 'stack' }, h('h2', {}, 'Race distances'),
       h('div', { class: 'grid races' }, r.races.map((x) => h('div', { class: 'card race' },
         h('div', { class: 'row' }, h('h3', { class: 'grow' }, x.label), h('span', { class: 'badge' }, `${x.count.toLocaleString('en-US')} run${x.count === 1 ? '' : 's'}`)),
-        h('div', { class: 'race-best' }, time(x.fastest)),
-        h('div', { class: 'small muted' }, `${c.fmtDate(x.fastest.date)} · first on ${c.fmtDate(x.first.date)}`),
-        x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => h('div', { class: y.time_s === x.fastest.time_s ? 'best' : '' }, h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
-      h('p', { class: 'muted small' }, '≈ is estimated from the average pace of a longer run. Runs imported with a route show the exact fastest stretch.')) : null,
+        link(x.fastest, 'race-best', time(x.fastest)),
+        h('div', { class: 'small muted' }, link(x.fastest, '', c.fmtDate(x.fastest.date)), ' · ', link(x.first, '', `first on ${c.fmtDate(x.first.date)}`)),
+        x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => link(y, y.time_s === x.fastest.time_s ? 'best' : '', h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
+      h('p', { class: 'muted small' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null,
     h('div', { class: 'grid tiles' }, tiles),
+    h('p', { class: 'muted small' }, tiles.length ? 'Records only count workouts recorded with GPS, so treadmill and other indoor sessions are left out.'
+      : 'No records yet. They only count workouts recorded with GPS; Garmin sync brings routes in, and you can import files on the Sync page.'),
     h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
-      h('div', { class: 'badges' }, [...earned].reverse().map((a) => h('div', { class: 'medal' }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
+      h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
       coming.length ? [h('h3', {}, 'Coming up'), coming.sort((a, b) => b.progress - a.progress).slice(0, 4).map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), bar(h, a.progress)))] : null));
 }
 

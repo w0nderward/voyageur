@@ -140,7 +140,7 @@ export async function viewActivity(c, id) {
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     h('div', { class: 'grid tiles' }, stats.map(tile)),
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
-    d.track ? trackCards(c, d.track) : null,
+    d.track ? trackCards(c, d.track, d.activity) : null,
     photoCard(c, d, () => viewActivity(c, id)),
     weatherCard(c, d),
     placeCards(c, d),
