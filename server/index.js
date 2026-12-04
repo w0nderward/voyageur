@@ -13,7 +13,8 @@ import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
-import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements, stepStreak } from './progress.js';
+import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
+import { stepStreak, dayStreak, weekStreak, parseTimeOff } from './streaks.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
@@ -312,6 +313,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
         next.stepGoal = b.stepGoal;
       }
+      if (b.sleepGoalH !== undefined) {
+        if (b.sleepGoalH !== null && !(typeof b.sleepGoalH === 'number' && b.sleepGoalH >= 3 && b.sleepGoalH <= 14)) throw new HttpError(400, 'A sleep goal is between 3 and 14 hours');
+        next.sleepGoalH = b.sleepGoalH;
+      }
+      if (b.weeklyGoal !== undefined) {
+        if (b.weeklyGoal !== null && !(Number.isInteger(b.weeklyGoal) && b.weeklyGoal >= 1 && b.weeklyGoal <= 30)) throw new HttpError(400, 'A weekly goal is 1 to 30 workouts');
+        next.weeklyGoal = b.weeklyGoal;
+      }
       if (b.storyBody !== undefined) {
         if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
         next.storyBody = b.storyBody;
@@ -348,8 +357,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
       const today = localToday(url);
-      const steps = stepStreak(store.daily(s.userId, '0000-01-01', today, prio), s.settings.stepGoal, today);
-      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, review: reviewWindow(year, today) });
+      const history = store.daily(s.userId, '0000-01-01', today, prio);
+      const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
+      const steps = stepStreak(history, stepGoal, today, timeOff);
+      const sleep = dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff);
+      const weekly = weekStreak(q.allActivities.all(s.userId), weeklyGoal, today, timeOff);
+      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -384,12 +397,19 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         races: racePlans(s.settings.races || [], activities, today),
         load: trainingLoad(activities, today),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
+        timeOff: s.settings.timeOff || [],
       });
     }
     if (p === '/api/records' && m === 'GET') {
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
       return send(res, 200, { records: allTimeRecords(activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+    }
+    if (p === '/api/time-off' && m === 'PUT') {
+      const s = mutating(req);
+      const timeOff = parseTimeOff((await readJson(req, 64 * 1024)).timeOff);
+      q.saveSettings.run(JSON.stringify({ ...s.settings, timeOff }), s.userId);
+      return send(res, 200, { ok: true });
     }
     if ((p === '/api/goals' || p === '/api/races') && m === 'PUT') {
       const s = mutating(req);
@@ -402,7 +422,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/calendar' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
-      return send(res, 200, { year, items: q.calendar.all(s.userId, `${year}-01-01`, `${year}-12-31`) });
+      return send(res, 200, { year, items: q.calendar.all(s.userId, `${year}-01-01`, `${year}-12-31`), timeOff: s.settings.timeOff || [] });
     }
 
     if (p === '/api/activities' && m === 'POST') {

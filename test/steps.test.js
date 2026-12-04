@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepStreak } from '../server/progress.js';
+import { stepStreak, weekStreak, parseTimeOff } from '../server/streaks.js';
 import { reviewOpen } from '../server/index.js';
 
 const days = (o) => Object.fromEntries(Object.entries(o).map(([d, v]) => [`2026-12-${d}`, { steps: { value: v } }]));
@@ -28,4 +28,19 @@ test('a year in review is open only in December of that year', () => {
   assert.equal(reviewOpen(2026, '2026-11-30'), false);
   assert.equal(reviewOpen(2026, '2027-01-01'), false);
   assert.equal(reviewOpen(2025, '2026-12-04'), false);
+});
+
+test('time off protects a streak without adding to it', () => {
+  const off = [{ from: '2026-12-08', to: '2026-12-09', kind: 'illness' }];
+  const s = stepStreak(days({ '06': 9000, '07': 9000, '08': 100, 10: 9000 }), 8000, '2026-12-10', off);
+  assert.deepEqual([s.current, s.best, s.days.at(-2).off], [3, 3, 'illness']);
+  assert.throws(() => parseTimeOff([{ from: '2026-12-09', to: '2026-12-01', kind: 'rest' }]));
+});
+
+test('weekly streak counts weeks that met the goal and excuses weeks off', () => {
+  const on = (...d) => d.map((local_date) => ({ local_date }));
+  const list = on('2026-11-09', '2026-11-10', '2026-11-23', '2026-11-29', '2026-11-30', '2026-12-01');
+  assert.equal(weekStreak(list, 2, '2026-12-04').current, 2);
+  const off = [{ from: '2026-11-16', to: '2026-11-22', kind: 'injury' }];
+  assert.deepEqual([weekStreak(list, 2, '2026-12-04', off).current, weekStreak(list, 2, '2026-12-08', off).current], [3, 3]);
 });

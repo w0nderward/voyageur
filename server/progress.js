@@ -99,37 +99,6 @@ export function racePlans(races, activities, today) {
     .sort((a, b) => (a.daysLeft < 0) - (b.daysLeft < 0) || a.date.localeCompare(b.date));
 }
 
-// Consecutive days that reached the step goal. Today only counts once it gets there, so an unfinished
-// day never breaks a streak. If yesterday has not synced yet, the streak waits for it.
-export function stepStreak(daily, goal, today) {
-  const steps = new Map(Object.entries(daily).filter(([, v]) => v.steps?.value != null).map(([d, v]) => [dayNum(d), Math.round(v.steps.value)]));
-  const t = dayNum(today);
-  const recorded = [...steps.keys()].filter((n) => n <= t).sort((a, b) => a - b);
-  if (!goal && !recorded.length) return null;
-  const out = {
-    goal: goal || null,
-    today: steps.get(t) ?? null,
-    lastDate: recorded.length ? iso(recorded[recorded.length - 1]) : null,
-    days: Array.from({ length: 14 }, (_, i) => ({ date: iso(t - 13 + i), steps: steps.get(t - 13 + i) ?? null })),
-  };
-  if (!goal) return out;
-  const met = (n) => steps.get(n) >= goal;
-  const waiting = !steps.has(t) && !steps.has(t - 1) && steps.has(t - 2);
-  let n = met(t) ? t : waiting ? t - 2 : t - 1;
-  let current = 0;
-  while (met(n)) { current += 1; n -= 1; }
-  let best = 0;
-  let bestEnd = null;
-  let run = 0;
-  let prev = null;
-  for (const d of recorded) {
-    run = met(d) ? (prev === d - 1 ? run + 1 : 1) : 0;
-    prev = d;
-    if (run > best) { best = run; bestEnd = d; }
-  }
-  return { ...out, current, waiting: waiting && current > 0, best, bestEnd: bestEnd === null ? null : iso(bestEnd) };
-}
-
 export function allTimeRecords(activities) {
   const races = raceMilestones(activities).map((r) => {
     const years = [...new Set(activities.map((a) => a.local_date.slice(0, 4)))].sort();

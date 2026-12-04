@@ -182,13 +182,16 @@ export async function viewCalendar(c) {
   if (year !== today.getFullYear() && month === today.getMonth()) month = 11;
   const monthBox = h('div', { class: 'card' });
   const dayBox = h('div');
+  const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
+  const offOn = (date) => r.timeOff.find((x) => date >= x.from && date <= x.to);
 
   function showDay(date) {
     const list = days.get(date) || [];
     c.fill(dayBox, h('div', { class: 'card' }, h('h2', {}, c.fmtDate(date)),
       list.length ? h('ul', { class: 'plain' }, list.map((a) => h('li', {}, h('a', { href: `/activities/${a.id}`, onclick: nav },
         `${a.name || c.sports[a.sport] || a.sport}`), h('span', { class: 'muted small' }, ` ${[a.distance_m ? c.fmtDist(a.distance_m, 1) : null, a.duration_s ? clock(a.duration_s) : null].filter(Boolean).join(' · ')}`))))
-        : h('p', { class: 'muted' }, 'Rest day.')));
+        : h('p', { class: 'muted' }, offOn(date) ? '' : 'Rest day.'),
+      offOn(date) ? h('p', { class: 'small' }, h('strong', {}, KIND[offOn(date).kind]), offOn(date).note ? ` · ${offOn(date).note}` : '') : null));
   }
   function drawMonth() {
     const first = new Date(year, month, 1);
@@ -203,8 +206,8 @@ export async function viewCalendar(c) {
         h('button', { 'aria-label': 'Next month', disabled: month === 11, onclick: () => step(1) }, '›')),
       h('div', { class: 'cal' }, heading.map((x) => h('span', { class: 'cal-dow' }, x)),
         Array.from({ length: column(first) }, () => h('span')),
-        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions`, onclick: () => showDay(date) },
-          h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : null))),
+        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions`, onclick: () => showDay(date) },
+          h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
       h('p', { class: 'muted small' }, `${active.length} active day${active.length === 1 ? '' : 's'} · ${active.reduce((s, d) => s + days.get(d).length, 0)} sessions`));
   }
 

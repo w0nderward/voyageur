@@ -472,3 +472,4 @@ svg.route .finish { fill: var(--warn); }
 .map-zoom { position: absolute; top: 8px; right: 8px; display: grid; gap: 6px; }
 .map-zoom button { width: 40px; height: 40px; padding: 0; font-size: 1.3rem; background: #fff; color: #111; border: 1px solid #bbb; }
 .map-credit { position: absolute; right: 0; bottom: 0; padding: 2px 6px; font-size: .7rem; background: rgba(255,255,255,.85); color: #222; }
+.stepdays span.off, .cal-day.off { border: 1px dashed var(--warn); }

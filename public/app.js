@@ -1,6 +1,6 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
-import { homeTabs, viewProgress, viewRecords, emailCard, stepCard } from './progress.js';
+import { homeTabs, viewProgress, viewRecords, emailCard, streakCards } from './progress.js';
 import { viewChallenges } from './social.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
@@ -339,7 +339,7 @@ async function viewDashboard() {
       h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
       h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
       h('p', { class: 'spacer verdict' }, verdict)) : null,
-    isCurrentYear && d.steps ? stepCard(activityContext(), d.steps, reload) : null,
+    isCurrentYear ? streakCards(activityContext(), d, reload) : null,
     h('div', { class: 'grid tiles', style: null }, [
       tile('Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)),
       tile('Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))),
