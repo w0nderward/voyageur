@@ -24,6 +24,11 @@ say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 
 [[ $EUID -eq 0 ]] || die "run as root"
+# Normal file permissions no matter how this was started (a strict umask would make the apt key unreadable
+# for apt's sandbox user). Secret files below set their own 0600 modes explicitly.
+umask 022
+# Quiet "Setting locale failed" warnings in fresh containers.
+export LC_ALL=C LANG=C
 [[ -f "$SRC_DIR/server/index.js" ]] || die "run this from the Voyageur source folder"
 . /etc/os-release
 [[ "${ID:-}" == "debian" ]] || die "this script supports Debian 12 or 13 (found ${PRETTY_NAME:-unknown})"
@@ -42,6 +47,7 @@ if (( $(node_major) < 22 )); then
   say "Installing Node.js $NODE_MAJOR from NodeSource (signed apt repository)"
   install -d -m 0755 /etc/apt/keyrings
   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor --yes -o /etc/apt/keyrings/nodesource.gpg
+  chmod 0644 /etc/apt/keyrings/nodesource.gpg
   echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list
   apt-get update -qq
   apt-get install -y -qq nodejs >/dev/null
