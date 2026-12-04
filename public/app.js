@@ -67,6 +67,13 @@ function fmtDuration(sec) {
   const mins = Math.round((sec % 3600) / 60);
   return hrs ? `${hrs}h ${String(mins).padStart(2, '0')}m` : `${mins} min`;
 }
+const storyFormat = () => ({
+  dist: (m) => (mi() ? { value: m / 1609.344, unit: 'mi' } : { value: m / 1000, unit: 'km' }),
+  distText: (m) => fmtDist(m, 1),
+  elev: (m) => (mi() ? { value: m * 3.28084, unit: 'ft' } : { value: m, unit: 'm' }),
+  elevText: (m) => fmtElev(m),
+  duration: (sec) => fmtDuration(sec),
+});
 const fmtHours = (sec) => `${Math.round(sec / 3600).toLocaleString()} h`;
 const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const fmtWhen = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
@@ -149,8 +156,8 @@ function nav(ev) {
   go(href);
 }
 function go(path) {
-  if (path !== location.pathname) history.pushState({}, '', path);
-  state.route = path;
+  if (path !== location.pathname + location.search) history.pushState({}, '', path);
+  state.route = path.split('?')[0];
   render();
 }
 window.addEventListener('popstate', () => { state.route = location.pathname; render(); });
@@ -201,7 +208,11 @@ async function viewDashboard() {
   const maxSport = Math.max(1, ...sports.map(([, v]) => v.duration_s));
   const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
 
-  fill(body, 
+  fill(body,
+    h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+      h('span', { style: 'font-size:2rem' }, '🎬'),
+      h('span', {}, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, isCurrentYear && new Date().getMonth() < 11 ? 'Your story so far, Wrapped-style' : 'Your year as a story you can share')),
+      h('span', { class: 'play' }, 'Play ▶')),
     isCurrentYear ? h('div', { class: 'card hero' },
       h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
       h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
@@ -487,6 +498,25 @@ function viewSettings() {
       } }, 'Sign out'))), msg));
 }
 
+async function viewWrapped() {
+  const year = Number(new URLSearchParams(location.search).get('year')) || state.year;
+  state.year = year;
+  state.route = '/';
+  viewDashboard();
+  try {
+    const [w, mod] = await Promise.all([api(`/api/wrapped?year=${year}`), import('/wrapped.js')]);
+    if (!w.hasData) {
+      alert(`No sessions in ${year} yet, so there's no story to tell.`);
+      history.replaceState({}, '', '/');
+      return;
+    }
+    mod.playWrapped(w, storyFormat(), { onClose: () => history.replaceState({}, '', '/') });
+  } catch (e) {
+    alert(e.message);
+    history.replaceState({}, '', '/');
+  }
+}
+
 function viewLogin() {
   $app.replaceChildren(h('main', { class: 'center-card' },
     h('img', { src: '/icon.svg', alt: '' }),
@@ -497,6 +527,7 @@ function viewLogin() {
 
 function render() {
   if (!state.me) return viewLogin();
+  if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/sync') return viewSync();
   if (state.route === '/settings') return viewSettings();

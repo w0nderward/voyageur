@@ -1,7 +1,7 @@
 // Caches only the app shell so the PWA opens fast and offline. API responses (your health data)
 // are never cached by the service worker.
-const VERSION = 'ridgeline-v1';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/apple-health.js', '/apple-worker.js', '/icon.svg', '/manifest.webmanifest'];
+const VERSION = 'ridgeline-v2';
+const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/apple-health.js', '/apple-worker.js', '/wrapped.js', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

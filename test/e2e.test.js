@@ -217,6 +217,12 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(dash.body.steps.series.find(([d]) => d === '2026-12-01')[1], 11000, 'Garmin steps, not 11000 + 11200');
   assert.ok(dash.body.hrv_rmssd && dash.body.hrv_sdnn, 'HRV kinds kept apart');
 
+  const wrapped = await (await b.fetch('/api/wrapped?year=2026')).json();
+  assert.equal(wrapped.hasData, true);
+  assert.equal(wrapped.totals.sessions, 3, 'year in review counts the merged run once');
+  assert.equal(wrapped.sources.merged, 1);
+  assert.equal(wrapped.highlights.first.date, '2026-11-29');
+
   // Prefer Apple -> the merged run shows Apple's distance.
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { priority: ['apple', 'garmin'] } })).status, 200);
   const run2 = (await (await b.fetch('/api/activities?year=2026&sport=run')).json()).items[0];

@@ -55,7 +55,7 @@ export function createStore(db) {
       FROM activities a WHERE a.user_id = ? AND a.start_utc < ? AND a.end_utc > ?`),
     insertActivity: db.prepare(`INSERT INTO activities (user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (?,?,?,?,?,?) RETURNING id`),
     links: db.prepare('SELECT source, data FROM activity_sources WHERE activity_id = ?'),
-    updateActivity: db.prepare(`UPDATE activities SET start_utc=?, end_utc=?, local_date=?, sport=?, sport_raw=?, name=?, duration_s=?, distance_m=?,
+    updateActivity: db.prepare(`UPDATE activities SET start_utc=?, end_utc=?, local_date=?, local_time=?, sport=?, sport_raw=?, name=?, duration_s=?, distance_m=?,
       elevation_m=?, avg_hr=?, kcal=?, sources=?, updated_at=? WHERE id = ?`),
     upsertDaily: db.prepare(`INSERT INTO daily_values (user_id, date, metric, source, value, updated_at) VALUES (?,?,?,?,?,?)
       ON CONFLICT(user_id, date, metric, source) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
@@ -86,7 +86,7 @@ export function createStore(db) {
     };
     const sport = ranked.find((r) => r.d.sport !== 'other')?.d.sport || top.sport;
     const sources = [...new Set(ranked.map((r) => r.source))].join(',');
-    q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, sport, top.sport_raw ?? null,
+    q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, top.local_time ?? null, sport, top.sport_raw ?? null,
       pick('name'), pick('duration_s'), pick('distance_m'), pick('elevation_m'), pick('avg_hr'), pick('kcal'),
       sources, now(), activityId);
   }

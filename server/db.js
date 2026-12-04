@@ -59,6 +59,7 @@ const MIGRATIONS = [
     start_utc INTEGER NOT NULL,
     end_utc INTEGER NOT NULL,
     local_date TEXT NOT NULL,
+    local_time TEXT,
     sport TEXT NOT NULL,
     sport_raw TEXT,
     name TEXT,

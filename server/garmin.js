@@ -99,6 +99,7 @@ export function mapActivity(a) {
       start_utc: start,
       end_utc: start + Math.max(1, Math.round(elapsed)),
       local_date: local,
+      local_time: typeof a.startTimeLocal === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(a.startTimeLocal) ? a.startTimeLocal.slice(11, 16) : null,
       sport: normalizeSport(typeKey),
       sport_raw: String(typeKey).slice(0, 80),
       name: typeof a.activityName === 'string' ? a.activityName.slice(0, 120) : null,

@@ -10,6 +10,11 @@ Ridgeline is written from scratch as a multi-user server app.
 - **Dashboard:** "am I on track?" (this week vs your usual week), year totals vs the same point last
   year, sessions per week, distance by month, sports, records, streaks, and body trends (resting HR,
   HRV, sleep, steps, weight, VO₂ max).
+- **Year in review:** a Spotify-Wrapped-style story you tap through: days you showed up, hours,
+  distance and climbing (with fun comparisons), top sport, biggest month, your weekly rhythm and
+  time of day, longest streak, big days, body trends, vs last year, and a "training personality".
+  It ends with a 1080×1920 image to share or save (training totals only, never heart rate, sleep
+  or weight). Tap right/left, hold to pause.
 - **Activities:** every session with a badge showing where it came from (Garmin, Apple, or both).
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
@@ -106,7 +111,7 @@ container, allow TCP 3000 from the proxy's IP).
 
 ```bash
 cp .env.example .env                    # or use the variables below
-npm test                                # 16 tests incl. a full Authentik + Garmin + Apple flow
+npm test                                # 19 tests incl. a full Authentik + Garmin + Apple flow
 DATA_DIR=./data npm run demo            # made-up data for the dev user
 APP_URL=http://127.0.0.1:3000 ALLOW_INSECURE_HTTP=1 DEV_LOGIN=1 \
   SECRET_KEY=$(openssl rand -base64 32) DATA_DIR=./data npm start
@@ -119,8 +124,8 @@ Requires Node.js 22.13 or newer.
 
 ```
 server/       index.js (HTTP + API), auth.js (OIDC), store.js (dedup engine), garmin.js,
-              apple.js (input validation), stats.js (dashboard), security.js, db.js, config.js
-public/       PWA: app.js, apple-health.js (on-device export parser), sw.js, manifest
+              apple.js (input validation), stats.js (dashboard), wrapped.js (year in review), security.js, db.js, config.js
+public/       PWA: app.js, wrapped.js (story player + share image), apple-health.js (on-device export parser), sw.js
 deploy/       install.sh, ridgeline.service, proxmox/create-lxc.sh, proxmox/update-lxc.sh
 docs/         AUTHENTIK.md, APPLE_HEALTH.md
 test/         node:test suites

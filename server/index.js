@@ -10,6 +10,7 @@ import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
 import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
+import { buildWrapped } from './wrapped.js';
 import {
   HttpError, RateLimiter, clientIp, readJson, securityHeaders, makeSealer, randomToken, sha256,
 } from './security.js';
@@ -19,7 +20,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
-const SPA_ROUTES = new Set(['/', '/activities', '/sync', '/settings']);
+const SPA_ROUTES = new Set(['/', '/activities', '/sync', '/settings', '/wrapped']);
 
 function makeLogger(level) {
   const order = { debug: 0, info: 1, warn: 2, error: 3 };
@@ -165,6 +166,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
       return send(res, 200, buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }));
+    }
+
+    if (p === '/api/wrapped' && m === 'GET') {
+      const s = requireSession(req);
+      const year = yearParam(url);
+      const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
+      const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
+      const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
+      return send(res, 200, { name: s.name, ...buildWrapped({ year, today: isoToday(), activities, prevActivities, daily }) });
     }
 
     if (p === '/api/activities' && m === 'GET') {

@@ -36,7 +36,7 @@ function str(v, max) {
 export function parseTime(v) {
   if (typeof v === 'number' && Number.isFinite(v)) {
     const utc = Math.floor(v > 1e11 ? v / 1000 : v);
-    return { utc, localDate: new Date(utc * 1000).toISOString().slice(0, 10) };
+    return { utc, localDate: new Date(utc * 1000).toISOString().slice(0, 10), localTime: null };
   }
   if (typeof v !== 'string' || v.length > 40) return null;
   const m = v.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?$/);
@@ -45,7 +45,7 @@ export function parseTime(v) {
   if (/^[+-]\d{4}$/.test(tz)) tz = `${tz.slice(0, 3)}:${tz.slice(3)}`;
   const ms = Date.parse(`${m[1]}T${m[2]}${tz}`);
   if (!Number.isFinite(ms)) return null;
-  return { utc: Math.floor(ms / 1000), localDate: m[1] };
+  return { utc: Math.floor(ms / 1000), localDate: m[1], localTime: m[2].slice(0, 5) };
 }
 
 function dateOnly(v) {
@@ -83,6 +83,7 @@ export function normalizeApplePayload(body) {
       start_utc: s.utc,
       end_utc: e.utc,
       local_date: s.localDate,
+      local_time: s.localTime,
       sport: normalizeSport(rawType),
       sport_raw: rawType,
       name: str(w.name, 120),
