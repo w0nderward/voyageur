@@ -12,6 +12,10 @@ test('readiness compares last night with the month before', () => {
   assert.deepEqual([good.score, good.level], [85, 'good']);
   assert.equal(readiness([], history('resting_hr', (i) => (i ? 50 : 60)), T).level, 'fair');
   assert.equal(readiness([], {}, T), null);
+  const stale = history('sleep_s', () => 27000);
+  delete stale[T];
+  assert.deepEqual(readiness([], stale, T), { pending: true, reason: 'today', lastDate: back(1) });
+  assert.equal(readiness([], history('sleep_s', () => 27000, 3), T).reason, 'history');
 });
 
 test('fitness rises slower than fatigue', () => {

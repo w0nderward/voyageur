@@ -18,6 +18,11 @@ import { stepStreak, dayStreak, weekStreak, parseTimeOff } from './streaks.js';
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
+import { createPlaces } from './places.js';
+import { createLog } from './log.js';
+import { createPhone } from './phone.js';
+import { createOffsite } from './offsite.js';
+import { trainingPlan } from './plan.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
@@ -35,7 +40,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -79,14 +84,14 @@ function localToday(url) {
 // A year's review can only be watched during December of that year.
 export const reviewOpen = (year, today) => today.startsWith(`${year}-12-`);
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {} } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
   const sealer = makeSealer(cfg.secretKey);
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
-  const social = createSocial({ db, friends });
+  const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
   friends.attach(social);
   const notifier = createNotifier({ cfg, db, mailer, log });
   const garmin = createGarminClient(cfg, log);
@@ -165,11 +170,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const priorityFor = (userId) => priorityOf(settingsOf(userId));
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
+  const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, ...pushOptions });
+
+  const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
 
   const runBackup = (actor = null) => {
     const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
     q.metaSet.run('last_backup_at', String(now()));
     audit.log('admin.backup', { actor, detail: `${r.file} (${Math.round(r.size / 1024)} KB)` });
+    offsite.afterBackup();
     return r;
   };
   function startBackups() {
@@ -265,6 +274,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const isoToday = () => new Date().toISOString().slice(0, 10);
 
+  const diary = createLog(db);
+  const places = createPlaces({ db, ...weatherOptions });
   const tracksOf = (userId) => q.exportTracks.all(userId).map((r) => ({ id: r.activity_id, points: JSON.parse(r.points) }));
   const maxHrOf = (s) => maxHeartRate(s.settings.maxHr, tracksOf(s.userId).map((t) => t.points));
   function zonesSince(s, activities, from) {
@@ -341,6 +352,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.maxHr !== null && !(Number.isInteger(b.maxHr) && b.maxHr >= 100 && b.maxHr <= 240)) throw new HttpError(400, 'Maximum heart rate is a whole number from 100 to 240');
         next.maxHr = b.maxHr;
       }
+      if (b.reminder !== undefined) next.reminder = phone.parseReminder(b.reminder);
       if (b.storyBody !== undefined) {
         if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
         next.storyBody = b.storyBody;
@@ -385,7 +397,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
       const ready = readiness(everything, history, today);
       const memories = onThisDay(everything, history, today);
-      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
+      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -417,7 +429,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const from = new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10);
       return send(res, 200, {
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
-        races: racePlans(s.settings.races || [], activities, today),
+        races: racePlans(s.settings.races || [], activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today) })),
         load: trainingLoad(activities, today),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
@@ -430,6 +442,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
       return send(res, 200, { records: allTimeRecords(activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+    }
+    if (p === '/api/goals' && m === 'GET') {
+      const s = requireSession(req);
+      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, goals = [] } = s.settings;
+      const activities = q.allActivities.all(s.userId);
+      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, goals: goals.map((g) => goalProgress(g, activities, isoToday())) });
     }
     if (p === '/api/time-off' && m === 'PUT') {
       const s = mutating(req);
@@ -461,6 +479,59 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       return send(res, 200, { items: q.removed.all(s.userId) });
     }
+    const extra = p.match(/^\/api\/activities\/(\d{1,12})\/(related|weather)$/);
+    if (extra && extra[2] === 'related' && m === 'GET') return send(res, 200, places.related(requireSession(req).userId, Number(extra[1])));
+    if (extra && extra[2] === 'weather' && m === 'POST') {
+      const s = mutating(req);
+      if (!limits.manualSync.take(`wx${s.userId}`)) throw new HttpError(429, 'Too many weather lookups. Try again later.');
+      return send(res, 200, await places.fetchWeather(s.userId, Number(extra[1])));
+    }
+    // Calendar apps and widgets cannot sign in, so each has its own secret that can only read these summaries.
+    const feed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
+    if (feed && m === 'GET') {
+      if (!limits.ingest.take(`feed${ip}`)) throw new HttpError(429, 'Too many requests');
+      const text = phone.calendar(feed[1]);
+      if (!text) throw new HttpError(404, 'Not found');
+      return send(res, 200, text, { 'Content-Type': 'text/calendar; charset=utf-8' });
+    }
+    if (p === '/api/widget' && m === 'GET') {
+      if (!limits.ingest.take(`widget${ip}`)) throw new HttpError(429, 'Too many requests');
+      const data = phone.widget(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''), localToday(url));
+      if (!data) throw new HttpError(401, 'Unknown widget key');
+      return send(res, 200, data);
+    }
+    if (p === '/api/phone' && m === 'GET') { const s = requireSession(req); return send(res, 200, { ...phone.status(s.userId, s.settings), publicKey: phone.publicKey() }); }
+    if (p === '/api/phone/subscribe' && (m === 'POST' || m === 'DELETE')) {
+      const s = mutating(req);
+      const b = await readJson(req, 4096);
+      if (m === 'POST') phone.subscribe(s.userId, b); else phone.unsubscribe(s.userId, b.endpoint);
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/phone/test' && m === 'POST') {
+      const s = mutating(req);
+      if (!limits.manualSync.take(`push${s.userId}`)) throw new HttpError(429, 'Too many tests. Try again later.');
+      return send(res, 200, { sent: await phone.notify(s.userId, { title: 'Voyageur', body: 'Reminders are working.' }) });
+    }
+    const key = p.match(/^\/api\/phone\/feeds\/(calendar|widget)$/);
+    if (key && (m === 'POST' || m === 'DELETE')) {
+      const s = mutating(req);
+      if (m === 'DELETE') { phone.removeFeed(s.userId, key[1]); return send(res, 200, { ok: true }); }
+      return send(res, 201, { token: phone.createFeed(s.userId, key[1]) });
+    }
+    if (p === '/api/strength' && m === 'GET') return send(res, 200, diary.strength(requireSession(req).userId));
+    if (p === '/api/strength' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: diary.addSession(s.userId, await readJson(req, 32 * 1024)) }); }
+    const lift = p.match(/^\/api\/strength\/(\d{1,12})$/);
+    if (lift && m === 'DELETE') { diary.removeSession(mutating(req).userId, Number(lift[1])); return send(res, 200, { ok: true }); }
+    const upload = p.match(/^\/api\/activities\/(\d{1,12})\/photos$/);
+    if (upload && m === 'POST') { const s = mutating(req); const b = await readJson(req, 1_300_000); return send(res, 201, { token: diary.addPhoto(s.userId, Number(upload[1]), b.jpeg) }); }
+    const photo = p.match(/^\/api\/photos\/([0-9a-f-]{36})$/);
+    if (photo && m === 'GET') return send(res, 200, Buffer.from(diary.photo(requireSession(req).userId, photo[1])), { 'Content-Type': 'image/jpeg' });
+    if (photo && m === 'DELETE') { diary.removePhoto(mutating(req).userId, photo[1]); return send(res, 200, { ok: true }); }
+    if (p === '/api/heatmap' && m === 'GET') return send(res, 200, { tracks: places.heatmap(requireSession(req).userId) });
+    if (p === '/api/segments' && m === 'GET') return send(res, 200, { items: places.segments(requireSession(req).userId) });
+    if (p === '/api/segments' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: places.addSegment(s.userId, await readJson(req, 2048)) }); }
+    const seg = p.match(/^\/api\/segments\/(\d{1,12})$/);
+    if (seg && m === 'DELETE') { places.removeSegment(mutating(req).userId, Number(seg[1])); return send(res, 200, { ok: true }); }
     const am = p.match(/^\/api\/activities\/(\d{1,12})(\/restore)?$/);
     if (am) {
       const id = Number(am[1]);
@@ -469,7 +540,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), photos: diary.photos(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);
@@ -610,6 +681,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         activities: q.exportActivities.all(s.userId),
         activity_sources: q.exportSources.all(s.userId).map((r) => ({ ...r, data: JSON.parse(r.data) })),
         daily_values: q.exportDaily.all(s.userId),
+        strength_sessions: diary.sessions(s.userId),
+        photos: diary.exportPhotos(s.userId),
         activity_tracks: q.exportTracks.all(s.userId).map((r) => ({ activity_id: r.activity_id, points: JSON.parse(r.points), efforts: JSON.parse(r.efforts) })),
       };
       return send(res, 200, body, { 'Content-Disposition': 'attachment; filename="voyageur-export.json"' });
@@ -775,6 +848,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       audit.log(`admin.${action}`, { user: target.id, actor: s.userId, detail: who, ip });
       return send(res, 200, { ok: true });
     }
+    if (p === '/api/admin/offsite' && m === 'GET') { requireAdmin(req); return send(res, 200, offsite.publicSettings()); }
+    if (p === '/api/admin/offsite' && (m === 'PUT' || m === 'DELETE')) {
+      const s = requireAdmin(req, { mutate: true });
+      if (m === 'DELETE') { offsite.clear(); audit.log('admin.offsite_removed', { actor: s.userId, ip }); }
+      else audit.log('admin.offsite_saved', { actor: s.userId, detail: offsite.save(await readJson(req, 4096)), ip });
+      return send(res, 200, offsite.publicSettings());
+    }
+    if (p === '/api/admin/offsite/send' && m === 'POST') {
+      requireAdmin(req, { mutate: true });
+      try { return send(res, 200, { message: `Copied ${await offsite.send()}` }); } catch (e) { throw new HttpError(400, e.message); }
+    }
     if (p === '/api/admin/jobs' && m === 'POST') {
       const s = requireAdmin(req, { mutate: true });
       const { job } = await readJson(req, 1024);
@@ -850,7 +934,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         return p === '/auth/login' ? await auth.login(req, res) : await auth.callback(req, res, url);
       }
 
-      if (p.startsWith('/api/') || p === '/auth/logout') return await api(req, res, url, ip);
+      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') return await api(req, res, url, ip);
 
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
       const versioned = p.match(/^\/v\/([0-9a-f]{12})(\/.+)$/);
@@ -872,13 +956,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         }
         return send(res, e.status, { error: e.message, ...(e.extra || {}) });
       }
-      log.error('unhandled error', req.method, url.pathname, e);
+      log.error('unhandled error', req.method, url.pathname.replace(/^\/feed\/.*/, '/feed/…'), e);
       return send(res, 500, { error: 'Something went wrong' });
     }
   }
 
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
-  return { server, db, sync, store, audit, auth, notifier, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
+  return { server, db, sync, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -892,6 +976,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const app = createApp(cfg);
   app.sync.startScheduler();
   app.notifier.start();
+  app.phone.start();
   app.startBackups();
   app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };

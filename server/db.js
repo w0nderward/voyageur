@@ -235,6 +235,56 @@ const MIGRATIONS = [
   `
   ALTER TABLE activity_tracks ADD COLUMN source TEXT NOT NULL DEFAULT 'file';
   `,
+  // v10: weather on a recorded track, and saved segments.
+  `
+  ALTER TABLE activity_tracks ADD COLUMN weather TEXT;
+  CREATE TABLE segments (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    sport TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX segments_user ON segments(user_id);
+  `,
+  // v11: strength sessions and activity photos.
+  `
+  CREATE TABLE strength (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX strength_user ON strength(user_id, date);
+  CREATE TABLE photos (
+    id INTEGER PRIMARY KEY,
+    token TEXT NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    data BLOB NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX photos_activity ON photos(activity_id);
+  `,
+  // v12: notification devices and private feed keys.
+  `
+  CREATE TABLE push_subs (
+    endpoint TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE feed_tokens (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, kind)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(dataDir) {

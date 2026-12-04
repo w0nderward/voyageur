@@ -1,0 +1,178 @@
+// Evening streak reminders, a private calendar feed, and a read-only feed for a home screen widget.
+import { createHash, randomBytes } from 'node:crypto';
+import { HttpError } from './security.js';
+import { now } from './db.js';
+import { encrypt, newVapidKeys, vapidHeader, allowedEndpoint } from './push.js';
+import { stepStreak, weekStreak, offDays, dayNum, iso } from './streaks.js';
+import { trainingPlan } from './plan.js';
+
+const hash = (t) => createHash('sha256').update(t).digest('hex');
+const KINDS = ['calendar', 'widget'];
+
+export function localNow(at, zone) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(at * 1000)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, hour: Number(p.hour) };
+}
+
+const validZone = (z) => { try { new Intl.DateTimeFormat('en-US', { timeZone: z }); return typeof z === 'string' && z.length < 60; } catch { return false; } };
+
+// What the evening reminder says, or null when there is nothing to remind about.
+export function reminderText(settings, steps, weekly, today) {
+  if (offDays(settings.timeOff).has(dayNum(today))) return null;
+  const lines = [];
+  if (steps?.goal && !(steps.today >= steps.goal)) {
+    const keep = steps.current ? ` Keep your ${steps.current}-day streak going.` : '';
+    lines.push(steps.today == null ? `Today’s steps have not synced yet.${keep}` : `${(steps.goal - steps.today).toLocaleString('en-US')} steps to go today.${keep}`);
+  }
+  const sunday = new Date(`${today}T00:00:00Z`).getUTCDay() === 0;
+  if (sunday && weekly?.goal && weekly.thisWeek < weekly.goal) lines.push(`${weekly.goal - weekly.thisWeek} more workout${weekly.goal - weekly.thisWeek === 1 ? '' : 's'} to keep your weekly streak.`);
+  return lines.length ? lines.join(' ') : null;
+}
+
+const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
+
+export function calendarFeed(events, stamp) {
+  const day = (d) => d.replaceAll('-', '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Voyageur//EN', 'X-WR-CALNAME:Voyageur'];
+  for (const e of events) {
+    lines.push('BEGIN:VEVENT', `UID:${e.id}@voyageur`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day(e.from)}`, `DTEND;VALUE=DATE:${day(iso(dayNum(e.to) + 1))}`, `SUMMARY:${esc(e.title)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT');
+  }
+  lines.push('END:VCALENDAR');
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl = fetch }) {
+  const q = {
+    subs: db.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?'),
+    subUsers: db.prepare('SELECT DISTINCT u.id, u.settings FROM users u JOIN push_subs s ON s.user_id = u.id WHERE u.disabled = 0'),
+    countSubs: db.prepare('SELECT count(*) AS n FROM push_subs WHERE user_id = ?'),
+    addSub: db.prepare(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth, created_at) VALUES (?,?,?,?,?)
+      ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`),
+    delSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?'),
+    dropSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ?'),
+    activities: db.prepare('SELECT id, local_date, sport, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc'),
+    setFeed: db.prepare('INSERT INTO feed_tokens (user_id, kind, token_hash, created_at) VALUES (?,?,?,?) ON CONFLICT(user_id, kind) DO UPDATE SET token_hash = excluded.token_hash, created_at = excluded.created_at'),
+    delFeed: db.prepare('DELETE FROM feed_tokens WHERE user_id = ? AND kind = ?'),
+    feeds: db.prepare('SELECT kind, created_at FROM feed_tokens WHERE user_id = ?'),
+    byToken: db.prepare('SELECT u.id, u.settings FROM feed_tokens f JOIN users u ON u.id = f.user_id WHERE f.token_hash = ? AND f.kind = ? AND u.disabled = 0'),
+    get: db.prepare('SELECT v FROM meta WHERE k = ?'),
+    set: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
+  };
+  const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
+
+  function vapid() {
+    const saved = q.get.get('vapid')?.v;
+    if (saved) {
+      try { return JSON.parse(sealer.open(saved, 'vapid')); } catch {
+        // SECRET_KEY changed. Devices subscribed with the old key cannot be reached any more.
+        log.warn('notification key could not be read; reminders need turning on again');
+        db.prepare('DELETE FROM push_subs').run();
+      }
+    }
+    const keys = newVapidKeys();
+    q.set.run('vapid', sealer.seal(JSON.stringify(keys), 'vapid'));
+    return keys;
+  }
+
+  async function notify(userId, message) {
+    const keys = vapid();
+    let sent = 0;
+    for (const s of q.subs.all(userId)) {
+      try {
+        const res = await fetchImpl(s.endpoint, {
+          method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(15_000),
+          headers: { Authorization: vapidHeader(s.endpoint, keys, cfg.appUrl.startsWith('https:') ? cfg.appUrl : 'mailto:admin@localhost', now()), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '14400' },
+          body: encrypt(JSON.stringify(message), s.p256dh, s.auth),
+        });
+        if (res.status === 404 || res.status === 410) q.dropSub.run(s.endpoint);
+        else if (res.ok) sent += 1;
+        else log.warn(`push for user=${userId} was refused (${res.status})`);
+      } catch (e) { log.warn(`push for user=${userId} failed: ${e.message}`); }
+    }
+    return sent;
+  }
+
+  function standing(userId, settings, today) {
+    const daily = store.daily(userId, '0000-01-01', today, priorityOf(settings));
+    return { steps: stepStreak(daily, settings.stepGoal, today, settings.timeOff), weekly: weekStreak(q.activities.all(userId), settings.weeklyGoal, today, settings.timeOff) };
+  }
+
+  async function run(at = now()) {
+    let sent = 0;
+    for (const u of q.subUsers.all()) {
+      const settings = parse(u.settings);
+      const r = settings.reminder;
+      if (!r) continue;
+      const here = localNow(at, r.zone);
+      const key = `reminder:${u.id}`;
+      // Within three hours of the chosen time, once a day, so a restart never sends a late-night nudge.
+      if (here.hour < r.hour || here.hour > r.hour + 2 || q.get.get(key)?.v === here.date) continue;
+      const { steps, weekly } = standing(u.id, settings, here.date);
+      const text = reminderText(settings, steps, weekly, here.date);
+      q.set.run(key, here.date);
+      if (text) sent += await notify(u.id, { title: 'Voyageur', body: text });
+    }
+    return sent;
+  }
+
+  return {
+    run,
+    notify,
+    publicKey: () => vapid().publicKey,
+    start() {
+      const tick = () => run().catch((e) => log.warn(`reminders: ${e.message}`));
+      const timer = setInterval(tick, 600_000).unref();
+      return () => clearInterval(timer);
+    },
+    status: (userId, settings) => ({ reminder: settings.reminder || null, devices: q.countSubs.get(userId).n, feeds: Object.fromEntries(q.feeds.all(userId).map((f) => [f.kind, f.created_at])) }),
+    subscribe(userId, b) {
+      if (!allowedEndpoint(b?.endpoint)) throw new HttpError(400, 'This browser’s notification service is not supported');
+      const key = Buffer.from(String(b.keys?.p256dh || ''), 'base64url');
+      if (key.length !== 65 || Buffer.from(String(b.keys?.auth || ''), 'base64url').length !== 16) throw new HttpError(400, 'Invalid notification keys');
+      if (q.countSubs.get(userId).n >= 10) throw new HttpError(400, 'Too many devices. Turn reminders off on one first.');
+      q.addSub.run(b.endpoint, userId, b.keys.p256dh, b.keys.auth, now());
+    },
+    unsubscribe: (userId, endpoint) => q.delSub.run(String(endpoint || ''), userId),
+    parseReminder(v) {
+      if (v === null) return null;
+      if (!(Number.isInteger(v?.hour) && v.hour >= 0 && v.hour <= 23 && validZone(v.zone))) throw new HttpError(400, 'Choose a reminder time');
+      return { hour: v.hour, zone: v.zone };
+    },
+    // A new token replaces the old one. Only its hash is kept.
+    createFeed(userId, kind) {
+      if (!KINDS.includes(kind)) throw new HttpError(404, 'Not found');
+      const token = randomBytes(24).toString('base64url');
+      q.setFeed.run(userId, kind, hash(token), now());
+      return token;
+    },
+    removeFeed: (userId, kind) => q.delFeed.run(userId, kind),
+    calendar(token, at = now()) {
+      const u = q.byToken.get(hash(token), 'calendar');
+      if (!u) return null;
+      const s = parse(u.settings);
+      const today = iso(Math.floor(at / 86400));
+      const activities = q.activities.all(u.id);
+      const events = [];
+      (s.races || []).forEach((r, i) => {
+        events.push({ id: `race-${u.id}-${i}-${r.date}`, from: r.date, to: r.date, title: `Race: ${r.name}` });
+        for (const w of trainingPlan(r, activities, today)?.weeks || []) {
+          if (w.phase === 'race' || dayNum(w.start) + 6 < dayNum(today)) continue;
+          const day = iso(dayNum(w.start) + 5);
+          const unit = s.units === 'mi' ? 1609.344 : 1000;
+          events.push({ id: `long-${u.id}-${i}-${w.start}`, from: day, to: day, title: `Long run ${Math.round(w.long_m / unit)} ${s.units === 'mi' ? 'mi' : 'km'} (${r.name})` });
+        }
+      });
+      // Only the kind of day off, never the private note.
+      (s.timeOff || []).forEach((x) => events.push({ id: `off-${u.id}-${x.from}-${x.kind}`, from: x.from, to: x.to, title: { rest: 'Rest', illness: 'Day off', injury: 'Day off' }[x.kind] }));
+      return calendarFeed(events, `${today.replaceAll('-', '')}T000000Z`);
+    },
+    widget(token, today) {
+      const u = q.byToken.get(hash(token), 'widget');
+      if (!u) return null;
+      const s = parse(u.settings);
+      const { steps, weekly } = standing(u.id, s, today);
+      return { date: today, steps: steps?.today ?? null, stepGoal: steps?.goal ?? null, stepStreak: steps?.current ?? null, weekWorkouts: weekly.thisWeek, weeklyGoal: weekly.goal, weekStreak: weekly.current ?? null };
+    },
+  };
+}

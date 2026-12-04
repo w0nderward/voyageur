@@ -36,10 +36,30 @@ Voyageur is written from scratch as a multi-user server app.
   achievements.
 - **Kudos, comments and challenges:** react to the workouts friends share and join monthly challenges.
 - **Optional emails:** a warning when syncing stops, and weekly or monthly recaps with training totals.
-- **Step streak:** set a daily step goal and see your current and best streak on Home. Only you see it.
+- **Streaks and goals:** step, sleep and weekly workout streaks, set in Profile and shown on Home. Rest,
+  illness and injury days protect them.
+- **Insights:** a readiness score (once today's data has synced), fitness and fatigue, heart rate zones, a
+  weight goal and "on this day". Rough guides, not medical advice. Only you see them.
+- **Routes:** heatmap, repeats of a route, your own segments, side-by-side comparison, share images, and
+  weather when you ask for it (sends the date and a start point rounded to about 1 km to Open-Meteo).
+- **Training:** week-by-week race plans, a strength log and activity photos.
+- **On your phone:** evening streak reminders, a calendar feed and a Scriptable widget, set up in Profile.
+  Notifications go through your browser maker's push service, encrypted. On iPhone, install the app first.
+- **Step challenges:** friends don't see your steps unless you join a step challenge, which shows your month total
+  to the others in it.
+- **Off-server backups:** in Admin, Jobs & backups, add a WebDAV folder (https, or http on your own network).
+  Copies are not encrypted separately. To restore, put a copy back in `/var/lib/voyageur/backups` and keep your
+  `SECRET_KEY` somewhere safe (`voyageur show-key`).
 - **Refresh:** a refresh button, and swipe down in the installed app.
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
+
+## Roadmap
+
+Planned by **1.0.0**:
+
+- **Send race training plans to Garmin.** Not possible with the Personal API key, which only reads. It needs
+  Garmin's Training API (Connect Developer Program, Starter access or higher, applied for through Garmin).
 
 ## Install on Proxmox (about 5 minutes)
 

@@ -1,0 +1,117 @@
+// The Home dashboard: today at a glance, goals, then the year.
+const NS = 'http://www.w3.org/2000/svg';
+const pad = (n) => String(n).padStart(2, '0');
+const num = (v) => v.toLocaleString('en-US');
+const plural = (v, word) => `${num(v)} ${word}${v === 1 ? '' : 's'}`;
+const hm = (v) => `${Math.floor(v / 3600)}h ${pad(Math.floor((v % 3600) / 60))}m`;
+const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
+const LEVEL = { good: 'Ready', fair: 'Fair', low: 'Take it easy' };
+const PART = {
+  sleep: ['Sleep', hm], resting_hr: ['Resting HR', (v) => `${Math.round(v)} bpm`], hrv: ['HRV', (v) => `${Math.round(v)} ms`], load: ['Training, 7 days', hm],
+};
+const PERIOD = { week: 'this week', month: 'this month', year: 'this year' };
+const MEASURE = { distance: 'distance', sessions: 'sessions', time: 'hours' };
+
+// A circle filled to `share`, with a short value in the middle.
+function ring(h, share, middle, { tone = '', large = false, label } = {}) {
+  const el = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
+  const svg = el('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' });
+  const length = 2 * Math.PI * 27;
+  const part = Math.min(1, Math.max(0, share || 0));
+  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27 }));
+  if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * length).toFixed(1)} ${length.toFixed(1)}`, transform: 'rotate(-90 32 32)' }));
+  return h('div', { class: `ring ${large ? 'large' : ''} ${tone}`, role: 'img', 'aria-label': label || `${Math.round(part * 100)} percent` }, svg, h('span', {}, middle));
+}
+
+const heading = (h, title, extra) => h('div', { class: 'dash-head' }, h('h2', {}, title), extra || null);
+
+function readiness(c, r) {
+  if (!r) return null;
+  const { h, nav } = c;
+  const top = h('div', { class: 'dash-label' }, 'Readiness');
+  if (r.pending) {
+    return h('div', { class: 'card dash-today' }, ring(h, 0, '–', { large: true, label: 'Readiness not available yet' }), h('div', { class: 'grow' }, top, h('div', { class: 'dash-big' }, 'Not available yet'),
+      h('p', { class: 'small muted' }, r.reason === 'today' ? `Today’s sleep, resting heart rate or HRV hasn’t synced. Latest: ${c.fmtDate(r.lastDate)}.` : 'At least a week of earlier readings is needed to compare with.'),
+      r.reason === 'today' ? h('a', { class: 'small', href: '/sync', onclick: nav }, 'Go to Sync') : null));
+  }
+  return h('div', { class: 'card dash-today' }, ring(h, r.score / 100, String(r.score), { large: true, tone: r.level, label: `Readiness ${r.score} out of 100` }),
+    h('div', { class: 'grow' }, top, h('div', { class: 'dash-big' }, LEVEL[r.level]),
+      h('dl', { class: 'dash-parts' }, r.parts.map((p) => h('div', { title: `Usual ${PART[p.key][1](p.usual)}` }, h('dt', {}, PART[p.key][0]),
+        h('dd', {}, PART[p.key][1](p.value), h('span', { class: p.points > 0 ? 'up' : p.points < 0 ? 'down' : 'muted', 'aria-label': `${p.points} points` }, p.points > 0 ? '▲' : p.points < 0 ? '▼' : '•'))))),
+      h('div', { class: 'muted tiny' }, 'Against your last 30 days. Not medical advice.')));
+}
+
+function week(c, track) {
+  const { h } = c;
+  const { thisWeek, usualWeek } = track;
+  const usual = `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`;
+  let verdict = 'Rest weeks count too.';
+  if (usualWeek === 0) verdict = 'After a few weeks of history, this compares each week with your usual one.';
+  else if (thisWeek >= usualWeek) verdict = 'On track: you have matched your usual week.';
+  else { const n = Math.ceil(usualWeek - thisWeek); verdict = `${n} more session${n === 1 ? '' : 's'} to reach your usual week.`; }
+  return h('div', { class: 'card dash-today' }, ring(h, usualWeek ? thisWeek / usualWeek : 0, String(thisWeek), { large: true, label: `${thisWeek} sessions this week, usual ${usual}` }),
+    h('div', { class: 'grow' }, h('div', { class: 'dash-label' }, 'This week'), h('div', { class: 'dash-big' }, plural(thisWeek, 'session')), h('div', { class: 'small muted' }, `Your usual week is ${usual}.`), h('p', { class: 'small' }, verdict)));
+}
+
+const goalCard = (h, left, title, value, lines, extra) => h('div', { class: 'card dash-goal' }, left,
+  h('div', { class: 'grow' }, h('div', { class: 'dash-label' }, title), h('div', { class: 'dash-value' }, value), lines.filter(Boolean).map((l) => h('div', { class: 'small muted' }, l)), extra || null));
+
+function streak(c, s, o, reload) {
+  const { h } = c;
+  if (!s?.goal) return null;
+  const done = s.today != null && s.today >= s.goal;
+  const msg = h('div', { role: 'alert' });
+  const freeze = async () => {
+    try {
+      const { timeOff } = await c.api('/api/progress');
+      await c.api('/api/time-off', { method: 'PUT', body: { timeOff: [...timeOff, { from: todayIso(), to: todayIso(), kind: 'rest', note: 'Streak freeze' }] } });
+      reload();
+    } catch (e) { c.showError(msg, e); }
+  };
+  const today = s.offToday ? `${KIND[s.offToday]} day` : s.today == null ? 'Nothing for today yet' : done ? `Done: ${o.fmt(s.today)}` : `${o.fmt(s.goal - s.today)} to go`;
+  const recent = s.days.slice(-7);
+  return goalCard(h, ring(h, (s.today || 0) / s.goal, done ? '✓' : `${Math.floor(Math.min(1, (s.today || 0) / s.goal) * 100)}%`, { tone: done ? 'done' : '' }),
+    o.title, `🔥 ${plural(s.current, 'day')}`, [today, `Best ${plural(s.best, 'day')} · goal ${o.goalText(s.goal)}`, s.waiting ? 'Sync to bring in yesterday.' : null],
+    [h('div', { class: 'dots7', role: 'img', 'aria-label': `Goal reached on ${recent.filter((d) => d.value >= s.goal).length} of the last 7 days` },
+      recent.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` },
+        new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })))),
+    done || s.offToday ? null : h('button', { class: 'linkish', onclick: freeze }, 'Freeze today (rest day)'), msg]);
+}
+
+function goals(c, d, reload) {
+  const { h, nav } = c;
+  const lb = c.mi();
+  const w = d.weekly;
+  const kg = (v) => `${(lb ? v * 2.20462 : v).toFixed(1)} ${lb ? 'lb' : 'kg'}`;
+  const amount = (m, v) => (m === 'distance' ? c.fmtDist(v, 0) : m === 'time' ? `${Math.round(v / 360) / 10} h` : `${Math.round(v * 10) / 10}`);
+  const cards = [
+    streak(c, d.steps, { title: 'Steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload),
+    streak(c, d.sleep, { title: 'Sleep', fmt: hm, goalText: hm }, reload),
+    !w.goal ? null : goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${w.thisWeek}/${w.goal}`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
+      'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]),
+    d.goals.map((g) => goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${Math.floor(Math.min(1, g.done / g.target) * 100)}%`, { tone: g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low' }),
+      `${g.sport ? c.sports[g.sport] : 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`, amount(g.metric, g.done),
+      [`of ${amount(g.metric, g.target)}`, `${g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(g.metric, g.expected - g.done)} behind pace`} · ${plural(g.daysLeft, 'day')} left`])),
+    !d.weight.goal ? null : goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
+      [d.weight.reached ? 'You are at your goal' : d.weight.latest ? `${kg(Math.abs(d.weight.goal - d.weight.latest))} to your goal of ${kg(d.weight.goal)}` : `Goal ${kg(d.weight.goal)}`,
+        d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]),
+  ].flat().filter(Boolean);
+  return h('section', {}, heading(h, 'Goals', h('a', { class: 'small', href: '/profile', onclick: nav }, cards.length ? 'Edit in Profile' : null)),
+    cards.length ? h('div', { class: 'dash-goals' }, cards)
+      : h('div', { class: 'card row' }, h('p', { class: 'muted grow' }, 'Set step, sleep, workout, distance or weight goals to follow them here.'), h('a', { class: 'btn primary', href: '/profile', onclick: nav }, 'Set goals in Profile')));
+}
+
+export function todaySection(c, d, reload) {
+  const { h } = c;
+  return [h('div', { class: 'dash-hero' }, readiness(c, d.readiness), week(c, d.onTrack)), goals(c, d, reload)];
+}
+
+export function totalsPanel(c, year, stats, note) {
+  const { h } = c;
+  return h('section', {}, heading(h, `${year} so far`), h('div', { class: 'card' },
+    h('div', { class: 'dash-stats' }, stats.map(([label, value, sub]) => h('div', {}, h('div', { class: 'dash-label' }, label), h('div', { class: 'dash-value' }, value), sub ? h('div', { class: 'tiny muted' }, sub) : null))),
+    note ? h('p', { class: 'tiny muted dash-note' }, note) : null));
+}
+
+export const section = (c, title, extra, ...kids) => c.h('section', {}, heading(c.h, title, extra), ...kids);

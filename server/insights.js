@@ -8,12 +8,12 @@ const clip = (v, m) => Math.max(-m, Math.min(m, v));
 
 export function readiness(activities, daily, today) {
   const t = dayNum(today);
-  // The latest value from today or yesterday against the average of the 30 days before it.
+  const BODY = ['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn'];
+  // Today's value (sleep is dated the morning you woke) against the average of the 30 days before it.
   const compare = (metric) => {
-    const at = [t, t - 1].find((n) => daily[iso(n)]?.[metric]?.value != null);
-    if (at === undefined) return null;
-    const before = Array.from({ length: 30 }, (_, i) => daily[iso(at - 1 - i)]?.[metric]?.value).filter((v) => v != null);
-    return before.length < 7 ? null : { value: daily[iso(at)][metric].value, usual: mean(before) };
+    if (daily[today]?.[metric]?.value == null) return null;
+    const before = Array.from({ length: 30 }, (_, i) => daily[iso(t - 1 - i)]?.[metric]?.value).filter((v) => v != null);
+    return before.length < 7 ? null : { value: daily[today][metric].value, usual: mean(before) };
   };
   const parts = [];
   const add = (key, c, points) => parts.push({ key, value: c.value, usual: c.usual, points: Math.round(points) });
@@ -23,7 +23,13 @@ export function readiness(activities, daily, today) {
   if (rhr) add('resting_hr', rhr, clip((rhr.usual - rhr.value) * 3, 15));
   const hrv = compare('hrv_rmssd') || compare('hrv_sdnn');
   if (hrv) add('hrv', hrv, clip(((hrv.value - hrv.usual) / hrv.usual) * 60, 15));
-  if (!parts.length) return null;
+  if (!parts.length) {
+    // Never an old score: say why there is none yet. Nothing at all for people without these readings.
+    const dates = Object.keys(daily).filter((d) => d <= today && BODY.some((m) => daily[d][m]?.value != null)).sort();
+    if (!dates.length) return null;
+    const last = dates[dates.length - 1];
+    return { pending: true, reason: last === today ? 'history' : 'today', lastDate: last };
+  }
   const load = trainingLoad(activities, today);
   if (load.ratio !== null) add('load', { value: load.recent_s, usual: load.usual_s }, load.ratio > 1.5 ? -12 : load.ratio < 0.8 ? 5 : 0);
   const score = Math.round(Math.max(1, Math.min(100, 70 + parts.reduce((s, p) => s + p.points, 0))));

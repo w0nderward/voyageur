@@ -5,12 +5,32 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-04
+
+### Added
+- Heatmap of all your routes, repeats of the same route, your own segments, and side-by-side comparison.
+- Weather for a workout with a route (looked up only when you ask, from Open-Meteo).
+- A share image for a single workout.
+- Evening streak reminders as phone notifications, a private calendar feed, and a Scriptable widget.
+- Monthly step challenges between friends, shared only by joining.
+- Off-server backups: each backup can also be copied to a WebDAV folder (Admin, Jobs & backups).
+- Week-by-week training plan for each race, a strength log, and photos on activities (location data removed).
+
+### Changed
+- Redesigned Home: readiness and this week at the top, goals as ring cards, the year's totals in one panel.
+- Challenges are started from a button that opens a pop-up.
+- All goals are set in Profile and shown on the Home dashboard.
+- The readiness score only appears once today's data has synced.
+- Cleaner race records, with each year at a glance.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
 - Daily step goal on Home with your current and best streak, today's progress and the last 14 days.
 - A street map under a workout's route (OpenStreetMap, shown when you ask for it), with zoom and drag.
 - The Apple Health export import now brings in workout routes.
+- Sleep and weekly workout streaks, and rest, illness and injury days that protect streaks.
+- Readiness score, fitness and fatigue chart, weight goal, "on this day" and heart rate zones.
 
 ### Changed
 - The year in review is only available during December, for that year.

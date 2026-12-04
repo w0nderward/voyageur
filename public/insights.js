@@ -1,21 +1,6 @@
 // Readiness, "on this day", fitness and fatigue, weight goal and heart rate zones.
 const NS = 'http://www.w3.org/2000/svg';
-const LEVEL = { good: ['ok', 'Ready'], fair: ['', 'Fair'], low: ['err', 'Take it easy'] };
 const ZONES = ['Zone 1 · very easy', 'Zone 2 · easy', 'Zone 3 · moderate', 'Zone 4 · hard', 'Zone 5 · maximum'];
-const hm = (v) => `${Math.floor(v / 3600)}h ${String(Math.floor((v % 3600) / 60)).padStart(2, '0')}m`;
-const PART = {
-  sleep: ['Sleep', hm], resting_hr: ['Resting heart rate', (v) => `${Math.round(v)} bpm`], hrv: ['HRV', (v) => `${Math.round(v)} ms`], load: ['Training, 7 days', hm],
-};
-
-export function readinessCard(c, r) {
-  if (!r) return null;
-  const { h } = c;
-  const [cls, label] = LEVEL[r.level];
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Readiness', h('span', { class: `badge ${cls}` }, label)),
-    h('div', { class: 'big-time' }, `${r.score} / 100`),
-    h('table', { class: 'list' }, h('tbody', {}, r.parts.map((p) => h('tr', {}, h('td', {}, PART[p.key][0]), h('td', { class: 'r' }, PART[p.key][1](p.value), h('div', { class: 'muted small' }, `usual ${PART[p.key][1](p.usual)}`)), h('td', { class: 'r' }, p.points > 0 ? `+${p.points}` : String(p.points)))))),
-    h('p', { class: 'muted small' }, 'A simple comparison with your last 30 days, not medical advice.'));
-}
 
 export function onThisDayCard(c, years) {
   if (!years?.length) return null;
@@ -53,22 +38,17 @@ export function fitnessCard(c, series) {
     h('p', { class: 'muted small' }, 'Fitness builds over about six weeks of training; fatigue follows the last week. Positive form means you are fresh. Based on time and, where known, heart rate.'));
 }
 
-export function weightCard(c, w, reload) {
-  const { h } = c;
+export function weightCard(c, w) {
+  const { h, nav } = c;
   const lb = c.mi();
   const show = (kg, d = 1) => `${(lb ? kg * 2.20462 : kg).toFixed(d)} ${lb ? 'lb' : 'kg'}`;
-  const msg = h('div', { role: 'alert' });
-  const input = h('input', { type: 'text', inputmode: 'decimal', required: true, 'aria-label': `Goal weight in ${lb ? 'lb' : 'kg'}`, value: w.goal ? (lb ? w.goal * 2.20462 : w.goal).toFixed(1) : '' });
-  const save = async (v) => { try { await c.api('/api/settings', { method: 'PUT', body: { weightGoalKg: v } }); reload(); } catch (e) { c.showError(msg, e); } };
-  const form = h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); const n = Number(input.value.replace(',', '.')); save(Math.round((lb ? n / 2.20462 : n) * 100) / 100); } }, input, h('button', { class: 'primary', type: 'submit' }, 'Save goal'));
-  const line = !w.goal ? 'Set a goal weight to follow your trend toward it.'
+  const line = !w.goal ? h('span', {}, 'Set a goal weight in ', h('a', { href: '/profile', onclick: nav }, 'Profile'), '.')
     : w.reached ? 'You are at your goal.'
-      : w.eta ? `At this rate you reach ${show(w.goal)} around ${c.fmtDate(w.eta)}.` : `${show(Math.abs(w.goal - w.latest))} from your goal of ${show(w.goal)}.`;
+      : w.eta ? `At this rate you reach ${show(w.goal)} around ${c.fmtDate(w.eta)}.` : w.latest ? `${show(Math.abs(w.goal - w.latest))} from your goal of ${show(w.goal)}.` : `Your goal is ${show(w.goal)}.`;
   return h('div', { class: 'card stack' }, h('h2', {}, 'Weight'),
     w.series.length ? [h('div', { class: 'big-time' }, show(w.latest)), w.perWeek !== null ? h('div', { class: 'muted small' }, `${w.perWeek > 0 ? '+' : '−'}${show(Math.abs(w.perWeek), 2)} a week over the last 60 days`) : null,
       w.series.length > 1 ? c.lineChart(w.series.map(([d, v]) => [d, lb ? v * 2.20462 : v])) : null] : h('p', { class: 'muted' }, 'No weight readings yet.'),
-    h('p', { class: 'small' }, line), form, w.goal ? h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: () => save(null) }, 'Remove goal')) : null,
-    h('p', { class: 'muted small' }, 'Only you can see your weight.'), msg);
+    h('p', { class: 'small' }, line), h('p', { class: 'muted small' }, 'Only you can see your weight.'));
 }
 
 export function zoneRows(c, seconds) {
