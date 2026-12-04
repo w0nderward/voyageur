@@ -5,6 +5,20 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-04
+
+### Changed
+- Every graph has labelled axes.
+- A calmer look: no emoji, gradient cards or all-caps labels, lighter text weights, larger small print, and less animation in the year in review.
+
+### Fixed
+- Year in review bars near the tallest one all looked the same height.
+- An exercise trained on a single day showed an empty graph.
+
+### Fixed
+- A race time you entered now replaces an estimated (≈) one even when the estimate is faster, on Records
+  and in the year in review.
+
 ## [0.4.5] - 2026-12-04
 
 ### Added

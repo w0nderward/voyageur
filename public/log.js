@@ -85,7 +85,7 @@ export async function viewStrength(c) {
     d.exercises.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Exercises'), d.exercises.map((e) => h('div', { class: 'goal' },
       h('div', { class: 'row tight' }, h('strong', { class: 'grow' }, e.exercise), e.best_kg != null ? h('span', {}, `best ${weight(e.best_kg)}`) : null, h('button', { class: 'quiet', type: 'button', onclick: () => rename(e.exercise) }, 'Rename')),
       h('div', { class: 'small muted' }, `Last ${c.fmtDate(e.last.date)}: ${e.last.sets} × ${e.last.reps} at ${weight(e.last.weight_kg)}`),
-      e.history.length > 2 ? c.lineChart(e.history.map(([day, kg]) => [day, lb ? kg * 2.20462 : kg]), { height: 60 }) : null))) : null,
+      new Set(e.history.map(([day]) => day)).size > 2 ? c.lineChart(e.history.map(([day, kg]) => [day, lb ? kg * 2.20462 : kg]), { height: 64, y: `Weight lifted (${lb ? 'lb' : 'kg'})` }) : null))) : null,
     d.sessions.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Recent sessions'), d.sessions.slice(0, 20).map((s) => h('div', { class: 'goal' },
       h('div', { class: 'row tight' }, h('strong', { class: 'grow' }, c.fmtDate(s.date)), s.garmin ? h('span', { class: 'badge' }, 'Garmin') : null, editButton(s), h('button', { class: 'quiet', 'aria-label': 'Delete session', onclick: async () => { if (confirm('Delete this session?')) { try { await c.api(`/api/strength/${s.id}`, { method: 'DELETE' }); viewStrength(c); } catch (x) { c.showError(msg, x); } } } }, '✕')),
       sessionLines(s)))) : null);

@@ -1,5 +1,6 @@
 // Route, charts and splits for an activity with a recorded track.
 import { routeMap } from './map.js';
+import { framed, tidy } from './axes.js';
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); el.append(...kids); return el; };
 const pad = (n) => String(n).padStart(2, '0');
@@ -21,13 +22,18 @@ export function mapCard(h, tracks, title, style = '') {
   return h('div', { class: 'card stack' }, title ? h('h2', {}, title) : null, routeMap(h, lines, style), h('p', { class: 'muted small' }, mapNote));
 }
 
-function profile(points, column, label) {
+// A reading along the workout: by distance, or by time when none was recorded. `along` is what the
+// distances are multiplied by to match the activity's total.
+function profile(c, points, column, { label, y, convert = (v) => v, along = 1 }) {
   const have = points.filter((p) => p[column] != null);
   if (have.length < 2) return null;
   const vs = have.map((p) => p[column]);
   const [lo, hi] = [Math.min(...vs), Math.max(...vs)];
-  const total = have[have.length - 1][3] || 1;
-  return line(have.map((p) => [(p[3] / total) * 600, 86 - ((p[column] - lo) / (hi - lo || 1)) * 80]), { width: 600, height: 90, cls: 'spark', label });
+  const by = have[have.length - 1][3] > 0 ? 3 : 0;
+  const total = have[have.length - 1][by] || 1;
+  const chart = line(have.map((p) => [(p[by] / total) * 600, 86 - ((p[column] - lo) / (hi - lo || 1)) * 80]), { width: 600, height: 90, cls: 'spark', label });
+  const mark = (share) => (by === 3 ? tidy(Math.round(((total * share * along) / (c.mi() ? 1609.344 : 1000)) * 10) / 10) : clock(total * share));
+  return framed(c.h, chart, { y, x: by === 3 ? `Distance (${c.mi() ? 'mi' : 'km'})` : 'Time', yTicks: [hi, (lo + hi) / 2, lo].map((v) => tidy(Math.round(convert(v)))), xTicks: [mark(0), mark(0.5), mark(1)] });
 }
 
 export function splits(points, unit) {
@@ -53,12 +59,12 @@ export function trackCards(c, track, activity) {
   const pool = activity?.sport === 'swim';
   const { h } = c;
   const unit = c.mi() ? 1609.344 : 1000;
-  const elevation = profile(track.points, 4, 'Elevation along the route');
-  const heart = profile(track.points, 5, 'Heart rate along the route');
   const gps = outdoors(track.points);
   const total = track.points[track.points.length - 1]?.[3] || 0;
   // Calibrating the watch afterwards changes only the total, so indoor splits are scaled to match it.
   const scale = !gps && total && activity?.distance_m ? activity.distance_m / total : 1;
+  const elevation = profile(c, track.points, 4, { label: 'Elevation along the route', y: `Elevation (${c.mi() ? 'ft' : 'm'})`, convert: (v) => (c.mi() ? v * 3.28084 : v), along: scale });
+  const heart = profile(c, track.points, 5, { label: 'Heart rate along the route', y: 'Heart rate (bpm)', along: scale });
   const each = splits(scale === 1 ? track.points : track.points.map((p) => [p[0], p[1], p[2], p[3] * scale]), unit);
   const efforts = gps ? Object.entries(track.efforts) : [];
   const card = (title, ...kids) => h('div', { class: 'card stack' }, h('h2', {}, title), kids);

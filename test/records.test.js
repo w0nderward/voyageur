@@ -6,7 +6,7 @@ import { allTimeRecords } from '../server/progress.js';
 import { buildDashboard } from '../server/stats.js';
 import { liftRecords } from '../server/log.js';
 import { INDOOR_SQL } from '../server/wrapped.js';
-import { parseOwnRecords, matchRecords, withOwnRecords } from '../server/own-records.js';
+import { parseOwnRecords, matchRecords, withOwnRecords, withOwnRaces } from '../server/own-records.js';
 
 test('an indoor recording with an inflated distance sets no records', () => {
   const db = openDb(':memory:');
@@ -63,4 +63,18 @@ test('entered records find their workout and count either way', () => {
   assert.deepEqual(records.races.map((r) => [r.key, r.fastest.time_s, !!r.fastest.own]), [['5k', 1330, true], ['marathon', 12000, true]]);
   assert.equal(lifts.length, 2, 'a name that only partly matches stays its own lift');
   assert.throws(() => parseOwnRecords([{ kind: 'race', key: '5k', value: -1 }]));
+});
+
+test('an entered time replaces a faster estimate', () => {
+  // A longer run, so the half marathon is only estimated from its average pace.
+  const run = { id: 1, sport: 'run', local_date: '2026-03-01', start_utc: 1, duration_s: 7500, distance_m: 23900 };
+  const computed = allTimeRecords([run]);
+  const half = (r) => r.races.find((x) => x.key === 'half');
+  assert.equal(half(computed).fastest.estimated, true);
+  const slower = half(computed).fastest.time_s + 200;
+  const own = matchRecords(parseOwnRecords([{ kind: 'race', key: 'half', value: slower, date: '2026-03-01' }]), [run], []);
+  const card = half(withOwnRecords(computed, [], own).records);
+  assert.deepEqual([card.fastest.time_s, card.fastest.estimated, card.byYear.map((y) => y.time_s)], [slower, false, [slower]]);
+  assert.equal(withOwnRaces([half(computed)], own, 2026)[0].fastest.time_s, slower);
+  assert.equal(withOwnRaces([half(computed)], own, 2025)[0].fastest.estimated, true);
 });
