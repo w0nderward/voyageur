@@ -554,3 +554,17 @@ dialog.modal::backdrop { background: rgb(0 0 0 / 55%); }
 .modal-head h2 { margin: 0; }
 .modal .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .modal .form-grid > :first-child, .modal .form-grid > :last-child { grid-column: 1 / -1; }
+
+/* ---------- chart readout and switches ---------- */
+.readout { min-height: 1.4rem; margin-bottom: .3rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+svg.chart.pickable { touch-action: pan-y; cursor: crosshair; }
+svg.chart.pickable rect.picked { fill: var(--warn); }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .6rem; }
+.card-head h3 { margin: 0; }
+.switch { display: inline-flex; padding: 2px; gap: 2px; background: var(--surface-2); border-radius: 999px; }
+.switch button { min-height: 30px; padding: 0 .75rem; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: .82rem; }
+.switch button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 20%); }
+/* One shared grid, so every bar track has the same length and the bars compare fairly. */
+.sports .bars { grid-template-columns: 6.5rem minmax(0, 1fr) auto; align-items: center; column-gap: .6rem; }
+.sports .bar-row { display: contents; font-size: .9rem; }
+.sports .bar-row > :last-child { text-align: right; }

@@ -97,6 +97,7 @@ export function loadConfig(env = process.env) {
     garminHistoryDays: num('GARMIN_HISTORY_DAYS', 1095, 30, 7300),
     garminBase: env.GARMIN_BASE_URL || 'https://personal.connectapi.garmin.com',
     garminPauseMs: num('GARMIN_PAUSE_MS', 600, 0, 10000),
+    garminRoutesPerSync: num('GARMIN_ROUTES_PER_SYNC', 300, 0, 5000),
     logLevel: env.LOG_LEVEL || 'info',
     backupHours: num('BACKUP_HOURS', 24, 0, 720),
     backupKeep: num('BACKUP_KEEP', 14, 1, 365),

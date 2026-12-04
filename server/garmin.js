@@ -2,6 +2,7 @@
 // The user's personal API key is stored encrypted; short-lived access tokens live only in memory.
 import { now } from './db.js';
 import { normalizeSport } from './sports.js';
+import { createRouteSync } from './garmin-routes.js';
 
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 const ACTIVITIES_PATH = '/activitylist-service/activities/search/activities';
@@ -192,7 +193,7 @@ export function createGarminClient(cfg, log) {
     return t;
   }
 
-  async function apiGet(userId, apiKey, path, params = {}) {
+  async function apiGet(userId, apiKey, path, params = {}, { binary = false } = {}) {
     let url = new URL(path, base);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
     let renewed = false;
@@ -202,7 +203,13 @@ export function createGarminClient(cfg, log) {
       if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
         const next = new URL(res.headers.get('location'), url);
         await res.arrayBuffer().catch(() => {});
-        if (next.origin !== base.origin) throw new Error('Garmin redirected to another host; refusing to forward credentials');
+        if (next.origin !== base.origin) {
+          // A file may be served from another Garmin address. It is fetched there without credentials.
+          if (!(binary && next.protocol === 'https:' && next.hostname.endsWith('.garmin.com'))) throw new Error('Garmin redirected to another host; refusing to forward credentials');
+          const file = await request('GET', next, {}, undefined, 3);
+          if (!file.ok) throw Object.assign(new Error(`Garmin file download failed (HTTP ${file.status})`), { status: file.status });
+          return bounded(file);
+        }
         url = next;
         continue;
       }
@@ -220,11 +227,23 @@ export function createGarminClient(cfg, log) {
         e.status = res.status;
         throw e;
       }
+      if (binary) return bounded(res);
       const text = await res.text();
       if (text.length > 50 * 1024 * 1024) throw new Error('Garmin response too large');
       return text ? JSON.parse(text) : null;
     }
     throw new Error('Too many redirects from Garmin');
+  }
+
+  async function bounded(res) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of res.body) {
+      size += chunk.length;
+      if (size > 60 * 1024 * 1024) throw Object.assign(new Error('Garmin file too large'), { status: 413 });
+      chunks.push(chunk);
+    }
+    return Buffer.concat(chunks);
   }
 
   async function fetchRange(userId, apiKey, ds, s, e) {
@@ -246,6 +265,11 @@ export function createGarminClient(cfg, log) {
 
   return {
     forget(userId) { tokens.delete(userId); },
+
+    // The original activity file (a ZIP holding a FIT), or null if Garmin has none.
+    file(userId, apiKey, activityId) {
+      return apiGet(userId, apiKey, `/download-service/files/activity/${encodeURIComponent(activityId)}`, {}, { binary: true });
+    },
 
     async check(userId, apiKey) {
       tokens.delete(userId);
@@ -299,6 +323,7 @@ function splitRange(s, e) {
 
 export function createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor }) {
   const running = new Set();
+  const fetchRoutes = createRouteSync({ cfg, db, garmin, log });
   const q = {
     account: db.prepare('SELECT * FROM garmin_accounts WHERE user_id = ?'),
     due: db.prepare(`SELECT user_id FROM garmin_accounts WHERE status != 'auth_error' AND (last_sync_at IS NULL OR last_sync_at < ?)`),
@@ -324,7 +349,12 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
       const counts = store.ingest(userId, 'garmin', priorityFor(userId), data);
       const t = now();
       q.setStatus.run('ok', null, t, full || firstRun ? t : null, userId);
-      const summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched Apple Health, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
+      let summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched Apple Health, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
+      // Routes come after the numbers are saved, and a problem with them never fails the sync.
+      try {
+        const routes = await fetchRoutes(userId, apiKey);
+        if (routes) summary += `. ${routes}`;
+      } catch (e) { log.warn(`garmin routes user=${userId} failed: ${e.message}`); }
       q.log.run(userId, 'garmin', t, 1, summary);
       log.info(`garmin sync user=${userId}: ${summary}`);
       return { ok: true, summary, counts };
