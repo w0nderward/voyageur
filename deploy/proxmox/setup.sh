@@ -12,6 +12,7 @@
 #
 # Unattended: set the VY_* variables (see deploy/install.sh) plus VY_MODE=default and it asks nothing.
 # VY_DRY_RUN=1 shows the plan and stops before creating anything.
+# DEBIAN_VERSION=12 uses Debian 12 instead of the newest template (try it if the container will not start).
 set -euo pipefail
 
 REPO=${VY_UPDATE_REPO:-w0nderward/voyageur}
@@ -177,5 +178,6 @@ tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1 --no-same-owner
 # ---------- hand over to the container creator ----------
 export CTID CT_HOSTNAME STORAGE TEMPLATE_STORAGE BRIDGE NET VLAN CORES MEMORY DISK
 export VY_APP_URL VY_OIDC_ISSUER VY_OIDC_CLIENT_ID VY_OIDC_CLIENT_SECRET VY_OIDC_ALLOWED_GROUPS VY_OIDC_ADMIN_GROUPS VY_PORT VY_REVISION
+export DEBIAN_VERSION=${DEBIAN_VERSION:-13 12}
 export VY_UPDATE_REPO=$REPO VY_UPDATE_BRANCH=$BRANCH VY_UPDATE_TOKEN=${GITHUB_TOKEN:-}
 bash "$TMP/src/deploy/proxmox/create-lxc.sh"

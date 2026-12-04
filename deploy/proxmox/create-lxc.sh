@@ -7,6 +7,7 @@
 # Optional overrides (environment variables):
 #   CTID=120  CT_HOSTNAME=voyageur  STORAGE=local-lvm  TEMPLATE_STORAGE=local  BRIDGE=vmbr0
 #   NET=dhcp | NET="192.168.1.50/24,gw=192.168.1.1"   VLAN=20   CORES=1  MEMORY=1024  DISK=4
+#   DEBIAN_VERSION=12   (default: newest of 13, 12; use 12 if a Debian 13 container will not start)
 #   SSH_KEY=/root/.ssh/id_ed25519.pub   (adds an SSH key for root in the container)
 #
 # To update later, on the Proxmox host:   vy update      (installed by this script)
@@ -58,7 +59,7 @@ ask VY_PORT "Port inside the container" "3000"
 say "Finding a Debian container template"
 pveam update >/dev/null || true
 TEMPLATE=""
-for v in 13 12; do
+for v in ${DEBIAN_VERSION:-13 12}; do
   TEMPLATE=$(pveam available --section system | awk -v v="debian-$v-standard" '$2 ~ v {print $2}' | sort -V | tail -1)
   [[ -n "$TEMPLATE" ]] && break
 done
@@ -80,7 +81,18 @@ pct create "$CTID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" \
   --rootfs "$STORAGE:$DISK" --net0 "$NET0" \
   --unprivileged 1 --features nesting=1 --onboot 1 --ostype debian \
   --tags voyageur --description "Voyageur training dashboard" "${EXTRA[@]}"
-pct start "$CTID"
+if ! pct start "$CTID"; then
+  cat >&2 <<EOM
+
+Container $CTID was created but would not start. Nothing is installed in it yet. To see why:
+    pct start $CTID --debug 2>&1 | tail -40
+    lxc-start -n $CTID -F -l DEBUG -o /tmp/lxc-$CTID.log; tail -40 /tmp/lxc-$CTID.log
+Then remove it and try again (a different Debian version often helps):
+    pct destroy $CTID --purge
+    DEBIAN_VERSION=12 bash deploy/proxmox/create-lxc.sh
+EOM
+  exit 1
+fi
 
 say "Waiting for the container network"
 for _ in $(seq 1 60); do
