@@ -1,8 +1,9 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
-import { homeTabs, viewProgress, viewRecords, emailCard } from './progress.js';
+import { homeTabs, viewProgress, viewRecords, emailCard, streakCards } from './progress.js';
 import { viewChallenges } from './social.js';
-import { readActivityFiles } from './tracks.js';
+import { readActivityFiles, readAppleRoutes } from './tracks.js';
+import { readinessCard, onThisDayCard } from './insights.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
@@ -293,12 +294,14 @@ function showError(where, err) {
 }
 
 // ---------- views ----------
+const localDate = (now = new Date()) => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const reload = () => viewDashboard();
   shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
   let d;
-  try { d = await api(`/api/dashboard?year=${state.year}`); } catch (e) { return showError(body, e); }
+  try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return showError(body, e); }
 
   if (!d.totals.sessions && !Object.keys(d.body).length) {
     fill(body, h('div', { class: 'card empty' },
@@ -329,14 +332,15 @@ async function viewDashboard() {
   const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
 
   fill(body,
-    h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+    d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
       h('span', { style: 'font-size:2rem' }, '🎬'),
-      h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, isCurrentYear && new Date().getMonth() < 11 ? 'Your story so far, Wrapped-style' : 'Your year as a story you can share')),
-      h('span', { class: 'play' }, 'Play ▶')),
+      h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+      h('span', { class: 'play' }, 'Play ▶')) : null,
     isCurrentYear ? h('div', { class: 'card hero' },
       h('div', {}, h('div', { class: 'big' }, `${thisWeek}`), h('div', { class: 'muted small' }, 'sessions this week')),
       h('div', {}, h('div', { class: 'big muted' }, `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`), h('div', { class: 'muted small' }, 'your usual week')),
       h('p', { class: 'spacer verdict' }, verdict)) : null,
+    isCurrentYear ? [readinessCard(activityContext(), d.readiness), streakCards(activityContext(), d, reload), onThisDayCard(activityContext(), d.onThisDay)] : null,
     h('div', { class: 'grid tiles', style: null }, [
       tile('Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)),
       tile('Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))),
@@ -416,7 +420,7 @@ async function viewActivities() {
 }
 
 const activityContext = () => ({
-  h, api, shell, fill, showError, nav, go, render, barChart, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
+  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
 });
 
@@ -529,7 +533,7 @@ function renderApple(card, src) {
       for (let i = 0; i < batches; i++) {
         const last = i === batches - 1;
         const r = await api('/api/apple/import', { method: 'POST', body: {
-          workouts: result.workouts.slice(i * W, (i + 1) * W),
+          workouts: result.workouts.slice(i * W, (i + 1) * W).map(({ route, ...w }) => w),
           daily: result.daily.slice(i * D, (i + 1) * D),
           final: last,
           summary: last ? `Export file: ${result.workouts.length} workouts, ${result.daily.length} days` : undefined,
@@ -537,16 +541,37 @@ function renderApple(card, src) {
         for (const k of Object.keys(totals)) totals[k] += r.counts[k];
         bar.style.width = `${90 + ((i + 1) / batches) * 10}%`;
       }
+      let routes;
+      try { routes = await uploadRoutes(file, result.workouts.filter((w) => w.route)); } catch (e) { throw new Error(`Your workouts were imported, but adding routes stopped: ${e.message}`); }
       msg.replaceChildren(h('div', { class: 'notice' },
-        `Done. ${totals.created} new workouts, ${totals.merged} matched ones already here (kept once), ${totals.updated} unchanged or updated, ${totals.daily} daily values.`));
+        `Done. ${totals.created} new workouts, ${totals.merged} matched ones already here (kept once), ${totals.updated} unchanged or updated, ${totals.daily} daily values, ${routes} routes.`));
       fileInput.value = '';
     } catch (e) { showError(msg, e); }
     go.disabled = false;
   }
 
+  async function uploadRoutes(file, workouts) {
+    if (!workouts.length || !/\.zip$/i.test(file.name)) return 0;
+    let n = 0;
+    for await (const r of readAppleRoutes(file, workouts)) {
+      const send = () => api('/api/apple/route', { method: 'POST', body: r });
+      try {
+        let res;
+        try { res = await send(); } catch (e) {
+          if (!/Too many requests/.test(e.message)) throw e;
+          await new Promise((ok) => setTimeout(ok, 61_000));
+          res = await send();
+        }
+        if (res.attached) n += 1;
+      } catch (e) { if (!/could not be accepted/.test(e.message)) throw e; }
+      msg.replaceChildren(h('p', { class: 'muted small' }, `Adding routes: ${n} of ${workouts.length}. Keep this screen open.`));
+    }
+    return n;
+  }
+
   fill(card, 
     h('h2', {}, 'Apple Health', src.activityRecords.apple || src.dailyRecords.apple ? h('span', { class: 'badge apple' }, 'Has data') : null),
-    h('p', { class: 'small' }, 'Web apps can’t read Apple Health directly, so import the export file from the Health app. It is read on your phone; only the summaries are uploaded.'),
+    h('p', { class: 'small' }, 'Web apps can’t read Apple Health directly, so import the export file from the Health app. It is read on your phone; only summaries and workout routes are uploaded.'),
     h('ol', { class: 'steps small' },
       h('li', {}, 'Open the Health app, tap your picture (top right).'),
       h('li', {}, 'Tap “Export All Health Data”, then “Save to Files”.'),
@@ -1068,7 +1093,7 @@ async function viewWrapped() {
   state.route = '/';
   viewDashboard();
   try {
-    const [w, mod] = await Promise.all([api(`/api/wrapped?year=${year}`), import('./wrapped.js')]);
+    const [w, mod] = await Promise.all([api(`/api/wrapped?year=${year}&today=${localDate()}`), import('./wrapped.js')]);
     if (!w.hasData) {
       alert(`No sessions in ${year} yet, so there's no story to tell.`);
       history.replaceState({}, '', '/');

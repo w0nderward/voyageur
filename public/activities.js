@@ -1,5 +1,6 @@
 import { reactionBar } from './social.js';
 import { trackCards } from './route.js';
+import { zoneRows } from './insights.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -138,6 +139,7 @@ export async function viewActivity(c, id) {
     h('div', { class: 'grid tiles' }, stats.map(tile)),
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     d.track ? trackCards(c, d.track) : null,
+    d.zones ? h('div', { class: 'card stack' }, h('h2', {}, 'Heart rate zones'), zoneRows(c, d.zones.seconds), h('p', { class: 'muted small' }, `Based on a maximum of ${d.zones.max.value} bpm${d.zones.max.estimated ? ', your highest recorded' : ''}. Change it under Progress.`)) : null,
     given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),
       activityForm(c, a, { adding: false }),
@@ -147,7 +149,7 @@ export async function viewActivity(c, id) {
         h('td', {}, SOURCE[s.source] || s.source),
         h('td', { class: 'r' }, s.distance_m ? c.fmtDist(s.distance_m, 2) : '—'),
         h('td', { class: 'r' }, s.duration_s ? clock(s.duration_s) : '—'))))),
-      d.track ? null : h('p', { class: 'muted small' }, 'Import this workout’s GPX, TCX or FIT file on the Sync page to see its route, splits and exact best efforts.')),
+      d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, on the Sync page.')),
     msg,
     a.hidden ? null : h('p', {}, h('button', { class: 'danger', onclick: () => {
       if (confirm('Remove this activity from your totals? You can restore it from the Activities page.')) act('DELETE', `/api/activities/${a.id}`);
@@ -182,13 +184,16 @@ export async function viewCalendar(c) {
   if (year !== today.getFullYear() && month === today.getMonth()) month = 11;
   const monthBox = h('div', { class: 'card' });
   const dayBox = h('div');
+  const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
+  const offOn = (date) => r.timeOff.find((x) => date >= x.from && date <= x.to);
 
   function showDay(date) {
     const list = days.get(date) || [];
     c.fill(dayBox, h('div', { class: 'card' }, h('h2', {}, c.fmtDate(date)),
       list.length ? h('ul', { class: 'plain' }, list.map((a) => h('li', {}, h('a', { href: `/activities/${a.id}`, onclick: nav },
         `${a.name || c.sports[a.sport] || a.sport}`), h('span', { class: 'muted small' }, ` ${[a.distance_m ? c.fmtDist(a.distance_m, 1) : null, a.duration_s ? clock(a.duration_s) : null].filter(Boolean).join(' · ')}`))))
-        : h('p', { class: 'muted' }, 'Rest day.')));
+        : h('p', { class: 'muted' }, offOn(date) ? '' : 'Rest day.'),
+      offOn(date) ? h('p', { class: 'small' }, h('strong', {}, KIND[offOn(date).kind]), offOn(date).note ? ` · ${offOn(date).note}` : '') : null));
   }
   function drawMonth() {
     const first = new Date(year, month, 1);
@@ -203,8 +208,8 @@ export async function viewCalendar(c) {
         h('button', { 'aria-label': 'Next month', disabled: month === 11, onclick: () => step(1) }, '›')),
       h('div', { class: 'cal' }, heading.map((x) => h('span', { class: 'cal-dow' }, x)),
         Array.from({ length: column(first) }, () => h('span')),
-        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions`, onclick: () => showDay(date) },
-          h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : null))),
+        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions`, onclick: () => showDay(date) },
+          h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
       h('p', { class: 'muted small' }, `${active.length} active day${active.length === 1 ? '' : 's'} · ${active.reduce((s, d) => s + days.get(d).length, 0)} sessions`));
   }
 

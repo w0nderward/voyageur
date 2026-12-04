@@ -54,7 +54,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
     OIDC_ALLOWED_GROUPS: 'voyageur-users', DATA_DIR: dataDir, GARMIN_BASE_URL: `http://127.0.0.1:${garmin.port}`, GARMIN_PAUSE_MS: '0',
   });
   const quiet = { debug() {}, info() {}, warn() {}, error: console.error };
-  const app = createApp(cfg, { log: quiet });
+  const app = createApp(cfg, { log: quiet, reviewWindow: () => true });
   await new Promise((r) => app.server.listen(port, '127.0.0.1', r));
   t.after(() => { app.close(); idp.srv.close(); garmin.srv.close(); rmSync(dataDir, { recursive: true, force: true }); });
 

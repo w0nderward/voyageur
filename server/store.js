@@ -68,9 +68,13 @@ export function createStore(db) {
     own: db.prepare('SELECT * FROM activities WHERE id = ? AND user_id = ?'),
     setEdits: db.prepare('UPDATE activities SET edits = ?, notes = ?, effort = ?, updated_at = ? WHERE id = ?'),
     setTrack: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)
-      ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at`),
+      ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at, source = 'file'`),
     track: db.prepare('SELECT points, efforts FROM activity_tracks WHERE activity_id = ?'),
-    dropTracks: db.prepare("DELETE FROM activity_tracks WHERE user_id = ? AND activity_id NOT IN (SELECT activity_id FROM activity_sources WHERE user_id = ? AND source = 'file')"),
+    dropTracks: db.prepare('DELETE FROM activity_tracks WHERE user_id = ? AND source = ?'),
+    appleLink: db.prepare("SELECT activity_id FROM activity_sources WHERE user_id = ? AND source = 'apple' AND external_id = ?"),
+    // A route from an imported file is never replaced by the one in the Apple export.
+    setRoute: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at, source) VALUES (?,?,?,?,?,'apple')
+      ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at WHERE activity_tracks.source = 'apple'`),
     setHidden: db.prepare('UPDATE activities SET hidden = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
     upsertDaily: db.prepare(`INSERT INTO daily_values (user_id, date, metric, source, value, updated_at) VALUES (?,?,?,?,?,?)
       ON CONFLICT(user_id, date, metric, source) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
@@ -195,6 +199,12 @@ export function createStore(db) {
       });
     },
 
+    addAppleRoute(userId, externalId, track) {
+      const link = q.appleLink.get(userId, externalId);
+      if (link) q.setRoute.run(link.activity_id, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
+      return !!link;
+    },
+
     ingest(userId, source, priority, { activities = [], daily = [] }) {
       const counts = { created: 0, merged: 0, updated: 0, daily: 0 };
       tx(db, () => {
@@ -232,7 +242,7 @@ export function createStore(db) {
         q.deleteOrphans.run(userId, userId);
         for (const id of ids) recompute(id, priority);
         q.deleteDailyForSource.run(userId, source);
-        q.dropTracks.run(userId, userId);
+        q.dropTracks.run(userId, source);
       });
     },
   };

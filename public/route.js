@@ -1,4 +1,5 @@
-// Route line, charts and splits for an activity with an imported file. No map service is contacted.
+// Route, charts and splits for an activity with a recorded track.
+import { routeMap } from './map.js';
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); el.append(...kids); return el; };
 const pad = (n) => String(n).padStart(2, '0');
@@ -27,6 +28,23 @@ function routeShape(points) {
   const el = line(xy.map(at), { width: w + 16, height: h + 16, cls: 'route', label: 'Route', stretch: false });
   for (const [p, cls] of [[xy[0], 'start'], [xy[xy.length - 1], 'finish']]) { const [cx, cy] = at(p); el.append(svg('circle', { cx, cy, r: 5, class: cls })); }
   return el;
+}
+
+const remember = (on) => { try { localStorage.setItem('vy-map', on ? '1' : ''); } catch { /* not kept */ } };
+const remembered = () => { try { return localStorage.getItem('vy-map') === '1'; } catch { return false; } };
+
+// The route on its own until the person asks for the street map; the choice is kept on this device.
+function routeCard(h, points, shape) {
+  const geo = points.filter((p) => p[1] != null && p[2] != null);
+  const area = h('div', { class: 'stack' });
+  const show = (on) => {
+    area.replaceChildren(h('h2', {}, 'Route'), on ? routeMap(h, geo) : shape,
+      h('p', { class: 'muted small' }, on ? 'Map tiles come from OpenStreetMap, which can see the area shown. Friends never see your routes.'
+        : 'Showing the map loads tiles from OpenStreetMap, which can see the area shown. Friends never see your routes.'),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: on ? 'quiet' : 'primary', onclick: () => { remember(!on); show(!on); } }, on ? 'Hide map' : 'Show map')));
+  };
+  show(remembered());
+  return h('div', { class: 'card' }, area);
 }
 
 function profile(points, column, label) {
@@ -64,7 +82,7 @@ export function trackCards(c, track) {
   const efforts = Object.entries(track.efforts);
   const card = (title, ...kids) => h('div', { class: 'card stack' }, h('h2', {}, title), kids);
   return h('div', { class: 'stack' },
-    shape ? card('Route', shape, h('p', { class: 'muted small' }, 'Drawn on your server without a background map. Friends never see it.')) : null,
+    shape ? routeCard(h, track.points, shape) : null,
     elevation ? card('Elevation', elevation) : null,
     heart ? card('Heart rate', heart) : null,
     efforts.length ? card('Best efforts', h('table', { class: 'list' }, h('tbody', {}, efforts.map(([k, v]) => h('tr', {}, h('td', {}, LABEL[k]), h('td', { class: 'r' }, clock(v))))))) : null,

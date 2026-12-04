@@ -1,4 +1,5 @@
 // Goals, race plans, training load, recovery trends, records, achievements and email choices.
+import { fitnessCard, weightCard, zonesCard } from './insights.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Hours' };
@@ -87,6 +88,82 @@ const LOAD = {
   unknown: ['', 'Not enough history', 'A few more weeks of training are needed before comparing.'],
 };
 
+const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
+const num = (v) => v.toLocaleString('en-US');
+const plural = (v, word) => `${num(v)} ${word}${v === 1 ? '' : 's'}`;
+const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+function goalForm(c, label, value, key, parse, reload, on) {
+  const { h } = c;
+  const msg = h('div', { role: 'alert' });
+  const input = h('input', { type: 'text', inputmode: 'decimal', required: true, value, 'aria-label': label });
+  const save = async (v) => { try { await c.api('/api/settings', { method: 'PUT', body: { [key]: v } }); reload(); } catch (e) { c.showError(msg, e); } };
+  const form = h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); save(parse(input.value)); } }, input, h('button', { class: 'primary', type: 'submit' }, 'Save'));
+  return on ? h('details', {}, h('summary', { class: 'small' }, 'Change goal'), form, h('button', { class: 'quiet', onclick: () => save(null) }, 'Turn off'), msg) : h('div', {}, form, msg);
+}
+
+function streakCard(c, s, o, reload) {
+  const { h } = c;
+  if (!s.goal) return h('div', { class: 'card stack' }, h('h2', {}, o.title), h('p', { class: 'muted' }, o.invite), goalForm(c, o.label, o.initial, o.key, o.parse, reload, false));
+  const done = s.today != null && s.today >= s.goal;
+  const msg = h('div', { role: 'alert' });
+  const freeze = async () => {
+    try {
+      const { timeOff } = await c.api('/api/progress');
+      await c.api('/api/time-off', { method: 'PUT', body: { timeOff: [...timeOff, { from: todayIso(), to: todayIso(), kind: 'rest', note: 'Streak freeze' }] } });
+      reload();
+    } catch (e) { c.showError(msg, e); }
+  };
+  const line = s.today == null ? `Nothing received for today yet.${s.lastDate ? ` Latest: ${c.fmtDate(s.lastDate)}.` : ''}`
+    : done ? `Goal reached today: ${o.fmt(s.today)}.` : `${o.fmt(s.today)} today, ${o.fmt(s.goal - s.today)} to go.`;
+  return h('div', { class: 'card stack' }, h('h2', {}, o.title, done ? h('span', { class: 'badge ok' }, 'Done today') : s.offToday ? h('span', { class: 'badge' }, `${KIND[s.offToday]} day`) : null),
+    h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big-time' }, `🔥 ${plural(s.current, 'day')}`), h('div', { class: 'muted small' }, `at ${o.goalText(s.goal)}`)),
+      h('div', {}, h('div', {}, h('strong', {}, plural(s.best, 'day'))), h('div', { class: 'muted small' }, 'best streak'))),
+    bar(h, (s.today || 0) / s.goal), h('div', { class: 'small' }, line),
+    s.waiting ? h('div', { class: 'small muted' }, 'Yesterday has not arrived yet. Sync to update your streak.') : null,
+    h('div', { class: 'stepdays', role: 'img', 'aria-label': `Goal reached on ${s.days.filter((d) => d.value >= s.goal).length} of the last 14 days` },
+      s.days.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : d.value == null ? 'none' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` }, String(Number(d.date.slice(8)))))),
+    done || s.offToday ? null : h('button', { class: 'quiet', onclick: freeze }, 'Freeze today (rest day)'),
+    goalForm(c, o.label, o.initialOf(s.goal), o.key, o.parse, reload, true), msg);
+}
+
+const hm = (v) => `${Math.floor(v / 3600)}h ${pad(Math.floor((v % 3600) / 60))}m`;
+
+export function streakCards(c, d, reload) {
+  const { h } = c;
+  const w = d.weekly;
+  const weekly = { key: 'weeklyGoal', label: 'Workouts a week', parse: (v) => Number(v) };
+  return [
+    d.steps ? streakCard(c, d.steps, { title: 'Step streak', invite: 'Set a daily step goal to start counting your streak.', label: 'Daily step goal', initial: '10000', initialOf: String, key: 'stepGoal',
+      parse: (v) => Number(v.replace(/[,.\s]/g, '')), fmt: (v) => `${num(v)} steps`, goalText: (g) => `${num(g)} steps a day` }, reload) : null,
+    d.sleep ? streakCard(c, d.sleep, { title: 'Sleep streak', invite: 'Set a nightly sleep goal in hours.', label: 'Sleep goal in hours', initial: '7.5', initialOf: (g) => String(g / 3600), key: 'sleepGoalH',
+      parse: (v) => Number(v.replace(',', '.')), fmt: hm, goalText: (g) => `${hm(g)} a night` }, reload) : null,
+    h('div', { class: 'card stack' }, h('h2', {}, 'Weekly workout streak', w.goal && w.thisWeek >= w.goal ? h('span', { class: 'badge ok' }, 'Done this week') : null),
+      w.goal ? [h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'big-time' }, `🔥 ${plural(w.current, 'week')}`), h('div', { class: 'muted small' }, `at ${plural(w.goal, 'workout')} a week`)),
+        h('div', {}, h('div', {}, h('strong', {}, plural(w.best, 'week'))), h('div', { class: 'muted small' }, 'best streak'))),
+      bar(h, w.thisWeek / w.goal), h('div', { class: 'small' }, `${w.thisWeek} of ${w.goal} this week.`)] : h('p', { class: 'muted' }, 'Set how many workouts a week keeps your streak going.'),
+      goalForm(c, weekly.label, String(w.goal || 3), weekly.key, weekly.parse, reload, !!w.goal)),
+  ];
+}
+
+function timeOffCard(c, list, reload) {
+  const { h } = c;
+  const msg = h('div', { role: 'alert' });
+  const save = async (next) => { try { await c.api('/api/time-off', { method: 'PUT', body: { timeOff: next } }); reload(); } catch (e) { c.showError(msg, e); } };
+  const kind = h('select', { 'aria-label': 'Kind' }, Object.entries(KIND).map(([k, v]) => h('option', { value: k }, v)));
+  const from = h('input', { type: 'date', required: true, value: todayIso() });
+  const to = h('input', { type: 'date', required: true, value: todayIso() });
+  const note = h('input', { type: 'text', maxlength: 200, placeholder: 'Optional' });
+  return h('div', { class: 'card stack' }, h('h2', {}, 'Rest, illness and injury'),
+    list.length ? h('ul', { class: 'plain' }, list.slice(0, 20).map((x, i) => h('li', { class: 'row' },
+      h('span', { class: 'grow' }, h('strong', {}, KIND[x.kind]), ` ${c.fmtDate(x.from)}${x.to !== x.from ? ` to ${c.fmtDate(x.to)}` : ''}`, x.note ? h('div', { class: 'muted small' }, x.note) : null),
+      h('button', { class: 'quiet', 'aria-label': 'Delete entry', onclick: () => { if (confirm('Delete this entry?')) save(list.filter((_, k) => k !== i)); } }, '✕'))))
+      : h('p', { class: 'muted' }, 'Days you mark here do not break your streaks. Only you can see them.'),
+    h('details', {}, h('summary', {}, 'Add days off'), h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); save([...list, { kind: kind.value, from: from.value, to: to.value, note: note.value }]); } },
+      h('div', { class: 'form-grid' }, field(h, 'Kind', kind), field(h, 'From', from), field(h, 'To', to), field(h, 'Note', note)),
+      h('button', { class: 'primary', type: 'submit' }, 'Save'))), msg);
+}
+
 export async function viewProgress(c) {
   const { h } = c;
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
@@ -105,6 +182,10 @@ export async function viewProgress(c) {
     trend('Training a week', 'training_s', (v) => `${(v / 3600).toFixed(1)} h`)].filter(Boolean);
   c.fill(body,
     goalsCard(c, d.goals, reload),
+    timeOffCard(c, d.timeOff, reload),
+    fitnessCard(c, d.fitness),
+    weightCard(c, d.weight, reload),
+    zonesCard(c, d.zones, reload),
     racesCard(c, d.races, reload),
     h('div', { class: 'card stack' }, h('h2', {}, 'Training load', h('span', { class: `badge ${cls}` }, title)),
       h('p', {}, `${(l.recent_s / 3600).toFixed(1)} h in the last 7 days. Your recent average is ${(l.usual_s / 3600).toFixed(1)} h a week.`),

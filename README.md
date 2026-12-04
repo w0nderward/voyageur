@@ -10,7 +10,7 @@ Voyageur is written from scratch as a multi-user server app.
 - **Dashboard:** "am I on track?" (this week vs your usual week), year totals vs the same point last
   year, sessions per week, distance by month, sports, records, streaks, and body trends (resting HR,
   HRV, sleep, steps, weight, VO₂ max).
-- **Year in review:** a Spotify-Wrapped-style story you tap through: days you showed up, hours,
+- **Year in review** (during December, for that year): a Spotify-Wrapped-style story you tap through: days you showed up, hours,
   distance and climbing (with fun comparisons), top sport, biggest month, your weekly rhythm and
   time of day, longest streak, big days, body trends, vs last year, and a "training personality".
   It ends with a 1080×1920 image to share or save (training totals only, never heart rate, sleep
@@ -29,12 +29,14 @@ Voyageur is written from scratch as a multi-user server app.
   add sessions by hand.
 - **Calendar:** a month view and a heatmap of the year.
 - **Routes and best efforts:** import GPX, TCX or FIT files, or a Strava export ZIP, for a route line,
-  elevation, heart rate, splits and exact best efforts. Files are read on your device, no map service is
-  contacted, and friends never see routes.
+  elevation, heart rate, splits and exact best efforts. The Apple Health export brings its workout routes
+  too. Files are read on your device. A street map (OpenStreetMap) is loaded only if you tap **Show map**,
+  and friends never see routes.
 - **Progress and records:** goals, a race planner, training load and recovery trends, all-time bests and
   achievements.
 - **Kudos, comments and challenges:** react to the workouts friends share and join monthly challenges.
 - **Optional emails:** a warning when syncing stops, and weekly or monthly recaps with training totals.
+- **Step streak:** set a daily step goal and see your current and best streak on Home. Only you see it.
 - **Refresh:** a refresh button, and swipe down in the installed app.
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.

@@ -14,8 +14,10 @@ import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
+import { stepStreak, dayStreak, weekStreak, parseTimeOff } from './streaks.js';
+import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
-import { parseFileActivity } from './files.js';
+import { parseFileActivity, parseTrack } from './files.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
 import { createAudit } from './audit.js';
@@ -67,7 +69,17 @@ function loadStatic(dir) {
   return { files, build };
 }
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {} } = {}) {
+// The date where the person is, as their device reports it. Anything more than a day from UTC is ignored.
+function localToday(url) {
+  const utc = new Date().toISOString().slice(0, 10);
+  const d = url.searchParams.get('today') || '';
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && Math.abs(Date.parse(`${d}T00:00:00Z`) - Date.parse(`${utc}T00:00:00Z`)) <= 86400_000 ? d : utc;
+}
+
+// A year's review can only be watched during December of that year.
+export const reviewOpen = (year, today) => today.startsWith(`${year}-12-`);
+
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -253,6 +265,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const isoToday = () => new Date().toISOString().slice(0, 10);
 
+  const tracksOf = (userId) => q.exportTracks.all(userId).map((r) => ({ id: r.activity_id, points: JSON.parse(r.points) }));
+  const maxHrOf = (s) => maxHeartRate(s.settings.maxHr, tracksOf(s.userId).map((t) => t.points));
+  function zonesSince(s, activities, from) {
+    const recent = new Set(activities.filter((a) => a.local_date >= from).map((a) => a.id));
+    const tracks = tracksOf(s.userId);
+    const max = maxHeartRate(s.settings.maxHr, tracks.map((t) => t.points));
+    const seconds = [0, 0, 0, 0, 0];
+    if (max) for (const t of tracks.filter((x) => recent.has(x.id))) zoneSeconds(t.points, max.value).forEach((v, i) => { seconds[i] += v; });
+    return { max, seconds };
+  }
+
   async function api(req, res, url, ip) {
     const p = url.pathname;
     const m = req.method;
@@ -298,6 +321,26 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (typeof b.nickname !== 'string' || b.nickname.length > 40) throw new HttpError(400, 'Nickname must be text up to 40 characters');
         next.nickname = b.nickname.replace(/[\u0000-\u001f]/g, '').trim();
       }
+      if (b.stepGoal !== undefined) {
+        if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
+        next.stepGoal = b.stepGoal;
+      }
+      if (b.sleepGoalH !== undefined) {
+        if (b.sleepGoalH !== null && !(typeof b.sleepGoalH === 'number' && b.sleepGoalH >= 3 && b.sleepGoalH <= 14)) throw new HttpError(400, 'A sleep goal is between 3 and 14 hours');
+        next.sleepGoalH = b.sleepGoalH;
+      }
+      if (b.weeklyGoal !== undefined) {
+        if (b.weeklyGoal !== null && !(Number.isInteger(b.weeklyGoal) && b.weeklyGoal >= 1 && b.weeklyGoal <= 30)) throw new HttpError(400, 'A weekly goal is 1 to 30 workouts');
+        next.weeklyGoal = b.weeklyGoal;
+      }
+      if (b.weightGoalKg !== undefined) {
+        if (b.weightGoalKg !== null && !(typeof b.weightGoalKg === 'number' && b.weightGoalKg >= 20 && b.weightGoalKg <= 400)) throw new HttpError(400, 'Enter a goal weight');
+        next.weightGoalKg = b.weightGoalKg;
+      }
+      if (b.maxHr !== undefined) {
+        if (b.maxHr !== null && !(Number.isInteger(b.maxHr) && b.maxHr >= 100 && b.maxHr <= 240)) throw new HttpError(400, 'Maximum heart rate is a whole number from 100 to 240');
+        next.maxHr = b.maxHr;
+      }
       if (b.storyBody !== undefined) {
         if (typeof b.storyBody !== 'boolean') throw new HttpError(400, 'storyBody must be true or false');
         next.storyBody = b.storyBody;
@@ -333,12 +376,22 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
-      return send(res, 200, buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }));
+      const today = localToday(url);
+      const history = store.daily(s.userId, '0000-01-01', today, prio);
+      const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
+      const steps = stepStreak(history, stepGoal, today, timeOff);
+      const sleep = dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff);
+      const everything = q.allActivities.all(s.userId);
+      const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
+      const ready = readiness(everything, history, today);
+      const memories = onThisDay(everything, history, today);
+      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
+      if (!reviewWindow(year, localToday(url))) throw new HttpError(403, 'A year in review is only available during December of that year');
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
@@ -367,12 +420,22 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         races: racePlans(s.settings.races || [], activities, today),
         load: trainingLoad(activities, today),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
+        timeOff: s.settings.timeOff || [],
+        fitness: fitnessSeries(activities, today, maxHrOf(s)?.value),
+        weight: weightTrend(store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), s.settings.weightGoalKg, today),
+        zones: zonesSince(s, activities, new Date(Date.now() - 28 * 86400_000).toISOString().slice(0, 10)),
       });
     }
     if (p === '/api/records' && m === 'GET') {
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
       return send(res, 200, { records: allTimeRecords(activities), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+    }
+    if (p === '/api/time-off' && m === 'PUT') {
+      const s = mutating(req);
+      const timeOff = parseTimeOff((await readJson(req, 64 * 1024)).timeOff);
+      q.saveSettings.run(JSON.stringify({ ...s.settings, timeOff }), s.userId);
+      return send(res, 200, { ok: true });
     }
     if ((p === '/api/goals' || p === '/api/races') && m === 'PUT') {
       const s = mutating(req);
@@ -385,7 +448,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/calendar' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
-      return send(res, 200, { year, items: q.calendar.all(s.userId, `${year}-01-01`, `${year}-12-31`) });
+      return send(res, 200, { year, items: q.calendar.all(s.userId, `${year}-01-01`, `${year}-12-31`), timeOff: s.settings.timeOff || [] });
     }
 
     if (p === '/api/activities' && m === 'POST') {
@@ -404,7 +467,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const missing = () => { throw new HttpError(404, 'Activity not found'); };
       if (!am[2] && m === 'GET') {
         const s = requireSession(req);
-        return send(res, 200, store.activity(s.userId, id) || missing());
+        const found = store.activity(s.userId, id) || missing();
+        const max = found.track ? maxHrOf(s) : null;
+        return send(res, 200, { ...found, zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);
@@ -486,6 +551,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       store.deleteSource(s.userId, 'file', priorityOf(s.settings));
       audit.log('files.deleted', { user: s.userId, ip });
       return send(res, 200, { ok: true });
+    }
+
+    if (p === '/api/apple/route' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 256 * 1024);
+      const [workout] = normalizeApplePayload({ workouts: [b.workout], daily: [] }).activities;
+      if (!workout) throw new HttpError(400, 'Unknown workout');
+      return send(res, 200, { ok: true, attached: store.addAppleRoute(s.userId, workout.external_id, parseTrack(b.track || {})) });
     }
 
     if (p === '/api/apple' && m === 'DELETE') {
