@@ -25,7 +25,9 @@ Voyageur admin commands   (vy is a shortcut for voyageur)
   voyageur restart                restart the app
   voyageur check                  check settings, database, encryption key and backups
 
-  voyageur users                  list everyone with their role and status
+  voyageur users                  list everyone with their role, status and sign-in method
+  voyageur add-user EMAIL [--name N] [--admin] [--temp]   create a password account (asks for a password)
+  voyageur set-password EMAIL [--temp]   set a new password (--temp = they must change it at sign-in)
   voyageur make-admin EMAIL       give someone admin rights
   voyageur remove-admin EMAIL     take admin rights away
   voyageur disable EMAIL          block someone from signing in (keeps their data)
@@ -216,7 +218,7 @@ case "$cmd" in
   config)
     need_root
     "${EDITOR:-nano}" "$ENV_FILE"
-    run_node check >/dev/null && systemctl restart voyageur && echo "Saved and restarted." || echo "Settings have a problem; run: voyageur check"
+    run_node info >/dev/null && systemctl restart voyageur && echo "Saved and restarted." || echo "Settings have a problem; run: voyageur check"
     ;;
   restore)
     need_root
@@ -235,7 +237,7 @@ case "$cmd" in
     systemctl start voyageur
     echo "Restored $(basename "$file"). (A safety backup of the replaced data was made first.)"
     ;;
-  info|users|make-admin|remove-admin|disable|enable|signout|sync|backup|backups|check|audit)
+  info|users|add-user|set-password|make-admin|remove-admin|disable|enable|signout|sync|backup|backups|check|audit)
     run_node "$cmd" "$@" ;;
   *) echo "Unknown command: $cmd" >&2; usage; exit 1 ;;
 esac

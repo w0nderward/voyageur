@@ -53,10 +53,18 @@ export function loadConfig(env = process.env) {
     allowedGroups: (env.OIDC_ALLOWED_GROUPS || '').split(',').map((s) => s.trim()).filter(Boolean),
     adminGroups: (env.OIDC_ADMIN_GROUPS || '').split(',').map((s) => s.trim()).filter(Boolean),
   };
+  // Authentik/OIDC is optional: set all three of issuer, client ID and client secret, or none of them.
+  const oidcGiven = [env.OIDC_ISSUER, env.OIDC_CLIENT_ID, env.OIDC_CLIENT_SECRET].filter(Boolean).length;
+  oidc.enabled = oidcGiven === 3;
+  const localLogin = env.LOCAL_LOGIN !== '0';
   if (!devAuth) {
-    if (!env.OIDC_ISSUER) errors.push('OIDC_ISSUER is required (e.g. https://auth.example.com/application/o/voyageur/)');
-    if (!oidc.clientId) errors.push('OIDC_CLIENT_ID is required');
-    if (!oidc.clientSecret) errors.push('OIDC_CLIENT_SECRET is required');
+    if (oidcGiven > 0 && oidcGiven < 3) {
+      const missing = [['OIDC_ISSUER', env.OIDC_ISSUER], ['OIDC_CLIENT_ID', env.OIDC_CLIENT_ID], ['OIDC_CLIENT_SECRET', env.OIDC_CLIENT_SECRET]]
+        .filter(([, v]) => !v).map(([k]) => k);
+      errors.push(`Authentik login is only partly set up: ${missing.join(' and ')} ${missing.length > 1 ? 'are' : 'is'} missing. Set all three, or remove the others to use local accounts only.`);
+    }
+    if (!oidc.enabled && !localLogin) errors.push('No way to sign in: set the OIDC_* settings for Authentik, or leave LOCAL_LOGIN on.');
+    if (oidc.enabled && !/^https?:\/\//.test(env.OIDC_ISSUER)) errors.push('OIDC_ISSUER must be a full URL like https://auth.example.com/application/o/voyageur/');
   } else if (secure || !allowInsecure) {
     errors.push('DEV_LOGIN=1 is only allowed together with ALLOW_INSECURE_HTTP=1 on an http:// APP_URL');
   }
@@ -82,6 +90,7 @@ export function loadConfig(env = process.env) {
     secretKey,
     trustProxy: env.TRUST_PROXY === '1',
     devAuth,
+    localLogin,
     oidc,
     sessionHours: num('SESSION_HOURS', 24 * 7, 1, 24 * 90),
     garminSyncHours: num('GARMIN_SYNC_HOURS', 6, 0, 168),

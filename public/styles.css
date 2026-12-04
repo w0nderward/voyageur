@@ -99,7 +99,7 @@ main.page { max-width: 1100px; margin: 0 auto; padding: 1.25rem; }
 .spacer { flex: 1; }
 .stack > * + * { margin-top: .75rem; }
 
-button, .btn, select, input[type="text"], input[type="password"], input[type="date"] {
+button, .btn, select, input[type="text"], input[type="email"], input[type="password"], input[type="date"] {
   font: inherit; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
   padding: .5rem .85rem; min-height: 40px;
 }
@@ -108,7 +108,7 @@ button.primary, .btn.primary { background: var(--accent); border-color: var(--ac
 @media (prefers-color-scheme: dark) { button.primary, .btn.primary { color: #0d1f1a; } }
 button.danger { color: var(--danger); }
 button:disabled { opacity: .55; cursor: not-allowed; }
-input[type="text"], input[type="password"] { width: 100%; }
+input[type="text"], input[type="email"], input[type="password"] { width: 100%; }
 input[type="file"] { font: inherit; max-width: 100%; }
 label.field { display: block; }
 label.field > span { display: block; font-size: .875rem; color: var(--muted); margin-bottom: .25rem; }
@@ -279,3 +279,26 @@ nav.subtabs a[aria-current="page"] { color: var(--text); border-bottom-color: va
 tr.warn-row td { background: color-mix(in srgb, var(--warn) 10%, transparent); }
 .nowrap { white-space: nowrap; }
 table.list select { min-height: 34px; padding: .25rem .5rem; font-size: .9rem; }
+
+/* ---------- Sign-in page ---------- */
+.login-page {
+  min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: clamp(1rem, 7vh, 4.5rem) 1rem 1rem;
+  background: #7fb8dc url(/scene.svg) 50% 100% / cover no-repeat;
+}
+@media (prefers-reduced-motion: reduce) { .login-page { background-image: url(/scene-still.svg); } }
+.login-card {
+  width: min(100%, 400px); box-sizing: border-box; text-align: left;
+  padding: 1.5rem; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 18px 50px rgb(10 30 40 / 28%);
+  display: grid; gap: .9rem;
+}
+.login-card > img { width: 56px; height: 56px; border-radius: 14px; }
+.login-card h1 { margin: 0; font-size: 1.6rem; }
+.login-card p { margin: 0; }
+.login-card .btn, .login-card button.primary { width: 100%; box-sizing: border-box; }
+.login-card .or { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .85rem; }
+.login-card .or::before, .login-card .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }

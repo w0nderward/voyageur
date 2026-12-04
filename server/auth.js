@@ -4,6 +4,8 @@
 import { createPublicKey, verify as cryptoVerify, createHmac, constants } from 'node:crypto';
 import { randomToken, sha256, safeEqual, cookie, parseCookies, HttpError, clientIp } from './security.js';
 import { now, tx } from './db.js';
+import { hashPassword, verifyPassword, burnTime, passwordProblem, normalizeEmail, validEmail } from './passwords.js';
+import { RateLimiter } from './security.js';
 
 const FLOW_TTL = 600;
 const ALGS = {
@@ -105,14 +107,29 @@ export function createAuth(cfg, db, log, audit) {
   }
 
   const stmt = {
-    insertFlow: db.prepare('INSERT INTO login_flows (state_hash, nonce, verifier, browser_hash, expires_at) VALUES (?,?,?,?,?)'),
-    takeFlow: db.prepare('DELETE FROM login_flows WHERE state_hash = ? RETURNING nonce, verifier, browser_hash, expires_at'),
+    insertFlow: db.prepare('INSERT INTO login_flows (state_hash, nonce, verifier, browser_hash, expires_at, link_user) VALUES (?,?,?,?,?,?)'),
+    takeFlow: db.prepare('DELETE FROM login_flows WHERE state_hash = ? RETURNING nonce, verifier, browser_hash, expires_at, link_user'),
+    findIdentity: db.prepare('SELECT id, user_id FROM identities WHERE iss = ? AND sub = ?'),
+    insertIdentity: db.prepare('INSERT OR IGNORE INTO identities (user_id, iss, sub, email, linked_at) VALUES (?,?,?,?,?)'),
+    userById: db.prepare('SELECT id, iss, disabled FROM users WHERE id = ?'),
+    updLinked: db.prepare('UPDATE users SET is_admin = ?, last_login_at = ? WHERE id = ?'),
+    setGroupAdmin: db.prepare('UPDATE users SET is_admin = ? WHERE id = ?'),
+    userIdentities: db.prepare('SELECT id, user_id FROM identities WHERE user_id = ?'),
+    anyUserByEmail: db.prepare('SELECT id FROM users WHERE lower(email) = ? LIMIT 1'),
+    pwUserByEmail: db.prepare('SELECT id, password_hash, disabled, must_change_password FROM users WHERE lower(email) = ? AND password_hash IS NOT NULL'),
+    insertLocal: db.prepare(`INSERT INTO users (iss, sub, email, name, is_admin, admin_local, password_hash, password_changed_at, must_change_password, created_at)
+      VALUES ('local', ?, ?, ?, 0, ?, ?, ?, ?, ?) RETURNING id`),
+    setPassword: db.prepare('UPDATE users SET password_hash = ?, password_changed_at = ?, must_change_password = ? WHERE id = ?'),
+    pwOf: db.prepare('SELECT password_hash, email, name FROM users WHERE id = ?'),
+    touchLogin: db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?'),
+    delOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?'),
+    delAllSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
     gcFlows: db.prepare('DELETE FROM login_flows WHERE expires_at < ?'),
     upsertUser: db.prepare(`INSERT INTO users (iss, sub, email, name, is_admin, created_at, last_login_at) VALUES (?,?,?,?,?,?,?)
       ON CONFLICT(iss, sub) DO UPDATE SET email=excluded.email, name=excluded.name, is_admin=excluded.is_admin, last_login_at=excluded.last_login_at
       RETURNING id, disabled`),
     insertSession: db.prepare('INSERT INTO sessions (id_hash, user_id, csrf, id_token, created_at, expires_at, last_seen_at, user_agent, ip) VALUES (?,?,?,?,?,?,?,?,?)'),
-    getSession: db.prepare(`SELECT s.id_hash, s.user_id, s.csrf, s.expires_at, s.last_seen_at, s.id_token, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.settings, u.created_at
+    getSession: db.prepare(`SELECT s.id_hash, s.user_id, s.csrf, s.expires_at, s.last_seen_at, s.id_token, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.must_change_password, u.settings, u.created_at
       FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`),
     anyAdmin: db.prepare('SELECT 1 FROM users WHERE (is_admin = 1 OR admin_local = 1) AND disabled = 0 LIMIT 1'),
     makeLocalAdmin: db.prepare('UPDATE users SET admin_local = 1 WHERE id = ?'),
@@ -147,7 +164,19 @@ export function createAuth(cfg, db, log, audit) {
     }
   }
 
-  return {
+  // Wrong-password attempts per email address (counted whether or not the account exists, so this
+  // cannot be used to find out which addresses have accounts) and per IP address.
+  const failsByEmail = new RateLimiter(10, 15 * 60_000);
+  const failsByIp = new RateLimiter(20, 15 * 60_000);
+
+  function checkOrigin(req) {
+    const origin = req.headers.origin;
+    if (origin && origin !== cfg.appOrigin) throw new HttpError(403, 'Cross-origin request blocked');
+    const sfs = req.headers['sec-fetch-site'];
+    if (sfs && sfs !== 'same-origin' && sfs !== 'none') throw new HttpError(403, 'Cross-site request blocked');
+  }
+
+  const self = {
     SESSION_COOKIE,
 
     session(req) {
@@ -167,10 +196,12 @@ export function createAuth(cfg, db, log, audit) {
       return {
         idHash: id, userId: s.user_id, csrf: s.csrf, email: s.email, name: s.name, isAdmin: !!(s.is_admin || s.admin_local),
         adminVia: s.is_admin ? 'group' : s.admin_local ? 'local' : null, settings, idToken: s.id_token, createdAt: s.created_at,
+        mustChangePassword: !!s.must_change_password,
       };
     },
 
-    async login(req, res) {
+    async login(req, res, { linkUser = null } = {}) {
+      if (!cfg.devAuth && !cfg.oidc.enabled) throw new HttpError(404, 'Authentik sign-in is not set up on this server');
       if (cfg.devAuth) {
         const u = upsertUser('dev', 'dev-user', 'dev@localhost', 'Dev User', false);
         bootstrapAdmin(u.id, clientIp(req, cfg.trustProxy));
@@ -179,13 +210,19 @@ export function createAuth(cfg, db, log, audit) {
         res.writeHead(302, { Location: '/' }).end();
         return;
       }
-      const m = await discovery();
+      let m;
+      try {
+        m = await discovery();
+      } catch (e) {
+        log.warn('OIDC discovery failed:', e.message);
+        throw new HttpError(502, `Could not reach Authentik (${e.message}). Check OIDC_ISSUER with: voyageur check`);
+      }
       const state = randomToken(32);
       const nonce = randomToken(32);
       const verifier = randomToken(48);
       const browser = randomToken(32);
       const challenge = sha256Buf(verifier).toString('base64url');
-      tx(db, () => stmt.insertFlow.run(sha256(state), nonce, verifier, sha256(browser), now() + FLOW_TTL));
+      tx(db, () => stmt.insertFlow.run(sha256(state), nonce, verifier, sha256(browser), now() + FLOW_TTL, linkUser));
       const u = new URL(m.authorization_endpoint);
       u.search = new URLSearchParams({
         response_type: 'code',
@@ -272,16 +309,123 @@ export function createAuth(cfg, db, log, audit) {
       }
       const isAdmin = groups.some((g) => cfg.oidc.adminGroups.includes(g));
       const ip = clientIp(req, cfg.trustProxy);
-      const u = upsertUser(claims.iss, claims.sub, info.email || claims.email, info.name || claims.name || claims.preferred_username, isAdmin);
+      const email = info.email || claims.email || null;
+      const displayName = info.name || claims.name || claims.preferred_username;
+      const idp = new URL(cfg.oidc.issuer).host;
+
+      // ---- linking Authentik to an account that is already signed in ----
+      if (flow.link_user) {
+        const cur = self.session(req);
+        if (!cur || cur.userId !== flow.link_user) return fail(403, 'Sign in to Voyageur first, then link Authentik from your profile.');
+        const existing = stmt.findIdentity.get(claims.iss, claims.sub);
+        if (existing && existing.user_id !== cur.userId) {
+          audit.log('identity.link_refused', { user: cur.userId, detail: `${idp} account already belongs to another Voyageur account`, ip });
+          return fail(409, 'That Authentik account is already linked to a different Voyageur account. If you signed in to Voyageur with Authentik before, use "Sign in with Authentik" instead and ask the admin to remove the extra account.');
+        }
+        if (!existing) {
+          if (stmt.userIdentities.all(cur.userId).length) return fail(409, 'This account is already linked to an Authentik account. Unlink it first.');
+          stmt.insertIdentity.run(cur.userId, claims.iss, claims.sub, email, now());
+        }
+        stmt.setGroupAdmin.run(isAdmin ? 1 : 0, cur.userId);
+        audit.log('identity.linked', { user: cur.userId, detail: `Linked ${idp}${email ? ` (${email})` : ''}`, ip });
+        res.writeHead(302, { Location: '/profile?linked=1', 'Set-Cookie': clearFlow, 'Cache-Control': 'no-store' }).end();
+        return;
+      }
+
+      // ---- normal sign-in ----
+      let u;
+      const idn = stmt.findIdentity.get(claims.iss, claims.sub);
+      if (idn) {
+        const owner = stmt.userById.get(idn.user_id);
+        if (owner.iss === 'local') {
+          stmt.updLinked.run(isAdmin ? 1 : 0, now(), owner.id);
+          u = { id: owner.id, disabled: owner.disabled };
+        } else {
+          u = upsertUser(claims.iss, claims.sub, email, displayName, isAdmin);
+        }
+      } else {
+        if (email && stmt.anyUserByEmail.get(email.toLowerCase())) {
+          audit.log('login.denied', { detail: `${email}: an account with this email already exists; it must be linked from its profile`, ip });
+          return fail(409, 'An account with this email address already exists on this server. Sign in with your password, then open Profile and choose "Link Authentik". After that you can use either one.');
+        }
+        u = upsertUser(claims.iss, claims.sub, email, displayName, isAdmin);
+        stmt.insertIdentity.run(u.id, claims.iss, claims.sub, email, now());
+      }
       if (u.disabled) {
         audit.log('login.blocked', { user: u.id, detail: 'account disabled by an admin', ip });
         return fail(403, 'Your account has been disabled on this server. Ask the admin to turn it back on.');
       }
       bootstrapAdmin(u.id, ip);
-      audit.log('login', { user: u.id, ip });
+      audit.log('login', { user: u.id, detail: 'Authentik', ip });
       res.appendHeader('Set-Cookie', clearFlow);
       startSession(req, res, u.id, tok.id_token);
       res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }).end();
+    },
+
+    // ----- local (password) accounts -----
+    async localLogin(req, res, ip, body) {
+      if (!cfg.localLogin) throw new HttpError(403, 'Password sign-in is turned off on this server');
+      checkOrigin(req);
+      const email = normalizeEmail(body?.email);
+      const password = typeof body?.password === 'string' ? body.password : '';
+      const wrong = () => new HttpError(401, 'Wrong email or password');
+      if (failsByEmail.blocked(email) || failsByIp.blocked(ip)) {
+        await burnTime(password.slice(0, 200));
+        throw new HttpError(429, 'Too many failed attempts. Wait 15 minutes and try again.');
+      }
+      const u = validEmail(email) && password && password.length <= 200 ? stmt.pwUserByEmail.get(email) : null;
+      let ok = false;
+      if (u) ok = await verifyPassword(password, u.password_hash);
+      else await burnTime(password.slice(0, 200));
+      if (!ok) {
+        failsByEmail.take(email);
+        failsByIp.take(ip);
+        audit.log('login.failed', { user: u?.id ?? null, detail: `password sign-in for ${email.slice(0, 80) || 'no email'}`, ip });
+        throw wrong();
+      }
+      failsByEmail.reset(email);
+      if (u.disabled) {
+        audit.log('login.blocked', { user: u.id, detail: 'account disabled by an admin', ip });
+        throw new HttpError(403, 'Your account has been disabled on this server. Ask the admin to turn it back on.');
+      }
+      stmt.touchLogin.run(now(), u.id);
+      bootstrapAdmin(u.id, ip);
+      audit.log('login', { user: u.id, detail: 'password', ip });
+      startSession(req, res, u.id, null);
+      return { ok: true, mustChangePassword: !!u.must_change_password };
+    },
+
+    // Create a password account. Used by the admin page, the command line and the installer.
+    async createLocalUser({ email, name, password, admin = false, mustChange = false, actor = null, ip = null }) {
+      email = normalizeEmail(email);
+      if (!validEmail(email)) throw new HttpError(400, 'Enter a valid email address');
+      const problem = passwordProblem(password, { email, name });
+      if (problem) throw new HttpError(400, problem);
+      if (stmt.anyUserByEmail.get(email)) throw new HttpError(409, 'Someone with that email address already has an account');
+      const hash = await hashPassword(password);
+      const t = now();
+      const row = stmt.insertLocal.get(`local:${randomToken(16)}`, email, String(name || '').trim().slice(0, 80) || null, admin ? 1 : 0, hash, t, mustChange ? 1 : 0, t);
+      audit.log('account.created', { user: row.id, actor, detail: `Password account for ${email}${admin ? ' (admin)' : ''}`, ip });
+      return row.id;
+    },
+
+    // Set or change a password. `current` is required when the account already has one.
+    async changePassword(userId, { current, next, mustChange = false, keepSession = null, ip = null, actor = null, requireCurrent = true }) {
+      if (!cfg.localLogin) throw new HttpError(403, 'Password sign-in is turned off on this server');
+      const row = stmt.pwOf.get(userId);
+      if (!row) throw new HttpError(404, 'No such account');
+      if (requireCurrent && row.password_hash) {
+        if (typeof current !== 'string' || !(await verifyPassword(current, row.password_hash))) {
+          audit.log('password.failed', { user: userId, detail: 'wrong current password', ip });
+          throw new HttpError(403, 'Your current password is not right');
+        }
+      }
+      const problem = passwordProblem(next, { email: row.email, name: row.name });
+      if (problem) throw new HttpError(400, problem);
+      stmt.setPassword.run(await hashPassword(next), now(), mustChange ? 1 : 0, userId);
+      // Every other device is signed out when a password changes.
+      if (keepSession) stmt.delOtherSessions.run(userId, keepSession); else stmt.delAllSessions.run(userId);
+      audit.log(row.password_hash ? 'password.changed' : 'password.set', { user: userId, actor, ip });
     },
 
     async logout(session, res, ip) {
@@ -289,7 +433,7 @@ export function createAuth(cfg, db, log, audit) {
       if (session) {
         const row = stmt.delSession.get(session.idHash);
         audit.log('logout', { user: session.userId, ip });
-        if (!cfg.devAuth) {
+        if (!cfg.devAuth && cfg.oidc.enabled && row?.id_token) {
           try {
             const m = await discovery();
             if (m.end_session_endpoint) {
@@ -307,14 +451,12 @@ export function createAuth(cfg, db, log, audit) {
     },
 
     requireCsrf(req, session) {
-      const origin = req.headers.origin;
-      if (origin && origin !== cfg.appOrigin) throw new HttpError(403, 'Cross-origin request blocked');
-      const sfs = req.headers['sec-fetch-site'];
-      if (sfs && sfs !== 'same-origin' && sfs !== 'none') throw new HttpError(403, 'Cross-site request blocked');
+      checkOrigin(req);
       const t = req.headers['x-csrf-token'];
       if (!t || !safeEqual(t, session.csrf)) throw new HttpError(403, 'Missing or invalid CSRF token');
     },
   };
+  return self;
 }
 
 function sha256Buf(s) {

@@ -5,7 +5,7 @@ import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
 import { openDb, now } from './db.js';
-import { createAuth } from './auth.js';
+import { createAuth, escapeHtml } from './auth.js';
 import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
 import { normalizeApplePayload } from './apple.js';
@@ -89,8 +89,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     delMySession: db.prepare('DELETE FROM sessions WHERE user_id = ? AND substr(id_hash, 1, 16) = ? AND id_hash != ?'),
     delOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash != ?'),
     delAllSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
-    userRow: db.prepare('SELECT id, email, name, is_admin, admin_local, disabled, created_at, last_login_at FROM users WHERE id = ?'),
+    userRow: db.prepare('SELECT id, email, name, is_admin, admin_local, disabled, created_at, last_login_at, password_hash IS NOT NULL AS has_password FROM users WHERE id = ?'),
+    identitiesOf: db.prepare('SELECT id, iss, email, linked_at FROM identities WHERE user_id = ? ORDER BY linked_at'),
+    delIdentities: db.prepare('DELETE FROM identities WHERE user_id = ?'),
     adminUsers: db.prepare(`SELECT u.id, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.created_at, u.last_login_at,
+        (u.password_hash IS NOT NULL) AS has_password, u.must_change_password,
+        (SELECT COUNT(*) FROM identities i WHERE i.user_id = u.id) AS linked,
         (SELECT COUNT(*) FROM activities a WHERE a.user_id = u.id) AS activities,
         (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS sessions,
         (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen_at,
@@ -152,7 +156,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       node: process.version,
       uptime_s: Math.floor((Date.now() - STARTED) / 1000),
       appUrl: cfg.appUrl,
-      issuer: cfg.devAuth ? 'dev login' : cfg.oidc.issuer,
+      issuer: cfg.devAuth ? 'dev login' : cfg.oidc.enabled ? cfg.oidc.issuer : null,
+      localLogin: cfg.localLogin,
       allowedGroups: cfg.oidc.allowedGroups,
       adminGroups: cfg.oidc.adminGroups,
       garminSyncHours: cfg.garminSyncHours,
@@ -221,10 +226,20 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const p = url.pathname;
     const m = req.method;
 
+    // What the sign-in page should offer (public).
+    if (p === '/api/auth/methods' && m === 'GET') {
+      return send(res, 200, { local: cfg.localLogin, oidc: cfg.oidc.enabled || cfg.devAuth, issuerHost: cfg.oidc.enabled ? new URL(cfg.oidc.issuer).host : null });
+    }
+    // An account with a temporary password may only change it (or sign out) until it does.
+    if (p !== '/api/me' && p !== '/api/password' && p !== '/auth/logout') {
+      const early = auth.session(req);
+      if (early?.mustChangePassword) throw new HttpError(403, 'Choose a new password first', true, { mustChangePassword: true });
+    }
+
     if (p === '/api/me' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, {
-        user: { name: s.name, email: s.email, isAdmin: s.isAdmin },
+        user: { name: s.name, email: s.email, isAdmin: s.isAdmin, mustChangePassword: s.mustChangePassword },
         csrf: s.csrf,
         settings: {
           units: s.settings.units === 'mi' ? 'mi' : 'km',
@@ -432,13 +447,36 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const u = q.userRow.get(s.userId);
       return send(res, 200, {
         user: { name: u.name, email: u.email, createdAt: u.created_at, lastLoginAt: u.last_login_at, isAdmin: s.isAdmin, adminVia: s.adminVia },
-        identityProvider: cfg.devAuth ? null : new URL(cfg.oidc.issuer).origin,
+        identityProvider: cfg.oidc.enabled ? new URL(cfg.oidc.issuer).origin : null,
+        signIn: {
+          localLogin: cfg.localLogin,
+          hasPassword: !!u.has_password,
+          oidcEnabled: cfg.oidc.enabled,
+          linked: q.identitiesOf.all(s.userId).map((i) => ({ provider: (() => { try { return new URL(i.iss).host; } catch { return i.iss; } })(), email: i.email, linkedAt: i.linked_at })),
+        },
         sessions: q.mySessions.all(s.userId, now()).map((r) => ({
           id: r.id_hash.slice(0, 16), current: r.id_hash === s.idHash, device: describeUA(r.user_agent), ip: r.ip,
           createdAt: r.created_at, lastSeenAt: r.last_seen_at, expiresAt: r.expires_at,
         })),
         activity: audit.list({ userId: s.userId, limit: 25 }).map((a) => ({ at: a.at, action: a.action, detail: a.detail, ip: a.ip, byAdmin: a.actor_id && a.actor_id !== s.userId ? a.actor_name : null })),
       });
+    }
+    if (p === '/api/password' && m === 'PUT') {
+      const s = mutating(req);
+      if (!limits.garminKey.take(`pw${s.userId}`)) throw new HttpError(429, 'Too many attempts. Try again later.');
+      const b = await readJson(req, 2048);
+      await auth.changePassword(s.userId, { current: b.current, next: b.next, keepSession: s.idHash, ip });
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/identity' && m === 'DELETE') {
+      const s = mutating(req);
+      const u = q.userRow.get(s.userId);
+      if (!u.has_password || !cfg.localLogin) throw new HttpError(400, 'Set a password first, otherwise you would be locked out');
+      const n = q.identitiesOf.all(s.userId).length;
+      if (!n) throw new HttpError(400, 'Authentik is not linked to this account');
+      q.delIdentities.run(s.userId);
+      audit.log('identity.unlinked', { user: s.userId, detail: 'Authentik unlinked', ip });
+      return send(res, 200, { ok: true });
     }
     const sm = p.match(/^\/api\/sessions\/([0-9a-f]{16})$/);
     if (sm && m === 'DELETE') {
@@ -460,7 +498,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/admin/users' && m === 'GET') {
       const s = requireAdmin(req);
-      return send(res, 200, { me: s.userId, items: q.adminUsers.all(now()).map((u) => ({ ...u, running: sync.isRunning(u.id) })) });
+      return send(res, 200, { me: s.userId, localLogin: cfg.localLogin, items: q.adminUsers.all(now()).map((u) => ({ ...u, running: sync.isRunning(u.id) })) });
+    }
+    if (p === '/api/admin/users' && m === 'POST') {
+      const s = requireAdmin(req, { mutate: true });
+      if (!cfg.localLogin) throw new HttpError(400, 'Password accounts are turned off (LOCAL_LOGIN=0)');
+      const b = await readJson(req, 2048);
+      const id = await auth.createLocalUser({ email: b.email, name: b.name, password: b.password, admin: b.admin === true, mustChange: true, actor: s.userId, ip });
+      return send(res, 200, { ok: true, id });
     }
     const um = p.match(/^\/api\/admin\/users\/(\d{1,12})$/);
     if (um && (m === 'POST' || m === 'DELETE')) {
@@ -478,8 +523,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         audit.log('admin.user_deleted', { actor: s.userId, detail: who, ip });
         return send(res, 200, { ok: true });
       }
-      const { action } = await readJson(req, 1024);
+      const body = await readJson(req, 2048);
+      const { action } = body;
       switch (action) {
+        case 'set_password':
+          if (!cfg.localLogin) throw new HttpError(400, 'Password accounts are turned off (LOCAL_LOGIN=0)');
+          if (self) throw new HttpError(400, 'Change your own password on your profile');
+          await auth.changePassword(target.id, { next: body.password, mustChange: true, actor: s.userId, ip, requireCurrent: false });
+          break;
         case 'disable':
           if (self) throw new HttpError(400, 'You cannot disable yourself');
           q.setDisabled.run(1, target.id);
@@ -559,10 +610,21 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const p = url.pathname;
       if (p === '/healthz') return send(res, 200, { ok: true });
 
-      if (p === '/auth/login' || p === '/auth/callback') {
+      if (p === '/auth/local') {
+        if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
+        if (!limits.auth.take(ip)) throw new HttpError(429, 'Too many sign-in attempts');
+        const out = await auth.localLogin(req, res, ip, await readJson(req, 2048));
+        return send(res, 200, out);
+      }
+      if (p === '/auth/login' || p === '/auth/callback' || p === '/auth/link') {
         if (req.method !== 'GET') throw new HttpError(405, 'Method not allowed');
         if (!limits.auth.take(ip)) throw new HttpError(429, 'Too many sign-in attempts');
         for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+        if (p === '/auth/link') {
+          const s = auth.session(req);
+          if (!s) throw new HttpError(401, 'Sign in first');
+          return await auth.login(req, res, { linkUser: s.userId });
+        }
         return p === '/auth/login' ? await auth.login(req, res) : await auth.callback(req, res, url);
       }
 
@@ -580,14 +642,20 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       res.end(req.method === 'HEAD' ? undefined : file.body);
     } catch (e) {
       if (res.headersSent) { res.destroy(); return; }
-      if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+      if (e instanceof HttpError) {
+        if (req.method === 'GET' && url.pathname.startsWith('/auth/') && !res.headersSent) {
+          res.writeHead(e.status, { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          return res.end(`<!doctype html><meta charset="utf-8"><title>Sign-in problem</title><link rel="stylesheet" href="/styles.css"><main class="center-card"><h1>Sign-in problem</h1><p>${escapeHtml(e.message)}</p><p><a class="btn" href="/">Back</a></p></main>`);
+        }
+        return send(res, e.status, { error: e.message, ...(e.extra || {}) });
+      }
       log.error('unhandled error', req.method, url.pathname, e);
       return send(res, 500, { error: 'Something went wrong' });
     }
   }
 
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
-  return { server, db, sync, store, audit, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
+  return { server, db, sync, store, audit, auth, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

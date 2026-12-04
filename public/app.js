@@ -465,6 +465,58 @@ async function renderShortcut(card) {
 }
 
 // ---------- Profile ----------
+function passwordInput(id, label, auto) {
+  const input = h('input', { type: 'password', id, autocomplete: auto, required: true });
+  return { input, field: h('label', { class: 'field', for: id }, h('span', {}, label), input) };
+}
+
+// Ways to sign in: a password, and a link to Authentik that can be added or removed later.
+function signInCard(p) {
+  const si = p.signIn;
+  const msg = h('div');
+  const parts = [h('h2', {}, 'Ways to sign in')];
+
+  if (si.localLogin) {
+    const cur = passwordInput('pw-cur', 'Current password', 'current-password');
+    const a = passwordInput('pw-new', si.hasPassword ? 'New password' : 'Password', 'new-password');
+    const b = passwordInput('pw-new2', 'Again', 'new-password');
+    parts.push(h('div', { class: 'stack' },
+      h('div', { class: 'row' }, h('strong', {}, 'Password'), h('span', { class: `badge ${si.hasPassword ? 'ok' : ''}` }, si.hasPassword ? 'On' : 'Not set')),
+      !si.hasPassword ? h('p', { class: 'muted small' }, 'Set a password to sign in without Authentik. Good as a backup if Authentik is ever down.') : null,
+      h('details', {}, h('summary', { class: 'small' }, si.hasPassword ? 'Change password' : 'Set a password'),
+        h('form', { class: 'stack', onsubmit: async (e) => {
+          e.preventDefault();
+          if (a.input.value !== b.input.value) { showError(msg, new Error('The two passwords are different.')); return; }
+          try {
+            await api('/api/password', { method: 'PUT', body: { current: si.hasPassword ? cur.input.value : undefined, next: a.input.value } });
+            flash(msg, si.hasPassword ? 'Password changed. Your other devices were signed out.' : 'Password set.');
+            setTimeout(viewProfile, 1200);
+          } catch (x) { showError(msg, x); }
+        } },
+        si.hasPassword ? cur.field : null, a.field, b.field,
+        h('p', { class: 'muted small' }, 'At least 12 characters. A few random words in a row is easy to remember and hard to guess.'),
+        h('button', { class: 'primary', type: 'submit' }, 'Save password')))));
+  }
+
+  if (si.oidcEnabled) {
+    const linked = si.linked[0];
+    parts.push(h('div', { class: 'stack' },
+      h('div', { class: 'row' }, h('strong', {}, 'Authentik'), h('span', { class: `badge ${linked ? 'ok' : ''}` }, linked ? 'Linked' : 'Not linked')),
+      linked
+        ? h('p', { class: 'small' }, `Linked to ${linked.provider}${linked.email ? ` (${linked.email})` : ''} on ${fmtDay(linked.linkedAt)}. You can use “Sign in with Authentik” or your password.`)
+        : h('p', { class: 'muted small' }, 'Link your Authentik account to sign in with one click and your usual two-factor. Your data stays with this account.'),
+      linked
+        ? h('div', {}, h('button', { class: 'danger', disabled: !si.hasPassword, title: si.hasPassword ? '' : 'Set a password first', onclick: async () => {
+            if (!confirm('Unlink Authentik? You will sign in with your password instead.')) return;
+            try { await api('/api/identity', { method: 'DELETE' }); viewProfile(); } catch (x) { showError(msg, x); }
+          } }, 'Unlink Authentik'), !si.hasPassword ? h('span', { class: 'muted small' }, ' Set a password first so you cannot be locked out.') : null)
+        : h('a', { class: 'btn primary', href: '/auth/link' }, 'Link Authentik')));
+  } else {
+    parts.push(h('p', { class: 'muted small' }, 'Authentik sign-in is not set up on this server yet. An admin can add it with “voyageur config”; you can link your account here afterwards.'));
+  }
+  return h('div', { class: 'card stack' }, parts, msg);
+}
+
 async function viewProfile() {
   const msg = h('div');
   const wrap = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
@@ -510,6 +562,8 @@ async function viewProfile() {
     'garmin.connected': 'Connected Garmin', 'garmin.disconnected': 'Disconnected Garmin', 'apple.imported': 'Imported Apple Health',
     'apple.deleted': 'Deleted Apple Health data', 'token.created': 'Created a Shortcut token', 'token.revoked': 'Revoked a Shortcut token',
     'session.revoked': 'Signed out a device', 'admin.bootstrap': 'Became admin (first user)',
+    'login.failed': 'Failed sign-in attempt', 'password.changed': 'Changed password', 'password.set': 'Set a password', 'password.failed': 'Wrong current password',
+    'identity.linked': 'Linked Authentik', 'identity.unlinked': 'Unlinked Authentik', 'account.created': 'Account created',
   }[a] || a.replace(/^admin\./, 'Admin: ').replace(/_/g, ' '));
 
   fill(wrap,
@@ -520,8 +574,10 @@ async function viewProfile() {
         h('div', { class: 'muted' }, u.email || ''),
         h('div', { class: 'muted small' }, `${u.createdAt ? `Member since ${fmtDay(u.createdAt)} · ` : ''}last sign-in ${fmtWhen(u.lastLoginAt)}`)),
       h('span', { class: 'spacer' }),
-      p.identityProvider ? h('a', { class: 'btn', href: `${p.identityProvider}/if/user/#/settings`, target: '_blank', rel: 'noopener' }, 'Name, email & password ↗') : null),
-    p.identityProvider ? h('p', { class: 'muted small' }, 'Your name, email, password and two-factor settings are managed in Authentik. They update here the next time you sign in.') : null,
+      p.identityProvider && p.signIn.linked.length ? h('a', { class: 'btn', href: `${p.identityProvider}/if/user/#/settings`, target: '_blank', rel: 'noopener' }, 'Authentik settings ↗') : null),
+    p.identityProvider && p.signIn.linked.length ? h('p', { class: 'muted small' }, 'Your name, email and two-factor settings are managed in Authentik. They update here the next time you sign in with it.') : null,
+
+    signInCard(p),
 
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Preferences'),
@@ -632,7 +688,41 @@ async function adminOverview(body) {
 }
 
 async function adminPeople(body, msg) {
-  const { me, items } = await api('/api/admin/users');
+  const { me, items, localLogin } = await api('/api/admin/users');
+  const suggest = () => {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const raw = [...bytes].map((x) => chars[x % chars.length]).join('');
+    return raw.match(/.{4}/g).join('-');
+  };
+  const addForm = localLogin ? h('details', { class: 'card' },
+    h('summary', {}, h('strong', {}, 'Add a person with a password')),
+    (() => {
+      const em = h('input', { type: 'email', id: 'add-email', autocomplete: 'off', required: true, autocapitalize: 'none' });
+      const nm = h('input', { type: 'text', id: 'add-name', autocomplete: 'off', maxlength: 80 });
+      const pw = h('input', { type: 'text', id: 'add-pw', autocomplete: 'off', required: true, minlength: 12, value: suggest() });
+      const ad = h('input', { type: 'checkbox' });
+      return h('form', { class: 'stack', onsubmit: async (e) => {
+        e.preventDefault();
+        try {
+          await api('/api/admin/users', { method: 'POST', body: { email: em.value, name: nm.value, password: pw.value, admin: ad.checked } });
+          flash(msg, `Created ${em.value}. Give them the temporary password; they will choose their own at first sign-in.`);
+          adminPeople(body, msg);
+        } catch (x) { showError(msg, x); }
+      } },
+      h('label', { class: 'field', for: 'add-email' }, h('span', {}, 'Email'), em),
+      h('label', { class: 'field', for: 'add-name' }, h('span', {}, 'Name (optional)'), nm),
+      h('label', { class: 'field', for: 'add-pw' }, h('span', {}, 'Temporary password'),
+        h('div', { class: 'row' }, pw, h('button', { type: 'button', onclick: () => { pw.value = suggest(); } }, 'New'))),
+      h('label', { class: 'radio' }, ad, 'Make this person an admin'),
+      h('p', { class: 'muted small' }, 'They are asked to replace the temporary password the first time they sign in. They can link Authentik later from their profile.'),
+      h('button', { class: 'primary', type: 'submit' }, 'Create account'));
+    })()) : null;
+  const resetPw = async (u) => {
+    const pw = prompt(`Temporary password for ${u.email} (12+ characters). They will be signed out everywhere and must choose a new one:`, suggest());
+    if (!pw) return;
+    try { await api(`/api/admin/users/${u.id}`, { method: 'POST', body: { action: 'set_password', password: pw } }); flash(msg, 'Password reset. Give them the temporary password.'); adminPeople(body, msg); } catch (x) { showError(msg, x); }
+  };
   const act = async (u, action, question) => {
     if (question && !confirm(question)) return;
     try { await api(`/api/admin/users/${u.id}`, { method: 'POST', body: { action } }); flash(msg, 'Done.'); adminPeople(body, msg); } catch (e) { showError(msg, e); }
@@ -643,7 +733,8 @@ async function adminPeople(body, msg) {
     try { await api(`/api/admin/users/${u.id}`, { method: 'DELETE', body: { confirm: typed } }); flash(msg, 'Deleted.'); adminPeople(body, msg); } catch (e) { showError(msg, e); }
   };
   fill(body,
-    h('p', { class: 'muted small' }, 'People appear here after their first sign-in through Authentik. Disabling someone signs them out and blocks sign-in; their data stays.'),
+    h('p', { class: 'muted small' }, 'People appear here when they sign in with Authentik or when you add them. Disabling someone signs them out and blocks sign-in; their data stays.'),
+    addForm,
     h('div', { class: 'card' }, h('table', { class: 'list' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Person'), h('th', { class: 'hide-sm' }, 'Last seen'), h('th', { class: 'r hide-sm' }, 'Activities'), h('th', { class: 'hide-sm' }, 'Garmin'), h('th', { class: 'r' }, ''))),
       h('tbody', {}, items.map((u) => {
@@ -657,10 +748,12 @@ async function adminPeople(body, msg) {
           if (v === 'enable') act(u, 'enable');
           if (v === 'make_admin') act(u, 'make_admin', `Make ${u.email} an admin?`);
           if (v === 'remove_admin') act(u, 'remove_admin', `Remove admin rights from ${u.email}?`);
+          if (v === 'reset_password') resetPw(u);
           if (v === 'delete') del(u);
         } },
         h('option', { value: '' }, 'Actions…'),
         u.garmin_status ? h('option', { value: 'sync' }, 'Sync Garmin now') : null,
+        self || !localLogin ? null : h('option', { value: 'reset_password' }, u.has_password ? 'Reset password…' : 'Set a password…'),
         self ? null : h('option', { value: 'signout' }, 'Sign out everywhere'),
         self ? null : u.disabled ? h('option', { value: 'enable' }, 'Enable') : h('option', { value: 'disable' }, 'Disable'),
         u.is_admin || u.admin_local ? (self || u.is_admin ? null : h('option', { value: 'remove_admin' }, 'Remove admin')) : h('option', { value: 'make_admin' }, 'Make admin'),
@@ -671,6 +764,8 @@ async function adminPeople(body, msg) {
             h('div', { class: 'muted small' }, u.email || ''),
             h('div', { class: 'row', style: 'gap:.3rem;margin-top:.2rem' },
               u.is_admin ? h('span', { class: 'badge both', title: 'Through an Authentik group' }, 'Admin (group)') : u.admin_local ? h('span', { class: 'badge both' }, 'Admin') : null,
+              u.has_password ? h('span', { class: 'badge', title: u.must_change_password ? 'Temporary password: they must choose a new one' : 'Can sign in with a password' }, u.must_change_password ? 'Password (temporary)' : 'Password') : null,
+              u.linked ? h('span', { class: 'badge', title: 'Linked to Authentik' }, 'Authentik') : null,
               u.disabled ? h('span', { class: 'badge err' }, 'Disabled') : null,
               u.running ? h('span', { class: 'badge garmin' }, 'Syncing') : null)),
           h('td', { class: 'small hide-sm' }, fmtWhen(u.last_seen_at || u.last_login_at), h('div', { class: 'muted' }, `${u.sessions} session${u.sessions === 1 ? '' : 's'}`)),
@@ -773,16 +868,74 @@ async function viewWrapped() {
   }
 }
 
-function viewLogin() {
-  $app.replaceChildren(h('main', { class: 'center-card' },
+async function viewLogin() {
+  let methods = { local: false, oidc: true };
+  try { methods = await (await fetch('/api/auth/methods', { cache: 'no-store' })).json(); } catch { /* offer Authentik */ }
+  const err = h('div', { role: 'alert' });
+  const email = h('input', { type: 'email', id: 'login-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
+  const pw = h('input', { type: 'password', id: 'login-password', autocomplete: 'current-password', required: true });
+  const submit = h('button', { class: 'primary', type: 'submit' }, 'Sign in');
+  const form = methods.local ? h('form', { class: 'stack', onsubmit: async (e) => {
+    e.preventDefault();
+    submit.disabled = true;
+    err.replaceChildren();
+    try {
+      const res = await fetch('/auth/local', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email: email.value, password: pw.value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Sign-in failed (${res.status})`);
+      location.assign('/');
+    } catch (x) {
+      showError(err, x);
+      pw.value = '';
+      pw.focus();
+    } finally { submit.disabled = false; }
+  } },
+  h('label', { class: 'field', for: 'login-email' }, h('span', {}, 'Email'), email),
+  h('label', { class: 'field', for: 'login-password' }, h('span', {}, 'Password'), pw),
+  err, submit) : null;
+  const sso = methods.oidc ? h('a', { class: methods.local ? 'btn' : 'btn primary', href: '/auth/login' }, 'Sign in with Authentik') : null;
+  $app.replaceChildren(h('main', { class: 'login-page' },
+    h('div', { class: 'login-card' },
+      h('img', { src: '/icon.svg', alt: '' }),
+      h('h1', {}, 'Voyageur'),
+      h('p', { class: 'muted' }, 'Your training, on your own server.'),
+      form,
+      form && sso ? h('div', { class: 'or' }, h('span', {}, 'or')) : null,
+      sso,
+      !form && !sso ? h('p', { class: 'notice err' }, 'No sign-in method is set up on this server. The admin can fix this with: voyageur check') : null)));
+  if (form) email.focus();
+}
+
+// Shown when an admin gave the account a temporary password.
+function viewMustChange() {
+  const msg = h('div');
+  const cur = h('input', { type: 'password', id: 'mc-cur', autocomplete: 'current-password', required: true });
+  const a = h('input', { type: 'password', id: 'mc-new', autocomplete: 'new-password', required: true, minlength: 12 });
+  const b = h('input', { type: 'password', id: 'mc-new2', autocomplete: 'new-password', required: true, minlength: 12 });
+  $app.replaceChildren(h('main', { class: 'login-page' }, h('div', { class: 'login-card' },
     h('img', { src: '/icon.svg', alt: '' }),
-    h('h1', {}, 'Voyageur'),
-    h('p', { class: 'muted' }, 'Your training, on your own server.'),
-    h('a', { class: 'btn primary', href: '/auth/login' }, 'Sign in')));
+    h('h1', {}, 'Choose a new password'),
+    h('p', { class: 'muted' }, 'You signed in with a temporary password. Pick your own to continue (12 or more characters).'),
+    h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault();
+      if (a.value !== b.value) { showError(msg, new Error('The two new passwords are different.')); return; }
+      try { await api('/api/password', { method: 'PUT', body: { current: cur.value, next: a.value } }); location.assign('/'); } catch (x) { showError(msg, x); }
+    } },
+    h('label', { class: 'field', for: 'mc-cur' }, h('span', {}, 'Temporary password'), cur),
+    h('label', { class: 'field', for: 'mc-new' }, h('span', {}, 'New password'), a),
+    h('label', { class: 'field', for: 'mc-new2' }, h('span', {}, 'New password again'), b),
+    msg,
+    h('button', { class: 'primary', type: 'submit' }, 'Save and continue'),
+    h('button', { type: 'button', onclick: async () => { try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ } location.assign('/'); } }, 'Sign out')))));
 }
 
 function render() {
   if (!state.me) return viewLogin();
+  if (state.me.user.mustChangePassword) return viewMustChange();
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/sync') return viewSync();
@@ -792,6 +945,7 @@ function render() {
 }
 
 async function boot() {
+  if (new URLSearchParams(location.search).get('linked') === '1') history.replaceState({}, '', location.pathname);
   try {
     state.me = await api('/api/me');
   } catch {

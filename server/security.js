@@ -56,10 +56,11 @@ export function cookie(name, value, { maxAge, secure, sameSite = 'Lax', path = '
 }
 
 export class HttpError extends Error {
-  constructor(status, message, expose = true) {
+  constructor(status, message, expose = true, extra = null) {
     super(message);
     this.status = status;
     this.expose = expose;
+    this.extra = extra;
   }
 }
 
@@ -115,6 +116,12 @@ export class RateLimiter {
     e.n += 1;
     return e.n <= this.limit;
   }
+  // True when this key has used up its allowance (without counting a new hit).
+  blocked(key) {
+    const e = this.hits.get(key);
+    return !!e && Date.now() - e.start < this.windowMs && e.n >= this.limit;
+  }
+  reset(key) { this.hits.delete(key); }
   sweep() {
     const t = Date.now();
     for (const [k, e] of this.hits) if (t - e.start >= this.windowMs) this.hits.delete(k);

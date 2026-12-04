@@ -123,6 +123,25 @@ const MIGRATIONS = [
   CREATE INDEX audit_user ON audit_log(user_id, at);
   CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;
   `,
+  // v3: local (password) accounts, and sign-in identities that can be linked to an account later.
+  `
+  ALTER TABLE users ADD COLUMN password_hash TEXT;
+  ALTER TABLE users ADD COLUMN password_changed_at INTEGER;
+  ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE login_flows ADD COLUMN link_user INTEGER;
+  CREATE TABLE identities (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    iss TEXT NOT NULL,
+    sub TEXT NOT NULL,
+    email TEXT,
+    linked_at INTEGER NOT NULL,
+    UNIQUE (iss, sub)
+  );
+  CREATE INDEX identities_user ON identities(user_id);
+  INSERT INTO identities (user_id, iss, sub, email, linked_at) SELECT id, iss, sub, email, created_at FROM users WHERE iss <> 'local';
+  CREATE UNIQUE INDEX users_password_email ON users(lower(email)) WHERE password_hash IS NOT NULL OR iss = 'local';
+  `,
 ];
 
 export function openDb(dataDir) {
