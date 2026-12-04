@@ -141,7 +141,7 @@ export async function viewActivity(c, id) {
     h('div', { class: 'grid tiles' }, stats.map(tile)),
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     d.track ? trackCards(c, d.track) : null,
-    photoCard(c, d, () => viewActivity(c)),
+    photoCard(c, d, () => viewActivity(c, id)),
     weatherCard(c, d),
     placeCards(c, d),
     shareCard(c, d),
