@@ -37,8 +37,8 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     usedBy: db.prepare('UPDATE invites SET used_by = ? WHERE id = ?'),
     delInvite: db.prepare('DELETE FROM invites WHERE id = ? AND user_id = ?'),
     gcInvites: db.prepare('DELETE FROM invites WHERE expires_at < ?'),
-    recent: db.prepare('SELECT sport, local_date, duration_s, distance_m FROM activities WHERE user_id = ? ORDER BY start_utc DESC LIMIT 5'),
-    range: db.prepare('SELECT * FROM activities WHERE user_id = ? AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+    recent: db.prepare('SELECT id, sport, local_date, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc DESC LIMIT 5'),
+    range: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     metaGet: db.prepare("SELECT v FROM meta WHERE k = 'invite_signup'"),
     metaSet: db.prepare("INSERT INTO meta (k, v) VALUES ('invite_signup', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v"),
   };
@@ -77,7 +77,9 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     return { inv, inviter };
   }
 
-  function summary(u, since) {
+  let social = null; // attached after both are created
+
+  function summary(u, since, viewer) {
     const today = new Date().toISOString().slice(0, 10);
     const year = Number(today.slice(0, 4));
     const rows = (y) => q.range.all(u.id, `${y}-01-01`, `${y}-12-31`);
@@ -85,7 +87,7 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     const share = sharingOf(settings(u));
     // Anything switched off is left out here, on the server, so it never reaches the friend.
     const only = (key, value) => (share[key] ? value : null);
-    const recent = () => q.recent.all(u.id).map((a) => ({ sport: a.sport, local_date: a.local_date, distance_m: only('distance', a.distance_m), duration_s: only('time', a.duration_s) }));
+    const recent = () => q.recent.all(u.id).map((a) => ({ id: a.id, reactions: social.reactions(a.id, u.id, viewer), sport: a.sport, local_date: a.local_date, distance_m: only('distance', a.distance_m), duration_s: only('time', a.duration_s) }));
     return {
       id: u.id,
       name: displayName(u),
@@ -118,7 +120,7 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
       const s = requireSession(req);
       const me = q.user.get(s.userId);
       return ok({
-        friends: q.friends.all(s.userId).map((f) => summary(f, f.since)),
+        friends: q.friends.all(s.userId).map((f) => summary(f, f.since, s.userId)),
         // The person deciding on a request sees the email, so they know who is really asking.
         requests: q.incoming.all(s.userId).map((r) => ({ id: r.id, name: displayName(r), email: r.email, at: r.created_at })),
         invites: q.pending.all(s.userId, now()),
@@ -316,5 +318,12 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     return false;
   }
 
-  return { route };
+  return {
+    route,
+    areFriends,
+    // Null for an account that no longer exists or is disabled.
+    nameOf: (id) => { const u = q.user.get(id); return u && !u.disabled ? displayName(u) : null; },
+    sharesRecent: (id) => { const u = q.user.get(id); return !!u && !u.disabled && sharingOf(settings(u)).recent; },
+    attach: (s) => { social = s; },
+  };
 }

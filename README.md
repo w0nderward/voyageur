@@ -25,6 +25,17 @@ Voyageur is written from scratch as a multi-user server app.
   `/friend/your-name` address and approve who asks. You choose what friends see: sessions this week, streak, year session
   count, distance, time and recent workouts. Heart rate, sleep, weight, steps and workout names are never shared.
 - **Activities:** every session with a badge showing where it came from (Garmin, Apple, or both).
+  Open one to see its details, fix it, add notes and effort, or remove a bad recording. You can also
+  add sessions by hand.
+- **Calendar:** a month view and a heatmap of the year.
+- **Routes and best efforts:** import GPX, TCX or FIT files, or a Strava export ZIP, for a route line,
+  elevation, heart rate, splits and exact best efforts. Files are read on your device, no map service is
+  contacted, and friends never see routes.
+- **Progress and records:** goals, a race planner, training load and recovery trends, all-time bests and
+  achievements.
+- **Kudos, comments and challenges:** react to the workouts friends share and join monthly challenges.
+- **Optional emails:** a warning when syncing stops, and weekly or monthly recaps with training totals.
+- **Refresh:** a refresh button, and swipe down in the installed app.
 - **PWA:** install it to your iPhone home screen; works in light and dark mode; km or miles.
 - **Your data:** export everything as JSON, remove one source's data, or delete your account.
 
@@ -84,6 +95,7 @@ table below works either way (`vy users`, `vy backup`, ...).
 | Command | What it does |
 |---|---|
 | `vy update [--check]` | get the newest version from GitHub: backs up first, rolls back by itself if it won't start |
+| `vy disable-2fa EMAIL` | turn off two-step sign-in for someone who lost their phone |
 | `vy rollback` | put the previous version of the app back |
 | `vy set-token` | save a GitHub token so updates work from a private repository |
 | `voyageur status` | running? users, Garmin syncs, last backup, disk |
@@ -150,6 +162,9 @@ It only makes read requests.
 **Apple Health:** web apps can't read HealthKit, so use the export file (read on the phone, only
 summaries are uploaded) and/or a daily iOS Shortcut. See [docs/APPLE_HEALTH.md](docs/APPLE_HEALTH.md).
 
+**Activity files:** on the Sync page, choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
+account export. A file for a workout you already have is matched to it.
+
 ### How duplicates are avoided
 
 Using both sources is the normal case (Garmin Connect also writes your workouts into Apple Health),
@@ -173,6 +188,9 @@ so this is built into the storage layer, not bolted on:
 - **Login:** OpenID Connect authorization code flow with PKCE (S256), single-use `state` bound to the
   browser, `nonce`; ID-token signature checked against Authentik's JWKS plus issuer, audience, expiry.
   `alg: none` is refused. Optional group allow-list that fails closed.
+- **Two-step sign-in:** password accounts can require an authenticator code (TOTP), with one-time
+  recovery codes. The secret is stored encrypted. Authentik sign-ins use Authentik's own second factor.
+  Lost phone and codes: `vy disable-2fa EMAIL` on the server.
 - **Sessions:** random 256-bit IDs, stored only as SHA-256 hashes; `__Host-` cookies that are
   `HttpOnly`, `Secure`, `SameSite=Lax`; fixed lifetime (7 days by default).
 - **CSRF:** every state-changing request needs a per-session token header, and cross-origin
@@ -211,8 +229,9 @@ Requires Node.js 22.13 or newer.
 ```
 server/       index.js (HTTP + API), auth.js (OIDC), store.js (dedup engine), garmin.js,
               apple.js (input validation), stats.js (dashboard), wrapped.js (year in review),
-              audit.js, backup.js, cli.js (the `voyageur` command), security.js, db.js, config.js
-public/       PWA: app.js, wrapped.js (story player + share image), apple-health.js (on-device export parser), sw.js
+              social.js, progress.js, notify.js, totp.js, files.js, audit.js, backup.js, cli.js (the `voyageur` command), security.js, db.js, config.js
+public/       PWA: app.js, wrapped.js (story player + share image), apple-health.js (on-device export parser),
+              tracks.js (on-device GPX/TCX/FIT parser), route.js, activities.js, progress.js, social.js, sw.js
 deploy/       install.sh, voyageur (admin command, also `vy`), voyageur.service,
               proxmox/setup.sh (one-line setup), proxmox/create-lxc.sh, proxmox/update-lxc.sh, proxmox/vy-host (the `vy` command for the Proxmox host)
 docs/         AUTHENTIK.md, APPLE_HEALTH.md

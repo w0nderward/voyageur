@@ -6,6 +6,7 @@ import { randomToken, sha256, safeEqual, cookie, parseCookies, HttpError, client
 import { now, tx } from './db.js';
 import { hashPassword, verifyPassword, burnTime, passwordProblem, normalizeEmail, validEmail } from './passwords.js';
 import { RateLimiter } from './security.js';
+import { createMfa } from './totp.js';
 
 const FLOW_TTL = 600;
 const ALGS = {
@@ -168,6 +169,7 @@ export function createAuth(cfg, db, log, audit) {
   // cannot be used to find out which addresses have accounts) and per IP address.
   const failsByEmail = new RateLimiter(10, 15 * 60_000);
   const failsByIp = new RateLimiter(20, 15 * 60_000);
+  const mfa = createMfa(cfg, db);
 
   function checkOrigin(req) {
     const origin = req.headers.origin;
@@ -385,11 +387,22 @@ export function createAuth(cfg, db, log, audit) {
         audit.log('login.failed', { user: u?.id ?? null, detail: `password sign-in for ${email.slice(0, 80) || 'no email'}`, ip });
         throw wrong();
       }
-      failsByEmail.reset(email);
       if (u.disabled) {
         audit.log('login.blocked', { user: u.id, detail: 'account disabled by an admin', ip });
         throw new HttpError(403, 'Your account has been disabled on this server. Ask the admin to turn it back on.');
       }
+      if (mfa.enabled(u.id)) {
+        const code = typeof body.code === 'string' ? body.code.trim() : '';
+        if (!code) throw new HttpError(401, 'Enter the code from your authenticator app', true, { mfa: true });
+        // Wrong codes count like wrong passwords, so they cannot be guessed at leisure.
+        if (!mfa.check(u.id, code)) {
+          failsByEmail.take(email);
+          failsByIp.take(ip);
+          audit.log('login.failed', { user: u.id, detail: 'wrong two-step code', ip });
+          throw new HttpError(401, 'That code is not right', true, { mfa: true });
+        }
+      }
+      failsByEmail.reset(email);
       stmt.touchLogin.run(now(), u.id);
       bootstrapAdmin(u.id, ip);
       audit.log('login', { user: u.id, detail: 'password', ip });
@@ -410,6 +423,20 @@ export function createAuth(cfg, db, log, audit) {
       audit.log('account.created', { user: row.id, actor, detail: `Password account for ${email}${admin ? ' (admin)' : ''}`, ip });
       return row.id;
     },
+
+    mfa,
+    // Turning two-step sign-in on or off asks for the password again, so a borrowed session is not enough.
+    async confirmPassword(userId, password, ip) {
+      const row = stmt.pwOf.get(userId);
+      const key = `u${userId}`;
+      if (failsByEmail.blocked(key)) throw new HttpError(429, 'Too many failed attempts. Wait 15 minutes and try again.');
+      if (!row?.password_hash || typeof password !== 'string' || password.length > 200 || !(await verifyPassword(password, row.password_hash))) {
+        failsByEmail.take(key);
+        audit.log('password.failed', { user: userId, detail: 'two-step settings', ip });
+        throw new HttpError(403, 'Your password is not right');
+      }
+    },
+    signOutOthers: (userId, keep) => stmt.delOtherSessions.run(userId, keep),
 
     // Set or change a password. `current` is required when the account already has one.
     async changePassword(userId, { current, next, mustChange = false, keepSession = null, ip = null, actor = null, requireCurrent = true }) {

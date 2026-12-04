@@ -5,6 +5,29 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-04
+
+### Added
+- Import GPX, TCX and FIT files or a Strava export ZIP: route line, elevation, heart rate, splits and
+  exact best efforts. Files are read on your device, and no map service is contacted.
+- Two-step sign-in (authenticator codes and recovery codes) for password accounts.
+  An admin can turn it off from the server with `voyageur disable-2fa EMAIL`.
+- Friends: kudos and comments on shared workouts, and monthly challenges that people choose to join.
+- Progress: goals with an on-pace check, a race planner with countdown, training load and recovery trends.
+- Records: all-time bests at race distances, longest efforts, and achievements.
+- Optional emails: a warning when syncing stops, and weekly or monthly recaps.
+- Admin: check for a newer release.
+- Activity pages: tap a workout to see pace or speed, heart rate, energy and what each source recorded.
+- Fix an activity's name, sport, distance, time or climb. Corrections survive later syncs.
+- Add activities by hand, with private notes and an effort rating on any activity.
+- Remove a bad recording from your totals, and restore it later.
+- Calendar: a month view and a year heatmap.
+- A refresh button on Home, Activities, Friends and Sync that checks Garmin and reloads the page.
+- Swipe down from the top to refresh in the installed app.
+- Year in review: distance split into run, bike, walk and hike (indoor and outdoor together).
+- Year in review: your first and fastest 5K, 10K, half marathon and marathon of the year, marked
+  when they are also a first or a best on record.
+
 ## [0.2.1] - 2026-12-04
 
 ### Changed

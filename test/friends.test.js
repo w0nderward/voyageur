@@ -151,7 +151,7 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   let list = (await call(ada, 'GET', '/api/friends')).body;
   const seen = list.friends.find((f) => f.id === bobId);
   assert.equal(seen.totals.sessions, 1);
-  assert.deepEqual(Object.keys(seen.recent[0]).sort(), ['distance_m', 'duration_s', 'local_date', 'sport']);
+  assert.deepEqual(Object.keys(seen.recent[0]).sort(), ['distance_m', 'duration_s', 'id', 'local_date', 'reactions', 'sport']);
   assert.ok(!/Home Street|bob@example|avg_hr|kcal/.test(JSON.stringify(list.friends)));
   assert.equal((await call(bob, 'PUT', '/api/settings', { share: { heartRate: true } })).status, 400);
   await call(bob, 'PUT', '/api/settings', { share: { distance: false } });

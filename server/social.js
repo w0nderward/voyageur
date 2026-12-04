@@ -1,0 +1,139 @@
+// Kudos, comments and monthly challenges between friends.
+// A friend can react only to a workout they are shown, and a challenge shows a member's total only
+// to people who joined it.
+import { now } from './db.js';
+import { HttpError, readJson, RateLimiter } from './security.js';
+import { SPORTS } from './sports.js';
+
+const METRICS = { distance: 'distance_m', sessions: null, time: 'duration_s' };
+const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+
+export function createSocial({ db, friends }) {
+  const q = {
+    activity: db.prepare('SELECT id, user_id, hidden FROM activities WHERE id = ?'),
+    shown: db.prepare('SELECT id FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc DESC LIMIT 5'),
+    addKudos: db.prepare('INSERT OR IGNORE INTO kudos (activity_id, user_id, created_at) VALUES (?,?,?)'),
+    delKudos: db.prepare('DELETE FROM kudos WHERE activity_id = ? AND user_id = ?'),
+    kudos: db.prepare('SELECT user_id FROM kudos WHERE activity_id = ? ORDER BY created_at'),
+    addComment: db.prepare('INSERT INTO comments (activity_id, user_id, text, created_at) VALUES (?,?,?,?)'),
+    comments: db.prepare('SELECT id, user_id, text, created_at FROM comments WHERE activity_id = ? ORDER BY id'),
+    comment: db.prepare('SELECT c.id, c.user_id, a.user_id AS owner FROM comments c JOIN activities a ON a.id = c.activity_id WHERE c.id = ?'),
+    delComment: db.prepare('DELETE FROM comments WHERE id = ?'),
+    addChallenge: db.prepare('INSERT INTO challenges (creator_id, title, metric, sport, month, created_at) VALUES (?,?,?,?,?,?) RETURNING id'),
+    challenge: db.prepare('SELECT * FROM challenges WHERE id = ?'),
+    challenges: db.prepare('SELECT * FROM challenges WHERE month >= ? ORDER BY month DESC, id DESC'),
+    created: db.prepare('SELECT COUNT(*) AS n FROM challenges WHERE creator_id = ? AND month >= ?'),
+    delChallenge: db.prepare('DELETE FROM challenges WHERE id = ? AND creator_id = ?'),
+    join: db.prepare('INSERT OR IGNORE INTO challenge_members (challenge_id, user_id, joined_at) VALUES (?,?,?)'),
+    leave: db.prepare('DELETE FROM challenge_members WHERE challenge_id = ? AND user_id = ?'),
+    members: db.prepare('SELECT user_id FROM challenge_members WHERE challenge_id = ?'),
+    range: db.prepare('SELECT sport, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ?'),
+  };
+  const limits = { comment: new RateLimiter(60, 3600_000) };
+
+  // Reactions are only listed from the owner and people who are still their friends.
+  const current = (owner, user) => user === owner || friends.areFriends(owner, user);
+
+  function reactions(activityId, owner, viewer) {
+    const given = q.kudos.all(activityId).filter((k) => current(owner, k.user_id));
+    // The owner reads every comment. A friend reads their own and the owner's.
+    const comments = q.comments.all(activityId)
+      .filter((c) => current(owner, c.user_id) && (viewer === owner || c.user_id === viewer || c.user_id === owner))
+      .map((c) => ({ id: c.id, name: friends.nameOf(c.user_id), mine: c.user_id === viewer, text: c.text, at: c.created_at }));
+    return { kudos: given.length, mine: given.some((k) => k.user_id === viewer), from: viewer === owner ? given.map((k) => friends.nameOf(k.user_id)) : undefined, comments };
+  }
+
+  function visibleActivity(viewer, id) {
+    const a = q.activity.get(id);
+    const ok = a && !a.hidden && (a.user_id === viewer
+      || (friends.areFriends(viewer, a.user_id) && friends.sharesRecent(a.user_id) && q.shown.all(a.user_id).some((r) => r.id === a.id)));
+    if (!ok) throw new HttpError(404, 'Activity not found');
+    return a;
+  }
+
+  const canSee = (viewer, c) => viewer === c.creator_id || friends.areFriends(viewer, c.creator_id);
+
+  function describe(c, viewer) {
+    const members = q.members.all(c.id).map((m) => m.user_id).filter((u) => current(c.creator_id, u) && friends.nameOf(u) !== null);
+    const joined = members.includes(viewer);
+    const score = (u) => q.range.all(u, `${c.month}-01`, `${c.month}-31`).filter((a) => !c.sport || a.sport === c.sport)
+      .reduce((s, a) => s + (c.metric === 'sessions' ? 1 : a[METRICS[c.metric]] || 0), 0);
+    return {
+      id: c.id, title: c.title, metric: c.metric, sport: c.sport, month: c.month, creator: friends.nameOf(c.creator_id), mine: c.creator_id === viewer, joined, members: members.length,
+      board: joined ? members.map((u) => ({ name: friends.nameOf(u), me: u === viewer, value: score(u) })).sort((a, b) => b.value - a.value) : null,
+    };
+  }
+
+  async function route(req, res, url, { send, requireSession, mutating }) {
+    const p = url.pathname;
+    const m = req.method;
+    const ok = (body = { ok: true }, status = 200) => { send(res, status, body); return true; };
+    const month = new Date().toISOString().slice(0, 7);
+
+    const am = p.match(/^\/api\/activities\/(\d{1,12})\/(kudos|comments|reactions)$/);
+    if (am) {
+      const id = Number(am[1]);
+      if (am[2] === 'reactions' && m === 'GET') {
+        const s = requireSession(req);
+        const a = visibleActivity(s.userId, id);
+        return ok(reactions(a.id, a.user_id, s.userId));
+      }
+      if (am[2] === 'kudos' && (m === 'POST' || m === 'DELETE')) {
+        const s = mutating(req);
+        const a = visibleActivity(s.userId, id);
+        if (a.user_id === s.userId) throw new HttpError(400, 'Kudos are for your friends');
+        if (m === 'POST') q.addKudos.run(id, s.userId, now()); else q.delKudos.run(id, s.userId);
+        return ok();
+      }
+      if (am[2] === 'comments' && m === 'POST') {
+        const s = mutating(req);
+        visibleActivity(s.userId, id);
+        const text = clean((await readJson(req, 4096)).text, 500);
+        if (!text) throw new HttpError(400, 'Write something first');
+        if (!limits.comment.take(s.userId)) throw new HttpError(429, 'Too many comments. Try again later.');
+        q.addComment.run(id, s.userId, text, now());
+        return ok({ ok: true }, 201);
+      }
+    }
+    const cm = p.match(/^\/api\/comments\/(\d{1,12})$/);
+    if (cm && m === 'DELETE') {
+      const s = mutating(req);
+      const c = q.comment.get(Number(cm[1]));
+      if (!c || (c.user_id !== s.userId && c.owner !== s.userId)) throw new HttpError(404, 'Comment not found');
+      q.delComment.run(c.id);
+      return ok();
+    }
+
+    if (p === '/api/challenges' && m === 'GET') {
+      const s = requireSession(req);
+      const since = new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 7);
+      return ok({ items: q.challenges.all(since).filter((c) => canSee(s.userId, c)).map((c) => describe(c, s.userId)) });
+    }
+    if (p === '/api/challenges' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 2048);
+      const title = clean(b.title, 80);
+      if (!title) throw new HttpError(400, 'Name the challenge');
+      if (!(b.metric in METRICS)) throw new HttpError(400, 'Choose what to count');
+      if (b.sport !== '' && !SPORTS.includes(b.sport)) throw new HttpError(400, 'Unknown sport');
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(b.month)) || b.month < month) throw new HttpError(400, 'Choose this month or a later one');
+      if (q.created.get(s.userId, month).n >= 10) throw new HttpError(400, 'You already have 10 running challenges');
+      const { id } = q.addChallenge.get(s.userId, title, b.metric, b.sport, b.month, now());
+      q.join.run(id, s.userId, now());
+      return ok({ id }, 201);
+    }
+    const ch = p.match(/^\/api\/challenges\/(\d{1,12})(\/join)?$/);
+    if (ch && (m === 'DELETE' || (ch[2] && m === 'POST'))) {
+      const s = mutating(req);
+      const c = q.challenge.get(Number(ch[1]));
+      if (!c || !canSee(s.userId, c)) throw new HttpError(404, 'Challenge not found');
+      if (ch[2]) {
+        if (m === 'POST') q.join.run(c.id, s.userId, now()); else q.leave.run(c.id, s.userId);
+      } else if (!q.delChallenge.run(c.id, s.userId).changes) throw new HttpError(403, 'Only the person who made it can delete it');
+      return ok();
+    }
+    return false;
+  }
+
+  return { route, reactions };
+}

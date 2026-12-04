@@ -1,7 +1,11 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
+import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
+import { homeTabs, viewProgress, viewRecords, emailCard } from './progress.js';
+import { viewChallenges } from './social.js';
+import { readActivityFiles } from './tracks.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
-const state = { me: null, year: new Date().getFullYear(), route: location.pathname };
+const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
 const $app = document.getElementById('app');
 const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
 const METRIC = {
@@ -79,10 +83,14 @@ const fmtHours = (sec) => `${Math.round(sec / 3600).toLocaleString()} h`;
 const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 const fmtWhen = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 function sourceBadge(sources) {
-  const list = String(sources || '').split(',').filter(Boolean);
-  if (list.length > 1) return h('span', { class: 'badge both', title: 'Recorded by both, counted once' }, 'Garmin + Apple');
+  const all = String(sources || '').split(',').filter(Boolean);
+  const synced = all.filter((x) => x === 'garmin' || x === 'apple');
+  const list = synced.length ? synced : all;
+  if (list.includes('garmin') && list.includes('apple')) return h('span', { class: 'badge both', title: 'Recorded by both, counted once' }, 'Garmin + Apple');
   if (list[0] === 'garmin') return h('span', { class: 'badge garmin' }, 'Garmin');
   if (list[0] === 'apple') return h('span', { class: 'badge apple' }, 'Apple');
+  if (list[0] === 'manual') return h('span', { class: 'badge' }, 'Manual');
+  if (list[0] === 'file') return h('span', { class: 'badge' }, 'File');
   return null;
 }
 function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) => x } = {}) {
@@ -146,15 +154,23 @@ const ICONS = {
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   sync: 'M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4M20 20v-4h-4',
   friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5',
+  refresh: 'M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6',
   profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20c0-3.5 3-6 7-6s7 2.5 7 6',
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
+// Pages that only show data. Others hold forms that a refresh would wipe.
+const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/friends', '/sync'];
+const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open');
+const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
+
 function shell(content) {
-  const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
+  const here = state.route === '/challenges' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : state.route === '/calendar' || state.route.startsWith('/activities/') ? '/activities' : state.route;
+  const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: '/icon.svg', alt: '' }), 'Voyageur'),
+      REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       // On phones the tabs sit at the bottom, and Admin moves up beside the name to leave them room.
       state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-top') : null,
       h('nav', { class: 'tabs' }, link('/', 'Dashboard', 'home', null, 'Home'), link('/activities', 'Activities', 'list'), link('/sync', 'Sync', 'sync'), link('/friends', 'Friends', 'friends'), link('/profile', 'Profile', 'profile'),
@@ -162,6 +178,94 @@ function shell(content) {
     h('main', { class: 'page' }, content),
   );
 }
+let toastTimer = 0;
+function toast(text, { error = false, sticky = false } = {}) {
+  let el = document.querySelector('.toast');
+  if (!el) { el = h('div', { class: 'toast', role: 'status' }); document.body.append(el); }
+  el.className = `toast${error ? ' err' : ''}`;
+  el.textContent = text;
+  clearTimeout(toastTimer);
+  if (!sticky) toastTimer = setTimeout(() => el.remove(), 4000);
+}
+
+// Asks Garmin for anything new, waits for it, then reloads the page's figures. Apple Health data
+// is pushed by the phone, so reloading is all there is to do for it.
+async function refreshData() {
+  if (state.refreshing) return;
+  if (state.importing) return toast('An import is running. Refresh when it finishes.');
+  state.refreshing = true;
+  const button = () => document.querySelector('button.refresh');
+  button()?.classList.add('spinning');
+  if (button()) button().disabled = true;
+  toast('Refreshing…', { sticky: true });
+  let note = 'Up to date';
+  let failed = false;
+  try {
+    let { garmin } = await api('/api/sources');
+    if (garmin.connected && garmin.status !== 'auth_error') {
+      const recent = garmin.last_sync_at && Date.now() / 1000 - garmin.last_sync_at < 60;
+      if (!garmin.running && !recent) {
+        toast('Checking Garmin…', { sticky: true });
+        await api('/api/garmin/sync', { method: 'POST', body: {} });
+        garmin.running = true;
+      }
+      for (let i = 0; garmin.running && i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 2000));
+        ({ garmin } = await api('/api/sources'));
+      }
+      if (garmin.running) note = 'Garmin is still syncing. Refresh again shortly.';
+    }
+    if (garmin.status === 'error' || garmin.status === 'auth_error') { note = 'Garmin sync failed. See the Sync tab.'; failed = true; }
+  } catch (e) {
+    note = e instanceof TypeError ? 'You appear to be offline.' : e.message;
+    failed = true;
+  }
+  try {
+    const me = await api('/api/me');
+    if (me.build !== state.me.build) return location.reload();
+    state.me = me;
+    state.refreshing = false;
+    // Don't pull the user back if they have moved to a form or the story meanwhile.
+    if (canRefresh()) await render();
+  } catch (e) {
+    if (!failed) { note = e instanceof TypeError ? 'You appear to be offline.' : e.message; failed = true; }
+  }
+  state.refreshing = false;
+  button()?.classList.remove('spinning');
+  if (button()) button().disabled = false;
+  toast(note, { error: failed });
+}
+
+// Swipe down from the top to refresh. Only in the installed app: browsers already have their own.
+function pullToRefresh() {
+  if (!matchMedia('(display-mode: standalone)').matches && navigator.standalone !== true) return;
+  const THRESHOLD = 70;
+  const pill = h('div', { class: 'pull', 'aria-hidden': 'true' }, refreshIcon());
+  document.body.append(pill);
+  let from = null;
+  let pulled = 0;
+  const reset = () => { from = null; pulled = 0; pill.classList.remove('show', 'ready'); pill.style.transform = ''; };
+  document.addEventListener('touchstart', (e) => {
+    reset();
+    if (e.touches.length !== 1 || window.scrollY > 0 || state.refreshing || !canRefresh()) return;
+    if (e.target.closest('input, textarea, select')) return;
+    from = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!from) return;
+    const dx = e.touches[0].clientX - from.x;
+    const dy = e.touches[0].clientY - from.y;
+    if (e.touches.length !== 1 || window.scrollY > 0 || (!pulled && (dy <= 0 || Math.abs(dx) > dy))) return reset();
+    pulled = Math.max(0, Math.min(110, dy * 0.5));
+    if (e.cancelable) e.preventDefault();
+    pill.classList.add('show');
+    pill.classList.toggle('ready', pulled >= THRESHOLD);
+    pill.style.transform = `translate(-50%, ${pulled}px) rotate(${pulled * 3}deg)`;
+  }, { passive: false });
+  document.addEventListener('touchend', () => { const go = pulled >= THRESHOLD; reset(); if (go) refreshData(); });
+  document.addEventListener('touchcancel', reset);
+}
+
 function nav(ev) {
   const href = ev.currentTarget.getAttribute('href');
   if (!href || ev.metaKey || ev.ctrlKey) return;
@@ -192,7 +296,7 @@ function showError(where, err) {
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const reload = () => viewDashboard();
-  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), body));
+  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Your year'), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
   let d;
   try { d = await api(`/api/dashboard?year=${state.year}`); } catch (e) { return showError(body, e); }
 
@@ -277,23 +381,24 @@ async function viewDashboard() {
 }
 
 async function viewActivities() {
+  const removed = h('div', { class: 'removed' });
   const list = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
-  let sport = '';
   let offset = 0;
   const tbody = h('tbody');
   const more = h('button', { onclick: () => load(false) }, 'Show more');
-  const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { sport = e.target.value; load(true); } },
-    h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k }, v)));
-  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Activities'), h('div', { class: 'row' }, sportSel, yearPicker(() => load(true)))), list));
+  const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
+    h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
+  shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Activities'), h('div', { class: 'row' }, sportSel, yearPicker(() => load(true)), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add'))), activityTabs(activityContext(), '/activities'), list, removed));
+  removedList(activityContext(), removed);
 
   async function load(reset) {
     if (reset) { offset = 0; tbody.replaceChildren(); }
     let r;
-    try { r = await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    try { r = await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     offset += r.items.length;
     for (const a of r.items) {
       tbody.append(h('tr', {},
-        h('td', {}, h('div', {}, a.name || SPORT_LABEL[a.sport] || a.sport), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport)),
+        h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport)),
         h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m, 2) : '—'),
         h('td', { class: 'r hide-sm' }, fmtDuration(a.duration_s)),
         h('td', { class: 'r hide-sm' }, a.elevation_m ? fmtElev(a.elevation_m) : '—'),
@@ -310,19 +415,26 @@ async function viewActivities() {
   load(true);
 }
 
+const activityContext = () => ({
+  h, api, shell, fill, showError, nav, go, render, barChart, fmtDist, fmtElev, fmtDate, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
+  year: () => state.year, weekStart: () => state.me.settings.weekStart,
+});
+
 async function viewSync() {
   const garminCard = h('div', { class: 'card stack' }, h('p', { class: 'muted' }, 'Loading…'));
   const appleCard = h('div', { class: 'card stack' });
+  const filesCard = h('div', { class: 'card stack' });
   const shortcutCard = h('div', { class: 'card stack' });
   const logCard = h('div', { class: 'card' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
-    h('div', { class: 'grid cols-2' }, garminCard, appleCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, logCard)));
+    h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, logCard)));
 
   let src;
   try { src = await api('/api/sources'); } catch (e) { return showError(garminCard, e); }
   renderGarmin(garminCard, src);
   renderApple(appleCard, src);
+  renderFiles(filesCard, src);
   renderShortcut(shortcutCard);
   fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
     h('td', {}, h('span', { class: `badge ${l.source}` }, l.source === 'garmin' ? 'Garmin' : 'Apple')),
@@ -387,12 +499,13 @@ function renderApple(card, src) {
   const bar = h('div');
   const progress = h('div', { class: 'progress', hidden: true }, bar);
   const msg = h('div');
-  const go = h('button', { class: 'primary', onclick: () => importApple() }, 'Import');
+  const go = h('button', { class: 'primary', onclick: () => importApple().finally(() => { state.importing = false; }) }, 'Import');
 
   async function importApple() {
     const file = fileInput.files[0];
     if (!file) { msg.replaceChildren(h('div', { class: 'notice err' }, 'Choose your export.zip first.')); return; }
     go.disabled = true;
+    state.importing = true;
     progress.hidden = false;
     msg.replaceChildren(h('p', { class: 'muted small' }, 'Reading the export on this device. Nothing leaves your phone until it is summarised. Keep this screen open.'));
     const worker = new Worker(new URL('./apple-worker.js', import.meta.url), { type: 'module' });
@@ -451,6 +564,43 @@ function renderApple(card, src) {
   );
 }
 
+function renderFiles(card, src) {
+  const input = h('input', { type: 'file', multiple: true, accept: '.gpx,.tcx,.fit,.gz,.zip', 'aria-label': 'Activity files' });
+  const msg = h('div', { role: 'status' });
+  const button = h('button', { class: 'primary', onclick: async () => {
+    if (!input.files.length) return fill(msg, h('div', { class: 'notice err' }, 'Choose one or more files first.'));
+    button.disabled = true;
+    state.importing = true;
+    const n = { created: 0, merged: 0, updated: 0 };
+    const failed = [];
+    try {
+      for await (const r of readActivityFiles([...input.files])) {
+        if (r.error) { failed.push(`${r.name}: ${r.error}`); continue; }
+        try {
+          let res;
+          try { res = await api('/api/files/import', { method: 'POST', body: r.activity }); } catch (e) {
+            if (!/Too many requests/.test(e.message)) throw e;
+            await new Promise((ok) => setTimeout(ok, 61_000));
+            res = await api('/api/files/import', { method: 'POST', body: r.activity });
+          }
+          n[res.action] += 1;
+        } catch (e) { failed.push(`${r.name}: ${e.message}`); }
+        fill(msg, h('p', { class: 'muted small' }, `Imported ${n.created + n.merged + n.updated} so far. Keep this screen open.`));
+      }
+      fill(msg, h('div', { class: 'notice' }, `${n.created} new, ${n.merged} matched an existing activity, ${n.updated} updated.`),
+        failed.length ? h('details', {}, h('summary', { class: 'small' }, `${failed.length} could not be read`), h('ul', { class: 'small' }, failed.slice(0, 50).map((f) => h('li', {}, f)))) : null);
+    } finally { state.importing = false; button.disabled = false; }
+  } }, 'Import files');
+  fill(card, h('h2', {}, 'Activity files'),
+    h('p', { class: 'small' }, 'Add GPX, TCX or FIT files, or a Strava export ZIP. You get routes, splits and exact best efforts. A workout you already have is matched, not duplicated.'),
+    input, h('div', { class: 'row' }, button), msg,
+    src.activityRecords.file ? h('details', {}, h('summary', { class: 'small muted' }, `Remove imported files (${src.activityRecords.file})`),
+      h('button', { class: 'danger', onclick: async () => {
+        if (!confirm('Delete everything that came from imported files, including routes? Synced data stays.')) return;
+        try { await api('/api/files', { method: 'DELETE' }); viewSync(); } catch (e) { showError(msg, e); }
+      } }, 'Delete imported files')) : null);
+}
+
 async function renderShortcut(card) {
   const msg = h('div');
   const label = h('input', { type: 'text', placeholder: 'Name, e.g. “Jane’s iPhone”', maxlength: 60 });
@@ -485,6 +635,31 @@ function passwordInput(id, label, auto) {
   return { input, field: h('label', { class: 'field', for: id }, h('span', {}, label), input) };
 }
 
+function twoStep(on, msg) {
+  const area = h('div', { class: 'stack' });
+  const pw = passwordInput('twostep-pw', 'Your password', 'current-password');
+  const call = async (path, body, then) => { try { then(await api(`/api/2fa/${path}`, { method: 'POST', body })); } catch (e) { showError(msg, e); } };
+  const confirmStep = (r) => {
+    const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8, required: true, 'aria-label': '6-digit code' });
+    fill(area,
+      h('p', { class: 'small' }, 'On this iPhone, ', h('a', { href: r.uri }, 'add it to Passwords'), '. In another authenticator app, enter this key:'),
+      h('div', { class: 'secret' }, r.secret),
+      h('form', { class: 'row', onsubmit: (e) => {
+        e.preventDefault();
+        call('enable', { code: code.value }, (done) => fill(area, h('div', { class: 'notice' }, 'Two-step sign-in is on. Save these recovery codes now: each works once, and they are not shown again.'),
+          h('div', { class: 'secret' }, done.recoveryCodes.map((c) => h('div', {}, c))), h('button', { onclick: viewProfile }, 'I saved them')));
+      } }, code, h('button', { class: 'primary', type: 'submit' }, 'Turn on')));
+  };
+  fill(area, h('form', { class: 'stack', onsubmit: (e) => {
+    e.preventDefault();
+    if (on) call('disable', { password: pw.input.value }, () => viewProfile());
+    else call('setup', { password: pw.input.value }, confirmStep);
+  } }, pw.field, h('button', { type: 'submit', class: on ? 'danger' : 'primary' }, on ? 'Turn off two-step sign-in' : 'Continue')));
+  return h('div', { class: 'stack' },
+    h('div', { class: 'row' }, h('strong', {}, 'Two-step sign-in'), h('span', { class: `badge ${on ? 'ok' : ''}` }, on ? 'On' : 'Off')),
+    h('details', {}, h('summary', { class: 'small' }, on ? 'Turn off' : 'Set up'), area));
+}
+
 // Ways to sign in: a password, and a link to Authentik that can be added or removed later.
 function signInCard(p) {
   const si = p.signIn;
@@ -512,6 +687,8 @@ function signInCard(p) {
         h('p', { class: 'muted small' }, 'At least 12 characters. A few random words in a row is easy to remember and hard to guess.'),
         h('button', { class: 'primary', type: 'submit' }, 'Save password')))));
   }
+
+  if (si.localLogin && si.hasPassword) parts.push(twoStep(si.twoStep, msg));
 
   if (si.oidcEnabled) {
     const linked = si.linked[0];
@@ -580,7 +757,7 @@ async function viewProfile() {
     'login.failed': 'Failed sign-in attempt', 'password.changed': 'Changed password', 'password.set': 'Set a password', 'password.failed': 'Wrong current password',
     'friend.added': 'Added a friend', 'friend.removed': 'Removed a friend', 'friend.requested': 'Sent a friend request', 'friend.handle': 'Changed personal link',
     'invite.created': 'Created an invite link', 'invite.emailed': 'Emailed an invitation', 'invite.revoked': 'Cancelled an invitation',
-    'identity.linked': 'Linked Authentik', 'identity.unlinked': 'Unlinked Authentik', 'account.created': 'Account created',
+    'mfa.enabled': 'Turned on two-step sign-in', 'mfa.disabled': 'Turned off two-step sign-in', 'files.deleted': 'Deleted imported files', 'identity.linked': 'Linked Authentik', 'identity.unlinked': 'Unlinked Authentik', 'account.created': 'Account created',
   }[a] || a.replace(/^admin\./, 'Admin: ').replace(/_/g, ' '));
 
   fill(wrap,
@@ -611,6 +788,7 @@ async function viewProfile() {
         h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
         radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
         radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
+      emailCard({ h }, st.notify, save),
       h('div', { class: 'card stack' }, h('h2', {}, 'Connections'),
         h('div', { class: 'row' }, h('span', { class: 'badge garmin' }, 'Garmin'), h('span', { class: 'small' },
           g.connected ? `${g.status === 'ok' ? 'Connected' : g.status === 'auth_error' ? 'Key rejected' : g.status} · last sync ${fmtWhen(g.last_sync_at)}` : 'Not connected')),
@@ -674,6 +852,21 @@ async function viewAdmin() {
   } catch (e) { showError(body, e); }
 }
 
+function updateCard() {
+  const out = h('div', { role: 'status' });
+  const button = h('button', { onclick: async () => {
+    button.disabled = true;
+    try {
+      const r = await api('/api/admin/update-check', { method: 'POST' });
+      fill(out, r.error ? h('div', { class: 'notice err' }, r.error)
+        : r.newer ? h('div', { class: 'notice' }, `Version ${r.latest} is available. On the server, run: `, h('code', {}, 'vy update'))
+          : h('div', { class: 'notice' }, `You are on the latest release (${r.current}).`));
+    } catch (e) { showError(out, e); }
+    button.disabled = false;
+  } }, 'Check for updates');
+  return h('div', { class: 'card stack update-card' }, h('h2', {}, 'Updates'), h('p', { class: 'muted small' }, 'Asks GitHub for the newest release, only when you press the button.'), h('div', {}, button), out);
+}
+
 async function adminOverview(body) {
   const o = await api('/api/admin/overview');
   const c = o.counts;
@@ -681,7 +874,7 @@ async function adminOverview(body) {
   const backupAge = o.lastBackupAt ? (Date.now() / 1000 - o.lastBackupAt) / 3600 : null;
   const gs = Object.fromEntries(o.garmin.map((x) => [x.status, x.n]));
   const kv = (k, v) => h('tr', {}, h('td', { class: 'muted' }, k), h('td', {}, v));
-  fill(body,
+  fill(body, updateCard(),
     h('div', { class: 'grid tiles' },
       tile('Version', o.version, `Node ${o.node} · up ${fmtUptime(o.uptime_s)}`),
       tile('People', c.users, c.disabled ? `${c.disabled} disabled` : `${c.sessions} active sessions`),
@@ -895,6 +1088,8 @@ async function viewLogin() {
   const email = h('input', { type: 'email', id: 'login-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
   const pw = h('input', { type: 'password', id: 'login-password', autocomplete: 'current-password', required: true });
   const submit = h('button', { class: 'primary', type: 'submit' }, 'Sign in');
+  const code = h('input', { type: 'text', id: 'login-code', inputmode: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' });
+  const codeField = h('label', { class: 'field', for: 'login-code', hidden: true }, h('span', {}, 'Code from your authenticator app, or a recovery code'), code);
   const form = methods.local ? h('form', { class: 'stack', onsubmit: async (e) => {
     e.preventDefault();
     submit.disabled = true;
@@ -903,20 +1098,26 @@ async function viewLogin() {
       const res = await fetch('/auth/local', {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ email: email.value, password: pw.value }),
+        body: JSON.stringify({ email: email.value, password: pw.value, code: code.value || undefined }),
       });
       const data = await res.json().catch(() => ({}));
+      if (data.mfa) {
+        const first = codeField.hidden;
+        codeField.hidden = false;
+        code.value = '';
+        code.focus();
+        if (first) return;
+      }
       if (!res.ok) throw new Error(data.error || `Sign-in failed (${res.status})`);
       location.assign('/');
     } catch (x) {
       showError(err, x);
-      pw.value = '';
-      pw.focus();
+      if (codeField.hidden) { pw.value = ''; pw.focus(); }
     } finally { submit.disabled = false; }
   } },
   h('label', { class: 'field', for: 'login-email' }, h('span', {}, 'Email'), email),
   h('label', { class: 'field', for: 'login-password' }, h('span', {}, 'Password'), pw),
-  err, submit) : null;
+  codeField, err, submit) : null;
   const sso = methods.oidc ? h('a', { class: methods.local ? 'btn' : 'btn primary', href: '/auth/login' }, 'Sign in with Authentik') : null;
   $app.replaceChildren(h('main', { class: 'login-page' },
     h('div', { class: 'login-card' },
@@ -963,6 +1164,11 @@ function render() {
   if (state.route === '/friends') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, fmtDate, sportLabel: (s) => SPORT_LABEL[s] || 'Other', nav });
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
+  if (state.route === '/challenges') return viewChallenges(activityContext());
+  if (state.route === '/progress') return viewProgress(activityContext());
+  if (state.route === '/records') return viewRecords(activityContext());
+  if (state.route === '/calendar') return viewCalendar(activityContext());
+  if (state.route.startsWith('/activities/')) return viewActivity(activityContext(), state.route.split('/')[2]);
   if (state.route === '/sync') return viewSync();
   if (state.route === '/settings' || state.route === '/profile') return viewProfile();
   if (state.route === '/admin') return viewAdmin();
@@ -980,7 +1186,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/activities', '/friends'].includes(state.route)) render();
+    if (['/', '/progress', '/records', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 
@@ -999,6 +1205,7 @@ async function boot() {
     state.route = '/invite';
   }
   render();
+  pullToRefresh();
   if ('serviceWorker' in navigator) {
     const v = new URL(import.meta.url).pathname.split('/')[2];
     navigator.serviceWorker.register(`/sw.js?v=${v}`).catch(() => {});

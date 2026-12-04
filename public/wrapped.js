@@ -79,7 +79,38 @@ function bars(values, { labels = [], highlight = -1 } = {}) {
 
 const pct = (a, b) => (b ? Math.round(((a - b) / b) * 100) : null);
 const plus = (n) => (n > 0 ? `+${n}` : `${n}`);
+const DIST_LABEL = { run: 'Run', ride: 'Bike', walk: 'Walk', hike: 'Hike', other: 'Other' };
+const DIST_ICON = { run: '🏃', ride: '🚴', walk: '🚶', hike: '🥾', other: '✨' };
+const clock = (sec) => {
+  const s = Math.round(sec);
+  const hh = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+};
 const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+function distanceList(w, f) {
+  const rows = w.distanceBySport || [];
+  if (!rows.length) return null;
+  const max = Math.max(...rows.map((r) => r.distance_m));
+  return h('ol', { class: 'w-rank w-dist w-rise d3' }, rows.map((r) => h('li', {},
+    h('span', {}, `${DIST_ICON[r.sport]} ${DIST_LABEL[r.sport]}`),
+    h('span', { class: 'w-rank-bar' }, h('span', { style: `--w:${Math.max(4, (r.distance_m / max) * 100).toFixed(1)}%` })),
+    h('span', {}, f.distText(r.distance_m)))));
+}
+
+function raceRow(race, i, f) {
+  const line = (label, e, badge) => h('div', { class: 'w-race-line' },
+    h('span', { class: 'w-card-label' }, label),
+    h('span', { class: 'w-race-time' }, `${e.estimated ? '≈' : ''}${clock(e.time_s)}`),
+    h('span', { class: 'w-card-sub' }, `${shortDate(e.date)}${e.estimated ? ` · in a ${f.distText(e.distance_m)} run` : ''}`),
+    badge ? h('span', { class: 'w-badge' }, badge) : null);
+  return h('div', { class: `w-card w-race w-rise d${i + 1}` },
+    h('div', { class: 'w-race-head' }, h('strong', {}, race.label), h('span', { class: 'w-card-sub' }, `${race.count} ${race.count === 1 ? 'run' : 'runs'}`)),
+    line('First', race.first, race.first.firstOnRecord ? 'First on record' : null),
+    line('Fastest', race.fastest, race.fastest.bestOnRecord ? 'Best on record' : null));
+}
 
 export function buildSlides(w, f) {
   const t = w.totals;
@@ -117,7 +148,8 @@ export function buildSlides(w, f) {
     slide(4,
       h('p', { class: 'w-kicker' }, 'You covered'),
       h('div', { class: 'w-big' }, count(dist.value, (n) => Math.round(n).toLocaleString()), h('small', {}, ` ${dist.unit}`)),
-      h('p', { class: 'w-lead w-rise d2' }, line));
+      h('p', { class: 'w-lead w-rise d2' }, line),
+      distanceList(w, f));
   }
 
   if (t.elevation_m >= 100) {
@@ -175,6 +207,17 @@ export function buildSlides(w, f) {
       card('Longest session', hl.longest, f.duration(hl.longest?.duration_s)),
       card('Farthest', hl.farthest, hl.farthest ? f.distText(hl.farthest.distance_m) : ''),
       card('Most climbing', hl.highest, hl.highest ? f.elevText(hl.highest.elevation_m) : '')));
+
+  // Two distances to a slide, so they fit on a small phone.
+  const races = w.races || [];
+  for (let i = 0; i < races.length; i += 2) {
+    const pair = races.slice(i, i + 2);
+    slide(i ? 7 : 6,
+      h('p', { class: 'w-kicker' }, i ? 'Going long' : 'Your running milestones'),
+      h('div', { class: 'w-cards' }, pair.map((r, k) => raceRow(r, k, f))),
+      pair.some((r) => r.first.estimated || r.fastest.estimated)
+        ? h('p', { class: 'w-fine' }, '≈ means estimated from the average pace of a longer run.') : null);
+  }
 
   const b = w.body;
   if (b.restingHr || b.sleepAvg_s || b.stepsTotal) {
@@ -276,6 +319,11 @@ export async function drawShareCard(w, f) {
   if (top) {
     g.font = font(48, 650);
     g.fillText(`Top sport: ${SPORT[top.sport] || top.sport} · ${Math.round(top.share * 100)}% of my time`, 90, 1430, 900);
+  }
+  const split = (w.distanceBySport || []).filter((r) => r.sport !== 'other');
+  if (split.length) {
+    g.font = font(36, 600);
+    g.fillText(split.map((r) => `${DIST_LABEL[r.sport]} ${Math.round(f.dist(r.distance_m).value).toLocaleString()} ${f.dist(r.distance_m).unit}`).join('  ·  '), 90, 1495, 900);
   }
   // Month by month, time spent.
   const maxM = Math.max(1, ...w.months.map((m) => m.duration_s));

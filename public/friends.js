@@ -1,6 +1,8 @@
 // Friends: the Friends page, the card on Profile, invitation pages and the admin Email tab.
 // Everything shared with app.js is passed in, so this file has no state of its own.
 
+import { friendTabs, reactionBar } from './social.js';
+
 const PENDING = 'vy-pending';
 const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'My last 5 workouts (sport and date)']];
 const store = {
@@ -91,8 +93,9 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
 }
 
 export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, fmtDate, sportLabel, nav }) {
+  const c = { h, api, fill, showError, nav };
   const wrap = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
-  shell(h('div', {}, h('h1', {}, 'Friends'), wrap));
+  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), wrap));
   let d;
   try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
   const manage = h('a', { class: 'btn', href: '/profile#friends', onclick: nav }, 'Invite & manage friends');
@@ -109,9 +112,10 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
         stat(f.thisWeek, 'this week'), stat(f.streak, 'day streak'), stat(f.totals.sessions, `sessions in ${f.year}`),
         stat(f.totals.distance_m, `distance in ${f.year}`, (m) => fmtDist(m, 0)), stat(f.totals.duration_s, `time in ${f.year}`, fmtDuration)),
       f.recent === null ? h('p', { class: 'muted small' }, 'Doesn’t share recent workouts.')
-        : f.recent.length ? h('table', { class: 'list small' }, h('tbody', {}, f.recent.map((a) => h('tr', {},
-          h('td', {}, sportLabel(a.sport), h('div', { class: 'muted' }, fmtDate(a.local_date))),
-          h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m) : '', a.duration_s === null ? null : h('div', { class: 'muted' }, fmtDuration(a.duration_s)))))))
+        : f.recent.length ? h('div', {}, f.recent.map((a) => h('div', { class: 'friend-act small' },
+          h('div', { class: 'row' }, h('div', { class: 'grow' }, sportLabel(a.sport), h('div', { class: 'muted' }, fmtDate(a.local_date))),
+            h('div', { class: 'num' }, a.distance_m ? fmtDist(a.distance_m) : '', a.duration_s === null ? null : h('div', { class: 'muted' }, fmtDuration(a.duration_s)))),
+          reactionBar(c, a.id, a.reactions))))
           : h('p', { class: 'muted small' }, 'No workouts yet.')))),
     h('div', {}, manage));
 }

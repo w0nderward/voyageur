@@ -173,6 +173,64 @@ const MIGRATIONS = [
   );
   CREATE INDEX invites_user ON invites(user_id);
   `,
+  // v5: the user's own changes to activities. Kept apart from source data so a re-sync cannot undo them.
+  `
+  ALTER TABLE activities ADD COLUMN edits TEXT;
+  ALTER TABLE activities ADD COLUMN auto_sport TEXT;
+  ALTER TABLE activities ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE activities ADD COLUMN notes TEXT;
+  ALTER TABLE activities ADD COLUMN effort INTEGER;
+  `,
+  // v6: kudos, comments and challenges between friends.
+  `
+  CREATE TABLE kudos (
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (activity_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE comments (
+    id INTEGER PRIMARY KEY,
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX comments_activity ON comments(activity_id);
+  CREATE TABLE challenges (
+    id INTEGER PRIMARY KEY,
+    creator_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    sport TEXT NOT NULL,
+    month TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE challenge_members (
+    challenge_id INTEGER NOT NULL REFERENCES challenges(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    joined_at INTEGER NOT NULL,
+    PRIMARY KEY (challenge_id, user_id)
+  ) WITHOUT ROWID;
+  `,
+  // v7: two-step sign-in for password accounts.
+  `
+  ALTER TABLE users ADD COLUMN totp_secret TEXT;
+  ALTER TABLE users ADD COLUMN totp_pending TEXT;
+  ALTER TABLE users ADD COLUMN totp_step INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN recovery TEXT;
+  `,
+  // v8: routes and exact best efforts from imported activity files.
+  `
+  CREATE TABLE activity_tracks (
+    activity_id INTEGER PRIMARY KEY REFERENCES activities(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    points TEXT NOT NULL,
+    efforts TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE INDEX activity_tracks_user ON activity_tracks(user_id);
+  `,
 ];
 
 export function openDb(dataDir) {
