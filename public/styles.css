@@ -992,3 +992,38 @@ dialog.modal.wide { width: min(640px, calc(100% - 1.5rem)); }
   .hist-src { grid-column: 1 / -1; justify-content: flex-start; padding-bottom: .15rem; }
 }
 @media (max-width: 640px) { .hist-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Polish pass: native controls, widths, small screens ---------- */
+:root { accent-color: var(--accent); color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; }
+input[type="search"], input[type="time"], input[type="date"], textarea {
+  font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: .5rem .85rem; min-height: 40px; box-sizing: border-box;
+}
+input[type="search"] { -webkit-appearance: none; appearance: none; }
+input[type="search"]::placeholder, input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
+input[type="file"]::file-selector-button {
+  font: inherit; font-weight: 600; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: .45rem .9rem; margin-right: .75rem; cursor: pointer;
+}
+input[type="file"] { color: var(--muted); }
+:is(input, select, textarea, button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.readout { color: var(--muted); font-weight: 500; font-size: .9rem; }
+.page-stack.narrow { max-width: 56rem; }
+.page-stack.narrow.cards { display: block; column-width: auto; }
+.cal { max-width: 34rem; margin-inline: auto; }
+@media (min-width: 1000px) { .cal-day { min-height: 54px; } }
+.heat-scroll { display: flex; justify-content: center; }
+.heat-scroll > .heat { margin-inline: auto; }
+.profile-head .avatar { color: var(--text); }
+.page-title { gap: .75rem; }
+table.list td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  nav.subtabs.small-tabs { width: 100%; justify-content: space-between; overflow-x: visible; }
+  nav.subtabs.small-tabs a { padding: .3rem .4rem; font-size: .8rem; flex: 1 1 auto; }
+  .row.filters > select { flex: 1 1 calc(50% - .4rem); min-width: 0; width: auto; }
+  .row.filters > input.search { flex: 1 1 100%; width: 100%; }
+  .row.filters > input.search { order: -1; }
+  .card:has(> table.list) td.small.band { white-space: normal; }
+  .grid2 input, .grid2 select { min-width: 0; width: 100%; }
+}

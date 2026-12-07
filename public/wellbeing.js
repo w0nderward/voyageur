@@ -17,7 +17,7 @@ const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small',
 // ---------------------------------------------------------------- journal
 export async function viewJournal(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Journal'), healthTabs(c, '/journal'), body));
   const msg = h('div', { role: 'alert' });
   let d;
@@ -72,7 +72,7 @@ const BODY_TABS = [['pressure', 'Blood pressure'], ['labs', 'Lab results'], ['cy
 export async function viewBody(c) {
   const { h, nav } = c;
   const tab = BODY_TABS.some(([k]) => k === new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'pressure';
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Body'), healthTabs(c, '/body'),
     h('nav', { class: 'subtabs small-tabs', 'aria-label': 'Body log' }, BODY_TABS.map(([k, label]) => h('a', { href: `/body?tab=${k}`, onclick: nav, 'aria-current': k === tab ? 'page' : null }, label))), body));
   try { await ({ pressure, labs, cycle }[tab])(c, body); } catch (e) { c.showError(body, e); }
@@ -183,7 +183,7 @@ export async function viewTimeline(c) {
   const { h, nav } = c;
   const params = new URLSearchParams(location.search);
   const want = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : localDate();
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
   const go = (date) => (e) => { e.preventDefault(); history.pushState({}, '', `/timeline?date=${date}`); c.render(); };
   c.shell(h('div', {}, h('h1', {}, 'Day'), healthTabs(c, '/timeline'), body));
   let d;
