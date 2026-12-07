@@ -7,6 +7,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.6.0] - 2026-12-07
 
+### Fixed
+- Apple Health sync accepts `metrics` and `workouts` sent as a single item, a list inside a list, or JSON text, which the Shortcuts app often produces.
+
 ### Added
 - Month in review: a new Month tab on Home with totals against the month before, a day-by-day distance chart, weeks, sports and the biggest days. Step back and forward through months.
 - Home: this week so far next to the same days a year ago (sessions, distance, time).
