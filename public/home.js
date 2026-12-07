@@ -97,7 +97,8 @@ function streak(c, s, o, reload) {
     [h('div', { class: 'dots7', role: 'img', 'aria-label': `Goal reached on ${recent.filter((d) => d.value >= s.goal).length} of the last 7 days` },
       recent.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` },
         new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })))),
-    done || s.offToday ? null : h('button', { class: 'linkish', onclick: freeze }, 'Freeze today (rest day)'), msg]);
+    done || s.offToday ? null : h('button', { class: 'linkish', onclick: freeze }, 'Freeze today (rest day)'),
+    o.metric ? h('a', { class: 'small', href: `/history?metric=${o.metric}`, onclick: c.nav }, 'See every day →') : null, msg]);
 }
 
 function goals(c, d, reload) {
@@ -107,8 +108,8 @@ function goals(c, d, reload) {
   const kg = (v) => `${(lb ? v * 2.20462 : v).toFixed(1)} ${lb ? 'lb' : 'kg'}`;
   const amount = (m, v) => (m === 'distance' ? c.fmtDist(v, 0) : m === 'time' ? `${Math.round(v / 360) / 10} h` : `${Math.round(v * 10) / 10}`);
   const cards = [
-    streak(c, d.steps, { title: 'Steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload),
-    streak(c, d.sleep, { title: 'Sleep', fmt: hm, goalText: hm }, reload),
+    streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload),
+    streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload),
     !w.goal ? null : goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${w.thisWeek}/${w.goal}`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
       'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]),
     d.goals.map((g) => goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${Math.floor(Math.min(1, g.done / g.target) * 100)}%`, { tone: g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low' }),

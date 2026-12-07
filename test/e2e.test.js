@@ -141,6 +141,9 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await shortcut('Bearer vy_wrong')).status, 401);
   const sc = await (await shortcut(`Bearer ${tok.token}`)).json();
   assert.equal(sc.counts.created, 0);
+  const hist = await (await b.fetch('/api/history?metric=steps&days=3650')).json();
+  assert.ok(hist.days.some((d) => d.date === '2026-12-02' && d.sources.apple === 8000), 'steps history lists the day by source');
+  assert.equal((await b.fetch('/api/history?metric=nope')).status, 400);
 
   const items = (await (await b.fetch('/api/activities?year=2026')).json()).items;
   assert.equal(items.length, 3, 'run (merged), ride, yoga');

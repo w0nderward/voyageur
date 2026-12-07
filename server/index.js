@@ -20,6 +20,7 @@ import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities } from './search.js';
 import { monthReview, validMonth } from './month.js';
+import { metricHistory, HISTORY_METRICS } from './history.js';
 import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
@@ -46,7 +47,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/month', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -141,6 +142,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     exportActivities: db.prepare('SELECT * FROM activities WHERE user_id = ? ORDER BY start_utc'),
     exportSources: db.prepare('SELECT activity_id, source, external_id, data FROM activity_sources WHERE user_id = ?'),
+    historyDaily: db.prepare('SELECT date, source, value, updated_at FROM daily_values WHERE user_id = ? AND metric = ? AND date >= ?'),
     exportDaily: db.prepare('SELECT date, metric, source, value FROM daily_values WHERE user_id = ? ORDER BY date'),
     log: db.prepare('INSERT INTO sync_log (user_id, source, at, ok, summary) VALUES (?,?,?,?,?)'),
     mySessions: db.prepare('SELECT id_hash, created_at, last_seen_at, expires_at, user_agent, ip FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC'),
@@ -438,6 +440,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const ym = url.searchParams.get('ym') || today.slice(0, 7);
       if (!validMonth(ym, today)) throw new HttpError(400, 'Choose a month up to this one');
       return send(res, 200, monthReview(q.allActivities.all(s.userId), ym, today));
+    }
+
+    if (p === '/api/history' && m === 'GET') {
+      const s = requireSession(req);
+      const metric = url.searchParams.get('metric') || 'steps';
+      if (!HISTORY_METRICS.includes(metric)) throw new HttpError(400, 'Unknown metric');
+      const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 60, 7), 3650);
+      const from = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+      return send(res, 200, { metric, days: metricHistory(q.historyDaily.all(s.userId, metric, from), priorityFor(s.userId)) });
     }
 
     if (p === '/api/search' && m === 'GET') {

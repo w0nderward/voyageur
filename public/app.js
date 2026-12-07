@@ -2,6 +2,7 @@
 import { framed, tidy } from './axes.js';
 import { shoesCard } from './shoes.js';
 import { viewMonth } from './month.js';
+import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
@@ -216,12 +217,12 @@ const ICONS = {
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/month', '/calendar', '/activities', '/friends', '/sync'];
+const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/activities', '/friends', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = ['/friends', '/challenges', '/progress', '/records', '/month', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
+  const here = ['/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -442,6 +443,7 @@ async function viewDashboard() {
           h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
           b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
           lineChart(b.series, { height: 64, ...axisOf(k) }),
+          h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
           srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
       }))) : null,
     isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
@@ -560,7 +562,7 @@ function sides(main) {
 
 const activityContext = () => ({
   pic, sides,
-  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
+  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL, metric: METRIC, axisOf,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
 });
 
@@ -1422,6 +1424,7 @@ function render() {
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/month') return viewMonth(activityContext());
+  if (state.route === '/history') return viewHistory(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());
@@ -1445,7 +1448,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/progress', '/records', '/month', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 
