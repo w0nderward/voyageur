@@ -5,13 +5,18 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.16] - 2026-12-07
+
+### Added
+- **A 7 day range on the day-by-day pages.** The shortest range was 30 days. Ranges now also count exactly the days you pick, so 7 days shows 7 days, not 8.
+
 ## [0.8.15] - 2026-12-07
 
 ### Added
 - **Tap any score to see how it is worked out.** Recovery, Strain, Sleep, Energy Bank and Stress (and the Readiness card) open the same popup as Body age: what goes into the score today, how many points each reading adds or takes off, how to improve it, the most it can reach, and a chart of the last 90 days with the usual date range chips.
 
 ### Changed
-- **The day-by-day pages fold the day list and Sync health under the chart.** The tiles and chart come first, and "Day by day" and "Sync health" open with a tap. There is also a 7 day range, so the shortest is no longer 30 days.
+- **The day-by-day pages fold the day list and Sync health under the chart.** The tiles and chart come first, and "Day by day" and "Sync health" open with a tap.
 
 ### Fixed
 - **A gap beside the right-hand panel on wide screens.** On the day-by-day pages (Steps history and the others) the middle column was capped narrower than the space it had, which left a blank strip before the Training plan. It now fills the column.
