@@ -796,3 +796,10 @@ dialog.modal::backdrop { transition: opacity 200ms ease; }
   button, .btn, nav.tabs a, nav.subtabs a, .switch button, dialog.modal, dialog.modal::backdrop { transition: none; }
   button:not(:disabled):active, .btn:active, nav.tabs a:active { transform: none; }
 }
+
+.icon-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); gap: .75rem; }
+.icon-pick { display: grid; justify-items: center; gap: .35rem; cursor: pointer; position: relative; font-size: .85rem; }
+.icon-pick input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.icon-pick img { width: 64px; height: 64px; border-radius: 15px; outline: 3px solid transparent; outline-offset: 3px; transition: outline-color .15s; }
+.icon-pick input:checked + img { outline-color: var(--accent, #0a6e55); }
+.icon-pick input:focus-visible + img { outline-color: var(--text); }
