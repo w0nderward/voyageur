@@ -222,6 +222,12 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 
   const dash = await (await b.fetch('/api/dashboard?year=2026')).json();
+  // The two halves together are the whole thing, so the page can show the first while the second loads.
+  const core = await (await b.fetch('/api/dashboard?year=2026&part=core')).json();
+  const extras = await (await b.fetch('/api/dashboard?year=2026&part=extras')).json();
+  assert.ok(core.totals && !core.scores);
+  assert.ok(extras.scores && !extras.totals);
+  assert.deepEqual({ ...core, ...extras }, dash);
   assert.equal(dash.totals.sessions, 3);
   assert.equal(dash.totals.merged, 1);
   assert.equal(dash.body.steps.series.find(([d]) => d === '2026-12-01')[1], 11000, 'Garmin steps, not 11000 + 11200');

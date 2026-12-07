@@ -482,23 +482,38 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (await wellbeing.route(req, res, url, { send, requireSession, mutating, todayOf: localToday, daily: (u, t) => store.daily(u, '0000-01-01', t, priorityFor(u)) })) return;
 
+    // ?part=core is the year's figures, quick to build. ?part=extras is everything that reads the whole history
+    // (today's scores, streaks, goals), so the page can show the first while the second is still being worked out.
     if (p === '/api/dashboard' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
       const prio = priorityOf(s.settings);
-      const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
-      const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
-      const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
+      const part = url.searchParams.get('part');
       const today = localToday(url);
-      const history = store.daily(s.userId, '0000-01-01', today, prio);
-      const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
-      const steps = stepStreak(history, stepGoal, today, timeOff);
-      const sleep = dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff);
-      const everything = q.allActivities.all(s.userId);
-      const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
-      const ready = readiness(everything, history, today);
-      const memories = onThisDay(everything, history, today);
-      return send(res, 200, { ...buildDashboard({ year, today: localToday(url), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, scores: dailyScores({ activities: everything, daily: history, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }), onThisDay: memories, review: reviewWindow(year, today) });
+      const out = {};
+      if (part !== 'extras') {
+        const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
+        const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
+        const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
+        Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
+      }
+      if (part !== 'core') {
+        const history = store.daily(s.userId, '0000-01-01', today, prio);
+        const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
+        const everything = q.allActivities.all(s.userId);
+        Object.assign(out, {
+          steps: stepStreak(history, stepGoal, today, timeOff),
+          sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
+          weekly: weekStreak(everything, weeklyGoal, today, timeOff),
+          goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)),
+          weight: weightTrend(history, s.settings.weightGoalKg, today),
+          readiness: readiness(everything, history, today),
+          scores: dailyScores({ activities: everything, daily: history, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
+          onThisDay: onThisDay(everything, history, today),
+          review: reviewWindow(year, today),
+        });
+      }
+      return send(res, 200, out);
     }
 
     if (p === '/api/wrapped' && m === 'GET') {

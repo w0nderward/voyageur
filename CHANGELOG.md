@@ -12,10 +12,12 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Changed
 - **Much faster Progress, heatmap and heart rate zones.** Each recorded route now keeps its highest heart rate, time at each heart rate and a thinned outline, so these pages no longer read every route on every visit. On a library of 4,400 activities Progress went from about 6.5 s to 0.35 s, the heatmap from 3.4 s to 0.1 s and weekly zones from 2.5 s to under 0.1 s. Routes recorded before this update are filled in quietly in the background after the first start (about a minute for thousands of routes).
+- **The Summary fills in as it loads.** The year's figures appear as soon as they are ready; today's scores, streaks and goals (which read your whole history) follow, with a note saying they are still loading. Last time's copy shows first if there is one.
 - **The Summary shows instantly.** The last Summary you loaded appears straight away while the fresh figures load, and swaps in if anything changed. It is cleared when you sign out.
 
 ### Fixed
 - **Calendar matches your plan.** The calendar built its planned workouts without your recent mileage, shoes and wellness, so it could show different days or sessions than the Plan page. Both now use the same plan.
+- **Phone calendar and calendar file match the plan.** The subscribed phone calendar and the downloaded .ics built the plan without your days off, other races or recent mileage, so they could show an old or different plan. They now use the same plan as the Plan page, and the phone feed asks your calendar app to check back every hour. (Phones decide when to refresh a subscription, so a change can still take a little while to appear. If you added the plan with the **Add to calendar** download, that is a one-time copy: subscribe to the calendar feed in Profile instead to keep it current.)
 - **Plan start date can be today again.** Once a plan had a start date in the future (such as next Monday), the date picker would not let you go back earlier, even to today. You can now pick any day from today until the day before the race, and the Today button works.
 
 ## [0.7.9] - 2026-12-07
