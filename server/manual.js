@@ -1,6 +1,6 @@
 // Checks what a person types when adding or fixing an activity.
 import { HttpError } from './security.js';
-import { SPORTS } from './sports.js';
+import { SPORTS, KINDS } from './sports.js';
 
 const bad = (m) => { throw new HttpError(400, m); };
 const text = (v, max, label) => {
@@ -29,6 +29,11 @@ export function parseChanges(b) {
   if (b.sport !== undefined) {
     if (b.sport !== null && !SPORTS.includes(b.sport)) bad('Unknown sport');
     out.sport = b.sport;
+  }
+  if (b.kind !== undefined) {
+    if (b.kind !== null && !(typeof b.kind === 'string' && Object.values(KINDS).some((k) => k[b.kind]))) bad('Unknown kind');
+    if (b.kind && b.sport && !KINDS[b.sport]?.[b.kind]) bad('That kind does not belong to the sport');
+    out.kind = b.kind;
   }
   return out;
 }

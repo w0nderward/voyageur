@@ -26,7 +26,7 @@ test('shoes are validated', () => {
   assert.equal(ok[0].name, 'Pegasus');
   assert.match(ok[0].id, /^[0-9a-f]{8}$/);
   assert.throws(() => parseShoes([{ name: '', sport: 'run', from: '2026-10-01' }]));
-  assert.throws(() => parseShoes([{ name: 'x', sport: 'swim', from: '2026-10-01' }]));
+  assert.throws(() => parseShoes([{ name: 'x', sport: 'jetpack', from: '2026-10-01' }]));
   assert.throws(() => parseShoes([{ name: 'x', sport: 'run', from: 'soon' }]));
   assert.throws(() => parseShoes([{ name: 'x', sport: 'run', from: '2026-10-05', to: '2026-10-01' }]));
   assert.throws(() => parseShoes([{ name: 'x', sport: 'run', from: '2026-10-01', limit_m: 5 }]));

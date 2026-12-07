@@ -332,6 +332,10 @@ const MIGRATIONS = [
   `
   UPDATE users SET settings = json_set(settings, '$.units', 'km') WHERE json_valid(settings) AND json_extract(settings, '$.units') IS NULL;
   `,
+  // The kind of an activity within its sport (trail run, treadmill run, basketball...). NULL until worked out at start-up.
+  `
+  ALTER TABLE activities ADD COLUMN kind TEXT;
+  `,
 ];
 
 export function openDb(dataDir) {

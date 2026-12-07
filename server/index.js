@@ -118,8 +118,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       LEFT JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
     activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
-    activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
-      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
+    activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
+      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
@@ -181,6 +181,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     try { return JSON.parse(q.settings.get(userId)?.settings || '{}'); } catch { return {}; }
   };
   const priorityFor = (userId) => priorityOf(settingsOf(userId));
+  store.fillKinds(priorityFor);
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
   const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, ...pushOptions });
 
@@ -432,7 +433,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const src = sourcePair(url.searchParams.get('source') || '');
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, ...src.flatMap((x) => [x, x]), limit, offset) });
+      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, sport, ...src.flatMap((x) => [x, x]), limit, offset) });
     }
 
     if (p === '/api/month' && m === 'GET') {
@@ -545,6 +546,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const b = await readJson(req, 8192);
       const ids = Array.isArray(b?.ids) ? [...new Set(b.ids.map(Number))].filter((n) => Number.isInteger(n) && n > 0) : [];
       if (!ids.length || ids.length > 500 || ids.length !== b.ids.length) throw new HttpError(400, 'Choose between 1 and 500 activities');
+      if (b.action === 'type') {
+        // Sets the sport (and kind) of every chosen activity; it survives later syncs like any other edit.
+        const c = parseChanges({ sport: b.sport, kind: b.kind ?? null });
+        if (!c.sport) throw new HttpError(400, 'Choose a sport');
+        const priority = priorityOf(s.settings);
+        return send(res, 200, { changed: ids.reduce((n, id) => n + (store.edit(s.userId, id, { sport: c.sport, kind: c.kind }, priority) ? 1 : 0), 0) });
+      }
       if (b.action !== 'remove' && b.action !== 'restore') throw new HttpError(400, 'Unknown action');
       return send(res, 200, { changed: store.setHiddenMany(s.userId, ids, b.action === 'remove') });
     }
