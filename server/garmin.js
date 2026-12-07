@@ -17,6 +17,7 @@ const TOKEN_TTL_MS = 20 * 3600 * 1000;
 const UA = 'Voyageur (self-hosted, personal use)';
 
 export class GarminAuthError extends Error {}
+const noFitnessAge = new Set(); // people whose Garmin connection did not answer for fitness age
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DATE_KEYS = ['calendarDate', 'summaryDate', 'date', 'calendarDateString', 'startDate', 'day'];
@@ -111,6 +112,12 @@ export function mapActivity(a) {
       kcal: clamp(first(a, 'calories'), 50_000),
     },
   };
+}
+
+// Garmin's own fitness age for a day, or null when the answer has none.
+export function mapFitnessAge(payload, date) {
+  const v = first(payload || {}, 'fitnessAge', 'fitnessAgeValue');
+  return Number.isFinite(v) && v >= 10 && v <= 100 ? { date, metric: 'fitness_age', value: Math.round(v * 10) / 10 } : null;
 }
 
 export function mapDaily(kind, payload) {
@@ -308,6 +315,13 @@ export function createGarminClient(cfg, log) {
           await sleep(cfg.garminPauseMs);
           for (const payload of await fetchRange(userId, apiKey, ds, s, e)) daily.push(...mapDaily(ds.name, payload));
         }
+      }
+      // Garmin's fitness age is a bonus: asked once per sync, and given up on for this run if the service will not answer.
+      if (!noFitnessAge.has(userId)) {
+        try {
+          const row = mapFitnessAge(await apiGet(userId, apiKey, `/fitnessage-service/fitnessage/${untilDate}`, {}), untilDate);
+          if (row) daily.push(row);
+        } catch { noFitnessAge.add(userId); }
       }
       return { activities, daily };
     },

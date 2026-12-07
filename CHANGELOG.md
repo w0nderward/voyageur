@@ -7,6 +7,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.8.5] - 2026-12-07
 
+### Added
+- **Garmin's fitness age beside your body age.** When your Garmin connection provides its own fitness age, the Body age tile adds "Garmin says N" so you can compare the two. It is asked for once per sync and quietly skipped if the service has no answer, so syncing is not affected.
+
 ### Changed
 - **Birthday instead of birth year.** Preferences now asks for your birthday, so body age uses your exact age instead of a year difference that can be almost a year out. It stays private on your server. If you had saved only a birth year, that still works and a note invites you to add the full date.
 

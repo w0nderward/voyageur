@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { ageOn, strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores } from '../server/scores.js';
 import { muscleLoad, exerciseGroups, plateCalc, EXERCISES } from '../server/muscles.js';
 import { createWellbeing, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
+import { mapFitnessAge } from '../server/garmin.js';
 import { openDb } from '../server/db.js';
 import { iso, dayNum } from '../server/streaks.js';
 
@@ -236,4 +237,21 @@ test('age is exact from a birthday and a year difference from just a year', () =
   assert.equal(ageOn('2026-12-07', { birthYear: 1990 }), 36);
   assert.equal(ageOn('2026-12-07', { birthday: '2020-01-01' }), null, 'too young');
   assert.equal(ageOn('2026-12-07', {}), null);
+});
+
+test('Garmin\'s own fitness age is shown beside the body age when there is one', () => {
+  const daily = {};
+  for (let i = 0; i < 30; i++) daily[iso(dayNum(TODAY) - i)] = { resting_hr: dv(50), sleep_s: dv(8 * 3600), steps: dv(11000) };
+  daily[iso(dayNum(TODAY) - 2)].fitness_age = dv(31.4);
+  const acts = [{ local_date: TODAY, duration_s: 3600 }];
+  assert.equal(biologicalAge({ birthday: '1990-01-01', daily, activities: acts, today: TODAY }).garmin, 31);
+  delete daily[iso(dayNum(TODAY) - 2)].fitness_age;
+  assert.equal(biologicalAge({ birthday: '1990-01-01', daily, activities: acts, today: TODAY }).garmin, null);
+});
+
+test('a fitness age answer is read only when it is a sensible number', () => {
+  assert.deepEqual(mapFitnessAge({ chronologicalAge: 36, fitnessAge: 31.46 }, '2026-12-07'), { date: '2026-12-07', metric: 'fitness_age', value: 31.5 });
+  assert.equal(mapFitnessAge({ fitnessAge: 4 }, '2026-12-07'), null);
+  assert.equal(mapFitnessAge(null, '2026-12-07'), null);
+  assert.equal(mapFitnessAge({}, '2026-12-07'), null);
 });

@@ -110,7 +110,8 @@ export function biologicalAge({ birthYear, birthday, daily, activities, today })
   if (steps.length >= 7) { const s = mean(steps); add('steps', s >= 10000 ? -1 : s >= 7000 ? -0.5 : s < 4000 ? 1 : 0, s); }
   if (parts.length < 2) return null;
   const delta = r1(clip(parts.reduce((s, p) => s + p.years, 0), -10, 10));
-  return { age, bioAge: r1(age + delta), delta, parts };
+  const garmin = latest(daily, 'fitness_age', today, 14);
+  return { age, bioAge: r1(age + delta), delta, parts, garmin: garmin == null ? null : Math.round(garmin) };
 }
 
 // Everything the home screen shows, in one place.
