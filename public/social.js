@@ -1,3 +1,4 @@
+import { skeleton } from './skeleton.js';
 // Kudos, comments and monthly challenges.
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Time', steps: 'Steps' };
 
@@ -31,7 +32,7 @@ export function reactionBar(c, activityId, start, { own = false, open: startOpen
 
 export async function viewChallenges(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'feed'));
   c.shell(h('div', {}, h('h1', {}, 'Challenges'), friendTabs(c, '/challenges'), body));
   let d;
   try { d = await c.api('/api/challenges'); } catch (e) { return c.showError(body, e); }

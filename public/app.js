@@ -34,6 +34,7 @@ import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
+import { skeleton } from './skeleton.js';
 
 applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '' };
@@ -396,7 +397,7 @@ function sportsCard(bySport) {
 }
 
 async function viewDashboard() {
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
   const reload = () => viewDashboard();
   const now = state.year === new Date().getFullYear();
   const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
@@ -408,92 +409,100 @@ async function viewDashboard() {
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, period === 'year' ? eyebrow : new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
     picker, homeTabs(activityContext(), '/'), sides(body)));
   if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
+  const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
+  let shown = null;
+  try { shown = JSON.parse(localStorage.getItem(key)); } catch { /* none kept */ }
+  const paint = (d) => {
+    if (!d.totals.sessions && !Object.keys(d.body).length) {
+      fill(body, h('div', { class: 'card empty' },
+        h('h2', {}, 'Nothing here yet'),
+        h('p', { class: 'muted' }, 'Connect Garmin or import your Apple Health export to fill your dashboard.'),
+        h('a', { class: 'btn primary', href: '/sync', onclick: nav }, 'Set up sync')));
+      return;
+    }
+
+    const c = activityContext();
+    const t = d.totals;
+    const ytd = d.ytdCompare;
+    const isCurrentYear = d.year === new Date().getFullYear();
+    const { usualWeek } = d.onTrack;
+    const vsLast = (cur, prev, fmt) => (prev ? `${cur >= prev ? '+' : '−'}${fmt(Math.abs(cur - prev))} on last year` : null);
+
+    const weeks = d.weeks;
+    const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
+    const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
+    const records = Object.entries(recLabel).filter(([k]) => d.records[k]);
+
+    // The totals are for every activity at first. The dropdown narrows them to one activity type.
+    const totalsBox = h('div');
+    const filter = sportFilter(c, d.bySport, SPORT_LABEL, () => paintTotals());
+    const totalsMount = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, totalsBox);
+    // Where the year ends if the rest of it goes like the days so far. Only shown once there are a few weeks to go on.
+    const pace = (x) => {
+      if (!isCurrentYear || !(x.distance_m > 0)) return 0;
+      const now = new Date();
+      const elapsed = Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400_000) + 1;
+      const y = now.getFullYear();
+      const days = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 366 : 365;
+      return elapsed >= 21 && elapsed < days ? (x.distance_m / elapsed) * days : 0;
+    };
+    const paintTotals = () => {
+      const one = filter.key();
+      const x = one ? filter.get(one) : t;
+      const cmp = !one; // last year's totals are for all activities only
+      totalsBox.replaceChildren(totalsPanel(c, `${isCurrentYear ? d.year : `All of ${d.year}`}${one ? ` · ${filter.label()}` : ''}`, [
+        ['Sessions', x.sessions.toLocaleString(), cmp ? vsLast(t.sessions, ytd.sessions, (n) => n) : null],
+        ['Distance', fmtDist(x.distance_m, 0), cmp ? vsLast(t.distance_m, ytd.distance_m, (n) => fmtDist(n, 0)) : null],
+        ['Time', fmtHours(x.duration_s), cmp ? vsLast(t.duration_s, ytd.duration_s, fmtHours) : null],
+        ['Climbing', fmtElev(x.elevation_m)],
+        ...(pace(x) ? [['On pace for', fmtDist(pace(x), 0), `by Dec 31 at this rate`]] : []),
+        ...(one ? [] : [['Active days', t.active_days.toLocaleString()], ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`]]),
+      ], !one && t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null));
+    };
+    paintTotals();
+
+    fill(body,
+      d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+        h('span', { style: 'font-size:2rem' }, '🎬'),
+        h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+        h('span', { class: 'play' }, 'Play ▶')) : null,
+      isCurrentYear ? todaySection(c, d, reload) : null,
+      totalsMount,
+      isCurrentYear ? recapCard(c) : null,
+      h('div', { class: 'grid cols-2' },
+        h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
+            describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
+          h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
+        h('div', { class: 'card' }, h('h3', {}, 'Distance by month'), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months, y: `Distance (${mi() ? 'mi' : 'km'})`, x: 'Month',
+          describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
+      h('div', { class: 'grid cols-2' },
+        sportsCard(d.bySport),
+        records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'Indoor cardio not counted'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
+          const r = d.records[k];
+          const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
+          return h('li', {}, h('a', { href: `/activities/${r.id}`, onclick: nav }, h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`)), h('strong', { class: 'num' }, v), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
+        }))) : null),
+      Object.keys(d.body).length ? section(c, 'Body', h('span', { class: 'muted small' }, '30-day averages'),
+        h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
+          const b = d.body[k];
+          const srcs = Object.keys(b.sources);
+          return h('div', { class: 'card tile' },
+            h('div', { class: 'dash-label' }, meta.label),
+            h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
+            b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
+            lineChart(b.series, { height: 64, ...axisOf(k) }),
+            h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
+            srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
+        }))) : null,
+      isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
+    );
+  };
+  // Show what was loaded last time straight away, then swap in the fresh figures when they arrive.
+  if (shown?.totals) paint(shown);
   let d;
-  try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return showError(body, e); }
-
-  if (!d.totals.sessions && !Object.keys(d.body).length) {
-    fill(body, h('div', { class: 'card empty' },
-      h('h2', {}, 'Nothing here yet'),
-      h('p', { class: 'muted' }, 'Connect Garmin or import your Apple Health export to fill your dashboard.'),
-      h('a', { class: 'btn primary', href: '/sync', onclick: nav }, 'Set up sync')));
-    return;
-  }
-
-  const c = activityContext();
-  const t = d.totals;
-  const ytd = d.ytdCompare;
-  const isCurrentYear = d.year === new Date().getFullYear();
-  const { usualWeek } = d.onTrack;
-  const vsLast = (cur, prev, fmt) => (prev ? `${cur >= prev ? '+' : '−'}${fmt(Math.abs(cur - prev))} on last year` : null);
-
-  const weeks = d.weeks;
-  const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-  const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
-  const records = Object.entries(recLabel).filter(([k]) => d.records[k]);
-
-  // The totals are for every activity at first. The dropdown narrows them to one activity type.
-  const totalsBox = h('div');
-  const filter = sportFilter(c, d.bySport, SPORT_LABEL, () => paintTotals());
-  const totalsMount = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, totalsBox);
-  // Where the year ends if the rest of it goes like the days so far. Only shown once there are a few weeks to go on.
-  const pace = (x) => {
-    if (!isCurrentYear || !(x.distance_m > 0)) return 0;
-    const now = new Date();
-    const elapsed = Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400_000) + 1;
-    const y = now.getFullYear();
-    const days = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 366 : 365;
-    return elapsed >= 21 && elapsed < days ? (x.distance_m / elapsed) * days : 0;
-  };
-  const paintTotals = () => {
-    const one = filter.key();
-    const x = one ? filter.get(one) : t;
-    const cmp = !one; // last year's totals are for all activities only
-    totalsBox.replaceChildren(totalsPanel(c, `${isCurrentYear ? d.year : `All of ${d.year}`}${one ? ` · ${filter.label()}` : ''}`, [
-      ['Sessions', x.sessions.toLocaleString(), cmp ? vsLast(t.sessions, ytd.sessions, (n) => n) : null],
-      ['Distance', fmtDist(x.distance_m, 0), cmp ? vsLast(t.distance_m, ytd.distance_m, (n) => fmtDist(n, 0)) : null],
-      ['Time', fmtHours(x.duration_s), cmp ? vsLast(t.duration_s, ytd.duration_s, fmtHours) : null],
-      ['Climbing', fmtElev(x.elevation_m)],
-      ...(pace(x) ? [['On pace for', fmtDist(pace(x), 0), `by Dec 31 at this rate`]] : []),
-      ...(one ? [] : [['Active days', t.active_days.toLocaleString()], ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`]]),
-    ], !one && t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null));
-  };
-  paintTotals();
-
-  fill(body,
-    d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
-      h('span', { style: 'font-size:2rem' }, '🎬'),
-      h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-      h('span', { class: 'play' }, 'Play ▶')) : null,
-    isCurrentYear ? todaySection(c, d, reload) : null,
-    totalsMount,
-    isCurrentYear ? recapCard(c) : null,
-    h('div', { class: 'grid cols-2' },
-      h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
-          describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
-        h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
-      h('div', { class: 'card' }, h('h3', {}, 'Distance by month'), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months, y: `Distance (${mi() ? 'mi' : 'km'})`, x: 'Month',
-        describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
-    h('div', { class: 'grid cols-2' },
-      sportsCard(d.bySport),
-      records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'Indoor cardio not counted'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
-        const r = d.records[k];
-        const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
-        return h('li', {}, h('a', { href: `/activities/${r.id}`, onclick: nav }, h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`)), h('strong', { class: 'num' }, v), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
-      }))) : null),
-    Object.keys(d.body).length ? section(c, 'Body', h('span', { class: 'muted small' }, '30-day averages'),
-      h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
-        const b = d.body[k];
-        const srcs = Object.keys(b.sources);
-        return h('div', { class: 'card tile' },
-          h('div', { class: 'dash-label' }, meta.label),
-          h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
-          b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
-          lineChart(b.series, { height: 64, ...axisOf(k) }),
-          h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
-          srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
-      }))) : null,
-    isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
-  );
+  try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return shown?.totals ? undefined : showError(body, e); }
+  try { localStorage.setItem(key, JSON.stringify(d)); } catch { /* storage full or blocked */ }
+  if (JSON.stringify(d) !== JSON.stringify(shown)) paint(d);
 }
 
 // How activities are listed, and whose, remembered on this device.
@@ -529,7 +538,7 @@ function sidePanels(side, ctx) {
 async function viewActivities() {
   const ctx = activityContext();
   const removed = h('div', { class: 'removed' });
-  const list = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+  const list = h('div', {}, skeleton(h, 'list'));
   let offset = 0;
   const tbody = h('tbody');
   const more = h('button', { onclick: () => load(false) }, 'Show more');
@@ -652,8 +661,8 @@ function pic(userId, fallback, cls = 'avatar') {
 
 // The Home pages share one layout: your week on the left, the page in the middle, the plan on the right.
 function sides(main) {
-  const left = h('div', { class: 'side-slot side-l' });
-  const right = h('div', { class: 'side-slot side-r' });
+  const left = h('div', { class: 'side-slot side-l' }, skeleton(h, 'lines'));
+  const right = h('div', { class: 'side-slot side-r' }, skeleton(h, 'lines'));
   api(`/api/side?today=${localDate()}`).then((side) => { const [l, r] = sidePanels(side, activityContext()); left.replaceWith(l); right.replaceWith(r); }).catch(() => { /* the panels are optional */ });
   return h('div', { class: 'cols' }, left, h('section', { class: 'main-col' }, main), right);
 }
@@ -666,7 +675,7 @@ const activityContext = () => ({
 });
 
 async function viewSync() {
-  const garminCard = h('div', { class: 'card stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const garminCard = h('div', { class: 'card stack' }, skeleton(h, 'lines'));
   const appleCard = h('div', { class: 'card stack' });
   const filesCard = h('div', { class: 'card stack' });
   const shortcutCard = h('div', { class: 'card stack' });
@@ -1018,7 +1027,7 @@ const profileTab = () => { const t = new URLSearchParams(location.search).get('t
 
 async function viewProfile() {
   const msg = h('div');
-  const wrap = h('div', { class: 'stack page-stack settings' }, h('p', { class: 'muted' }, 'Loading…'));
+  const wrap = h('div', { class: 'stack page-stack settings' }, skeleton(h, 'page'));
   shell(h('div', {}, h('h1', {}, 'Profile'),
     h('nav', { class: 'subtabs', 'aria-label': 'Profile sections' }, PROFILE_TABS.map(([k, label]) => h('a', { href: `/profile?tab=${k}`, 'aria-current': k === profileTab() ? 'page' : null, onclick: nav }, label))),
     msg, wrap));
@@ -1072,7 +1081,7 @@ async function viewProfile() {
 
   const tab = profileTab();
   const signOut = h('div', { class: 'row' }, h('button', { onclick: async () => {
-      try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }
+      try { Object.keys(localStorage).filter((k) => k.startsWith('vy.dash.')).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ } try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }
     } }, 'Sign out'));
   const sections = {
     account: () => [
@@ -1177,7 +1186,7 @@ async function viewAdmin() {
   const tab = new URLSearchParams(location.search).get('tab') || 'overview';
   const tabs = [['overview', 'Overview'], ['people', 'People'], ['email', 'Email'], ['jobs', 'Jobs & backups'], ['audit', 'Audit log']];
   const msg = h('div');
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   shell(h('div', {},
     h('h1', {}, 'Admin'),
     h('nav', { class: 'subtabs' }, tabs.map(([k, label]) => h('a', { href: `/admin?tab=${k}`, 'aria-current': k === tab ? 'page' : null, onclick: nav }, label))),
@@ -1372,7 +1381,7 @@ async function adminJobs(body, msg) {
 }
 
 function offsiteCard() {
-  const box = h('div', { class: 'card stack' }, h('h2', {}, 'Off-server backups'), h('p', { class: 'muted' }, 'Loading…'));
+  const box = h('div', { class: 'card stack' }, h('h2', {}, 'Off-server backups'), skeleton(h, 'lines'));
   const msg = h('div', { role: 'status' });
   const show = (s) => {
     const input = (label, props) => { const el = h('input', props); return [el, h('label', { class: 'field' }, h('span', {}, label), el)]; };
@@ -1516,7 +1525,7 @@ function viewMustChange() {
     h('label', { class: 'field', for: 'mc-new2' }, h('span', {}, 'New password again'), b),
     msg,
     h('button', { class: 'primary', type: 'submit' }, 'Save and continue'),
-    h('button', { type: 'button', onclick: async () => { try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ } location.assign('/'); } }, 'Sign out')))));
+    h('button', { type: 'button', onclick: async () => { try { Object.keys(localStorage).filter((k) => k.startsWith('vy.dash.')).forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ } try { await api('/auth/logout', { method: 'POST' }); } catch { /* ignore */ } location.assign('/'); } }, 'Sign out')))));
 }
 
 const isInviteRoute = (r) => r === '/invite' || r.startsWith('/friend/');

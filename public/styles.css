@@ -929,3 +929,24 @@ nav.subtabs { background: var(--surface-2); }
   .g-mid strong { font-size: 1.3rem; }
   .muscle { grid-template-columns: 5rem 1fr 5.5rem; }
 }
+
+
+/* Loading placeholders */
+.skeleton { display: flex; flex-direction: column; gap: .75rem; }
+.sk-lines { display: flex; flex-direction: column; gap: .7rem; }
+.sk { display: block; height: .85rem; border-radius: 6px; max-width: 100%; background: linear-gradient(90deg, var(--surface-2) 0%, color-mix(in srgb, var(--muted) 24%, var(--surface-2)) 50%, var(--surface-2) 100%); background-size: 220% 100%; animation: sk-shimmer 1.4s ease-in-out infinite; }
+.sk-title { height: 1.1rem; }
+.sk-num { height: 1.5rem; margin-top: .35rem; }
+.sk-block { height: 7.5rem; border-radius: 14px; }
+.sk-round { border-radius: 50%; aspect-ratio: 1; height: auto; flex: none; }
+.sk-ring { margin: 0 auto; }
+.sk-tile { height: 4.2rem; border-radius: 18px; }
+.sk-card { display: flex; flex-direction: column; gap: .8rem; }
+.sk-row { display: flex; align-items: center; gap: .75rem; }
+.sk-grow { flex: 1; display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
+.sk-rings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.sk-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.sk-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .6rem; }
+.side-slot > .skeleton { padding: 1.1rem 1.2rem; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; }
+@keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }

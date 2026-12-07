@@ -5,6 +5,18 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+### Added
+- **Loading placeholders.** While a screen's data loads you now see grey shapes in the layout of what's coming (rings, figures, charts, lists and feed cards, including the side panels) instead of a bare "Loading…" line. They hold still if your device asks for reduced motion.
+
+### Changed
+- **Much faster Progress, heatmap and heart rate zones.** Each recorded route now keeps its highest heart rate, time at each heart rate and a thinned outline, so these pages no longer read every route on every visit. On a library of 4,400 activities Progress went from about 6.5 s to 0.35 s, the heatmap from 3.4 s to 0.1 s and weekly zones from 2.5 s to under 0.1 s. Routes recorded before this update are filled in quietly in the background after the first start (about a minute for thousands of routes).
+- **The Summary shows instantly.** The last Summary you loaded appears straight away while the fresh figures load, and swaps in if anything changed. It is cleared when you sign out.
+
+### Fixed
+- **Plan start date can be today again.** Once a plan had a start date in the future (such as next Monday), the date picker would not let you go back earlier, even to today. You can now pick any day from today until the day before the race, and the Today button works.
+
 ## [0.7.9] - 2026-12-07
 
 ### Changed

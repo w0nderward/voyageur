@@ -64,6 +64,8 @@ export function segmentTime(points, seg) {
 export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://archive-api.open-meteo.com', forecastBase = 'https://api.open-meteo.com' }) {
   const nowCache = new Map();
   const q = {
+    heat: db.prepare(`SELECT a.sport, t.thin FROM activities a JOIN activity_tracks t ON t.activity_id = a.id
+      WHERE a.user_id = ? AND a.hidden = 0 AND t.thin IS NOT NULL ORDER BY a.start_utc DESC LIMIT 1000`),
     tracks: db.prepare(`SELECT a.id, a.sport, a.name, a.local_date, a.start_utc, a.duration_s, a.distance_m, t.points FROM activities a
       JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND a.hidden = 0 ORDER BY a.start_utc DESC`),
     recent: db.prepare('SELECT id, local_date, name, sport FROM activities WHERE user_id = ? AND hidden = 0 AND sport = ? AND id != ? ORDER BY start_utc DESC LIMIT 40'),
@@ -85,7 +87,7 @@ export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://arc
   };
 
   return {
-    heatmap: (userId) => tracks(userId).slice(0, 1000).map((t) => ({ sport: t.sport, points: thin(t.points, 120) })).filter((t) => t.points.length > 1),
+    heatmap: (userId) => q.heat.all(userId).map((t) => ({ sport: t.sport, points: JSON.parse(t.thin) })).filter((t) => t.points.length > 1),
 
     related(userId, id) {
       const a = own(userId, id);

@@ -1,5 +1,6 @@
 // Gear: how far each item has gone since the day it was added, and when to think about replacing or servicing it.
 import { KINDS } from './kinds.js';
+import { skeleton } from './skeleton.js';
 const CATEGORY = { shoes: 'Shoes', bike: 'Bike', watch: 'Watch', other: 'Other gear' };
 const TYPE = { run: 'Running', ride: 'Cycling', walk: 'Walking', hike: 'Hiking', swim: 'Swimming', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', ball: 'Ball sports', other: 'Other' };
 const typeName = (t) => { const [s, k] = String(t).split(':'); return k ? `${TYPE[s] || s} · ${KINDS[s]?.[k] || k}` : TYPE[s] || s; };
@@ -7,7 +8,7 @@ const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 
 export function shoesCard(c) {
   const { h } = c;
-  const card = h('div', { class: 'card stack' }, h('p', { class: 'muted' }, 'Loading gear…'));
+  const card = h('div', { class: 'card stack' }, skeleton(h, 'lines'));
   const unit = c.mi() ? 1609.344 : 1000;
   const label = c.mi() ? 'mi' : 'km';
   let list = [];

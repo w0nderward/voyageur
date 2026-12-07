@@ -1,3 +1,4 @@
+import { skeleton } from './skeleton.js';
 // Evening reminders, the calendar feed and the home screen widget, set up from Profile.
 const bytes = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0));
 
@@ -25,7 +26,7 @@ Script.complete();
 
 export function phoneCard(c) {
   const { h } = c;
-  const box = h('div', { class: 'card stack' }, h('h2', {}, 'On your phone'), h('p', { class: 'muted' }, 'Loading…'));
+  const box = h('div', { class: 'card stack' }, h('h2', {}, 'On your phone'), skeleton(h, 'lines'));
   const load = async () => {
     let s;
     try { s = await c.api('/api/phone'); } catch (e) { return c.showError(box, e); }

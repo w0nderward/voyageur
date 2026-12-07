@@ -3,6 +3,19 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 
+// Figures kept beside each recorded track so pages need not read every route: the highest heart
+// rate, seconds at each heart rate, and a thinned outline for the heatmap. `ref` is the points column.
+export const trackStatsSql = (ref) => `
+  max_hr = COALESCE((SELECT MAX(json_extract(value, '$[5]')) FROM json_each(${ref})), 0),
+  hr_hist = COALESCE((SELECT json_group_object(CAST(hr AS TEXT), secs) FROM (
+      SELECT CAST(hr AS INTEGER) AS hr, SUM(span) AS secs FROM (
+        SELECT json_extract(value, '$[5]') AS hr, json_extract(value, '$[0]') - LAG(json_extract(value, '$[0]')) OVER (ORDER BY key) AS span FROM json_each(${ref}))
+      WHERE hr > 0 AND span IS NOT NULL AND span <= 60 GROUP BY CAST(hr AS INTEGER))), '{}'),
+  thin = COALESCE((SELECT json_group_array(json_array(lat, lon)) FROM (
+      SELECT lat, lon, row_number() OVER (ORDER BY ord) - 1 AS i, count(*) OVER () AS n FROM (
+        SELECT json_extract(value, '$[1]') AS lat, json_extract(value, '$[2]') AS lon, key AS ord FROM json_each(${ref}) WHERE json_extract(value, '$[1]') IS NOT NULL AND json_extract(value, '$[2]') IS NOT NULL ORDER BY key))
+      WHERE i % MAX(1, (n + 119) / 120) = 0 OR i = n - 1 ORDER BY i), '[]')`;
+
 const MIGRATIONS = [
   `
   CREATE TABLE users (
@@ -385,7 +398,30 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, date)
   ) WITHOUT ROWID;
   `,
+  // Derived figures per track, kept up to date by triggers and filled in for older tracks in the background.
+  `
+  ALTER TABLE activity_tracks ADD COLUMN max_hr INTEGER;
+  ALTER TABLE activity_tracks ADD COLUMN hr_hist TEXT;
+  ALTER TABLE activity_tracks ADD COLUMN thin TEXT;
+  CREATE TRIGGER activity_tracks_stats_added AFTER INSERT ON activity_tracks BEGIN
+    UPDATE activity_tracks SET ${trackStatsSql('NEW.points')} WHERE activity_id = NEW.activity_id;
+  END;
+  CREATE TRIGGER activity_tracks_stats_changed AFTER UPDATE OF points ON activity_tracks BEGIN
+    UPDATE activity_tracks SET ${trackStatsSql('NEW.points')} WHERE activity_id = NEW.activity_id;
+  END;
+  `,
 ];
+
+// Works out the figures for tracks that lack them (every older track the first time), a few at a
+// time. Returns how many it did, so a caller can keep going until it reaches 0.
+export function fillTrackStats(db, { userId = null, limit = 25 } = {}) {
+  const ids = db.prepare(`SELECT activity_id FROM activity_tracks WHERE hr_hist IS NULL${userId == null ? '' : ' AND user_id = ?'} LIMIT ?`).all(...(userId == null ? [limit] : [userId, limit])).map((r) => r.activity_id);
+  if (!ids.length) return 0;
+  const set = db.prepare(`UPDATE activity_tracks SET ${trackStatsSql('points')} WHERE activity_id = ?`);
+  db.exec('BEGIN');
+  try { for (const id of ids) set.run(id); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return ids.length;
+}
 
 export function openDb(dataDir) {
   let path = ':memory:';

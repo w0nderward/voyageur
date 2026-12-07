@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
-import { openDb, now } from './db.js';
+import { openDb, now, fillTrackStats } from './db.js';
 import { createAuth, escapeHtml } from './auth.js';
 import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
@@ -15,7 +15,7 @@ import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
 import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum } from './streaks.js';
-import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
+import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
@@ -193,6 +193,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const wellnessFor = (userId, today) => wellnessCheck(store.daily(userId, new Date(Date.parse(today) - 40 * 86400_000).toISOString().slice(0, 10), today, priorityFor(userId)), today);
   const priorityFor = (userId) => priorityOf(settingsOf(userId));
   store.fillKinds(priorityFor);
+  // Older tracks get their stored figures a few at a time, so start-up stays quick.
+  const fillStats = () => { try { if (fillTrackStats(db)) setTimeout(fillStats, 20).unref(); } catch (e) { log?.error?.('track stats', e); } };
+  setTimeout(fillStats, 200).unref();
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
   const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, ...pushOptions });
 
@@ -317,14 +320,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     return out.sort((a, b) => a.date.localeCompare(b.date));
   };
   const places = createPlaces({ db, ...weatherOptions });
-  const tracksOf = (userId) => q.exportTracks.all(userId).map((r) => ({ id: r.activity_id, points: JSON.parse(r.points) }));
-  const maxHrOf = (s) => maxHeartRate(s.settings.maxHr, tracksOf(s.userId).map((t) => t.points));
+  const topHr = db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?');
+  const histRows = db.prepare('SELECT a.id, a.local_date AS date, t.hr_hist FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ? AND t.hr_hist IS NOT NULL');
+  const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = topHr.get(s.userId)?.top || 0; return top >= 150 ? { value: top, estimated: true } : null; })());
   function zonesSince(s, activities, from) {
-    const recent = new Set(activities.filter((a) => a.local_date >= from).map((a) => a.id));
-    const tracks = tracksOf(s.userId);
-    const max = maxHeartRate(s.settings.maxHr, tracks.map((t) => t.points));
+    const max = maxHrOf(s);
     const seconds = [0, 0, 0, 0, 0];
-    if (max) for (const t of tracks.filter((x) => recent.has(x.id))) zoneSeconds(t.points, max.value).forEach((v, i) => { seconds[i] += v; });
+    if (max) for (const r of histRows.all(s.userId, from)) zonesFromHist(JSON.parse(r.hr_hist), max.value).forEach((v, i) => { seconds[i] += v; });
     return { max, seconds };
   }
 
@@ -576,9 +578,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const max = maxHrOf(s);
       if (!max) return send(res, 200, { max: null, weeks: [] });
       const from = new Date(Date.parse(today) - 12 * 7 * 86400_000).toISOString().slice(0, 10);
-      const rows = db.prepare('SELECT a.local_date AS date, t.points FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ?').all(s.userId, from)
-        .map((r) => ({ date: r.date, points: JSON.parse(r.points) }));
-      return send(res, 200, { max, weeks: zonesByWeek(rows, max.value, today, 12, zoneSeconds) });
+      const rows = histRows.all(s.userId, from).map((r) => ({ date: r.date, points: JSON.parse(r.hr_hist) }));
+      return send(res, 200, { max, weeks: zonesByWeek(rows, max.value, today, 12, zonesFromHist) });
     }
     if (p === '/api/baselines' && m === 'GET') {
       const s = requireSession(req);

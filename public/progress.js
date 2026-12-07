@@ -1,5 +1,6 @@
 // Goals, race plans, training load, recovery trends, records, achievements and email choices.
 import { fitnessCard, weightCard, zonesCard } from './insights.js';
+import { skeleton } from './skeleton.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Hours' };
@@ -132,7 +133,7 @@ export function ownRecordsCard(c) {
 
 export function goalSettings(c) {
   const { h } = c;
-  const box = h('div', { class: 'stack' }, h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Loading goals…')));
+  const box = h('div', { class: 'stack' }, h('div', { class: 'card' }, skeleton(h, 'lines')));
   const load = async (note) => {
     let g;
     try { g = await c.api('/api/goals'); } catch (e) { return c.showError(box, e); }
@@ -182,7 +183,7 @@ function timeOffCard(c, list, reload) {
 
 export async function viewProgress(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), c.sides(body)));
   let d;
   try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
@@ -218,7 +219,7 @@ export async function viewProgress(c) {
 export async function viewRecords(c) {
   const { predictCard, trendsCard, zonesCard, baselinesCard, routesCard } = await import('./analysis.js');
   const { h, nav } = c;
-  const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), homeTabs(c, '/records'), c.sides(body)));
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }

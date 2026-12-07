@@ -1,4 +1,5 @@
 import { syncHealthCard } from './analysis.js';
+import { skeleton } from './skeleton.js';
 // History of one daily value: every day, what each source reported and which one the app used.
 const SHORT = { steps: 'Steps', sleep_s: 'Sleep', resting_hr: 'Resting HR', hrv_sdnn: 'HRV (Apple)', hrv_rmssd: 'HRV (Garmin)', weight_kg: 'Weight', vo2max: 'VO₂ max', stress: 'Stress' };
 const RANGES = [[30, '30 days'], [90, '3 months'], [365, 'A year'], [3650, 'All']];
@@ -10,7 +11,7 @@ export async function viewHistory(c) {
   const metric = SHORT[params.get('metric')] ? params.get('metric') : 'steps';
   const days = RANGES.some(([n]) => String(n) === params.get('days')) ? Number(params.get('days')) : 90;
   const link = (m, d) => `/history?metric=${m}&days=${d}`;
-  const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Day by day'), h('h1', {}, `${SHORT[metric]} history`)),
     h('nav', { class: 'subtabs', 'aria-label': 'Choose a value' }, Object.entries(SHORT).map(([k, label]) => h('a', { href: link(k, days), onclick: nav, 'aria-current': k === metric ? 'page' : null }, label))),
     h('nav', { class: 'subtabs', 'aria-label': 'Choose a range' }, RANGES.map(([n, label]) => h('a', { href: link(metric, n), onclick: nav, 'aria-current': n === days ? 'page' : null }, label))),

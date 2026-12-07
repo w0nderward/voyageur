@@ -1,6 +1,7 @@
 // Workout cards: the friends feed, and the detailed view of your own activities.
 import { reactionBar } from './social.js';
 import { routeMap } from './map.js';
+import { skeleton } from './skeleton.js';
 
 const ICON = { run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', strength: '🏋️', yoga: '🧘', row: '🚣', ski: '⛷️', cardio: '❤️', other: '⭐' };
 
@@ -52,7 +53,7 @@ export function activityCard(c, a) {
 // Your friends' workouts, newest first. Never yours.
 export function friendCards(c, { sport = '', compact = false } = {}) {
   const { h } = c;
-  const box = h('div', { class: 'feed' }, h('p', { class: 'muted' }, 'Loading…'));
+  const box = h('div', { class: 'feed' }, skeleton(h, 'feed'));
   const cards = h('div', { class: 'feed' });
   const rows = h('tbody');
   let next = null;
@@ -84,7 +85,7 @@ export function friendCards(c, { sport = '', compact = false } = {}) {
 // Your own activities as cards, a page at a time.
 export function ownCards(c, { year, sport, source = '', tag = '' }) {
   const { h } = c;
-  const box = h('div', { class: 'feed' }, h('p', { class: 'muted' }, 'Loading…'));
+  const box = h('div', { class: 'feed' }, skeleton(h, 'feed'));
   const cards = h('div', { class: 'feed' });
   const msg = h('div', { role: 'alert' });
   let offset = 0;

@@ -1,5 +1,6 @@
 // Strength log and activity photos.
 import { activityTabs } from './activities.js';
+import { skeleton } from './skeleton.js';
 
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -20,7 +21,7 @@ export function liftList(c, s) {
 
 export async function viewStrength(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Strength'), activityTabs(c, '/strength'), body));
   let d;
   try { d = await c.api('/api/strength'); } catch (e) { return c.showError(body, e); }
