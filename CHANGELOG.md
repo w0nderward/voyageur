@@ -7,6 +7,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.4.10] - 2026-12-07
 
+### Changed
+- Signed-in devices and recent account activity are tucked away under Advanced on the Profile page.
+
 ### Fixed
 - A plan now starts on the start date you chose. For a race more than 24 weeks away it used to begin later than the date shown; plans now cover up to 52 weeks.
 

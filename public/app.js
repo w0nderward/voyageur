@@ -953,13 +953,12 @@ async function viewProfile() {
               try { await api('/api/account', { method: 'DELETE', body: { confirm: 'DELETE' } }); location.href = '/'; } catch (e) { showError(msg, e); }
             } }, 'Delete account and data'))))),
 
-    sessionsCard,
-
+    h('details', { class: 'card advanced stack' }, h('summary', {}, h('strong', {}, 'Advanced'), h('span', { class: 'muted small' }, ' · signed-in devices and recent account activity')), sessionsCard,
     h('div', { class: 'card stack' }, h('h2', {}, 'Recent account activity'),
       p.activity.length ? h('table', { class: 'list' }, h('tbody', {}, p.activity.map((a) => h('tr', {},
         h('td', {}, h('div', {}, actionLabel(a.action), a.byAdmin ? h('span', { class: 'muted small' }, ` · by admin ${a.byAdmin}`) : null),
           a.detail ? h('div', { class: 'muted small' }, a.detail) : null),
-        h('td', { class: 'r muted small' }, fmtWhen(a.at), a.ip ? h('div', {}, a.ip) : null))))) : h('p', { class: 'muted' }, 'Nothing yet.')),
+        h('td', { class: 'r muted small' }, fmtWhen(a.at), a.ip ? h('div', {}, a.ip) : null))))) : h('p', { class: 'muted' }, 'Nothing yet.'))),
 
     h('div', { class: 'row' }, h('button', { onclick: async () => {
       try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }

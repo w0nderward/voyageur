@@ -769,3 +769,7 @@ button.chip[aria-pressed="true"] { background: var(--accent-soft); border-color:
 header.top { border-image: linear-gradient(90deg, var(--lake), var(--accent), var(--sun)) 1; border-bottom-width: 2px; }
 .plan-day.today { box-shadow: inset 3px 0 0 var(--sun); }
 .badge.ok { color: var(--accent); }
+
+details.advanced > summary { cursor: pointer; }
+details.advanced[open] > summary { margin-bottom: .75rem; }
+details.advanced .card { border: 0; padding: 0; background: transparent; }
