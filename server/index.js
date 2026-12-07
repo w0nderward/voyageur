@@ -649,7 +649,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const metric = url.searchParams.get('metric') || 'steps';
       if (!HISTORY_METRICS.includes(metric)) throw new HttpError(400, 'Unknown metric');
       const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 60, 7), 3650);
-      const from = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+      const from = new Date(Date.now() - (days - 1) * 86400_000).toISOString().slice(0, 10);
       return send(res, 200, { metric, days: metricHistory(q.historyDaily.all(s.userId, metric, from), priorityFor(s.userId)) });
     }
 
