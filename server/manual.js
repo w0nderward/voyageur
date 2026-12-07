@@ -1,6 +1,6 @@
 // Checks what a person types when adding or fixing an activity.
 import { HttpError } from './security.js';
-import { SPORTS } from './sports.js';
+import { SPORTS, KINDS } from './sports.js';
 
 const bad = (m) => { throw new HttpError(400, m); };
 const text = (v, max, label) => {
@@ -13,6 +13,15 @@ const number = (v, min, max, label) => {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) bad(`${label} is out of range`);
   return v;
 };
+
+// Up to 8 short labels, kept as lower-case letters, digits, spaces and hyphens so they are safe to match on.
+export function parseTags(v) {
+  if (v === null) return null;
+  if (!Array.isArray(v) || v.length > 8) bad('Use up to 8 tags');
+  const tags = [...new Set(v.map((t) => (typeof t === 'string' ? t.toLowerCase().replace(/[^a-z0-9 -]/g, '').replace(/\s+/g, ' ').trim() : '')))];
+  if (tags.some((t) => !t || t.length > 24)) bad('Each tag can be 1 to 24 letters, numbers, spaces or hyphens');
+  return tags.length ? tags.join(',') : null;
+}
 
 export function parseChanges(b) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) bad('Nothing to change');
@@ -29,6 +38,12 @@ export function parseChanges(b) {
   if (b.sport !== undefined) {
     if (b.sport !== null && !SPORTS.includes(b.sport)) bad('Unknown sport');
     out.sport = b.sport;
+  }
+  if (b.tags !== undefined) out.tags = parseTags(b.tags);
+  if (b.kind !== undefined) {
+    if (b.kind !== null && !(typeof b.kind === 'string' && Object.values(KINDS).some((k) => k[b.kind]))) bad('Unknown kind');
+    if (b.kind && b.sport && !KINDS[b.sport]?.[b.kind]) bad('That kind does not belong to the sport');
+    out.kind = b.kind;
   }
   return out;
 }

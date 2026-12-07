@@ -1,7 +1,12 @@
-// Shoe mileage. Each run goes to the pair started most recently on or before that day and not yet retired.
+// Gear mileage. An item counts every activity from its "added on" day (until it is retired) that fits its
+// activity type: a sport such as 'run', or one kind of it such as 'run:trail'. Shoes are the exception: a session
+// goes to the pair started most recently, so two pairs in rotation do not both claim it.
 import { randomBytes } from 'node:crypto';
+import { SPORTS as ALL_SPORTS, KINDS } from './sports.js';
 
-const SPORTS = ['run', 'walk', 'hike', 'ride'];
+export const CATEGORIES = ['shoes', 'bike', 'watch', 'other'];
+const fits = (type, a) => { const [sp, kind] = type.split(':'); return a.sport === sp && (!kind || a.kind === kind); };
+const validType = (t) => typeof t === 'string' && (() => { const [sp, kind] = t.split(':'); return ALL_SPORTS.includes(sp) && (!kind || !!KINDS[sp]?.[kind]); })();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const bad = (m) => Object.assign(new Error(m), { status: 400 });
 
@@ -10,13 +15,15 @@ export function parseShoes(list) {
   return list.map((s) => {
     const name = typeof s?.name === 'string' ? s.name.replace(/[\u0000-\u001f]/g, '').trim() : '';
     if (!name || name.length > 40) throw bad('Give each pair a name up to 40 characters');
-    if (!SPORTS.includes(s.sport)) throw bad('Choose run, walk, hike or ride');
+    const type = s.type ?? s.sport;
+    if (!validType(type)) throw bad('Choose an activity type');
+    const category = CATEGORIES.includes(s.category) ? s.category : 'shoes';
     if (!DAY.test(s.from) || Number.isNaN(Date.parse(s.from))) throw bad('Choose the day you started using it');
     if (s.to != null && (!DAY.test(s.to) || s.to < s.from)) throw bad('The last day cannot be before the first');
     const limit = s.limit_m == null ? null : Number(s.limit_m);
     if (limit !== null && !(limit >= 50_000 && limit <= 20_000_000)) throw bad('Choose a limit from 50 to 20,000 km');
     const id = /^[0-9a-f]{8}$/.test(s.id || '') ? s.id : randomBytes(4).toString('hex');
-    return { id, name, sport: s.sport, from: s.from, to: s.to || null, limit_m: limit };
+    return { id, name, category, type, sport: type.split(':')[0], from: s.from, to: s.to || null, limit_m: limit };
   });
 }
 
@@ -24,13 +31,14 @@ export function shoeMileage(shoes, activities) {
   const used = new Map(shoes.map((s) => [s.id, { m: 0, n: 0, last: null }]));
   for (const a of activities) {
     if (!a.distance_m) continue;
-    const pick = shoes.filter((s) => s.sport === a.sport && s.from <= a.local_date && (!s.to || a.local_date <= s.to))
-      .sort((x, y) => y.from.localeCompare(x.from))[0];
-    if (!pick) continue;
-    const u = used.get(pick.id);
-    u.m += a.distance_m;
-    u.n += 1;
-    if (!u.last || a.local_date > u.last) u.last = a.local_date;
+    const open = shoes.filter((s) => s.from <= a.local_date && (!s.to || a.local_date <= s.to) && fits(s.type || s.sport, a));
+    const newest = open.filter((s) => (s.category || 'shoes') === 'shoes').sort((x, y) => y.from.localeCompare(x.from))[0];
+    for (const pick of open.filter((s) => (s.category || 'shoes') !== 'shoes').concat(newest || [])) {
+      const u = used.get(pick.id);
+      u.m += a.distance_m;
+      u.n += 1;
+      if (!u.last || a.local_date > u.last) u.last = a.local_date;
+    }
   }
-  return shoes.map((s) => ({ ...s, used_m: Math.round(used.get(s.id).m), sessions: used.get(s.id).n, last: used.get(s.id).last }));
+  return shoes.map((s) => ({ ...s, category: s.category || 'shoes', type: s.type || s.sport, used_m: Math.round(used.get(s.id).m), sessions: used.get(s.id).n, last: used.get(s.id).last }));
 }

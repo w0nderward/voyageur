@@ -1,0 +1,151 @@
+// Read-only analysis built from activities and daily values: race predictions, weekly recap, illness warning,
+// efficiency, sleep against running, and how fresh each synced value is. Pure functions, easy to test.
+import { countsForRecords } from './wrapped.js';
+
+const DAY = 86400_000;
+const dayNum = (iso) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY);
+const iso = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+// Riegel: how long the same effort would take at another distance.
+export const riegel = (seconds, from_m, to_m) => seconds * (to_m / from_m) ** 1.06;
+
+const TARGETS = [['5K', 5000], ['10K', 10000], ['Half marathon', 21097.5], ['Marathon', 42195]];
+const goodRun = (a) => a.sport === 'run' && a.distance_m >= 3000 && a.duration_s > 0 && countsForRecords(a);
+
+// The best time you could run each distance now, from your recent runs. A run must be at least a quarter of the
+// distance to count toward it, since predictions from much shorter runs are unreliable.
+export function predictRaces(activities, today, windowDays = 120) {
+  const from = iso(dayNum(today) - windowDays);
+  const runs = activities.filter((a) => goodRun(a) && a.local_date >= from && a.local_date <= today);
+  return TARGETS.map(([label, meters]) => {
+    let best = null;
+    for (const a of runs) {
+      if (a.distance_m < meters / 4) continue;
+      const seconds = riegel(a.duration_s, a.distance_m, meters);
+      if (!best || seconds < best.seconds) best = { seconds, from: { id: a.id, date: a.local_date, distance_m: a.distance_m, duration_s: a.duration_s } };
+    }
+    return best && { label, meters, seconds: Math.round(best.seconds), from: best.from };
+  }).filter(Boolean);
+}
+
+// Your best equivalent 5K over time. A point is added each time a run beats every earlier one.
+export function prHistory(activities, meters = 5000) {
+  const runs = activities.filter(goodRun).sort((a, b) => (a.start_utc || 0) - (b.start_utc || 0));
+  let best = Infinity;
+  const points = [];
+  for (const a of runs) {
+    const seconds = riegel(a.duration_s, a.distance_m, meters);
+    if (seconds < best) { best = seconds; points.push({ date: a.local_date, seconds: Math.round(seconds), id: a.id, distance_m: a.distance_m }); }
+  }
+  return points;
+}
+
+const sumOf = (acts) => ({
+  sessions: acts.length,
+  distance_m: acts.reduce((n, a) => n + (a.distance_m || 0), 0),
+  duration_s: acts.reduce((n, a) => n + (a.duration_s || 0), 0),
+  elevation_m: acts.reduce((n, a) => n + (a.elevation_m || 0), 0),
+  active_days: new Set(acts.map((a) => a.local_date)).size,
+});
+
+// The last full Monday-to-Sunday week against the one before it.
+export function weeklyRecap(activities, today) {
+  const t = dayNum(today);
+  const monday = t - ((new Date(t * DAY).getUTCDay() + 6) % 7);
+  const start = monday - 7;
+  const inWeek = (s) => activities.filter((a) => { const d = dayNum(a.local_date); return d >= s && d < s + 7; });
+  const acts = inWeek(start);
+  const longest = acts.reduce((b, a) => ((a.distance_m || 0) > (b?.distance_m || 0) ? a : b), null);
+  const bySport = {};
+  for (const a of acts) bySport[a.sport] = (bySport[a.sport] || 0) + (a.duration_s || 0);
+  const topSport = Object.entries(bySport).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+  return {
+    start: iso(start), end: iso(start + 6), totals: sumOf(acts), prev: sumOf(inWeek(start - 7)), topSport,
+    longest: longest?.distance_m ? { id: longest.id, name: longest.name, sport: longest.sport, distance_m: longest.distance_m } : null,
+  };
+}
+
+// Raised resting heart rate together with low HRV for a few days is often the first sign of getting ill or being
+// run down. `daily` maps a date to { metric: { value } }.
+export function wellnessCheck(daily, today) {
+  const t = dayNum(today);
+  const series = (metric) => {
+    const recent = []; const base = [];
+    for (let i = 0; i < 36; i += 1) {
+      const v = daily[iso(t - i)]?.[metric]?.value;
+      if (v == null || !(v > 0)) continue;
+      (i < 3 ? recent : i >= 7 ? base : []).push(v);
+    }
+    return { recent, base };
+  };
+  const hrvMetric = ['hrv_sdnn', 'hrv_rmssd'].find((m) => series(m).base.length >= 10) || 'hrv_sdnn';
+  const rhr = series('resting_hr');
+  const hrv = series(hrvMetric);
+  const enough = (s) => s.base.length >= 10 && s.recent.length >= 2;
+  const rb = enough(rhr) ? mean(rhr.base) : null;
+  const hb = enough(hrv) ? mean(hrv.base) : null;
+  const rhrHigh = rb != null ? rhr.recent.filter((v) => v >= rb + 5).length : 0;
+  const hrvLow = hb != null ? hrv.recent.filter((v) => v <= hb * 0.85).length : 0;
+  let level = 'none';
+  if (rhrHigh >= 2 && hrvLow >= 2) level = 'warn';
+  else if (rhrHigh >= 2 || hrvLow >= 2) level = 'watch';
+  return {
+    level, rhr: rb == null ? null : { base: Math.round(rb), recent: Math.round(mean(rhr.recent)) },
+    hrv: hb == null ? null : { base: Math.round(hb), recent: Math.round(mean(hrv.recent)), metric: hrvMetric },
+  };
+}
+
+// Meters covered per heartbeat, by month: a rising line means the same effort is taking you further.
+export function efficiencyTrend(activities) {
+  const months = new Map();
+  for (const a of activities) {
+    if (!goodRun(a) || !(a.avg_hr > 0)) continue;
+    const m = a.local_date.slice(0, 7);
+    const e = (a.distance_m / (a.duration_s / 60)) / a.avg_hr;
+    const x = months.get(m) || { month: m, sum: 0, runs: 0, hr: 0, speed: 0 };
+    x.sum += e; x.runs += 1; x.hr += a.avg_hr; x.speed += a.distance_m / a.duration_s;
+    months.set(m, x);
+  }
+  return [...months.values()].sort((a, b) => (a.month < b.month ? -1 : 1))
+    .map((x) => ({ month: x.month, value: Math.round((x.sum / x.runs) * 1000) / 1000, runs: x.runs, avg_hr: Math.round(x.hr / x.runs), pace_s_per_km: Math.round(1000 / (x.speed / x.runs)) }));
+}
+
+// Average pace of runs after short and long nights. Runs of 3 to 16 km, so a long run does not skew a bucket.
+export function sleepVsRunning(activities, daily) {
+  const buckets = [['Under 6 h', 0, 6], ['6 to 7 h', 6, 7], ['7 to 8 h', 7, 8], ['8 h or more', 8, 99]].map(([label, lo, hi]) => ({ label, lo, hi, speeds: [] }));
+  for (const a of activities) {
+    if (!goodRun(a) || a.distance_m > 16000) continue;
+    const s = daily[a.local_date]?.sleep_s?.value;
+    if (!(s > 0)) continue;
+    const hours = s / 3600;
+    buckets.find((b) => hours >= b.lo && hours < b.hi)?.speeds.push(a.distance_m / a.duration_s);
+  }
+  return buckets.map((b) => ({ label: b.label, runs: b.speeds.length, pace_s_per_km: b.speeds.length >= 3 ? Math.round(1000 / mean(b.speeds)) : null }));
+}
+
+// For each synced value: the newest day, days missing lately, and days where two sources disagree by a lot.
+export function syncHealth(rows, today, metrics, days = 14) {
+  const t = dayNum(today);
+  return metrics.map((metric) => {
+    const mine = rows.filter((r) => r.metric === metric);
+    const byDay = new Map();
+    for (const r of mine) {
+      const d = byDay.get(r.date) || {};
+      d[r.source] = r.value;
+      byDay.set(r.date, d);
+    }
+    const dates = [...byDay.keys()].sort();
+    let missing = 0; let differs = 0;
+    for (let i = 1; i <= days; i += 1) if (!byDay.has(iso(t - i))) missing += 1;
+    for (const [date, d] of byDay) {
+      if (dayNum(date) <= t - 1 - days) continue;
+      const v = Object.values(d);
+      const hi = Math.max(...v);
+      if (v.length > 1 && hi > 0 && (hi - Math.min(...v)) / hi > 0.2) differs += 1;
+    }
+    const sources = {};
+    for (const r of mine) if (!sources[r.source] || r.date > sources[r.source].last) sources[r.source] = { last: r.date, updated_at: Math.max(r.updated_at || 0, sources[r.source]?.updated_at || 0) };
+    return { metric, last: dates.at(-1) || null, missing, differs, days, sources };
+  });
+}

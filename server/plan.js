@@ -415,7 +415,7 @@ function negativeAt(total, distance, at) {
 
 // Whether the pair of shoes in use will pass its limit before the race, given what is planned.
 function shoeWarning(shoes, activities, sessions, today, raceDay) {
-  const mine = shoeMileage(shoes.filter((x) => x.sport === 'run' && x.limit_m && (!x.to || x.to >= today)), activities.filter((a) => a.local_date <= today));
+  const mine = shoeMileage(shoes.filter((x) => (x.category || 'shoes') === 'shoes' && x.sport === 'run' && x.limit_m && (!x.to || x.to >= today)), activities.filter((a) => a.local_date <= today));
   const current = mine.sort((a, b) => b.from.localeCompare(a.from))[0];
   if (!current) return null;
   let m = current.used_m;

@@ -44,7 +44,7 @@ test('friends get only what is shared, and never heart rate', () => {
 
   const [item, ...rest] = feed.feed(bob).items;
   assert.equal(rest.length, 0, 'old and removed workouts stay out');
-  assert.deepEqual(Object.keys(item).sort(), ['distance_m', 'duration_s', 'id', 'local_date', 'local_time', 'mine', 'name', 'owner', 'photos', 'reactions', 'route', 'sport']);
+  assert.deepEqual(Object.keys(item).sort(), ['distance_m', 'duration_s', 'id', 'kind', 'local_date', 'local_time', 'mine', 'name', 'owner', 'photos', 'reactions', 'route', 'sport']);
   assert.deepEqual([item.name, item.local_time, item.photos], ['Home loop', null, ['p1']]);
   assert.ok(item.route[0].every((g) => g.length === 2 && away(g) > HIDE_M));
   assert.ok(feed.photo(bob, 'p1'));

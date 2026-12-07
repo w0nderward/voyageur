@@ -57,6 +57,10 @@ export function buildDashboard({ year, today, activities, prevActivities, daily 
     s.distance_m += a.distance_m || 0;
     s.duration_s += a.duration_s || 0;
     s.elevation_m += a.elevation_m || 0;
+    if (a.kind) {
+      const k = ((s.kinds ||= {})[a.kind] ||= { sessions: 0, distance_m: 0, duration_s: 0, elevation_m: 0 });
+      k.sessions += 1; k.distance_m += a.distance_m || 0; k.duration_s += a.duration_s || 0; k.elevation_m += a.elevation_m || 0;
+    }
     const m = byMonth[Number(a.local_date.slice(5, 7)) - 1];
     m.sessions += 1;
     m.distance_m += a.distance_m || 0;

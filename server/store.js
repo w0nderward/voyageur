@@ -10,7 +10,7 @@
 // source per day and metric. Values from different sources are never added together.
 import { randomUUID } from 'node:crypto';
 import { now, tx } from './db.js';
-import { sportsCompatible } from './sports.js';
+import { sportsCompatible, KINDS, kindOf, normalizeSport } from './sports.js';
 
 export const SOURCES = ['garmin', 'apple'];
 export const METRICS = {
@@ -56,7 +56,7 @@ export function priorityOf(settings) {
 const rankOf = (priority, source) => (priority.includes(source) ? priority.indexOf(source) : priority.length);
 
 // Fields the user may override on any activity.
-export const EDITABLE = ['name', 'sport', 'distance_m', 'duration_s', 'elevation_m'];
+export const EDITABLE = ['name', 'sport', 'kind', 'distance_m', 'duration_s', 'elevation_m'];
 
 export function createStore(db) {
   const q = {
@@ -71,9 +71,10 @@ export function createStore(db) {
     links: db.prepare('SELECT id, source, data FROM activity_sources WHERE activity_id = ?'),
     moveLink: db.prepare('UPDATE activity_sources SET activity_id = ? WHERE id = ?'),
     updateActivity: db.prepare(`UPDATE activities SET start_utc=?, end_utc=?, local_date=?, local_time=?, sport=?, sport_raw=?, name=?, duration_s=?, distance_m=?,
-      elevation_m=?, avg_hr=?, kcal=?, sources=?, auto_sport=?, updated_at=? WHERE id = ?`),
+      elevation_m=?, avg_hr=?, kcal=?, sources=?, auto_sport=?, kind=?, updated_at=? WHERE id = ?`),
     edits: db.prepare('SELECT edits FROM activities WHERE id = ?'),
     own: db.prepare('SELECT * FROM activities WHERE id = ? AND user_id = ?'),
+    setTags: db.prepare('UPDATE activities SET tags = ? WHERE id = ?'),
     setEdits: db.prepare('UPDATE activities SET edits = ?, notes = ?, effort = ?, updated_at = ? WHERE id = ?'),
     setTrack: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at, source = 'file'`),
@@ -98,6 +99,7 @@ export function createStore(db) {
     const completeness = (d) => FIELDS.reduce((n, f) => n + (d[f] != null ? 1 : 0), 0);
     return links
       .map((l) => ({ id: l.id, source: l.source, d: JSON.parse(l.data) }))
+      .map((l) => (l.d.sport === 'other' && l.d.sport_raw ? { ...l, d: { ...l.d, sport: normalizeSport(l.d.sport_raw) } } : l))
       .sort((a, b) => (rankOf(priority, a.source) - rankOf(priority, b.source))
         || (completeness(b.d) - completeness(a.d))
         || ((b.d.end_utc - b.d.start_utc) - (a.d.end_utc - a.d.start_utc)));
@@ -115,9 +117,16 @@ export function createStore(db) {
     const sources = [...new Set(ranked.map((r) => r.source))].join(',');
     const edits = JSON.parse(q.edits.get(activityId)?.edits || '{}');
     const value = (f, auto) => (edits[f] !== undefined ? edits[f] : auto);
-    q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, top.local_time ?? null, value('sport', sport), top.sport_raw ?? null,
+    // The kind comes from the first recording that names one (a device's own type, or the indoor flag).
+    const indoor = ranked.some((r) => r.d.indoor === 1 || r.d.indoor === true);
+    const named = ranked.find((r) => r.d.sport === sport && r.d.sport_raw && !['manual', 'file'].includes(r.d.sport_raw));
+    const autoKind = named ? kindOf(sport, named.d.sport_raw, indoor) : kindOf(sport, '', indoor);
+    const finalSport = value('sport', sport);
+    let kind = edits.kind !== undefined ? edits.kind : (finalSport === sport ? autoKind : '');
+    if (!KINDS[finalSport]?.[kind]) kind = '';
+    q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, top.local_time ?? null, finalSport, top.sport_raw ?? null,
       value('name', pick('name')), value('duration_s', pick('duration_s')), value('distance_m', pick('distance_m')), value('elevation_m', pick('elevation_m')),
-      pick('avg_hr'), pick('kcal'), sources, sport, now(), activityId);
+      pick('avg_hr'), pick('kcal'), sources, sport, kind, now(), activityId);
   }
 
   // rec: { start_utc, end_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal }
@@ -216,6 +225,7 @@ export function createStore(db) {
         }
         q.setEdits.run(Object.keys(edits).length ? JSON.stringify(edits) : null,
           changes.notes === undefined ? a.notes : changes.notes, changes.effort === undefined ? a.effort : changes.effort, now(), id);
+        if (changes.tags !== undefined) q.setTags.run(changes.tags, id);
         recompute(id, priority);
         return true;
       });
@@ -266,6 +276,14 @@ export function createStore(db) {
         if (!cur || priority.indexOf(r.source) < priority.indexOf(cur.source)) day[r.metric] = { value: r.value, source: r.source };
       }
       return out;
+    },
+
+    // Works out the kind (and any sport that used to be "other") of activities saved before kinds existed.
+    fillKinds(priorityFor) {
+      const rows = db.prepare('SELECT id, user_id FROM activities WHERE kind IS NULL').all();
+      if (!rows.length) return 0;
+      tx(db, () => { for (const r of rows) recompute(r.id, priorityFor(r.user_id)); });
+      return rows.length;
     },
 
     recomputeAll(userId, priority) {

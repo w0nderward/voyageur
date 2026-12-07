@@ -1,6 +1,22 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { framed, tidy } from './axes.js';
 import { shoesCard } from './shoes.js';
+import { KINDS, kindLabel } from './kinds.js';
+import { recapCard, exportCard } from './analysis.js';
+
+// Light, dark or follow the device. The choice is kept on this device only.
+const THEMES = [['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']];
+const savedTheme = () => { try { return localStorage.getItem('vy-theme') || ''; } catch { return ''; } };
+function applyTheme(t) {
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  try { if (t) localStorage.setItem('vy-theme', t); else localStorage.removeItem('vy-theme'); } catch { /* no storage */ }
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    if (meta.dataset.media === undefined) meta.dataset.media = meta.getAttribute('media') || '';
+    const own = meta.dataset.media.includes('dark') ? 'dark' : 'light';
+    meta.setAttribute('media', t && t !== own ? 'not all' : meta.dataset.media || 'all');
+  }
+}
+applyTheme(savedTheme());
 import { viewMonth } from './month.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
@@ -19,9 +35,9 @@ import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 applyIcon();
-const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '' };
+const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '' };
 const $app = document.getElementById('app');
-const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
+const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', ball: 'Ball sports', other: 'Other' };
 const METRIC = {
   resting_hr: { label: 'Resting heart rate', fmt: (v) => `${Math.round(v)} bpm`, lowerIsBetter: true },
   hrv_rmssd: { label: 'HRV (Garmin, overnight)', fmt: (v) => `${Math.round(v)} ms` },
@@ -411,15 +427,25 @@ async function viewDashboard() {
   const totalsBox = h('div');
   const filter = sportFilter(c, d.bySport, SPORT_LABEL, () => paintTotals());
   const totalsMount = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, totalsBox);
+  // Where the year ends if the rest of it goes like the days so far. Only shown once there are a few weeks to go on.
+  const pace = (x) => {
+    if (!isCurrentYear || !(x.distance_m > 0)) return 0;
+    const now = new Date();
+    const elapsed = Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400_000) + 1;
+    const y = now.getFullYear();
+    const days = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 366 : 365;
+    return elapsed >= 21 && elapsed < days ? (x.distance_m / elapsed) * days : 0;
+  };
   const paintTotals = () => {
     const one = filter.key();
-    const x = one ? d.bySport[one] : t;
+    const x = one ? filter.get(one) : t;
     const cmp = !one; // last year's totals are for all activities only
     totalsBox.replaceChildren(totalsPanel(c, `${isCurrentYear ? d.year : `All of ${d.year}`}${one ? ` · ${filter.label()}` : ''}`, [
       ['Sessions', x.sessions.toLocaleString(), cmp ? vsLast(t.sessions, ytd.sessions, (n) => n) : null],
       ['Distance', fmtDist(x.distance_m, 0), cmp ? vsLast(t.distance_m, ytd.distance_m, (n) => fmtDist(n, 0)) : null],
       ['Time', fmtHours(x.duration_s), cmp ? vsLast(t.duration_s, ytd.duration_s, fmtHours) : null],
       ['Climbing', fmtElev(x.elevation_m)],
+      ...(pace(x) ? [['On pace for', fmtDist(pace(x), 0), `by Dec 31 at this rate`]] : []),
       ...(one ? [] : [['Active days', t.active_days.toLocaleString()], ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`]]),
     ], !one && t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null));
   };
@@ -432,6 +458,7 @@ async function viewDashboard() {
       h('span', { class: 'play' }, 'Play ▶')) : null,
     totalsMount,
     isCurrentYear ? todaySection(c, d, reload) : null,
+    isCurrentYear ? recapCard(c) : null,
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
           describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
@@ -509,12 +536,15 @@ async function viewActivities() {
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search workouts', 'aria-label': 'Search workouts', oninput: (e) => { clearTimeout(search.t); search.t = setTimeout(() => { query = e.target.value.trim(); load(true); }, 250); } });
   for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
-    h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
+    h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).flatMap(([k, v]) => [h('option', { value: k, selected: k === state.sport }, v),
+      ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}`, selected: `${k}:${kk}` === state.sport }, `\u00a0\u00a0${kv}`))]));
+  const tagSel = h('select', { 'aria-label': 'Tag', hidden: true, onchange: (e) => { state.tag = e.target.value; load(true); } }, h('option', { value: '' }, 'Any tag'));
+  api('/api/tags').then((r) => { if (!r.tags.length) return; tagSel.hidden = false; tagSel.append(...r.tags.map((x) => h('option', { value: x.tag, selected: x.tag === state.tag }, `#${x.tag} (${x.n})`))); }).catch(() => { /* optional filter */ });
   const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
   const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
     h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
-    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
+    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? tagSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) removedList(ctx, removed);
 
@@ -528,7 +558,18 @@ async function viewActivities() {
       choose.setAttribute('aria-pressed', String(selecting));
       bar.replaceChildren(...(selecting ? [h('span', { class: 'grow' }, picked.size ? `${picked.size} selected` : 'Tick the activities to remove'),
         h('button', { type: 'button', onclick: () => { for (const cb of list.querySelectorAll('input.pick')) { cb.checked = true; picked.add(Number(cb.value)); } showBar(); } }, 'Select shown'),
+        h('button', { type: 'button', disabled: !picked.size, onclick: changeType }, 'Change type'),
         h('button', { type: 'button', class: 'danger', disabled: !picked.size, onclick: removePicked }, picked.size ? `Remove ${picked.size}` : 'Remove')] : []));
+    };
+    const changeType = () => {
+      const pick = h('select', { 'aria-label': 'New type' }, Object.entries(SPORT_LABEL).flatMap(([k, v]) => [h('option', { value: k }, v),
+        ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}` }, `\u00a0\u00a0${kv}`))]));
+      const apply = async () => {
+        const [sport, kind] = pick.value.split(':');
+        try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'type', ids: [...picked], sport, kind: kind || null } }); } catch (e) { return showError(list, e); }
+        picked.clear(); selecting = false; viewActivities();
+      };
+      bar.replaceChildren(h('span', { class: 'grow' }, `Set ${picked.size} to`), pick, h('button', { type: 'button', class: 'primary', onclick: apply }, 'Apply'), h('button', { type: 'button', onclick: showBar }, 'Cancel'));
     };
     const removePicked = async () => {
       if (!picked.size || !confirm(`Remove ${picked.size} ${picked.size === 1 ? 'activity' : 'activities'} from your totals? You can restore them from the Removed list at the bottom of this page.`)) return;
@@ -536,18 +577,18 @@ async function viewActivities() {
       picked.clear(); selecting = false; viewActivities();
     };
     showBar();
-    if (view === 'detailed' && !query && !selecting) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from }));
+    if (view === 'detailed' && !query && !selecting) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from, tag: state.tag || '' }));
     let r;
-    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     if (query) {
       const want = { garmin: ['garmin'], apple: ['apple'], manual: ['manual'], both: ['garmin', 'apple'] }[state.from] || [];
-      r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
+      r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport || `${a.sport}:${a.kind || ''}` === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
     }
     offset += r.items.length;
     for (const a of r.items) {
       tbody.append(h('tr', {},
         selecting ? h('td', {}, h('input', { type: 'checkbox', class: 'pick', value: a.id, checked: picked.has(a.id), 'aria-label': `Select ${a.name || SPORT_LABEL[a.sport] || a.sport}, ${fmtDate(a.local_date)}`, onchange: (e) => { if (e.target.checked) picked.add(a.id); else picked.delete(a.id); showBar(); } })) : null,
-        h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport)),
+        h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport, kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : '')),
         h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m, 2) : '—'),
         h('td', { class: 'r hide-sm' }, fmtDuration(a.duration_s)),
         h('td', { class: 'r hide-sm' }, a.elevation_m ? fmtElev(a.elevation_m) : '—'),
@@ -1044,6 +1085,11 @@ async function viewProfile() {
         h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
         radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
         radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
+      exportCard(activityContext()),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Appearance'),
+        h('div', { role: 'radiogroup', 'aria-label': 'Appearance' }, THEMES.map(([v, l]) => h('label', { class: 'radio' },
+          h('input', { type: 'radio', name: 'theme', value: v, checked: savedTheme() === v, onchange: () => applyTheme(v) }), l))),
+        h('p', { class: 'muted small' }, 'Applies to this device.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'App icon'),
         h('div', { class: 'icon-picks' }, APP_ICONS.map((i) => h('label', { class: 'icon-pick' },
           h('input', { type: 'radio', name: 'app-icon', value: i.id, checked: currentIcon() === i.id, onchange: () => { chooseIcon(i.id); flash(msg, 'Icon changed.'); } }),

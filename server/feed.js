@@ -36,9 +36,9 @@ export function createFeed({ db, friends, social }) {
     user: db.prepare('SELECT id, settings FROM users WHERE id = ? AND disabled = 0'),
     friendIds: db.prepare('SELECT CASE WHEN user_a = ?1 THEN user_b ELSE user_a END AS id FROM friendships WHERE user_a = ?1 OR user_b = ?1'),
     page: db.prepare(`SELECT * FROM activities WHERE hidden = 0 AND user_id IN (SELECT value FROM json_each(?1)) AND (user_id = ?2 OR local_date >= ?3)
-      AND (?7 = '' OR sport = ?7) AND (start_utc < ?4 OR (start_utc = ?4 AND id < ?5)) ORDER BY start_utc DESC, id DESC LIMIT ?6`),
-    own: db.prepare(`SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (?4 = '' OR sport = ?4)
-      AND (?7 = '' OR sources LIKE '%' || ?7 || '%') AND (?8 = '' OR sources LIKE '%' || ?8 || '%')
+      AND (?7 = '' OR sport = ?7 OR sport || ':' || COALESCE(kind, '') = ?7) AND (start_utc < ?4 OR (start_utc = ?4 AND id < ?5)) ORDER BY start_utc DESC, id DESC LIMIT ?6`),
+    own: db.prepare(`SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (?4 = '' OR sport = ?4 OR sport || ':' || COALESCE(kind, '') = ?4)
+      AND (?7 = '' OR sources LIKE '%' || ?7 || '%') AND (?8 = '' OR sources LIKE '%' || ?8 || '%') AND (?9 = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ?9 || ',%')
       ORDER BY start_utc DESC, id DESC LIMIT ?5 OFFSET ?6`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
     photos: db.prepare('SELECT token FROM photos WHERE activity_id = ? ORDER BY id'),
@@ -54,11 +54,11 @@ export function createFeed({ db, friends, social }) {
     const points = may('map') ? q.track.get(a.id)?.points : null;
     return {
       id: a.id, mine, owner: { id: a.user_id, name: mine ? 'You' : friends.nameOf(a.user_id) },
-      sport: a.sport, local_date: a.local_date, local_time: mine ? a.local_time : null,
+      sport: a.sport, kind: a.kind || '', local_date: a.local_date, local_time: mine ? a.local_time : null,
       name: may('name') ? a.name : null,
       distance_m: may('distance') ? a.distance_m : null,
       duration_s: may('time') ? a.duration_s : null,
-      ...(mine ? { elevation_m: a.elevation_m, avg_hr: a.avg_hr, sources: a.sources } : {}),
+      ...(mine ? { elevation_m: a.elevation_m, avg_hr: a.avg_hr, sources: a.sources, tags: a.tags ? a.tags.split(',') : [] } : {}),
       route: points ? routeLines(JSON.parse(points), { hide: mine ? 0 : HIDE_M }) : [],
       photos: may('photos') ? q.photos.all(a.id).map((p) => p.token) : [],
       reactions: social.reactions(a.id, a.user_id, viewer),
@@ -76,8 +76,8 @@ export function createFeed({ db, friends, social }) {
       const last = shown[shown.length - 1];
       return { items: shown.map((a) => card(a, viewer)), next: rows.length > PAGE ? `${last.start_utc}-${last.id}` : null, friends: q.friendIds.all(viewer).length, days: FEED_DAYS };
     },
-    own(userId, year, sport, offset, source = '') {
-      const rows = q.own.all(userId, `${year}-01-01`, `${year}-12-31`, sport, PAGE + 1, offset, ...sourcePair(source));
+    own(userId, year, sport, offset, source = '', tag = '') {
+      const rows = q.own.all(userId, `${year}-01-01`, `${year}-12-31`, sport, PAGE + 1, offset, ...sourcePair(source), tag);
       return { items: rows.slice(0, PAGE).map((a) => card(a, userId)), more: rows.length > PAGE };
     },
     // A picture, for its owner or a friend who is shown that activity and its pictures.
