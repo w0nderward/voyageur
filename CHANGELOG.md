@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-07
+
+### Fixed
+- **Shortcut errors now say what the server received.** "metrics must be an array" now shows the type and the first few characters it got, so a Shortcut sending text instead of a list is easy to spot.
+
 ## [0.8.6] - 2026-12-07
 
 ### Fixed
