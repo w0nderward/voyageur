@@ -106,3 +106,27 @@ test('a note on a workout is kept, shown, sent to the calendar and checked', () 
   const edited = editPlan(checked, { set: { notes: {} } }, { activities: [], today, units: 'mi' });
   assert.deepEqual(edited.race.notes, {});
 });
+
+test('missed workouts get catch-up advice, and time off is not counted as missed', () => {
+  const later = '2026-12-14';
+  const race = { ...base, start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 };
+  const p = trainingPlan(race, [], later);
+  const cu = p.catchUp;
+  assert.ok(cu.suggestions.length >= 3, 'a week with no runs leaves several missed workouts');
+  assert.ok(cu.suggestions.filter((x) => x.type === 'easy').every((x) => x.action === 'skip'), 'easy runs are skipped, not made up');
+  assert.ok(cu.rebuild && cu.rebuild.missed >= 3, 'a bad week suggests rebuilding');
+  const off = trainingPlan(race, [], later, { timeOff: [{ from: '2026-12-07', to: '2026-12-13', kind: 'illness' }] });
+  assert.ok(sessions(off).filter((d) => d.date < later).every((d) => d.status === 'off'));
+  assert.equal(off.catchUp.suggestions.length, 0);
+  assert.equal(off.catchUp.rebuild, null);
+  assert.equal(off.catchUp.easeBack.kind, 'illness');
+  assert.equal(off.catchUp.easeBack.away, 7);
+});
+
+test('weeks are labelled base, build, peak, cutback, taper and race week', () => {
+  const p = trainingPlan({ ...base, start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 }, runs, today);
+  const labels = p.weeks.map((w) => w.label);
+  assert.ok(labels.includes('Base') && labels.includes('Peak') && labels.includes('Cutback week') && labels.includes('Taper'));
+  assert.equal(labels.at(-1), 'Race week');
+  assert.equal(labels.filter((l) => l === 'Peak').length, 1);
+});
