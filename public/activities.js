@@ -7,6 +7,7 @@ import { photoCard, liftList } from './log.js';
 import { homeTabs } from './progress.js';
 import { tagChips } from './analysis.js';
 import { reflectionCard } from './wellbeing.js';
+import { skeleton } from './skeleton.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -188,7 +189,7 @@ function allData(c, d) {
 
 export async function viewActivity(c, id) {
   const { h, nav } = c;
-  const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
   const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activities');
   if (id === 'new') {
     c.shell(h('div', {}, back, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
@@ -251,7 +252,7 @@ export async function removedList(c, where) {
 
 export async function viewCalendar(c) {
   const { h, nav } = c;
-  const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Calendar'), c.yearPicker(() => viewCalendar(c))), activityTabs(c, '/calendar'), body));
   const year = c.year();
   let r;

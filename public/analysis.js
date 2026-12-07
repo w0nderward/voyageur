@@ -1,3 +1,4 @@
+import { skeleton } from './skeleton.js';
 // Cards built from your history: weekly recap, how you feel, race predictions, efficiency, sleep and sync health.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -6,7 +7,7 @@ const paceOf = (c, secPerKm) => `${clock(c.mi() ? secPerKm * 1.609344 : secPerKm
 const arrow = (a, b) => (!b ? '' : a > b ? ` ▲ ${Math.round(((a - b) / b) * 100)}%` : a < b ? ` ▼ ${Math.round(((b - a) / b) * 100)}%` : ' =');
 
 function loading(c, title) {
-  return c.h('div', { class: 'card stack' }, c.h('h2', {}, title), c.h('p', { class: 'muted' }, 'Loading…'));
+  return c.h('div', { class: 'card stack' }, c.h('h2', {}, title), skeleton(c.h, 'lines'));
 }
 
 // Last week against the one before, and a note when resting heart rate and HRV say to go easy.

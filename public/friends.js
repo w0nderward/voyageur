@@ -3,6 +3,7 @@ import { loginBackdrop } from './photos.js';
 // Everything shared with app.js is passed in, so this file has no state of its own.
 
 import { friendTabs } from './social.js';
+import { skeleton } from './skeleton.js';
 
 const PENDING = 'vy-pending';
 const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (first and last 200 m hidden)'], ['photos', 'Workout photos']];
@@ -54,7 +55,7 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
       } }, 'Send request'), leave());
   }
 
-  show('Invitation', h('p', { class: 'muted' }, 'Loading…'));
+  show('Invitation', skeleton(h, 'lines'));
   let inv;
   try { inv = await publicPost('/api/invites/preview', { token: pending.token }); } catch (e) {
     forget();
@@ -95,7 +96,7 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
 
 export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav }) {
   const c = { h, api, fill, showError, nav };
-  const wrap = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
+  const wrap = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'feed'));
   shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), wrap));
   let d;
   try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
@@ -117,7 +118,7 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
 
 // The "Friends" card on the Profile page.
 export function friendsCard({ h, api, fill, showError, flash }) {
-  const card = h('div', { class: 'card stack', id: 'friends' }, h('h2', {}, 'Friends'), h('p', { class: 'muted' }, 'Loading…'));
+  const card = h('div', { class: 'card stack', id: 'friends' }, h('h2', {}, 'Friends'), skeleton(h, 'lines'));
   const msg = h('div', { role: 'status' });
   let link = null; // shown once: the server keeps only a hash of it
 

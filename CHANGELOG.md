@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.10] - 2026-12-07
+
+### Added
+- **Loading placeholders.** While a screen's data loads you now see grey shapes in the layout of what's coming (rings, figures, charts, lists and feed cards, including the side panels) instead of a bare "Loading…" line. They hold still if your device asks for reduced motion.
+
 ## [0.7.9] - 2026-12-07
 
 ### Changed

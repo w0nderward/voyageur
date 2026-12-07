@@ -1,3 +1,4 @@
+import { skeleton } from './skeleton.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -16,7 +17,7 @@ const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small',
 // ---------------------------------------------------------------- journal
 export async function viewJournal(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Journal'), healthTabs(c, '/journal'), body));
   const msg = h('div', { role: 'alert' });
   let d;
@@ -62,7 +63,7 @@ export async function viewJournal(c) {
       e.note ? h('div', { class: 'small' }, e.note) : null))) : h('p', { class: 'muted' }, 'Nothing logged yet.'));
   body.append(effects, recent);
   body.prepend(form);
-  body.querySelector('p.muted')?.remove();
+  body.querySelector(':scope > .skeleton')?.remove();
 }
 
 // ---------------------------------------------------------------- body: blood pressure, labs, cycle
@@ -71,7 +72,7 @@ const BODY_TABS = [['pressure', 'Blood pressure'], ['labs', 'Lab results'], ['cy
 export async function viewBody(c) {
   const { h, nav } = c;
   const tab = BODY_TABS.some(([k]) => k === new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'pressure';
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Body'), healthTabs(c, '/body'),
     h('nav', { class: 'subtabs small-tabs', 'aria-label': 'Body log' }, BODY_TABS.map(([k, label]) => h('a', { href: `/body?tab=${k}`, onclick: nav, 'aria-current': k === tab ? 'page' : null }, label))), body));
   try { await ({ pressure, labs, cycle }[tab])(c, body); } catch (e) { c.showError(body, e); }
@@ -182,7 +183,7 @@ export async function viewTimeline(c) {
   const { h, nav } = c;
   const params = new URLSearchParams(location.search);
   const want = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : localDate();
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   const go = (date) => (e) => { e.preventDefault(); history.pushState({}, '', `/timeline?date=${date}`); c.render(); };
   c.shell(h('div', {}, h('h1', {}, 'Day'), healthTabs(c, '/timeline'), body));
   let d;
@@ -221,7 +222,7 @@ export async function viewTimeline(c) {
 // ---------------------------------------------------------------- how a workout felt
 export function reflectionCard(c, activityId) {
   const { h } = c;
-  const card = h('div', { class: 'card stack' }, h('h2', {}, 'How did it feel?'), h('p', { class: 'muted' }, 'Loading…'));
+  const card = h('div', { class: 'card stack' }, h('h2', {}, 'How did it feel?'), skeleton(h, 'lines'));
   c.api(`/api/reflections/${activityId}`).then((r) => {
     let feel = r.feel;
     const msg = h('div', { role: 'status' });

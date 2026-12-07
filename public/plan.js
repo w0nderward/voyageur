@@ -1,5 +1,6 @@
 // The training plan: the race, today's workout, every week, and the choices that shape it.
 import { framed, tidy } from './axes.js';
+import { skeleton } from './skeleton.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const DAY_MS = 86400_000;
@@ -153,7 +154,7 @@ function basis(c, race, plan) {
 
 export async function viewPlan(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Training plan')), body));
   let ready = null;
   const load = async () => {

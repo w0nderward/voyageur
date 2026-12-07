@@ -34,6 +34,7 @@ import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
+import { skeleton } from './skeleton.js';
 
 applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '' };
@@ -396,7 +397,7 @@ function sportsCard(bySport) {
 }
 
 async function viewDashboard() {
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
   const reload = () => viewDashboard();
   const now = state.year === new Date().getFullYear();
   const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
@@ -529,7 +530,7 @@ function sidePanels(side, ctx) {
 async function viewActivities() {
   const ctx = activityContext();
   const removed = h('div', { class: 'removed' });
-  const list = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
+  const list = h('div', {}, skeleton(h, 'list'));
   let offset = 0;
   const tbody = h('tbody');
   const more = h('button', { onclick: () => load(false) }, 'Show more');
@@ -652,8 +653,8 @@ function pic(userId, fallback, cls = 'avatar') {
 
 // The Home pages share one layout: your week on the left, the page in the middle, the plan on the right.
 function sides(main) {
-  const left = h('div', { class: 'side-slot side-l' });
-  const right = h('div', { class: 'side-slot side-r' });
+  const left = h('div', { class: 'side-slot side-l' }, skeleton(h, 'lines'));
+  const right = h('div', { class: 'side-slot side-r' }, skeleton(h, 'lines'));
   api(`/api/side?today=${localDate()}`).then((side) => { const [l, r] = sidePanels(side, activityContext()); left.replaceWith(l); right.replaceWith(r); }).catch(() => { /* the panels are optional */ });
   return h('div', { class: 'cols' }, left, h('section', { class: 'main-col' }, main), right);
 }
@@ -666,7 +667,7 @@ const activityContext = () => ({
 });
 
 async function viewSync() {
-  const garminCard = h('div', { class: 'card stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const garminCard = h('div', { class: 'card stack' }, skeleton(h, 'lines'));
   const appleCard = h('div', { class: 'card stack' });
   const filesCard = h('div', { class: 'card stack' });
   const shortcutCard = h('div', { class: 'card stack' });
@@ -1018,7 +1019,7 @@ const profileTab = () => { const t = new URLSearchParams(location.search).get('t
 
 async function viewProfile() {
   const msg = h('div');
-  const wrap = h('div', { class: 'stack page-stack settings' }, h('p', { class: 'muted' }, 'Loading…'));
+  const wrap = h('div', { class: 'stack page-stack settings' }, skeleton(h, 'page'));
   shell(h('div', {}, h('h1', {}, 'Profile'),
     h('nav', { class: 'subtabs', 'aria-label': 'Profile sections' }, PROFILE_TABS.map(([k, label]) => h('a', { href: `/profile?tab=${k}`, 'aria-current': k === profileTab() ? 'page' : null, onclick: nav }, label))),
     msg, wrap));
@@ -1177,7 +1178,7 @@ async function viewAdmin() {
   const tab = new URLSearchParams(location.search).get('tab') || 'overview';
   const tabs = [['overview', 'Overview'], ['people', 'People'], ['email', 'Email'], ['jobs', 'Jobs & backups'], ['audit', 'Audit log']];
   const msg = h('div');
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   shell(h('div', {},
     h('h1', {}, 'Admin'),
     h('nav', { class: 'subtabs' }, tabs.map(([k, label]) => h('a', { href: `/admin?tab=${k}`, 'aria-current': k === tab ? 'page' : null, onclick: nav }, label))),
@@ -1372,7 +1373,7 @@ async function adminJobs(body, msg) {
 }
 
 function offsiteCard() {
-  const box = h('div', { class: 'card stack' }, h('h2', {}, 'Off-server backups'), h('p', { class: 'muted' }, 'Loading…'));
+  const box = h('div', { class: 'card stack' }, h('h2', {}, 'Off-server backups'), skeleton(h, 'lines'));
   const msg = h('div', { role: 'status' });
   const show = (s) => {
     const input = (label, props) => { const el = h('input', props); return [el, h('label', { class: 'field' }, h('span', {}, label), el)]; };

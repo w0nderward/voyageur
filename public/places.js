@@ -2,10 +2,11 @@
 import { mapCard, mapNote } from './route.js';
 import { routeMap } from './map.js';
 import { activityTabs } from './activities.js';
+import { skeleton } from './skeleton.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
-const loading = (h) => h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+const loading = (h) => h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
 const asTrack = (line) => line.map(([lat, lon]) => [0, lat, lon]);
 const pace = (c, a) => {
   if (!a.distance_m || !a.duration_s) return '—';
