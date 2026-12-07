@@ -783,17 +783,39 @@ function renderFiles(card, src) {
 async function renderShortcut(card) {
   const msg = h('div');
   const label = h('input', { type: 'text', placeholder: 'Name, e.g. “Jane’s iPhone”', maxlength: 60 });
+  let link = null;
+  try { link = (await api('/api/shortcut-link')).url; } catch { /* the page still works without it */ }
+  const copy = async (text, note) => {
+    try { await navigator.clipboard.writeText(text); flash(msg, note); } catch { showError(msg, new Error('Copying was blocked. Select the text and copy it by hand.')); }
+  };
+  const linkInput = h('input', { type: 'url', placeholder: 'https://www.icloud.com/shortcuts/…', value: link || '', 'aria-label': 'Shared Shortcut link' });
   fill(card, h('h2', {}, 'Automatic Apple Health sync'),
-    h('p', { class: 'small' }, 'For daily automatic syncing, an iOS Shortcut can send recent Health data here with a personal token. See docs/APPLE_HEALTH.md for the shortcut recipe.'),
+    link ? h('div', { class: 'stack' },
+      h('p', { class: 'small' }, 'Install the ready-made Shortcut, then give it your address and a token when it asks.'),
+      h('ol', { class: 'small steps' },
+        h('li', {}, 'Tap ', h('strong', {}, 'Copy server address'), ', then ', h('strong', {}, 'Add the Shortcut'), ' and paste it into the first question.'),
+        h('li', {}, 'Tap ', h('strong', {}, 'Create token and copy'), ' below and paste it into the second question.'),
+        h('li', {}, 'In Shortcuts, open Automation → Time of Day → run the Shortcut, and turn off Ask Before Running.')),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', onclick: () => copy(`${location.origin}/api/ingest/apple`, 'Server address copied.') }, 'Copy server address'),
+        h('a', { class: 'btn primary', href: link, rel: 'noopener' }, 'Add the Shortcut')))
+      : h('p', { class: 'small' }, 'For daily automatic syncing, an iOS Shortcut can send recent Health data here with a personal token. See docs/APPLE_HEALTH.md for the recipe, or ask an admin to add a ready-made Shortcut link.'),
     h('p', { class: 'small' }, 'Endpoint: ', h('code', {}, `${location.origin}/api/ingest/apple`)),
+    state.me.user.isAdmin ? h('details', {}, h('summary', { class: 'small muted' }, link ? 'Change the shared Shortcut link' : 'Add a shared Shortcut link (admin)'),
+      h('div', { class: 'stack', style: 'margin-top:.5rem' }, h('p', { class: 'small muted' }, 'Share the Shortcut from the Shortcuts app (Share → Copy iCloud Link) and paste it here. Everyone on this server then gets an Add button. Leave it empty to remove it. See docs/APPLE_HEALTH.md.'),
+        h('div', { class: 'row' }, linkInput, h('button', { type: 'button', onclick: async () => {
+          try { await api('/api/admin/shortcut-link', { method: 'PUT', body: { url: linkInput.value } }); await renderShortcut(card); } catch (e) { showError(msg, e); }
+        } }, 'Save')))) : null,
     h('div', { class: 'row' }, label, h('button', { onclick: async () => {
       try {
         const r = await api('/api/tokens', { method: 'POST', body: { label: label.value } });
         label.value = '';
+        let copied = false;
+        try { await navigator.clipboard.writeText(r.token); copied = true; } catch { /* shown below to copy by hand */ }
         await renderShortcut(card);
-        card.append(h('div', { class: 'notice stack' }, h('strong', {}, 'Copy this token now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
+        card.append(h('div', { class: 'notice stack' }, h('strong', {}, copied ? 'Token copied. It will not be shown again.' : 'Copy this token now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
       } catch (e) { showError(msg, e); }
-    } }, 'Create token')), msg);
+    } }, link ? 'Create token and copy' : 'Create token')), msg);
   try {
     const { items } = await api('/api/tokens');
     if (items.length) {

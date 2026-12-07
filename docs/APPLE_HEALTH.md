@@ -39,6 +39,24 @@ How duplicates are avoided:
 
 ## Automatic sync with a Shortcut
 
+### One-tap install (admins set it up once)
+
+iPhones only import Shortcuts that Apple has signed, and a self-hosted server cannot sign them. So a
+Shortcut file cannot be handed straight to the Shortcuts app from Voyageur. The way around it is one
+shared link that everyone on the server uses:
+
+1. Build the Shortcut once on your iPhone with the recipe below. For the address and the
+   `Bearer …` header value, use **Text** actions (not typed-in values).
+2. In the Shortcut's settings (the ⓘ button) choose **Add Import Question** for those two Text actions:
+   one asking for the *server address* (the Endpoint shown on the Sync page) and one asking for the *token*.
+3. Share → **Copy iCloud Link**.
+4. In Voyageur: **Sync → Automatic Apple Health sync → Add a shared Shortcut link (admin)**, paste, Save.
+
+After that, every member sees **Add the Shortcut** on their Sync page, with **Copy server address** and
+**Create token and copy** buttons to answer the two questions. Anyone can still follow the manual recipe.
+
+### Build it by hand
+
 1. In Voyageur: **Sync → Automatic Apple Health sync → Create token**. Copy the token.
 2. In the Shortcuts app create a new shortcut:
    1. **Find Health Samples** where *Type* is *Steps*, *Start Date* is *in the last 3 days*,
