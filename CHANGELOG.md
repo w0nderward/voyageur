@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.12] - 2026-12-07
+
+### Fixed
+- **Wide screens no longer scatter cards.** Pages made of separate cards (Progress, Records, Steps history, Friends, Challenges) put each card in the next free column, so tabs, notes and cards ended up in odd places with gaps. The cards now flow in columns with no gaps, and the filter tabs, notes and titles span the full width. Steps history no longer shows a second range picker beside its own.
+
 ## [0.8.11] - 2026-12-07
 
 ### Added
