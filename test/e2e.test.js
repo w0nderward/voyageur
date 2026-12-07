@@ -97,6 +97,16 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await (await b.fetch('/api/calendar?year=2026')).json()).items[0].name, 'Dog walk');
   assert.equal((await b.fetch(`/api/activities/${id}`, { method: 'DELETE' })).status, 200);
   assert.equal((await (await b.fetch('/api/calendar?year=2026')).json()).items.length, 0);
+
+  // The calendar lists exactly the workouts the plan page shows,
+  const iso = (n) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10);
+  const race = { name: 'Test 10K', date: iso(84), distance_m: 10000, goal_s: 3000 };
+  assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [race] } })).status, 200);
+  const shown = (await (await b.fetch('/api/progress')).json()).races[0].plan.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest' && !d.skipped && d.date >= iso(0));
+  const listed = (await (await b.fetch(`/api/calendar?year=${iso(0).slice(0, 4)}`)).json()).planned;
+  assert.deepEqual(listed.map((d) => d.date + d.title), shown.filter((d) => d.date.startsWith(iso(0).slice(0, 4))).map((d) => d.date + d.title));
+  assert.ok(listed.length > 5);
+  assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [] } })).status, 200);
   assert.equal((await (await b.fetch('/api/activities/removed')).json()).items.length, 1);
   assert.equal((await b.fetch(`/activities/${id}`)).status, 200);
 

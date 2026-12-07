@@ -308,10 +308,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const { races } = stampRaces(s.settings.races || [], today);
     const everything = q.allActivities.all(s.userId);
     const out = [];
-    for (const race of races) {
+    // Built exactly as the plan page builds it (recent weekly mileage, shoes, wellness), so both always agree.
+    for (const race of racePlans(races, everything, today)) {
       if (!race || race.date < today) continue;
       let plan = null;
-      try { plan = trainingPlan(race, everything, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: races }); } catch { plan = null; }
+      try { plan = trainingPlan(race, everything, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: races, shoes: s.settings.shoes || [], wellness: wellnessFor(s.userId, today) }); } catch { plan = null; }
       for (const d of (plan?.weeks || []).flatMap((w) => w.days)) {
         if (d.type === 'rest' || d.skipped || d.date < today) continue;
         out.push({ date: d.date, title: d.title, type: d.type, detail: d.detail || '', race: race.name });

@@ -15,6 +15,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - **The Summary shows instantly.** The last Summary you loaded appears straight away while the fresh figures load, and swaps in if anything changed. It is cleared when you sign out.
 
 ### Fixed
+- **Calendar matches your plan.** The calendar built its planned workouts without your recent mileage, shoes and wellness, so it could show different days or sessions than the Plan page. Both now use the same plan.
 - **Plan start date can be today again.** Once a plan had a start date in the future (such as next Monday), the date picker would not let you go back earlier, even to today. You can now pick any day from today until the day before the race, and the Today button works.
 
 ## [0.7.9] - 2026-12-07
