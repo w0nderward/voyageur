@@ -13,6 +13,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - Plan: a short note on any workout (Change → Add a note). It shows on the plan, in today's workout and in the calendar feed.
 
 ### Changed
+- Apple Health doc: what to do when the Shortcut says Health access to Steps is off.
 - The evening goal reminder now also speaks up earlier in the week when your weekly workout goal is getting tight (at most one spare day left), not only on Sunday.
 
 ## [0.5.3] - 2026-12-07
