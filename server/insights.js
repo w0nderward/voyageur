@@ -99,6 +99,16 @@ export function zoneSeconds(points, maxHr) {
   return out;
 }
 
+// Zone seconds from a stored { bpm: seconds } histogram, the same answer as zoneSeconds without the points.
+export function zonesFromHist(hist, maxHr) {
+  const out = [0, 0, 0, 0, 0];
+  for (const [bpm, secs] of Object.entries(hist || {})) {
+    const share = Number(bpm) / maxHr;
+    for (let z = 4; z >= 0; z--) if (share >= ZONE_FLOORS[z]) { out[z] += secs; break; }
+  }
+  return out;
+}
+
 // The person's own figure, otherwise the highest heart rate seen in recorded tracks.
 export function maxHeartRate(setting, tracks) {
   if (setting) return { value: setting, estimated: false };
