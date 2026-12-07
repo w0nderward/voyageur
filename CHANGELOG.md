@@ -5,6 +5,12 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.12] - 2026-12-07
+
+### Changed
+- Profile is split into Account, Preferences, Goals, Connections and Data tabs, one column each, instead of one long page.
+- The phone tab bar is now a solid bar along the bottom, so nothing shows through it while scrolling.
+
 ## [0.4.11] - 2026-12-07
 
 ### Added
