@@ -5,6 +5,15 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.3] - 2026-12-07
+
+### Added
+- Training plan: the plan now looks at your running over 4 weeks, 12 weeks and the past year. After a break that follows a strong stretch, it starts gently from about half of your best recent weeks and rebuilds faster than it would for a new runner, and says so under "How it was worked out".
+- Training plan: tune-up races (a 5K or 10K on the way to a half, a 10K and half before a marathon) with the time that would match your goal, and what a result you have already run points to for the race. One tap adds a tune-up to the plan.
+- Races can be marked A (main goal) or B (tune-up). A B race sits in the plan as a race day with the day before kept free.
+- Training plan: a race day plan with splits for your goal time (even, or with a faster second half), fuel reminders and a race week checklist.
+- Training plan: a warning when the pair of shoes you are using will pass its limit before the race.
+
 ## [0.7.2] - 2026-12-07
 
 ### Added

@@ -482,7 +482,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (stamped.changed) { s.settings = { ...s.settings, races: stamped.races }; q.saveSettings.run(JSON.stringify(s.settings), s.userId); }
       return send(res, 200, {
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
-        races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [] }) })),
+        races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stamped.races, shoes: s.settings.shoes || [] }) })),
         load: trainingLoad(activities, today),
         ready: (() => { const r = readiness(activities, store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), today); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
@@ -604,7 +604,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const race = stampRaces(s.settings.races || [], localToday(url)).races[n];
       if (!race) throw new HttpError(404, 'Race not found');
       const today = localToday(url);
-      const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units, timeOff: s.settings.timeOff || [] });
+      const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stampRaces(s.settings.races || [], today).races });
       return send(res, 200, calendarFeed(planEvents(s.userId, race, plan, today), `${today.replaceAll('-', '')}T000000Z`), { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="voyageur-training-plan.ics"' });
     }
     const subscribed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
