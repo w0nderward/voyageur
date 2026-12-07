@@ -25,7 +25,7 @@ export async function viewHistory(c) {
   const twoSources = d.days.some((x) => Object.keys(x.sources).length > 1);
   const odd = d.days.filter((x) => x.differs).length;
   c.fill(body,
-    h('div', { class: 'card' }, c.lineChart(series, { height: 120, ...c.axisOf(metric) })),
+    h('div', { class: 'card' }, c.lineChart(series, { height: 120, range: false, ...c.axisOf(metric) })),
     odd ? h('p', { class: 'card small' }, `⚠️ On ${odd} ${odd === 1 ? 'day' : 'days'} the sources are more than 20% apart (marked below). Check one against the Health app or your watch. A big gap usually means a phone and a watch were both counted.`) : null,
     h('div', { class: 'card' }, h('table', { class: 'list' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', { class: 'r' }, 'Used'), twoSources ? h('th', { class: 'r' }, 'Each source') : h('th', { class: 'r hide-sm' }, 'Source'))),
