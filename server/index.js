@@ -29,6 +29,9 @@ import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
+import { dailyScores } from './scores.js';
+import { createWellbeing, HABITS } from './wellbeing.js';
+import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { editPlan } from './plan-edit.js';
@@ -51,7 +54,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -295,6 +298,24 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
 
   const diary = createLog(db);
+  const wellbeing = createWellbeing({ db });
+
+  // Every run still to come in the plans for upcoming races, with the race itself.
+  const plannedDays = (s, today) => {
+    const { races } = stampRaces(s.settings.races || [], today);
+    const everything = q.allActivities.all(s.userId);
+    const out = [];
+    for (const race of races) {
+      if (!race || race.date < today) continue;
+      let plan = null;
+      try { plan = trainingPlan(race, everything, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: races }); } catch { plan = null; }
+      for (const d of (plan?.weeks || []).flatMap((w) => w.days)) {
+        if (d.type === 'rest' || d.skipped || d.date < today) continue;
+        out.push({ date: d.date, title: d.title, type: d.type, detail: d.detail || '', race: race.name });
+      }
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date));
+  };
   const places = createPlaces({ db, ...weatherOptions });
   const tracksOf = (userId) => q.exportTracks.all(userId).map((r) => ({ id: r.activity_id, points: JSON.parse(r.points) }));
   const maxHrOf = (s) => maxHeartRate(s.settings.maxHr, tracksOf(s.userId).map((t) => t.points));
@@ -335,6 +356,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           share: sharingOf(s.settings),
           notify: notifyOf(s.settings),
+          birthYear: Number.isInteger(s.settings.birthYear) ? s.settings.birthYear : null,
+          cycleTracking: s.settings.cycleTracking === true,
+          homeWeather: s.settings.homeWeather === true,
         },
         years: q.years.all(s.userId).map((r) => Number(r.y)),
       });
@@ -347,6 +371,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.units !== undefined) {
         if (!['km', 'mi'].includes(b.units)) throw new HttpError(400, 'units must be km or mi');
         next.units = b.units;
+      }
+      if (b.birthYear !== undefined) {
+        if (b.birthYear !== null && !(Number.isInteger(b.birthYear) && b.birthYear >= 1900 && b.birthYear <= new Date().getUTCFullYear() - 13)) throw new HttpError(400, 'Birth year must be a year between 1900 and 13 years ago');
+        if (b.birthYear === null) delete next.birthYear; else next.birthYear = b.birthYear;
+      }
+      if (b.homeWeather !== undefined) {
+        if (typeof b.homeWeather !== 'boolean') throw new HttpError(400, 'homeWeather must be true or false');
+        next.homeWeather = b.homeWeather;
+      }
+      if (b.cycleTracking !== undefined) {
+        if (typeof b.cycleTracking !== 'boolean') throw new HttpError(400, 'cycleTracking must be true or false');
+        next.cycleTracking = b.cycleTracking;
       }
       if (b.nickname !== undefined) {
         if (typeof b.nickname !== 'string' || b.nickname.length > 40) throw new HttpError(400, 'Nickname must be text up to 40 characters');
@@ -401,6 +437,51 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { ok: true });
     }
 
+    if (p === '/api/timeline' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const date = url.searchParams.get('date') || today;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(`${date}T00:00:00Z`))) throw new HttpError(400, 'Choose the date');
+      const prio = priorityOf(s.settings);
+      const all = q.allActivities.all(s.userId).filter((a) => a.local_date <= date);
+      const history = store.daily(s.userId, '0000-01-01', date, prio);
+      const day = history[date] || {};
+      const reflections = new Map(wellbeing.reflectionsOn(s.userId, date).map((r) => [r.activity_id, r]));
+      const acts = q.activitiesRange.all(s.userId, date, date).map((a) => ({ id: a.id, time: a.local_time, name: a.name, sport: a.sport, kind: a.kind, duration_s: a.duration_s, distance_m: a.distance_m, avg_hr: a.avg_hr, kcal: a.kcal, reflection: reflections.get(a.id) ? { feel: reflections.get(a.id).feel, note: reflections.get(a.id).note } : null }));
+      const planned = plannedDays(s, today).filter((d) => d.date === date);
+      return send(res, 200, {
+        date, today,
+        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
+        body: Object.fromEntries(['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn', 'steps', 'weight_kg', 'stress'].filter((k) => day[k]).map((k) => [k, day[k].value])),
+        activities: acts,
+        strength: diary.sessions(s.userId).filter((x) => x.date === date).map((x) => ({ id: x.id, sets: x.sets?.length ?? null })),
+        pressure: wellbeing.bpDay(s.userId, date),
+        journal: wellbeing.journalDay(s.userId, date),
+        planned,
+        timeOff: (s.settings.timeOff || []).find((x) => date >= x.from && date <= x.to) || null,
+      });
+    }
+
+    if (p === '/api/weather/now' && m === 'GET') {
+      const s = requireSession(req);
+      if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
+      return send(res, 200, { enabled: true, weather: await places.currentWeather(s.userId) });
+    }
+    if (p === '/api/strength/muscles' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const load = trainingLoad(q.allActivities.all(s.userId), today);
+      return send(res, 200, { muscles: muscleLoad(diary.sessions(s.userId), today), cardio: load, exercises: EXERCISES });
+    }
+    if (p === '/api/plates' && m === 'GET') {
+      requireSession(req);
+      const num = (k, d) => { const v = Number(url.searchParams.get(k) ?? d); return Number.isFinite(v) ? v : d; };
+      const plates = String(url.searchParams.get('plates') || '').split(',').map(Number).filter((n) => n > 0 && n <= 100).slice(0, 12);
+      return send(res, 200, plateCalc(num('target', 0), num('bar', 20), plates.length ? plates : undefined) || { ok: false, side: [], left: 0, total: 0 });
+    }
+
+    if (await wellbeing.route(req, res, url, { send, requireSession, mutating, todayOf: localToday, daily: (u, t) => store.daily(u, '0000-01-01', t, priorityFor(u)) })) return;
+
     if (p === '/api/dashboard' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
@@ -417,7 +498,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
       const ready = readiness(everything, history, today);
       const memories = onThisDay(everything, history, today);
-      return send(res, 200, { ...buildDashboard({ year, today: localToday(url), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
+      return send(res, 200, { ...buildDashboard({ year, today: localToday(url), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, scores: dailyScores({ activities: everything, daily: history, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }), onThisDay: memories, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -618,7 +699,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/calendar' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
-      return send(res, 200, { year, items: q.calendar.all(s.userId, `${year}-01-01`, `${year}-12-31`), timeOff: s.settings.timeOff || [] });
+      return send(res, 200, { year, items: q.calendar.all(s.userId, `${year}-01-01`, `${year}-12-31`), timeOff: s.settings.timeOff || [], planned: plannedDays(s, localToday(url)).filter((d) => d.date.startsWith(`${year}-`)) });
     }
 
     if (p === '/api/activities' && m === 'POST') {
@@ -887,6 +968,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const body = await readJson(req, 8 * 1024 * 1024);
       const norm = normalizeApplePayload(body);
       const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm);
+      if (norm.bp.length) counts.bp = wellbeing.addBpMany(s.userId, norm.bp);
       if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
       if (body.final === true) q.log.run(s.userId, 'apple', now(), 1, String(body.summary || 'Apple Health export imported').slice(0, 300));
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
@@ -929,6 +1011,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       q.tokenUsed.run(now(), row.id);
       const norm = normalizeApplePayload(await readJson(req, 8 * 1024 * 1024));
       const counts = store.ingest(row.user_id, 'apple', priorityFor(row.user_id), norm);
+      if (norm.bp.length) counts.bp = wellbeing.addBpMany(row.user_id, norm.bp);
       q.log.run(row.user_id, 'apple', now(), 1, `Shortcut: ${norm.activities.length} workouts, ${counts.daily} daily values`);
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }

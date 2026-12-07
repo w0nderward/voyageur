@@ -37,12 +37,12 @@ export function readiness(activities, daily, today) {
 }
 
 // Training "stress" is minutes, weighted up when the average heart rate shows a harder effort.
-const stress = (a, maxHr) => ((a.duration_s || 0) / 60) * (a.avg_hr && maxHr ? Math.max(0.5, Math.min(2, (a.avg_hr / maxHr / 0.7) ** 2)) : 1);
+export const sessionLoad = (a, maxHr) => ((a.duration_s || 0) / 60) * (a.avg_hr && maxHr ? Math.max(0.5, Math.min(2, (a.avg_hr / maxHr / 0.7) ** 2)) : 1);
 
 export function fitnessSeries(activities, today, maxHr, days = 180) {
   const t = dayNum(today);
   const load = new Map();
-  for (const a of activities) { const n = dayNum(a.local_date); load.set(n, (load.get(n) || 0) + stress(a, maxHr)); }
+  for (const a of activities) { const n = dayNum(a.local_date); load.set(n, (load.get(n) || 0) + sessionLoad(a, maxHr)); }
   if (!load.size) return [];
   let fitness = 0;
   let fatigue = 0;

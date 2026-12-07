@@ -61,7 +61,8 @@ export function segmentTime(points, seg) {
   return best;
 }
 
-export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://archive-api.open-meteo.com' }) {
+export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://archive-api.open-meteo.com', forecastBase = 'https://api.open-meteo.com' }) {
+  const nowCache = new Map();
   const q = {
     tracks: db.prepare(`SELECT a.id, a.sport, a.name, a.local_date, a.start_utc, a.duration_s, a.distance_m, t.points FROM activities a
       JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND a.hidden = 0 ORDER BY a.start_utc DESC`),
@@ -69,6 +70,7 @@ export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://arc
     one: db.prepare('SELECT id, sport, start_utc FROM activities WHERE id = ? AND user_id = ? AND hidden = 0'),
     track: db.prepare('SELECT points, weather FROM activity_tracks WHERE activity_id = ? AND user_id = ?'),
     saveWeather: db.prepare('UPDATE activity_tracks SET weather = ? WHERE activity_id = ?'),
+    lastGps: db.prepare('SELECT t.points FROM activities a JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND a.hidden = 0 AND a.start_utc >= ? AND t.gps = 1 ORDER BY a.start_utc DESC LIMIT 1'),
     segments: db.prepare('SELECT * FROM segments WHERE user_id = ? ORDER BY created_at DESC'),
     countSegments: db.prepare('SELECT count(*) AS n FROM segments WHERE user_id = ?'),
     addSegment: db.prepare('INSERT INTO segments (user_id, name, sport, data, created_at) VALUES (?,?,?,?,?) RETURNING id'),
@@ -116,6 +118,29 @@ export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://arc
 
     removeSegment(userId, id) {
       if (!q.delSegment.run(id, userId).changes) throw new HttpError(404, 'Segment not found');
+    },
+
+    // Conditions now, near where you last recorded a route. Only a position rounded to about 10 km is sent.
+    async currentWeather(userId, today = Date.now()) {
+      const hit = nowCache.get(userId);
+      if (hit && today - hit.at < 30 * 60_000) return hit.weather;
+      const row = q.lastGps.get(userId, Math.floor(today / 1000) - 90 * 86400);
+      const at = row && placed(JSON.parse(row.points))[0];
+      if (!at) return null;
+      const url = new URL('/v1/forecast', forecastBase);
+      url.search = new URLSearchParams({ latitude: at[1].toFixed(1), longitude: at[2].toFixed(1), current: 'temperature_2m,weather_code,is_day', timezone: 'auto' });
+      let data;
+      try {
+        const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(String(res.status));
+        data = await res.json();
+      } catch { return null; }
+      const cur = data?.current;
+      if (typeof cur?.temperature_2m !== 'number') return null;
+      const weather = { temp_c: cur.temperature_2m, code: typeof cur.weather_code === 'number' ? cur.weather_code : null, day: cur.is_day !== 0 };
+      nowCache.set(userId, { at: today, weather });
+      if (nowCache.size > 500) nowCache.delete(nowCache.keys().next().value);
+      return weather;
     },
 
     storedWeather: (userId, id) => { const w = q.track.get(id, userId)?.weather; return w ? JSON.parse(w) : null; },

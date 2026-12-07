@@ -1,4 +1,5 @@
 // Evening streak reminders, a private calendar feed, and a read-only feed for a home screen widget.
+import { dailyScores } from './scores.js';
 import { INDOOR_SQL } from './wrapped.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { HttpError } from './security.js';
@@ -221,7 +222,9 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
       if (!u) return null;
       const s = parse(u.settings);
       const { steps, weekly } = standing(u.id, s, today);
-      return { date: today, steps: steps?.today ?? null, stepGoal: steps?.goal ?? null, stepStreak: steps?.current ?? null, weekWorkouts: weekly.thisWeek, weeklyGoal: weekly.goal, weekStreak: weekly.current ?? null, ...weekDistance(u.id, s, today) };
+      // Only the figures, so a widget can show them. No dates or readings behind them.
+      const sc = dailyScores({ activities: q.activities.all(u.id), daily: store.daily(u.id, '0000-01-01', today, priorityOf(s)), today, maxHr: s.maxHr || null, settings: s });
+      return { date: today, steps: steps?.today ?? null, stepGoal: steps?.goal ?? null, stepStreak: steps?.current ?? null, weekWorkouts: weekly.thisWeek, weeklyGoal: weekly.goal, weekStreak: weekly.current ?? null, recovery: sc.recovery?.score ?? null, strain: sc.strain.value, sleepScore: sc.sleep?.score ?? null, energy: sc.energy?.value ?? null, ...weekDistance(u.id, s, today) };
     },
   };
 }
