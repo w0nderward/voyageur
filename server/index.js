@@ -19,6 +19,7 @@ import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeart
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities } from './search.js';
+import { monthReview, validMonth } from './month.js';
 import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
@@ -45,7 +46,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/month', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -429,6 +430,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
       return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, limit, offset) });
+    }
+
+    if (p === '/api/month' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const ym = url.searchParams.get('ym') || today.slice(0, 7);
+      if (!validMonth(ym, today)) throw new HttpError(400, 'Choose a month up to this one');
+      return send(res, 200, monthReview(q.allActivities.all(s.userId), ym, today));
     }
 
     if (p === '/api/search' && m === 'GET') {

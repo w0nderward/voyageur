@@ -15,7 +15,7 @@ const SESSION = { rest: '😴', easy: '🏃', long: '🛣️', tempo: '⏱️', 
 const STATUS = { done: ['ok', '✅ Done'], short: ['', '🟡 Short'], moved: ['ok', '↔️ Done on another day'], missed: ['err', '❌ Missed'], skipped: ['', '⏭️ Skipped'], today: ['', '📍 Today'] };
 const weekday = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
-const fields = ['name', 'date', 'distance_m', 'goal_s', 'level', 'days', 'run_days', 'long_day', 'start', 'built', 'kept', 'moves', 'edits', 'skips', 'marks'];
+const fields = ['name', 'date', 'distance_m', 'goal_s', 'level', 'days', 'run_days', 'long_day', 'start', 'built', 'kept', 'moves', 'notes', 'edits', 'skips', 'marks'];
 const plain = (r) => Object.fromEntries(fields.filter((k) => r[k] != null).map((k) => [k, r[k]]));
 let chosen = null;
 
@@ -95,7 +95,7 @@ export async function viewPlan(c) {
     const today = todayIso();
     const days = plan.weeks.flatMap((w) => w.days);
     const list = days.filter((d) => d.type !== 'rest');
-    const set = (patch) => edit(race, { moves: race.moves, skips: race.skips, edits: race.edits, marks: race.marks, ...patch });
+    const set = (patch) => edit(race, { moves: race.moves, skips: race.skips, edits: race.edits, marks: race.marks, notes: race.notes, ...patch });
     const raceDay = race.date;
     const earliest = race.start > today ? race.start : today;
     const latest = addDays(raceDay, -1);
@@ -123,6 +123,13 @@ export async function viewPlan(c) {
       set({ moves: { ...moves, [here.orig]: other } });
     };
 
+    // A short note on one workout, kept with the plan. It shows on the plan and in the calendar.
+    const noteEditor = (d) => {
+      const box = h('input', { type: 'text', maxlength: 160, value: d.note || '', placeholder: 'Add a note, e.g. “hilly route”', 'aria-label': `Note for ${d.title}` });
+      const save = () => { const notes = { ...(race.notes || {}) }; const v = box.value.trim(); if (v) notes[d.orig] = v; else delete notes[d.orig]; set({ notes }); };
+      return h('div', { class: 'row', style: 'margin-top:.5rem' }, box, h('button', { type: 'button', onclick: save }, 'Save note'));
+    };
+
     const sessionRow = (d) => {
       const [cls, label] = STATUS[d.status] || [];
       const open = d.type !== 'rest' && d.type !== 'race' && !d.kept;
@@ -134,6 +141,7 @@ export async function viewPlan(c) {
           h('div', { class: 'tiny muted' }, `${weekday(d.date)}${d.date === today ? ' · Today' : ''}${d.moved ? ` · moved from ${weekday(d.orig)}` : ''}`),
           h('strong', {}, d.title), d.edited ? h('span', { class: 'tiny muted' }, ` (planned ${c.fmtDist(d.generated_m, 1)})`) : null,
           h('div', { class: 'small muted' }, d.detail),
+          d.note ? h('div', { class: 'small note' }, `📝 ${d.note}`) : null,
           d.warn ? h('div', { class: 'small warn' }, `⚠️ ${d.warn}`) : null,
           d.outside ? h('div', { class: 'small warn' }, '⚠️ Quite different from the plan. Build up gradually.') : null,
           d.done_m && d.status !== 'skipped' ? h('div', { class: 'small' }, `🏃 Ran ${c.fmtDist(d.done_m, 1)}`) : null,
@@ -144,7 +152,8 @@ export async function viewPlan(c) {
               d.date >= today && !d.skipped ? [h('button', { type: 'button', 'aria-label': 'Shorter', onclick: () => change(d, -1) }, `− 1 ${c.mi() ? 'mi' : 'km'}`), h('span', { class: 'small' }, planned), h('button', { type: 'button', 'aria-label': 'Longer', onclick: () => change(d, 1) }, `+ 1 ${c.mi() ? 'mi' : 'km'}`)] : null,
               h('button', { type: 'button', onclick: () => toggle('skips', d.orig, !d.skipped) }, d.skipped ? 'Include again' : 'Skip'),
               d.status !== 'done' || d.marked ? h('button', { type: 'button', onclick: () => toggle('marks', d.orig, !d.marked) }, d.marked ? 'Undo done' : 'Mark done') : null,
-              touched ? h('button', { type: 'button', class: 'quiet', onclick: () => reset(d) }, 'Reset') : null)) : null));
+              touched ? h('button', { type: 'button', class: 'quiet', onclick: () => reset(d) }, 'Reset') : null),
+            noteEditor(d)) : null));
     };
     const weekList = (w) => h('ul', { class: 'plan-week' }, w.days.map(sessionRow));
     const total = (w) => `${c.fmtDist(w.volume_m, 0)} planned${w.done_m ? ` · ${c.fmtDist(w.done_m, 0)} run` : ''}`;
@@ -167,6 +176,7 @@ export async function viewPlan(c) {
     const workout = h('div', { class: 'card stack' }, h('h2', {}, todays.length ? 'Today’s workout' : ahead ? 'Next workout' : 'No more workouts'),
       (todays.length ? todays : ahead ? [ahead] : []).map((d) => h('div', { class: 'stack' },
         h('div', {}, h('span', { 'aria-hidden': 'true' }, `${SESSION[d.type]} `), h('strong', {}, d.title), d.date !== today ? h('span', { class: 'muted' }, ` · ${weekday(d.date)}`) : null),
+        d.note ? h('p', { class: 'small note' }, `📝 ${d.note}`) : null,
         d.steps?.length > 1 ? h('ol', { class: 'steps' }, d.steps.map((s) => h('li', {}, h('strong', {}, s.label), ' ', s.text))) : h('p', { class: 'small' }, d.detail),
         STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null,
         d.date === today && ready?.level === 'low' && ['tempo', 'intervals', 'long'].includes(d.type) && !d.status.match(/^(done|moved|short)$/) ? h('p', { class: 'small warn' }, `⚠️ Readiness is low today (${ready.score} out of 100). A hard session can wait: consider an easy run, or move it to tomorrow.`) : null)));
