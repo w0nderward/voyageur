@@ -13,6 +13,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - A Save plan button in Plan setup.
 
 ### Changed
+- Small touch details: buttons and tabs answer a press, colors ease between states, and dialogs fade in. All of it is off for people who ask for reduced motion.
 - The Friends tab is gone from the main menu. Friends' workouts are in Activities, with Manage friends and
   Challenges links there.
 - Overview, Activities, Progress and Records share one layout, with your week, goals and plan at the sides.
