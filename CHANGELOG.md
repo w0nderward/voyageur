@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.11] - 2026-12-07
+
+### Added
+- **Tap the Body age tile to see how it is worked out.** A popup lists each reading (resting heart rate, VO2 max, sleep, activity, steps and weight), how many years each adds or takes off, a goal and a tip for each, the best body age you can reach with the readings counted today, and which readings are not counted yet and what they need.
+
 ## [0.8.10] - 2026-12-07
 
 ### Added

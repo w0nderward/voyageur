@@ -96,27 +96,32 @@ export function biologicalAge({ birthYear, birthday, sex, heightCm, daily, activ
   const t = dayNum(today);
   const days = (m, n = 30) => Array.from({ length: n }, (_, i) => daily[iso(t - i)]?.[m]?.value).filter((v) => v != null);
   const parts = [];
-  const add = (key, years, value) => parts.push({ key, years: r1(years), value });
+  // Each factor also carries the most it can ever earn (`best`) and the reading that earns it (`target`, where one number says it).
+  const add = (key, years, value, best, target = null) => parts.push({ key, years: r1(years), value, best, target });
+  const rhrBase = sex === 'female' ? 65 : 62;
+  const vo2Ref = sex === 'female' ? 42 - 0.35 * (age - 20) : 50 - 0.4 * (age - 20);
   const rhr = days('resting_hr');
-  if (rhr.length >= 7) add('resting_hr', clip((mean(rhr) - (sex === 'female' ? 65 : 62)) * 0.25, -4, 4), mean(rhr));
+  if (rhr.length >= 7) add('resting_hr', clip((mean(rhr) - rhrBase) * 0.25, -4, 4), mean(rhr), -4, rhrBase - 16);
   const vo2 = latest(daily, 'vo2max', today, 90);
-  if (vo2 != null) add('vo2max', clip(((sex === 'female' ? 42 - 0.35 * (age - 20) : 50 - 0.4 * (age - 20)) - vo2) * 0.5, -5, 5), vo2);
+  if (vo2 != null) add('vo2max', clip((vo2Ref - vo2) * 0.5, -5, 5), vo2, -5, r1(vo2Ref + 10));
   const sleep = days('sleep_s');
-  if (sleep.length >= 7) { const h = mean(sleep) / 3600; add('sleep', h < 6 ? 2 : h < 7 ? 1 : h <= 9 ? -0.5 : 0.5, h); }
+  if (sleep.length >= 7) { const h = mean(sleep) / 3600; add('sleep', h < 6 ? 2 : h < 7 ? 1 : h <= 9 ? -0.5 : 0.5, h, -0.5); }
   const from = iso(t - 27);
   const mins = activities.filter((a) => a.local_date >= from && a.local_date <= today).reduce((s, a) => s + (a.duration_s || 0), 0) / 60 / 4;
-  if (activities.length) add('activity', mins >= 150 ? -1.5 : mins >= 90 ? -0.5 : mins < 30 ? 1.5 : 0, mins);
+  if (activities.length) add('activity', mins >= 150 ? -1.5 : mins >= 90 ? -0.5 : mins < 30 ? 1.5 : 0, mins, -1.5, 150);
   const steps = days('steps');
-  if (steps.length >= 7) { const s = mean(steps); add('steps', s >= 10000 ? -1 : s >= 7000 ? -0.5 : s < 4000 ? 1 : 0, s); }
+  if (steps.length >= 7) { const s = mean(steps); add('steps', s >= 10000 ? -1 : s >= 7000 ? -0.5 : s < 4000 ? 1 : 0, s, -1, 10000); }
   // Weight counts only when a height is saved. BMI is a blunt tool (muscle weighs more), so its pull is small.
   const kg = latest(daily, 'weight_kg', today, 90);
   if (kg != null && Number.isFinite(heightCm) && heightCm >= 100 && heightCm <= 250) {
     const bmi = kg / (heightCm / 100) ** 2;
-    add('bmi', bmi < 18.5 ? 1 : bmi < 25 ? -0.5 : bmi < 27 ? 0 : bmi < 30 ? 1 : 2, bmi);
+    add('bmi', bmi < 18.5 ? 1 : bmi < 25 ? -0.5 : bmi < 27 ? 0 : bmi < 30 ? 1 : 2, bmi, -0.5);
   }
   if (parts.length < 2) return null;
   const delta = r1(clip(parts.reduce((s, p) => s + p.years, 0), -10, 10));
-  return { age, bioAge: r1(age + delta), delta, parts };
+  const bestDelta = r1(clip(parts.reduce((s, p) => s + p.best, 0), -10, 10));
+  const missing = ['resting_hr', 'vo2max', 'sleep', 'activity', 'steps', 'bmi'].filter((k) => !parts.some((p) => p.key === k));
+  return { age, bioAge: r1(age + delta), delta, parts, best: r1(age + bestDelta), bestDelta, missing };
 }
 
 // Everything the home screen shows, in one place.

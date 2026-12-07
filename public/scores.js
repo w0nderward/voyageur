@@ -51,7 +51,17 @@ export function scoresCard(c, sc) {
   const tiles = [];
   if (sc.energy) tiles.push(tile('Energy Bank', `${sc.energy.value}`, sc.energy.level === 'high' ? 'Plenty left' : sc.energy.level === 'medium' ? 'Some left' : 'Running low', sc.energy.value / 100, sc.energy.level));
   if (sc.stress) tiles.push(tile('Stress', sc.stress.label, sc.stress.derived ? `${sc.stress.value} of 100, estimated` : `${sc.stress.value} of 100`, sc.stress.value / 100, sc.stress.value >= 51 ? 'low' : ''));
-  if (sc.bioAge) tiles.push(tile('Body age', `${sc.bioAge.bioAge}`, sc.bioAge.delta === 0 ? `Same as your ${sc.bioAge.age}` : `${Math.abs(sc.bioAge.delta)} yr ${sc.bioAge.delta < 0 ? 'younger' : 'older'} than ${sc.bioAge.age}`, null));
+  if (sc.bioAge) {
+    const bt = tile('Body age', `${sc.bioAge.bioAge}`, sc.bioAge.delta === 0 ? `Same as your ${sc.bioAge.age}` : `${Math.abs(sc.bioAge.delta)} yr ${sc.bioAge.delta < 0 ? 'younger' : 'older'} than ${sc.bioAge.age}`, null);
+    bt.classList.add('tappable');
+    bt.setAttribute('role', 'button');
+    bt.setAttribute('tabindex', '0');
+    bt.setAttribute('aria-label', 'Body age: how it is worked out and how to improve it');
+    const open = () => bodyAgeDialog(h, sc.bioAge);
+    bt.addEventListener('click', open);
+    bt.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+    tiles.push(bt);
+  }
   const sky = h('span', { class: 'small muted sky-line' });
   const card = h('section', { class: 'card scores' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, 'Today'), sky), h('a', { class: 'small', href: '/timeline', onclick: nav }, 'Day view →')),
@@ -62,4 +72,42 @@ export function scoresCard(c, sc) {
     h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
   weatherChip(c, card, sky);
   return card;
+}
+
+// What each body age factor is, how to read the number and how to move it. `target` is the reading that earns the most.
+const AGE_FACTORS = {
+  resting_hr: { label: 'Resting heart rate', show: (v) => `${Math.round(v)} bpm`, goal: (t) => `${t} bpm or lower`, tip: 'Steady easy aerobic running, good sleep and less late alcohol bring it down over weeks.', need: 'Needs 7 days of resting heart rate.' },
+  vo2max: { label: 'VO2 max', show: (v) => `${Math.round(v * 10) / 10}`, goal: (t) => `${t} or higher`, tip: 'One interval or tempo session a week on top of an easy base raises it slowly.', need: 'Needs a VO2 max reading from your watch in the last 90 days.' },
+  sleep: { label: 'Sleep', show: (v) => `${Math.round(v * 10) / 10} h a night`, goal: () => '7 to 9 hours', tip: 'A steady bedtime and wake time matter more than one long night.', need: 'Needs 7 days of sleep.' },
+  activity: { label: 'Activity', show: (v) => `${Math.round(v)} min a week`, goal: () => '150 minutes or more', tip: 'Your last 4 weeks of workouts, averaged. Add a short easy session to reach it.', need: 'Needs a recorded workout.' },
+  steps: { label: 'Steps', show: (v) => `${Math.round(v).toLocaleString()} a day`, goal: () => '10,000 or more', tip: 'Daily walks count, including on rest days.', need: 'Needs 7 days of steps.' },
+  bmi: { label: 'Weight (BMI)', show: (v) => `BMI ${Math.round(v * 10) / 10}`, goal: () => 'BMI 18.5 to 25', tip: 'A blunt measure, since muscle weighs more than fat, so it pulls only a little.', need: 'Needs your height (Profile) and a weight reading in the last 90 days.' },
+};
+
+function bodyAgeDialog(h, b) {
+  const yrs = (y) => (y === 0 ? 'no change' : `${Math.abs(y)} yr ${y < 0 ? 'younger' : 'older'}`);
+  const rows = b.parts.map((p) => {
+    const f = AGE_FACTORS[p.key];
+    const room = Math.round((p.years - p.best) * 10) / 10;
+    return h('tr', {},
+      h('td', {}, h('div', {}, f.label), h('div', { class: 'tiny muted' }, f.show(p.value))),
+      h('td', { class: `nowrap ${p.years < 0 ? 'ok-text' : p.years > 0 ? 'bad-text' : ''}` }, yrs(p.years)),
+      h('td', {}, room > 0 ? h('div', {}, `${room} yr to gain`, h('div', { class: 'tiny muted' }, `Goal: ${f.goal(p.target)}. ${f.tip}`)) : h('span', { class: 'ok-text' }, 'At the best level')));
+  });
+  const missing = (b.missing || []).filter((k) => AGE_FACTORS[k]);
+  const popup = h('dialog', { class: 'modal wide', 'aria-labelledby': 'body-age-title', onclick: (e) => { if (e.target === popup) popup.close(); }, onclose: () => popup.remove() },
+    h('div', { class: 'stack' },
+      h('div', { class: 'modal-head' }, h('h2', { id: 'body-age-title' }, `Body age ${b.bioAge}`), h('button', { type: 'button', class: 'quiet', 'aria-label': 'Close', onclick: () => popup.close() }, '✕')),
+      h('p', {}, `Your real age is ${b.age}. Each reading below moves your body age younger or older, and the total (at most 10 years either way) is added to your age.`),
+      h('div', { class: 'table-wrap' }, h('table', { class: 'list' },
+        h('thead', {}, h('tr', {}, h('th', {}, 'Reading'), h('th', {}, 'Effect'), h('th', {}, 'How to improve'))),
+        h('tbody', {}, rows))),
+      h('div', { class: 'card inset' },
+        h('div', { class: 'tiny muted' }, 'Best you can reach with what is counted today'),
+        h('div', { class: 'score-value' }, `${b.best}`),
+        h('div', { class: 'tiny muted' }, b.best >= b.bioAge ? 'You are already at the best level.' : `${Math.round((b.bioAge - b.best) * 10) / 10} yr below where you are now, if every reading above reached its goal.`)),
+      missing.length ? h('div', {}, h('div', { class: 'small muted' }, 'Not counted yet'), h('ul', { class: 'small' }, missing.map((k) => h('li', {}, `${AGE_FACTORS[k].label}: ${AGE_FACTORS[k].need}`)))) : null,
+      h('p', { class: 'tiny muted' }, 'A rough guide from rules of thumb, not a medical measure.')));
+  document.body.append(popup);
+  popup.showModal();
 }
