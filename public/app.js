@@ -884,10 +884,15 @@ function signInCard(p) {
   return h('div', { class: 'card stack' }, parts, msg);
 }
 
+const PROFILE_TABS = [['account', 'Account'], ['preferences', 'Preferences'], ['goals', 'Goals'], ['connections', 'Connections'], ['data', 'Data']];
+const profileTab = () => { const t = new URLSearchParams(location.search).get('tab'); return PROFILE_TABS.some(([k]) => k === t) ? t : 'account'; };
+
 async function viewProfile() {
   const msg = h('div');
-  const wrap = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
-  shell(h('div', {}, h('h1', {}, 'Profile'), msg, wrap));
+  const wrap = h('div', { class: 'stack page-stack settings' }, h('p', { class: 'muted' }, 'Loading…'));
+  shell(h('div', {}, h('h1', {}, 'Profile'),
+    h('nav', { class: 'subtabs', 'aria-label': 'Profile sections' }, PROFILE_TABS.map(([k, label]) => h('a', { href: `/profile?tab=${k}`, 'aria-current': k === profileTab() ? 'page' : null, onclick: nav }, label))),
+    msg, wrap));
   let p;
   let src;
   try { [p, src] = await Promise.all([api('/api/profile'), api('/api/sources')]); } catch (e) { return showError(wrap, e); }
@@ -935,7 +940,12 @@ async function viewProfile() {
     'mfa.enabled': 'Turned on two-step sign-in', 'mfa.disabled': 'Turned off two-step sign-in', 'files.deleted': 'Deleted imported files', 'identity.linked': 'Linked Authentik', 'identity.unlinked': 'Unlinked Authentik', 'account.created': 'Account created',
   }[a] || a.replace(/^admin\./, 'Admin: ').replace(/_/g, ' '));
 
-  fill(wrap,
+  const tab = profileTab();
+  const signOut = h('div', { class: 'row' }, h('button', { onclick: async () => {
+      try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }
+    } }, 'Sign out'));
+  const sections = {
+    account: () => [
     h('div', { class: 'card profile-head' },
       pic(u.id, initials, 'avatar big'),
       h('div', {},
@@ -953,14 +963,11 @@ async function viewProfile() {
       h('span', { class: 'spacer' }),
       p.identityProvider && p.signIn.linked.length ? h('a', { class: 'btn', href: `${p.identityProvider}/if/user/#/settings`, target: '_blank', rel: 'noopener' }, 'Authentik settings ↗') : null),
     p.identityProvider && p.signIn.linked.length ? h('p', { class: 'muted small' }, 'Your name, email and two-factor settings are managed in Authentik. They update here the next time you sign in with it.') : null,
-
-    signInCard(p),
-    goalSettings(activityContext()),
-    phoneCard(activityContext()),
-
-    friendsCard({ h, api, fill, showError, flash }),
-
-    h('div', { class: 'grid cols-2' },
+      signInCard(p),
+      friendsCard({ h, api, fill, showError, flash }),
+      h('div', { class: 'row' }, signOut),
+    ],
+    preferences: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Preferences'),
         h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'),
           h('div', { class: 'row' }, nick, h('button', { onclick: () => save({ nickname: nick.value }) }, 'Save'))),
@@ -969,16 +976,19 @@ async function viewProfile() {
           radio('units', 'mi', st.units === 'mi', 'Miles, feet, lb', () => save({ units: 'mi' }))),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
         h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
+      h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
+        h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
+        radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
+        radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
       h('div', { class: 'card stack' }, h('h2', {}, 'App icon'),
         h('div', { class: 'icon-picks' }, APP_ICONS.map((i) => h('label', { class: 'icon-pick' },
           h('input', { type: 'radio', name: 'app-icon', value: i.id, checked: currentIcon() === i.id, onchange: () => { chooseIcon(i.id); flash(msg, 'Icon changed.'); } }),
           h('img', { src: `/icons/${i.id}.svg`, alt: '' }), h('span', {}, i.name)))),
         h('p', { class: 'muted small' }, 'Applies to this device. To change the icon on your home screen, remove the app and add it again.')),
-      h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
-        h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
-        radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
-        radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
       emailCard({ h }, st.notify, save),
+    ],
+    goals: () => [goalSettings(activityContext())],
+    connections: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Connections'),
         h('div', { class: 'row' }, h('span', { class: 'badge garmin' }, 'Garmin'), h('span', { class: 'small' },
           g.connected ? `${g.status === 'ok' ? 'Connected' : g.status === 'auth_error' ? 'Key rejected' : g.status} · last sync ${fmtWhen(g.last_sync_at)}` : 'Not connected')),
@@ -986,9 +996,19 @@ async function viewProfile() {
           src.activityRecords.apple || src.dailyRecords.apple ? `${src.activityRecords.apple || 0} workouts, ${src.dailyRecords.apple?.n || 0} daily values (latest ${src.dailyRecords.apple?.latest || '—'})` : 'No data yet')),
         h('p', { class: 'small muted' }, `${src.merged} sessions recorded by both are counted once.`),
         h('a', { class: 'btn', href: '/sync', onclick: nav }, 'Manage sync & Shortcut tokens')),
+      phoneCard(activityContext()),
+    ],
+    data: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Your data'),
         h('p', { class: 'small' }, 'Download everything stored about you as a JSON file.'),
-        h('a', { class: 'btn', href: '/api/export', download: 'voyageur-export.json' }, 'Export my data'),
+        h('a', { class: 'btn', href: '/api/export', download: 'voyageur-export.json' }, 'Export my data')),
+      sessionsCard,
+    h('div', { class: 'card stack' }, h('h2', {}, 'Recent account activity'),
+      p.activity.length ? h('table', { class: 'list' }, h('tbody', {}, p.activity.map((a) => h('tr', {},
+        h('td', {}, h('div', {}, actionLabel(a.action), a.byAdmin ? h('span', { class: 'muted small' }, ` · by admin ${a.byAdmin}`) : null),
+          a.detail ? h('div', { class: 'muted small' }, a.detail) : null),
+        h('td', { class: 'r muted small' }, fmtWhen(a.at), a.ip ? h('div', {}, a.ip) : null))))) : h('p', { class: 'muted' }, 'Nothing yet.')),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Delete account'),
         h('details', {}, h('summary', { class: 'small muted' }, 'Delete my account'),
           h('div', { class: 'stack', style: 'margin-top:.75rem' },
             h('p', { class: 'small' }, 'Removes your account, all synced data, your Garmin key, your tokens and your sessions from this server. It cannot be undone. Your Authentik account is not affected.'),
@@ -996,19 +1016,10 @@ async function viewProfile() {
             h('button', { class: 'danger', onclick: async () => {
               if (confirmBox.value !== 'DELETE') { showError(msg, new Error('Type DELETE in the box to confirm.')); return; }
               try { await api('/api/account', { method: 'DELETE', body: { confirm: 'DELETE' } }); location.href = '/'; } catch (e) { showError(msg, e); }
-            } }, 'Delete account and data'))))),
-
-    h('details', { class: 'card advanced stack' }, h('summary', {}, h('strong', {}, 'Advanced'), h('span', { class: 'muted small' }, ' · signed-in devices and recent account activity')), sessionsCard,
-    h('div', { class: 'card stack' }, h('h2', {}, 'Recent account activity'),
-      p.activity.length ? h('table', { class: 'list' }, h('tbody', {}, p.activity.map((a) => h('tr', {},
-        h('td', {}, h('div', {}, actionLabel(a.action), a.byAdmin ? h('span', { class: 'muted small' }, ` · by admin ${a.byAdmin}`) : null),
-          a.detail ? h('div', { class: 'muted small' }, a.detail) : null),
-        h('td', { class: 'r muted small' }, fmtWhen(a.at), a.ip ? h('div', {}, a.ip) : null))))) : h('p', { class: 'muted' }, 'Nothing yet.'))),
-
-    h('div', { class: 'row' }, h('button', { onclick: async () => {
-      try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }
-    } }, 'Sign out')),
-  );
+            } }, 'Delete account and data')))),
+    ],
+  };
+  fill(wrap, ...sections[tab]());
 }
 
 function flash(where, text) {

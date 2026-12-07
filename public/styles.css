@@ -677,10 +677,10 @@ nav.subtabs a[aria-current="page"] { background: var(--surface); box-shadow: 0 1
 
 @media (max-width: 640px) {
   header.top { background: var(--bg); }
-  nav.tabs { left: 12px; right: 12px; bottom: calc(8px + env(safe-area-inset-bottom)); padding: 6px; border: 1px solid var(--line); border-radius: 32px; background: var(--bar); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 8px 30px rgb(0 0 0 / 16%); }
-  nav.tabs a { border-radius: 26px; min-height: 46px; justify-content: center; font-weight: 600; }
-  nav.tabs a[aria-current="page"] { color: var(--accent); }
-  main.page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) !important; }
+  nav.tabs { left: 0; right: 0; bottom: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+  nav.tabs a { border-radius: 12px; min-height: 46px; justify-content: center; font-weight: 600; }
+  nav.tabs a[aria-current="page"] { color: var(--accent); background: var(--accent-soft); }
+  main.page { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)) !important; }
   .toast { bottom: calc(5.75rem + env(safe-area-inset-bottom)); }
   h1 { font-size: 2rem; }
   .card { padding: 1rem; }
@@ -803,3 +803,13 @@ dialog.modal::backdrop { transition: opacity 200ms ease; }
 .icon-pick img { width: 64px; height: 64px; border-radius: 15px; outline: 3px solid transparent; outline-offset: 3px; transition: outline-color .15s; }
 .icon-pick input:checked + img { outline-color: var(--accent, #0a6e55); }
 .icon-pick input:focus-visible + img { outline-color: var(--text); }
+
+/* Profile: one calm column per section */
+.page-stack.settings { max-width: 44rem; margin-inline: auto; }
+.page-stack.settings.cards { display: block; }
+.settings .card > h2 { margin: 0; }
+.settings .icon-picks { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 26rem; }
+.settings .row > input[type="text"] { flex: 1 1 10rem; min-width: 0; }
+.settings .profile-head { align-items: flex-start; }
+@media (max-width: 560px) { .settings .icon-picks { gap: .5rem; } .settings .icon-pick img { width: 52px; height: 52px; border-radius: 12px; } }
+main.page nav.subtabs[aria-label="Profile sections"] { margin-inline: auto; } 
