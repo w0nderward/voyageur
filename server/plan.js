@@ -2,6 +2,7 @@
 // A guide only: it raises volume gently, eases every fourth week and tapers before the race.
 import { dayNum, iso } from './streaks.js';
 import { countsForRecords } from './wrapped.js';
+import { shoeMileage } from './shoes.js';
 
 const monday = (n) => n - ((n + 3) % 7);
 const SHAPES = [
@@ -45,12 +46,24 @@ export function assess(race, activities, today) {
     return !best || s < best.predicted_s ? { predicted_s: Math.round(s), date: a.local_date, distance_m: a.distance_m, time_s: a.duration_s } : best;
   }, null);
   const shape = SHAPES.find((s) => race.distance_m <= s.upTo);
-  const ratio = weekly_km / shape.base;
-  const perWeek = recent.length / 4;
-  const suggested = ratio >= 1.5 && perWeek >= 5 ? 'advanced2' : ratio >= 1.2 && perWeek >= 4 ? 'advanced1' : ratio < 0.45 || perWeek < 2 ? 'novice1' : ratio < 0.6 ? 'novice2' : ratio >= 1 && perWeek >= 4 ? 'intermediate2' : 'intermediate1';
+  // The same running over three spans, so a recent break after a strong year is not mistaken for a beginner.
+  const km = (list) => list.reduce((sum, a) => sum + a.distance_m / 1000, 0);
+  const yearRuns = runs.filter((a) => dayNum(a.local_date) > t - 364);
+  const weekly_12w = km(runs.filter((a) => dayNum(a.local_date) > t - 84)) / 12;
+  const weekly_year = km(yearRuns) / 52;
+  const weeks = Array.from({ length: 52 }, () => 0);
+  for (const a of yearRuns) weeks[Math.min(51, Math.floor((t - dayNum(a.local_date)) / 7))] += a.distance_m / 1000;
+  let peak_weekly_km = 0;
+  for (let i = 0; i + 4 <= 52; i++) peak_weekly_km = Math.max(peak_weekly_km, (weeks[i] + weeks[i + 1] + weeks[i + 2] + weeks[i + 3]) / 4);
+  const longest_year_km = Math.max(0, ...yearRuns.map((a) => a.distance_m / 1000));
+  const layoff = peak_weekly_km >= 15 && weekly_km < 0.4 * peak_weekly_km;
+  const ratio = (layoff ? Math.max(weekly_km, 0.6 * peak_weekly_km) : weekly_km) / shape.base;
+  const perWeek = layoff ? Math.max(recent.length / 4, 0.7 * (yearRuns.length / 52)) : recent.length / 4;
+  let suggested = ratio >= 1.5 && perWeek >= 5 ? 'advanced2' : ratio >= 1.2 && perWeek >= 4 ? 'advanced1' : ratio < 0.45 || perWeek < 2 ? 'novice1' : ratio < 0.6 ? 'novice2' : ratio >= 1 && perWeek >= 4 ? 'intermediate2' : 'intermediate1';
+  if (layoff && suggested.startsWith('advanced')) suggested = 'intermediate2';
   let goal = null;
   if (race.goal_s && from) goal = race.goal_s >= from.predicted_s ? 'within reach' : (from.predicted_s - race.goal_s) / from.predicted_s <= 0.05 ? 'a stretch' : 'very ambitious';
-  return { weekly_km, runs_per_week: perWeek, longest_km, based_on: from, older: !!from && !lately.length, suggested, goal };
+  return { weekly_km, weekly_12w, weekly_year, peak_weekly_km, longest_year_km, layoff, runs_per_week: perWeek, longest_km, based_on: from, older: !!from && !lately.length, suggested, goal };
 }
 
 // Training paces in seconds per kilometre, or null when there is nothing to base them on.
@@ -202,7 +215,7 @@ export function planSettings(race, today) {
   };
 }
 
-export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [] } = {}) {
+export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [], others = [], shoes = [] } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
   if (raceDay <= t || race.distance_m > 100_000) return null;
@@ -224,7 +237,11 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
   const building = Math.max(0, count - 1 - shape.taper.length);
   const longCap = shape.long * set.long;
   let volume = Math.max(found.weekly_km, shape.base * 0.6 * set.volume);
+  // After a break following a strong stretch, start gently from about half of that, and rebuild faster than usual.
+  if (found.layoff) volume = Math.max(volume, Math.min(found.peak_weekly_km * 0.5, shape.peak * set.volume * 0.6));
   let long = Math.max(found.longest_km, Math.min(longCap, volume * 0.35, shape.long * 0.5));
+  if (found.layoff) long = Math.max(long, Math.min(found.longest_year_km * 0.5, longCap, volume * 0.4));
+  const growNow = () => (found.layoff && volume < found.peak_weekly_km * 0.85 ? Math.min(1.14, set.grow + 0.04) : set.grow);
   const peak = Math.max(shape.peak * set.volume, volume);
   let topVolume = volume;
   let topLong = long;
@@ -244,7 +261,7 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
       v = topVolume * share;
       l = topLong * share;
     } else if (i % 4 === 3) { phase = 'easier'; v = volume * 0.8; l = long * 0.75; } else {
-      if (i > 0) { volume = Math.min(peak, volume * set.grow); long = Math.min(Math.max(longCap, long), long + shape.step * set.step); }
+      if (i > 0) { volume = Math.min(peak, volume * growNow()); long = Math.min(Math.max(longCap, long), long + shape.step * set.step); }
       v = volume;
       l = long;
       topVolume = Math.max(topVolume, v);
@@ -272,8 +289,16 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
     s.skipped = saved.skips.includes(s.orig);
     s.marked = saved.marks.includes(s.orig);
   }
+  // A B race inside the plan replaces that day's workout, with the day before kept free.
+  const bRaces = others.filter((o) => o.priority === 'B' && o.date > saved.start && dayNum(o.date) <= raceDay - 10);
+  for (const b of bRaces) {
+    const d = dayNum(b.date);
+    for (let i = sessions.length - 1; i >= 0; i--) if (!sessions[i].kept && (dayNum(sessions[i].date) === d || dayNum(sessions[i].date) === d - 1)) sessions.splice(i, 1);
+    sessions.push({ date: b.date, orig: b.date, type: 'race', distance_m: b.distance_m, b_race: true, race_name: b.name, note: saved.notes[b.date] || '' });
+  }
   for (const s of sessions) {
-    [s.title, s.detail, s.steps] = describe(s, p, level, w, race.name || 'race day');
+    [s.title, s.detail, s.steps] = describe(s, p, level, w, s.race_name || race.name || 'race day');
+    if (s.b_race) { s.title = `B race: ${s.race_name}`; s.detail = `A tune-up for ${race.name}. Run it as a strong, controlled effort, and let the result check your goal pace.`; s.steps = [{ label: 'Race', text: s.detail }]; }
     if (s.edited) s.outside = Math.abs(s.distance_m - s.generated_m) > s.generated_m * 0.25;
   }
   addStatus(sessions, activities, today, timeOff);
@@ -307,7 +332,87 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
     level, auto, run_days: slots, days: slots.length, long_day: longDay, start: iso(Math.max(startDay, first)), built: saved.built, assessment: found, paces: p, weeks, warnings,
     startsLater: Math.max(startDay, first) > t, short: topLong < shape.long * set.long * 0.85,
     catchUp: catchUp(weeks, today, raceDay, timeOff),
+    tuneUps: tuneUps(race, activities, saved, first, p, found, t, others),
+    racePlan: racePlan(race, p, found, units),
+    shoeWarning: shoeWarning(shoes, activities, sessions, today, raceDay),
   };
+}
+
+const TUNE_UPS = [
+  { from: 40000, list: [['10K', 10000, 8], ['Half marathon', 21097.5, 5]] },
+  { from: 20000, list: [['5K', 5000, 6], ['10K', 10000, 4]] },
+  { from: 9000, list: [['5K', 5000, 4]] },
+];
+
+// Shorter races worth running on the way, the time that would match the goal, and any result already in.
+function tuneUps(race, activities, saved, first, p, found, t, others) {
+  const set = TUNE_UPS.find((x) => race.distance_m >= x.from);
+  if (!set) return [];
+  const raceDay = dayNum(race.date);
+  const longDay = Number.isInteger(race.long_day) ? race.long_day : 6;
+  const goal = race.goal_s || found.based_on?.predicted_s || null;
+  return set.list.map(([label, m, weeksBefore]) => {
+    const week = monday(raceDay) - 7 * weeksBefore;
+    const day = week + longDay;
+    const date = iso(day);
+    if (day < dayNum(saved.start) || day <= t - 7) return null;
+    const result = activities.filter((a) => a.sport === 'run' && a.distance_m && Math.abs(dayNum(a.local_date) - day) <= 3 && Math.abs(a.distance_m - m) / m <= 0.08)
+      .sort((a, b) => b.distance_m - a.distance_m)[0];
+    const scaled = result ? result.duration_s * (m / result.distance_m) : null;
+    return {
+      label, date, distance_m: m, target_s: goal ? Math.round(convert(goal, race.distance_m, m)) : null,
+      planned: others.some((o) => o.priority === 'B' && Math.abs(dayNum(o.date) - day) <= 3),
+      result: result ? { date: result.local_date, time_s: Math.round(scaled), predicted_s: Math.round(convert(scaled, m, race.distance_m)) } : null,
+    };
+  }).filter(Boolean);
+}
+
+// Splits for the goal time, fuel and a checklist for race week.
+function racePlan(race, p, found, units) {
+  const total = race.goal_s || found.based_on?.predicted_s;
+  if (!total) return null;
+  const unit = units === 'km' ? 1000 : MILE;
+  const marks = [];
+  const perUnit = total / (race.distance_m / unit);
+  for (let k = 1; k <= Math.floor(race.distance_m / unit); k++) marks.push({ at: k, even_s: Math.round(perUnit * k), negative_s: Math.round(negativeAt(total, race.distance_m, k * unit)) });
+  const last = race.distance_m / unit;
+  if (last - Math.floor(last) > 0.05) marks.push({ at: Math.round(last * 100) / 100, even_s: Math.round(total), negative_s: Math.round(total) });
+  const minutes = total / 60;
+  const fuel = minutes <= 75 ? [] : Array.from({ length: Math.floor((minutes - 10) / 40) }, (_, i) => {
+    const mins = 40 * (i + 1);
+    return { minutes: mins, at: Math.round(((mins * 60) / perUnit) * 10) / 10 };
+  });
+  const long = race.distance_m >= 20000;
+  const checklist = [
+    'Pick your race-day outfit and shoes now, and wear them on a run before the day. Nothing new on race day.',
+    'Check the start time, where to park or which transport to take, and when the bag drop closes.',
+    'Cut back your running in the last days, with a short easy jog two days out and rest the day before.',
+    ...(long ? ['Eat a bit more carbohydrate than usual in the two days before, and keep to foods you know.'] : []),
+    'Plan to arrive early, with time for the toilet and a short warm-up jog.',
+    'Start at your goal pace or a touch slower, and save the effort for the second half.',
+  ];
+  return { goal_s: Math.round(total), unit: unit === 1000 ? 'km' : 'mi', pace_s: Math.round(perUnit), marks, fuel, checklist };
+}
+
+// Time at a distance when the second half is about 2% faster than the first.
+function negativeAt(total, distance, at) {
+  const first = total * 0.505; // the first half takes a little more than half the time
+  const half = distance / 2;
+  return at <= half ? first * (at / half) : first + (total - first) * ((at - half) / half);
+}
+
+// Whether the pair of shoes in use will pass its limit before the race, given what is planned.
+function shoeWarning(shoes, activities, sessions, today, raceDay) {
+  const mine = shoeMileage(shoes.filter((x) => x.sport === 'run' && x.limit_m && (!x.to || x.to >= today)), activities.filter((a) => a.local_date <= today));
+  const current = mine.sort((a, b) => b.from.localeCompare(a.from))[0];
+  if (!current) return null;
+  let m = current.used_m;
+  const ahead = sessions.filter((x) => x.type !== 'rest' && !x.skipped && x.date >= today && dayNum(x.date) <= raceDay).sort((a, b) => a.date.localeCompare(b.date));
+  for (const x of ahead) {
+    m += x.distance_m;
+    if (m > current.limit_m) return { name: current.name, limit_m: current.limit_m, used_m: current.used_m, date: x.date, before_race: dayNum(x.date) < raceDay - 7, text: x.date === iso(raceDay) ? 'on race day' : `around ${x.date}` };
+  }
+  return null;
 }
 
 // A name for each week: base, build, peak, cutback, taper or race week.

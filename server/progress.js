@@ -60,7 +60,7 @@ export function parseRaces(list) {
       if (run_days.length < 3 || run_days.length > 6) bad('Training days are 3 to 6 a week');
       if (!run_days.includes(long_day)) bad('The long run must be on a training day');
     }
-    const out = { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null, level, days: run_days ? run_days.length : r.days ?? null, run_days, long_day };
+    const out = { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null, priority: r.priority === 'B' ? 'B' : 'A', level, days: run_days ? run_days.length : r.days ?? null, run_days, long_day };
     if (r.start != null) {
       if (!validDate(String(r.start)) || dayNum(r.start) > dayNum(r.date) - 7) bad('Start the plan at least a week before the race');
       out.start = r.start;

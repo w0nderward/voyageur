@@ -130,3 +130,47 @@ test('weeks are labelled base, build, peak, cutback, taper and race week', () =>
   assert.equal(labels.at(-1), 'Race week');
   assert.equal(labels.filter((l) => l === 'Peak').length, 1);
 });
+
+test('a break after a strong stretch starts gently and rebuilds faster than a newcomer', () => {
+  const strong = Array.from({ length: 80 }, (_, i) => ({ sport: 'run', local_date: iso(dayNum(today) - 40 - i * 2), distance_m: 10000, duration_s: 3000, indoor: 0 }));
+  const race = { ...base, level: 'auto', start: today, built: today, run_days: [0, 2, 4, 6], long_day: 6 };
+  const back = trainingPlan(race, strong, today);
+  const none = trainingPlan(race, [], today);
+  const a = back.assessment;
+  assert.equal(a.layoff, true);
+  assert.equal(a.weekly_km, 0);
+  assert.ok(a.peak_weekly_km > 30 && a.weekly_year > 15);
+  assert.ok(back.weeks[0].volume_m > none.weeks[0].volume_m, 'starts higher than with no history');
+  assert.ok(back.weeks[0].volume_m < a.peak_weekly_km * 1000 * 0.7, 'but well below the best weeks');
+  assert.equal(trainingPlan(race, runs, today).assessment.layoff, false);
+});
+
+test('B races, tune-ups, race-day splits and shoe warnings', () => {
+  const race = { ...base, level: 'intermediate1', start: today, built: today, run_days: [0, 2, 4, 6], long_day: 6 };
+  const tenK = { name: 'Valentine 10K', date: '2027-02-14', distance_m: 10000, priority: 'B' };
+  const p = trainingPlan(race, runs, today, { others: [{ ...race, priority: 'A' }, tenK] });
+  const b = sessions(p).find((d) => d.b_race);
+  assert.equal(b.date, '2027-02-14');
+  assert.equal(b.title, 'B race: Valentine 10K');
+  assert.ok(!sessions(p).some((d) => d.date === '2027-02-13'), 'the day before is kept free');
+  // Tune-ups are offered for a half marathon, with the matching target time.
+  assert.deepEqual(p.tuneUps.map((x) => x.label), ['5K', '10K']);
+  assert.ok(p.tuneUps[1].planned, 'the 10K is already in the plan as a B race');
+  assert.ok(p.tuneUps[0].target_s > 1000 && p.tuneUps[0].target_s < 1800);
+  const tuned = trainingPlan(race, [...runs, { sport: 'run', local_date: p.tuneUps[0].date, distance_m: 5000, duration_s: 1500, indoor: 0 }], p.tuneUps[0].date);
+  assert.ok(tuned, 'plan still builds after a tune-up');
+  // Race day splits follow the goal time, in miles by default.
+  const rp = p.racePlan;
+  assert.equal(rp.unit, 'mi');
+  assert.equal(rp.marks.length, 14); // 13 miles and the last bit
+  assert.equal(rp.marks[12].even_s, Math.round(7200 / (21097 / 1609.344) * 13));
+  assert.ok(rp.marks[5].negative_s > rp.marks[5].even_s - 120 && rp.marks[12].negative_s <= 7200);
+  assert.equal(rp.fuel[0].minutes, 40);
+  // A pair of shoes near its limit is flagged before the race.
+  const shoes = [{ id: 'aaaa1111', name: 'Daily', sport: 'run', from: '2026-01-01', to: null, limit_m: 700_000 }];
+  const worn = Array.from({ length: 60 }, (_, i) => ({ sport: 'run', local_date: iso(dayNum(today) - 1 - i), distance_m: 10000, duration_s: 3000, indoor: 0 }));
+  const warn = trainingPlan(race, worn, today, { shoes }).shoeWarning;
+  assert.equal(warn.name, 'Daily');
+  assert.ok(warn.date > today);
+  assert.equal(trainingPlan(race, worn, today, { shoes: [{ ...shoes[0], limit_m: 5_000_000 }] }).shoeWarning, null);
+});
