@@ -58,7 +58,7 @@ export function scoresCard(c, sc) {
     h('div', { class: 'gauges' },
       h('div', {}, recovery, cap('Recovery', rec?.level), ), h('div', {}, strain, cap('Strain')), h('div', {}, sleep, cap('Sleep'))),
     tiles.length ? h('div', { class: 'score-tiles' }, tiles) : null,
-    h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps and activity.' : ' Add your birthday in Profile to see a body age.'),
+    h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps, activity and, with your height saved, weight.' : ' Add your birthday in Profile to see a body age.'),
     h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
   weatherChip(c, card, sky);
   return card;

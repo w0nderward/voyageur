@@ -90,7 +90,7 @@ export function ageOn(today, { birthday, birthYear } = {}) {
   return Number.isInteger(birthYear) && birthYear >= 1900 && birthYear <= year - 13 ? year - birthYear : null;
 }
 
-export function biologicalAge({ birthYear, birthday, daily, activities, today }) {
+export function biologicalAge({ birthYear, birthday, sex, heightCm, daily, activities, today }) {
   const age = ageOn(today, { birthday, birthYear });
   if (age == null) return null;
   const t = dayNum(today);
@@ -98,9 +98,9 @@ export function biologicalAge({ birthYear, birthday, daily, activities, today })
   const parts = [];
   const add = (key, years, value) => parts.push({ key, years: r1(years), value });
   const rhr = days('resting_hr');
-  if (rhr.length >= 7) add('resting_hr', clip((mean(rhr) - 62) * 0.25, -4, 4), mean(rhr));
+  if (rhr.length >= 7) add('resting_hr', clip((mean(rhr) - (sex === 'female' ? 65 : 62)) * 0.25, -4, 4), mean(rhr));
   const vo2 = latest(daily, 'vo2max', today, 90);
-  if (vo2 != null) add('vo2max', clip((50 - 0.4 * (age - 20) - vo2) * 0.5, -5, 5), vo2);
+  if (vo2 != null) add('vo2max', clip(((sex === 'female' ? 42 - 0.35 * (age - 20) : 50 - 0.4 * (age - 20)) - vo2) * 0.5, -5, 5), vo2);
   const sleep = days('sleep_s');
   if (sleep.length >= 7) { const h = mean(sleep) / 3600; add('sleep', h < 6 ? 2 : h < 7 ? 1 : h <= 9 ? -0.5 : 0.5, h); }
   const from = iso(t - 27);
@@ -108,6 +108,12 @@ export function biologicalAge({ birthYear, birthday, daily, activities, today })
   if (activities.length) add('activity', mins >= 150 ? -1.5 : mins >= 90 ? -0.5 : mins < 30 ? 1.5 : 0, mins);
   const steps = days('steps');
   if (steps.length >= 7) { const s = mean(steps); add('steps', s >= 10000 ? -1 : s >= 7000 ? -0.5 : s < 4000 ? 1 : 0, s); }
+  // Weight counts only when a height is saved. BMI is a blunt tool (muscle weighs more), so its pull is small.
+  const kg = latest(daily, 'weight_kg', today, 90);
+  if (kg != null && Number.isFinite(heightCm) && heightCm >= 100 && heightCm <= 250) {
+    const bmi = kg / (heightCm / 100) ** 2;
+    add('bmi', bmi < 18.5 ? 1 : bmi < 25 ? -0.5 : bmi < 27 ? 0 : bmi < 30 ? 1 : 2, bmi);
+  }
   if (parts.length < 2) return null;
   const delta = r1(clip(parts.reduce((s, p) => s + p.years, 0), -10, 10));
   return { age, bioAge: r1(age + delta), delta, parts };
@@ -125,6 +131,6 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {} }) 
     recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level } : { pending: true }) : null,
     strain: { ...strain, week: strainDays(activities, today, maxHr) },
     sleep, stress, energy,
-    bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, daily, activities, today }),
+    bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, sex: settings.sex, heightCm: settings.heightCm, daily, activities, today }),
   };
 }

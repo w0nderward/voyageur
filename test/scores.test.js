@@ -238,3 +238,18 @@ test('age is exact from a birthday and a year difference from just a year', () =
   assert.equal(ageOn('2026-12-07', {}), null);
 });
 
+
+test('body age allows for sex, and counts weight only with a height', () => {
+  const daily = {};
+  for (let i = 0; i < 30; i++) daily[iso(dayNum(TODAY) - i)] = { resting_hr: dv(65), sleep_s: dv(8 * 3600), steps: dv(8000), vo2max: dv(38) };
+  daily[iso(dayNum(TODAY) - 1)].weight_kg = dv(70);
+  const acts = [{ local_date: TODAY, duration_s: 3600 }];
+  const base = { birthday: '1990-01-01', daily, activities: acts, today: TODAY };
+  const plain = biologicalAge(base);
+  const female = biologicalAge({ ...base, sex: 'female' });
+  assert.ok(female.delta < plain.delta, 'the same readings look better against women\'s norms');
+  assert.equal(plain.parts.find((p) => p.key === 'bmi'), undefined);
+  const withHeight = biologicalAge({ ...base, heightCm: 178 }); // 70 kg at 178 cm is a BMI of 22
+  assert.equal(withHeight.parts.find((p) => p.key === 'bmi').years, -0.5);
+  assert.equal(biologicalAge({ ...base, heightCm: 150 }).parts.find((p) => p.key === 'bmi').years, 2);
+});

@@ -1062,6 +1062,11 @@ async function viewProfile() {
   const nick = h('input', { type: 'text', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
   const latest = new Date(); latest.setFullYear(latest.getFullYear() - 13);
   const birth = h('input', { type: 'date', min: '1900-01-01', max: latest.toISOString().slice(0, 10), value: st.birthday || '', 'aria-label': 'Birthday' });
+  const imperial = st.units !== 'km';
+  const sexSel = h('select', { 'aria-label': 'Sex' }, [['', 'Not set'], ['female', 'Female'], ['male', 'Male']].map(([v, t]) => h('option', { value: v, selected: (st.sex || '') === v }, t)));
+  const heightIn = h('input', { type: 'number', min: imperial ? 40 : 100, max: imperial ? 98 : 250, step: imperial ? 0.5 : 1, inputmode: 'decimal', 'aria-label': imperial ? 'Height in inches' : 'Height in centimetres',
+    value: st.heightCm ? (imperial ? Math.round(st.heightCm / 2.54 * 2) / 2 : Math.round(st.heightCm)) : '' });
+  const saveHeight = () => save({ heightCm: heightIn.value === '' ? null : Math.round(Number(heightIn.value) * (imperial ? 2.54 : 1) * 10) / 10 });
   const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
 
   const sessionsCard = h('div', { class: 'card stack' });
@@ -1130,6 +1135,10 @@ async function viewProfile() {
         h('label', { class: 'field' }, h('span', {}, 'Birthday (for body age; stays on your server)'),
           h('div', { class: 'row' }, birth, h('button', { onclick: () => save({ birthday: birth.value || null }) }, 'Save')),
           st.birthYear && !st.birthday ? h('span', { class: 'muted small' }, `Only your birth year (${st.birthYear}) is saved. Add your full birthday for an exact age.`) : null),
+        h('label', { class: 'field' }, h('span', {}, 'Sex (for body age; optional, stays on your server)'),
+          h('div', { class: 'row' }, sexSel, h('button', { onclick: () => save({ sex: sexSel.value || null }) }, 'Save'))),
+        h('label', { class: 'field' }, h('span', {}, `Height in ${imperial ? 'inches' : 'cm'} (for body age; optional)`),
+          h('div', { class: 'row' }, heightIn, h('button', { onclick: saveHeight }, 'Save'))),
         h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.homeWeather === true, onchange: (e) => save({ homeWeather: e.target.checked }) }), 'Show the weather on the Overview'),
         h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
