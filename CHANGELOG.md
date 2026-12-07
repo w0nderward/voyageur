@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-07
+
+### Changed
+- **Birthday instead of birth year.** Preferences now asks for your birthday, so body age uses your exact age instead of a year difference that can be almost a year out. It stays private on your server. If you had saved only a birth year, that still works and a note invites you to add the full date.
+
 ## [0.8.4] - 2026-12-07
 
 ### Fixed

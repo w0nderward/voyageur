@@ -1060,7 +1060,8 @@ async function viewProfile() {
   const initials = (u.name || u.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
 
   const nick = h('input', { type: 'text', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
-  const birth = h('input', { type: 'number', inputmode: 'numeric', min: 1900, max: new Date().getFullYear() - 13, step: 1, value: st.birthYear || '', placeholder: 'For example 1990', 'aria-label': 'Birth year' });
+  const latest = new Date(); latest.setFullYear(latest.getFullYear() - 13);
+  const birth = h('input', { type: 'date', min: '1900-01-01', max: latest.toISOString().slice(0, 10), value: st.birthday || '', 'aria-label': 'Birthday' });
   const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
 
   const sessionsCard = h('div', { class: 'card stack' });
@@ -1126,8 +1127,9 @@ async function viewProfile() {
         h('div', {}, h('div', { class: 'small muted' }, 'Units'),
           radio('units', 'mi', st.units !== 'km', 'Miles, feet, lb', () => save({ units: 'mi' })),
           radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' }))),
-        h('label', { class: 'field' }, h('span', {}, 'Birth year (for body age; stays on your server)'),
-          h('div', { class: 'row' }, birth, h('button', { onclick: () => save({ birthYear: birth.value ? Number(birth.value) : null }) }, 'Save'))),
+        h('label', { class: 'field' }, h('span', {}, 'Birthday (for body age; stays on your server)'),
+          h('div', { class: 'row' }, birth, h('button', { onclick: () => save({ birthday: birth.value || null }) }, 'Save')),
+          st.birthYear && !st.birthday ? h('span', { class: 'muted small' }, `Only your birth year (${st.birthYear}) is saved. Add your full birthday for an exact age.`) : null),
         h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.homeWeather === true, onchange: (e) => save({ homeWeather: e.target.checked }) }), 'Show the weather on the Overview'),
         h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),

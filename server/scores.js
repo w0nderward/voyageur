@@ -80,10 +80,19 @@ const latest = (daily, metric, today, within) => {
 };
 
 // A rough "body age" from habits and fitness markers. It moves by a few years at most either way.
-export function biologicalAge({ birthYear, daily, activities, today }) {
+// Whole years old on `today`: exact from a birthday (YYYY-MM-DD), or the year difference from just a birth year.
+export function ageOn(today, { birthday, birthYear } = {}) {
   const year = Number(today.slice(0, 4));
-  if (!Number.isInteger(birthYear) || birthYear < 1900 || birthYear > year - 13) return null;
-  const age = year - birthYear;
+  if (typeof birthday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(birthday)) {
+    const age = year - Number(birthday.slice(0, 4)) - (today.slice(5) < birthday.slice(5) ? 1 : 0);
+    return age >= 13 && age <= 120 ? age : null;
+  }
+  return Number.isInteger(birthYear) && birthYear >= 1900 && birthYear <= year - 13 ? year - birthYear : null;
+}
+
+export function biologicalAge({ birthYear, birthday, daily, activities, today }) {
+  const age = ageOn(today, { birthday, birthYear });
+  if (age == null) return null;
   const t = dayNum(today);
   const days = (m, n = 30) => Array.from({ length: n }, (_, i) => daily[iso(t - i)]?.[m]?.value).filter((v) => v != null);
   const parts = [];
@@ -116,6 +125,6 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {} }) 
     recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level } : { pending: true }) : null,
     strain: { ...strain, week: strainDays(activities, today, maxHr) },
     sleep, stress, energy,
-    bioAge: biologicalAge({ birthYear: settings.birthYear, daily, activities, today }),
+    bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, daily, activities, today }),
   };
 }

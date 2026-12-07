@@ -29,7 +29,7 @@ import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
-import { dailyScores } from './scores.js';
+import { dailyScores, ageOn } from './scores.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
 import { createOffsite } from './offsite.js';
@@ -388,6 +388,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           share: sharingOf(s.settings),
           notify: notifyOf(s.settings),
           birthYear: Number.isInteger(s.settings.birthYear) ? s.settings.birthYear : null,
+          birthday: /^\d{4}-\d{2}-\d{2}$/.test(s.settings.birthday || '') ? s.settings.birthday : null,
           cycleTracking: s.settings.cycleTracking === true,
           homeWeather: s.settings.homeWeather === true,
         },
@@ -403,8 +404,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (!['km', 'mi'].includes(b.units)) throw new HttpError(400, 'units must be km or mi');
         next.units = b.units;
       }
+      if (b.birthday !== undefined) {
+        if (b.birthday === null) { delete next.birthday; delete next.birthYear; } else {
+          const today = new Date().toISOString().slice(0, 10);
+          const ok = typeof b.birthday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.birthday) && iso(dayNum(b.birthday)) === b.birthday && ageOn(today, { birthday: b.birthday }) != null;
+          if (!ok) throw new HttpError(400, 'Enter a birthday at least 13 years ago');
+          next.birthday = b.birthday;
+          next.birthYear = Number(b.birthday.slice(0, 4));
+        }
+      }
       if (b.birthYear !== undefined) {
         if (b.birthYear !== null && !(Number.isInteger(b.birthYear) && b.birthYear >= 1900 && b.birthYear <= new Date().getUTCFullYear() - 13)) throw new HttpError(400, 'Birth year must be a year between 1900 and 13 years ago');
+        delete next.birthday;
         if (b.birthYear === null) delete next.birthYear; else next.birthYear = b.birthYear;
       }
       if (b.homeWeather !== undefined) {
