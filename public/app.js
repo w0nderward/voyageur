@@ -3,7 +3,9 @@ import { framed, tidy } from './axes.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
-import { viewFeed, ownCards } from './feed.js';
+import { friendCards, ownCards } from './feed.js';
+import { viewPlan, planGlance } from './plan.js';
+import { loginBackdrop } from './photos.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
@@ -202,6 +204,7 @@ function lineChart(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt =
 const ICONS = {
   home: 'M4 11l8-7 8 7M6 10v10h12V10',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
+  plan: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4M9 14l2 2 4-4',
   sync: 'M20 11a8 8 0 0 0-14-4M4 4v4h4M4 13a8 8 0 0 0 14 4M20 20v-4h-4',
   friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5',
   refresh: 'M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6',
@@ -209,12 +212,12 @@ const ICONS = {
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/friends', '/friends/people', '/sync'];
+const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/friends', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = state.route === '/challenges' || state.route === '/friends/people' ? '/friends' : state.route === '/progress' || state.route === '/records' ? '/' : ['/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/activities' : state.route;
+  const here = state.route === '/challenges' ? '/friends' : ['/progress', '/records', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -223,7 +226,7 @@ function shell(content) {
       REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       // On phones the tabs sit at the bottom, and Admin moves up beside the name to leave them room.
       state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-top') : null,
-      h('nav', { class: 'tabs' }, link('/', 'Dashboard', 'home', null, 'Home'), link('/activities', 'Activities', 'list'), link('/sync', 'Sync', 'sync'), link('/friends', 'Friends', 'friends'), link('/profile', 'Profile', 'profile'),
+      h('nav', { class: 'tabs' }, link('/', 'Dashboard', 'home', null, 'Home'), link('/plan', 'Plan', 'plan'), link('/sync', 'Sync', 'sync'), link('/friends', 'Friends', 'friends'), link('/profile', 'Profile', 'profile'),
         state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-tab') : null)),
     h('main', { class: 'page' }, content),
   );
@@ -441,34 +444,62 @@ async function viewDashboard() {
   );
 }
 
-// How your own activities are listed, remembered on this device.
-let chosenView = null;
-function activityView() {
-  if (!chosenView) { try { chosenView = localStorage.getItem('vy-activity-view'); } catch { /* private mode */ } }
-  return chosenView === 'compact' ? 'compact' : 'detailed';
+// How activities are listed, and whose, remembered on this device.
+const remembered = { view: null, who: null };
+function saved(key, allowed, fallback) {
+  if (!remembered[key]) { try { remembered[key] = localStorage.getItem(`vy-activity-${key}`); } catch { /* private mode */ } }
+  return allowed.includes(remembered[key]) ? remembered[key] : fallback;
 }
-function setActivityView(view) {
-  chosenView = view;
-  try { localStorage.setItem('vy-activity-view', view); } catch { /* private mode */ }
+function remember(key, value) {
+  remembered[key] = value;
+  try { localStorage.setItem(`vy-activity-${key}`, value); } catch { /* private mode */ }
+}
+const activityView = () => saved('view', ['detailed', 'compact'], 'detailed');
+const activityWho = () => saved('who', ['mine', 'friends'], 'mine');
+
+// The small panels beside the cards on a wide screen: you on the left, what is coming up on the right.
+function sidePanels(side, ctx) {
+  const unitless = (m) => fmtDist(m, m >= (mi() ? 16093 : 10000) ? 0 : 1);
+  const w = side.week;
+  const left = h('aside', { class: 'side side-l stack', 'aria-label': 'You' },
+    h('div', { class: 'card stack' }, h('h2', {}, 'This week'),
+      h('div', { class: 'side-stats' }, h('div', {}, h('strong', { class: 'big' }, w.distance_m ? unitless(w.distance_m) : '0'), h('div', { class: 'tiny muted' }, 'Distance')),
+        h('div', {}, h('strong', { class: 'big' }, fmtDuration(w.duration_s)), h('div', { class: 'tiny muted' }, 'Time')), h('div', {}, h('strong', { class: 'big' }, String(w.sessions)), h('div', { class: 'tiny muted' }, 'Sessions'))),
+      side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak · ${side.streak.thisWeek} of ${side.streak.goal} sessions this week`) : h('div', { class: 'small muted' }, 'Set a weekly session goal in Profile for a streak.')),
+    side.latest ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest activity'), h('a', { class: 'row-link', href: `/activities/${side.latest.id}`, onclick: nav }, side.latest.name || SPORT_LABEL[side.latest.sport] || side.latest.sport),
+      h('div', { class: 'small muted' }, `${fmtDate(side.latest.local_date)} · ${side.latest.distance_m ? `${fmtDist(side.latest.distance_m, 1)} · ` : ''}${fmtDuration(side.latest.duration_s)}`)) : null,
+    side.goals.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Goals'), side.goals.map((g) => h('div', { class: 'small' }, `${g.sport ? SPORT_LABEL[g.sport] : 'All sports'} ${g.metric === 'distance' ? 'distance' : g.metric === 'time' ? 'time' : 'sessions'} per ${g.period}`, h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, (g.done / g.target) * 100).toFixed(1)}%` }))))) : null);
+  const right = h('aside', { class: 'side side-r stack', 'aria-label': 'Coming up' }, planGlance(ctx, side),
+    h('div', { class: 'card stack' }, h('h2', {}, 'Friends'), h('div', {}, h('a', { href: '/challenges', onclick: nav }, 'Challenges')), h('div', {}, h('a', { href: '/friends', onclick: nav }, 'Add a friend or see who is here'))));
+  return [left, right];
 }
 
 async function viewActivities() {
+  const ctx = activityContext();
   const removed = h('div', { class: 'removed' });
   const list = h('div', {}, h('p', { class: 'muted' }, 'Loading…'));
   let offset = 0;
   const tbody = h('tbody');
   const more = h('button', { onclick: () => load(false) }, 'Show more');
-  const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['detailed', 'Detailed'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { setActivityView(key); load(true); } }, label)));
+  const who = h('div', { class: 'switch', role: 'group', 'aria-label': 'Whose activities' }, [['mine', 'Mine'], ['friends', 'Friends']].map(([key, label]) => h('button', { type: 'button', 'data-who': key, onclick: () => { remember('who', key); viewActivities(); } }, label)));
+  const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['detailed', 'Detailed'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { remember('view', key); load(true); } }, label)));
+  const mine = activityWho() === 'mine';
+  for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(activityContext(), '/activities'), h('div', { class: 'row filters' }, sportSel, yearPicker(() => load(true)), h('span', { class: 'spacer' }), views), list, removed));
-  removedList(activityContext(), removed);
+  const left = h('div', { class: 'side-slot side-l' });
+  const right = h('div', { class: 'side-slot side-r' });
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
+    h('div', { class: 'cols' }, left, h('section', { class: 'main-col' }, h('div', { class: 'row filters' }, who, sportSel, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views), list, mine ? removed : null), right)));
+  if (mine) removedList(ctx, removed);
+  api('/api/side').then((side) => { const [l, r] = sidePanels(side, ctx); left.replaceWith(l); right.replaceWith(r); }).catch(() => { /* the panels are optional */ });
 
   async function load(reset) {
     if (reset) { offset = 0; tbody.replaceChildren(); }
     const view = activityView();
     for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
-    if (view === 'detailed') return list.replaceChildren(ownCards(activityContext(), { year: state.year, sport: state.sport }));
+    if (!mine) return list.replaceChildren(friendCards(ctx, { sport: state.sport, compact: view === 'compact' }));
+    if (view === 'detailed') return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport }));
     let r;
     try { r = await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     offset += r.items.length;
@@ -1259,7 +1290,7 @@ async function viewLogin() {
   h('label', { class: 'field', for: 'login-password' }, h('span', {}, 'Password'), pw),
   codeField, err, submit) : null;
   const sso = methods.oidc ? h('a', { class: methods.local ? 'btn' : 'btn primary', href: '/auth/login' }, 'Sign in with Authentik') : null;
-  $app.replaceChildren(h('main', { class: 'login-page' },
+  $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h),
     h('div', { class: 'login-card' },
       h('img', { src: '/icon.svg', alt: '' }),
       h('h1', {}, 'Voyageur'),
@@ -1277,7 +1308,7 @@ function viewMustChange() {
   const cur = h('input', { type: 'password', id: 'mc-cur', autocomplete: 'current-password', required: true });
   const a = h('input', { type: 'password', id: 'mc-new', autocomplete: 'new-password', required: true, minlength: 12 });
   const b = h('input', { type: 'password', id: 'mc-new2', autocomplete: 'new-password', required: true, minlength: 12 });
-  $app.replaceChildren(h('main', { class: 'login-page' }, h('div', { class: 'login-card' },
+  $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h), h('div', { class: 'login-card' },
     h('img', { src: '/icon.svg', alt: '' }),
     h('h1', {}, 'Choose a new password'),
     h('p', { class: 'muted' }, 'You signed in with a temporary password. Pick your own to continue (12 or more characters).'),
@@ -1301,10 +1332,10 @@ function render() {
   if (!state.me) return isInviteRoute(state.route) ? showInvite() : viewLogin();
   if (state.me.user.mustChangePassword) return viewMustChange();
   if (isInviteRoute(state.route)) return showInvite();
-  if (state.route === '/friends') return viewFeed(activityContext());
-  if (state.route === '/friends/people') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav });
+  if (state.route === '/friends' || state.route === '/friends/people') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav });
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
+  if (state.route === '/plan') return viewPlan(activityContext());
   if (state.route === '/challenges') return viewChallenges(activityContext());
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
@@ -1331,7 +1362,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/progress', '/records', '/activities', '/calendar', '/friends', '/friends/people'].includes(state.route)) render();
+    if (['/', '/progress', '/records', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 

@@ -14,7 +14,7 @@ test('a race plan builds gently, tapers and ends on race week', () => {
   assert.equal(p.weeks.at(-1).phase, 'race');
   assert.deepEqual(p.weeks.slice(-3, -1).map((w) => w.phase), ['taper', 'taper']);
   const build = p.weeks.filter((w) => w.phase === 'build');
-  assert.ok(build.every((w, i) => !i || w.volume_m <= build[i - 1].volume_m * 1.12), 'no sudden jumps');
+  assert.ok(build.every((w, i) => i < 2 || w.volume_m <= build[i - 1].volume_m * 1.12), 'no sudden jumps after the part week the plan starts in');
   assert.ok(Math.max(...build.map((w) => w.long_m)) <= 32000);
   assert.equal(trainingPlan({ date: '2026-01-01', distance_m: 5000 }, runs, T), null);
 });

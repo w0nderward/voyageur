@@ -15,7 +15,7 @@ export const LEVELS = {
   intermediate: { volume: 1, long: 1, grow: 1.08, step: 1, days: 4, quality: 1 },
   advanced: { volume: 1.2, long: 1, grow: 1.1, step: 1.1, days: 5, quality: 2 },
 };
-// Training days counted back from the long run day.
+// Training days counted back from the long run day, used when no weekdays were chosen.
 const PATTERNS = { 3: [-5, -3, 0], 4: [-5, -3, -1, 0], 5: [-5, -4, -3, -1, 0], 6: [-6, -5, -4, -3, -1, 0] };
 const MILE = 1609.344;
 
@@ -63,40 +63,74 @@ function wording(units) {
   return { dist, one: (p) => `${pace(p)} /${unit}`, range: ([a, b]) => `${pace(a)}–${pace(b)} /${unit}` };
 }
 
+
 function describe(day, p, level, w, raceName) {
   const easy = p ? `at ${w.range(p.easy)}` : 'at a pace you could chat at';
   const walk = level === 'beginner' ? ' Walk breaks are fine.' : '';
+  const part = (m) => w.dist(Math.max(1000, Math.round(m / 500) * 500));
   switch (day.type) {
-    case 'rest': return ['Rest', 'Rest, or gentle cross-training.'];
-    case 'race': return [`Race: ${raceName}`, p ? `Goal pace about ${w.one(p.race)}. Start no faster than that.` : 'Start gently and finish strong.'];
-    case 'long': return [`Long run ${w.dist(day.distance_m)}`, `Steady and relaxed, ${easy}.${walk}`];
-    case 'tempo': return [`Tempo run ${w.dist(day.distance_m)}`, `Warm up easy, run the middle half ${p ? `at ${w.one(p.tempo)}` : 'comfortably hard'}, then cool down.`];
+    case 'rest': return ['Rest', 'Rest, or gentle cross-training.', []];
+    case 'race': {
+      const text = p ? `Goal pace about ${w.one(p.race)}. Start no faster than that.` : 'Start gently and finish strong.';
+      return [`Race: ${raceName}`, text, [{ label: 'Race', text }]];
+    }
+    case 'long': { const t = `Steady and relaxed, ${easy}.${walk}`; return [`Long run ${w.dist(day.distance_m)}`, t, [{ label: 'Run', text: `${w.dist(day.distance_m)} ${t}` }]]; }
+    case 'tempo': {
+      const wu = part(day.distance_m / 4);
+      const main = part(day.distance_m / 2);
+      const pace = p ? `at ${w.one(p.tempo)}` : 'comfortably hard';
+      return [`Tempo run ${w.dist(day.distance_m)}`, `Warm up easy, run the middle half ${pace}, then cool down.`, [
+        { label: 'Warm-up', text: `${wu} easy ${easy}` }, { label: 'Main set', text: `${main} ${pace}` }, { label: 'Cool-down', text: `${wu} easy` }] ];
+    }
     case 'intervals': {
       const reps = Math.max(3, Math.min(8, Math.round(day.distance_m / 1000) - 3));
-      return [`Intervals ${w.dist(day.distance_m)}`, `Warm up, then ${reps} × 800 m ${p ? `at ${w.one(p.interval)}` : 'hard but controlled'} with 2 minutes’ easy jog between, then cool down.`];
+      const pace = p ? `at ${w.one(p.interval)}` : 'hard but controlled';
+      return [`Intervals ${w.dist(day.distance_m)}`, `Warm up, then ${reps} × 800 m ${pace} with 2 minutes’ easy jog between, then cool down.`, [
+        { label: 'Warm-up', text: `${part(1500)} easy ${easy}` }, { label: 'Main set', text: `${reps} × 800 m ${pace}, 2 minutes’ easy jog between` }, { label: 'Cool-down', text: `${part(1500)} easy` }] ];
     }
-    default: return [`Easy run ${w.dist(day.distance_m)}`, `Relaxed, ${easy}.${walk}`];
+    default: { const t = `Relaxed, ${easy}.${walk}`; return [`Easy run ${w.dist(day.distance_m)}`, t, [{ label: 'Run', text: `${w.dist(day.distance_m)} ${t}` }]]; }
   }
 }
 
 const half = (km) => Math.round(km * 2) * 500;
+const gap = (a, b) => { const d = Math.abs(a - b) % 7; return Math.min(d, 7 - d); };
+const HARD = new Set(['long', 'tempo', 'intervals']);
+
+// The weekdays used for running: those chosen, or a spread built back from the long run day.
+export function runSlots(race, set, longDay) {
+  const chosen = Array.isArray(race.run_days) ? [...new Set(race.run_days)].filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
+  if (chosen.length >= 3) return [...new Set([...chosen, longDay])].sort((a, b) => a - b);
+  const n = PATTERNS[race.days] ? race.days : set.days;
+  return PATTERNS[n].map((back) => (longDay + back + 7) % 7).sort((a, b) => a - b);
+}
 
 // The sessions of one training week, as distances for each of its seven days.
-function weekDays(start, { phase, v, l }, { days, quality, longDay, index }) {
-  const slots = PATTERNS[days].map((back) => (longDay + back + 7) % 7);
+function weekDays(start, { phase, v, l }, { slots, quality, longDay, index }) {
   const hard = phase === 'easier' || phase === 'taper' ? Math.min(1, quality) : quality;
   const kinds = new Map(slots.map((d) => [d, 'easy']));
   kinds.set(longDay, 'long');
-  if (hard >= 1) kinds.set(slots[0], hard === 1 && index % 2 ? 'tempo' : 'intervals');
-  if (hard >= 2) kinds.set(slots[slots.length - 3], 'tempo');
-  const dayBefore = (longDay + 6) % 7;
-  const weight = (d) => (kinds.get(d) !== 'easy' ? 1.2 : d === dayBefore ? 0.7 : 1);
   const others = slots.filter((d) => d !== longDay);
+  const dayBefore = (longDay + 6) % 7;
+  // Quality sessions sit as far from the long run, and from each other, as the chosen days allow.
+  const far = (pool, from) => pool.map((d) => ({ d, g: Math.min(...from.map((f) => gap(d, f))) })).sort((a, b) => b.g - a.g || a.d - b.d)[0]?.d;
+  const firstPool = others.filter((d) => d !== dayBefore);
+  const pool = others.filter((d) => d !== dayBefore).length ? others.filter((d) => d !== dayBefore) : others;
+  if (hard >= 2 && pool.length >= 2) {
+    // The pair of days furthest from the long run and from each other.
+    let best = null;
+    for (const x of pool) for (const y of pool) {
+      if (x >= y) continue;
+      const score = Math.min(gap(x, longDay), gap(y, longDay), gap(x, y));
+      if (!best || score > best.score) best = { x, y, score };
+    }
+    kinds.set(best.x, 'intervals');
+    kinds.set(best.y, 'tempo');
+  } else if (hard >= 1) kinds.set(far(pool, [longDay]), hard === 1 && index % 2 ? 'tempo' : 'intervals');
+  const weight = (d) => (kinds.get(d) !== 'easy' ? 1.2 : d === dayBefore ? 0.7 : 1);
   const total = others.reduce((s, d) => s + weight(d), 0);
   return Array.from({ length: 7 }, (_, d) => {
     const type = kinds.get(d) || 'rest';
-    // No other run is longer than the long run.
-    // A tempo or interval session needs room for a warm-up and cool-down.
+    // No other run is longer than the long run. A tempo or interval session needs room for a warm-up and cool-down.
     const least = type === 'tempo' || type === 'intervals' ? 5 : 2;
     const km = type === 'rest' ? 0 : type === 'long' ? l : Math.max(2, Math.min(l * 0.9, Math.max(least, ((v - l) * weight(d)) / total)));
     return { date: iso(start + d), type, distance_m: half(km) };
@@ -114,20 +148,66 @@ function raceWeekDays(start, raceDay, race, v) {
   });
 }
 
+const RUN_MATCH = 0.8;
+
+// Matches the runs actually done to the planned sessions: each run counts once.
+// A session is done on its own day, done on another day that week ("moved"), short, missed or still ahead.
+function addStatus(sessions, activities, today) {
+  const t = dayNum(today);
+  const runs = activities.filter((a) => a.sport === 'run' && a.distance_m > 0 && dayNum(a.local_date) <= t).map((a) => ({ date: a.local_date, m: a.distance_m, used: false }));
+  const todo = sessions.filter((s) => s.type !== 'rest').sort((a, b) => a.date.localeCompare(b.date));
+  const take = (s, pool) => {
+    let got = 0;
+    for (const r of pool.sort((a, b) => b.m - a.m)) { if (got >= s.distance_m * RUN_MATCH) break; r.used = true; got += r.m; }
+    return got;
+  };
+  for (const s of todo) {
+    s.done_m = null;
+    if (s.skipped) { s.status = 'skipped'; continue; }
+    if (s.marked) { s.status = 'done'; s.done_m = s.distance_m; continue; }
+    const today_ = runs.filter((r) => r.date === s.date && !r.used);
+    if (today_.length) {
+      const got = take(s, today_);
+      s.done_m = Math.round(got);
+      s.status = got >= s.distance_m * RUN_MATCH ? 'done' : 'short';
+      if (s.status === 'short') for (const r of today_) r.used = true;
+    }
+  }
+  for (const s of todo.filter((x) => !x.status)) {
+    const week = dayNum(s.date) - ((dayNum(s.date) + 3) % 7);
+    const other = runs.filter((r) => !r.used && dayNum(r.date) >= week && dayNum(r.date) < week + 7 && dayNum(r.date) <= t && r.m >= s.distance_m * RUN_MATCH);
+    const best = other.sort((a, b) => Math.abs(a.m - s.distance_m) - Math.abs(b.m - s.distance_m))[0];
+    if (best) { best.used = true; s.done_m = Math.round(best.m); s.status = 'moved'; continue; }
+    s.status = dayNum(s.date) < t ? 'missed' : dayNum(s.date) === t ? 'today' : 'upcoming';
+  }
+}
+
+// The saved choices of one race, with sensible fallbacks for an older race that has none.
+export function planSettings(race, today) {
+  const raceDay = dayNum(race.date);
+  const start = race.start && dayNum(race.start) <= raceDay ? race.start : today;
+  return {
+    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [],
+  };
+}
+
 export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
   if (raceDay <= t || race.distance_m > 100_000) return null;
-  const found = assess(race, activities, today);
+  const saved = planSettings(race, today);
+  const startDay = dayNum(saved.start);
+  // Everything is worked out as of the day the plan was built, so it does not drift as new runs arrive.
+  const known = activities.filter((a) => a.local_date <= saved.built);
+  const found = assess(race, known, saved.built);
   const auto = !LEVELS[race.level];
   const level = auto ? found.suggested : race.level;
   const set = LEVELS[level];
-  const days = PATTERNS[race.days] ? race.days : set.days;
   const longDay = Number.isInteger(race.long_day) ? race.long_day : 6;
+  const slots = runSlots(race, set, longDay);
   const shape = SHAPES.find((s) => race.distance_m <= s.upTo);
   const raceWeek = monday(raceDay);
-  const total = (raceWeek - monday(t)) / 7 + 1;
-  const first = raceWeek - 7 * (Math.min(total, 24) - 1);
+  const first = raceWeek - 7 * (Math.min((raceWeek - monday(Math.min(startDay, raceWeek))) / 7 + 1, 24) - 1);
   const count = (raceWeek - first) / 7 + 1;
   const building = Math.max(0, count - 1 - shape.taper.length);
   const longCap = shape.long * set.long;
@@ -138,9 +218,9 @@ export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
   let topLong = long;
   const p = paces(race, found);
   const w = wording(units);
-  const done = new Map();
-  for (const a of activities) if (a.sport === 'run' && a.distance_m) done.set(a.local_date, (done.get(a.local_date) || 0) + a.distance_m);
-  const weeks = [];
+  const sessions = [];
+  const phases = new Map();
+  const keptBy = new Map(saved.kept.map((k) => [k.date, k]));
   for (let i = 0; i < count; i++) {
     const start = first + 7 * i;
     let phase = 'build';
@@ -158,16 +238,59 @@ export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
       topVolume = Math.max(topVolume, v);
       topLong = Math.max(topLong, l);
     }
-    const plan = phase === 'race' ? raceWeekDays(start, raceDay, race, v) : weekDays(start, { phase, v, l }, { days, quality: set.quality, longDay, index: i });
-    for (const day of plan) {
-      [day.title, day.detail] = describe(day, p, level, w, race.name || 'race day');
-      day.done_m = dayNum(day.date) <= t ? Math.round(done.get(day.date) || 0) : null;
+    phases.set(start, { phase, long_m: half(l) });
+    const plan = phase === 'race' ? raceWeekDays(start, raceDay, race, v) : weekDays(start, { phase, v, l }, { slots, quality: set.quality, longDay, index: i });
+    for (const d of plan) {
+      if (dayNum(d.date) < startDay) {
+        const k = keptBy.get(d.date);
+        if (k) sessions.push({ date: d.date, orig: d.date, type: k.type, distance_m: k.distance_m, skipped: !!k.skip, marked: !!k.done, kept: true });
+        continue;
+      }
+      if (d.type !== 'rest') sessions.push({ ...d, orig: d.date });
     }
-    weeks.push({
-      start: iso(start), phase, days: plan,
-      volume_m: plan.reduce((s, d) => s + d.distance_m, 0), long_m: half(l),
-      done_m: start <= t ? Math.round(plan.reduce((s, d) => s + (d.done_m || 0), 0)) : null,
-    });
   }
-  return { level, auto, days, long_day: longDay, assessment: found, paces: p, weeks, startsLater: first > monday(t), short: topLong < shape.long * set.long * 0.85 };
+  // Weeks from before the plan's first week, kept when it was rebuilt.
+  for (const k of saved.kept) if (dayNum(k.date) < first && k.type !== 'rest') sessions.push({ date: k.date, orig: k.date, type: k.type, distance_m: k.distance_m, skipped: !!k.skip, marked: !!k.done, kept: true });
+  for (const s of sessions) {
+    if (s.kept) continue;
+    const to = saved.moves[s.orig];
+    if (to && s.type !== 'race') { s.date = to; s.moved = true; }
+    if (saved.edits[s.orig] && s.type !== 'race') { s.edited = true; s.generated_m = s.distance_m; s.distance_m = saved.edits[s.orig]; }
+    s.skipped = saved.skips.includes(s.orig);
+    s.marked = saved.marks.includes(s.orig);
+  }
+  for (const s of sessions) {
+    [s.title, s.detail, s.steps] = describe(s, p, level, w, race.name || 'race day');
+    if (s.edited) s.outside = Math.abs(s.distance_m - s.generated_m) > s.generated_m * 0.25;
+  }
+  addStatus(sessions, activities, today);
+  const done = new Map();
+  for (const a of activities) if (a.sport === 'run' && a.distance_m && dayNum(a.local_date) <= t) done.set(a.local_date, (done.get(a.local_date) || 0) + a.distance_m);
+  const order = { race: 0, long: 1, intervals: 2, tempo: 3, easy: 4 };
+  const mondays = [...new Set([...sessions.map((s) => monday(dayNum(s.date))), ...Array.from({ length: count }, (_, i) => first + 7 * i)])].sort((a, b) => a - b);
+  const weeks = mondays.map((m) => {
+    const days = [];
+    for (let d = 0; d < 7; d++) {
+      const date = iso(m + d);
+      const here = sessions.filter((s) => s.date === date).sort((a, b) => order[a.type] - order[b.type]);
+      if (here.length) days.push(...here);
+      else days.push({ date, orig: date, type: 'rest', distance_m: 0, title: 'Rest', detail: dayNum(date) < startDay ? '' : 'Rest, or gentle cross-training.', steps: [], before: dayNum(date) < startDay, status: null, done_m: null });
+    }
+    // Hard sessions on back-to-back days, or two on one day, are allowed but flagged.
+    const hard = days.filter((x) => HARD.has(x.type) && !x.skipped);
+    for (const x of hard) if (x.type !== 'race' && hard.some((y) => Math.abs(dayNum(x.date) - dayNum(y.date)) === 1 && y.type !== 'race' && x.type !== 'race')) x.warn = 'Hard sessions back to back';
+    for (const x of days) if (x.type !== 'rest' && days.filter((y) => y.date === x.date && y.type !== 'rest').length > 1) x.warn = 'Two sessions on one day';
+    const info = phases.get(m);
+    const planned = days.filter((x) => !x.skipped && x.type !== 'rest');
+    return {
+      start: iso(m), phase: info?.phase ?? 'earlier', days, volume_m: planned.reduce((s, x) => s + x.distance_m, 0), long_m: info?.long_m ?? Math.max(0, ...planned.map((x) => x.distance_m)),
+      done_m: m <= t ? Math.round(days.reduce((s, x, i) => s + (days.findIndex((y) => y.date === x.date) === i ? done.get(x.date) || 0 : 0), 0)) : null,
+    };
+  });
+  const warnings = [];
+  if (weeks.some((wk) => wk.days.some((x) => x.warn === 'Hard sessions back to back' && !x.moved))) warnings.push('Your chosen days leave no rest day between some hard sessions.');
+  return {
+    level, auto, run_days: slots, days: slots.length, long_day: longDay, start: saved.start, built: saved.built, assessment: found, paces: p, weeks, warnings,
+    startsLater: startDay > t, short: topLong < shape.long * set.long * 0.85,
+  };
 }

@@ -1,3 +1,4 @@
+import { loginBackdrop } from './photos.js';
 // Friends: the Friends page, the card on Profile, invitation pages and the admin Email tab.
 // Everything shared with app.js is passed in, so this file has no state of its own.
 
@@ -38,7 +39,7 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
   const pending = pendingInvite();
   const msg = h('div', { role: 'alert' });
   const card = h('div', { class: 'login-card' });
-  $app.replaceChildren(h('main', { class: 'login-page' }, card));
+  $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h), card));
   const show = (title, ...kids) => card.replaceChildren(h('img', { src: '/icon.svg', alt: '' }), h('h1', {}, title), ...kids.filter(Boolean));
   const leave = (label = 'Not now') => h('button', { type: 'button', onclick: () => { forget(); location.assign('/'); } }, label);
   const done = (text) => { forget(); show(text, h('a', { class: 'btn primary', href: '/friends' }, 'See your friends')); };
@@ -94,8 +95,8 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
 
 export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav }) {
   const c = { h, api, fill, showError, nav };
-  const wrap = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
-  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends/people'), wrap));
+  const wrap = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
+  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), wrap));
   let d;
   try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
   const manage = h('a', { class: 'btn', href: '/profile#friends', onclick: nav }, 'Invite & manage friends');

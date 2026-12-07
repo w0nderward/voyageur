@@ -5,6 +5,24 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.9] - 2026-12-07
+
+### Added
+- A Plan section in the main menu. Choose the start date, the days you run and the long run day, check what a
+  change does, then rebuild the plan. Rebuilding keeps past weeks. Weeks are shown with a distance chart and a
+  today's-workout card with warm-up, main set and cool-down.
+- Workouts are checked off from your synced runs (done, short, done on another day, missed). Move a workout to
+  any day or week, skip it, change its distance or mark it done. Moving onto a day that has a workout asks
+  whether to move that one too or keep both. Hard sessions back to back are flagged.
+- Activities moved into Home beside Overview, Progress and Records, with a Mine | Friends switch. On a wide
+  screen there are side panels for your week, goals and the plan. Pages now use the whole screen.
+- Photos from the author's travels on the sign-in page, and a theme taken from them.
+
+### Changed
+- The friends feed shows only your friends. The feed lives in Activities; the Friends page keeps people and challenges.
+- A built plan no longer changes when a run syncs or the date moves on. Existing plans are fixed from the day of this update.
+- The race planner moved from Progress to Plan.
+
 ## [0.4.8] - 2026-12-04
 
 ### Added

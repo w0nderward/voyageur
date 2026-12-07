@@ -50,7 +50,9 @@ test('friends get only what is shared, and never heart rate', () => {
   assert.ok(feed.photo(bob, 'p1'));
   assert.throws(() => feed.photo(eve, 'p1'), /not found/);
   assert.equal(feed.feed(eve).items.length, 0);
-  assert.equal(feed.feed(ann).items.length, 2, 'your own older workouts stay');
+  assert.equal(feed.feed(ann).items.length, 0, 'you never appear in your own friends feed');
+  assert.equal(feed.feed(bob, null, 'ride').items.length, 0, 'the sport filter applies');
+  assert.equal(feed.feed(bob, null, 'run').items.length, 1);
 
   const share = (s) => db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify({ share: s }), ann);
   share({ name: false, map: false, photos: false, distance: false });

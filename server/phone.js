@@ -35,9 +35,9 @@ const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, '\\$&').rep
 
 // A race and the sessions still ahead in its plan, as all-day events.
 export function planEvents(userId, race, plan, today) {
-  const days = (plan?.weeks || []).flatMap((w) => w.days).filter((d) => d.date >= today && d.type !== 'rest' && d.type !== 'race');
+  const days = (plan?.weeks || []).flatMap((w) => w.days).filter((d) => d.date >= today && d.type !== 'rest' && d.type !== 'race' && !d.skipped);
   return [{ id: `race-${userId}-${race.date}-${race.distance_m}`, from: race.date, to: race.date, title: `Race: ${race.name}`, text: plan?.weeks.at(-1).days.find((d) => d.type === 'race')?.detail },
-    ...days.map((d) => ({ id: `run-${userId}-${race.date}-${race.distance_m}-${d.date}`, from: d.date, to: d.date, title: `${d.title} (${race.name})`, text: d.detail }))];
+    ...days.map((d) => ({ id: `run-${userId}-${race.date}-${race.distance_m}-${d.orig}`, from: d.date, to: d.date, title: `${d.title} (${race.name})`, text: d.detail }))];
 }
 
 // Calendar files keep lines short: a long one continues on the next, after a space.

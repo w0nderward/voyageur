@@ -2,7 +2,7 @@
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Time', steps: 'Steps' };
 
 export const friendTabs = ({ h, nav }, current) => h('nav', { class: 'subtabs', 'aria-label': 'Friend views' },
-  [['/friends', 'Feed'], ['/friends/people', 'Friends'], ['/challenges', 'Challenges']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
+  [['/friends', 'Friends'], ['/challenges', 'Challenges']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
 
 // Kudos button and comments under one workout. `own` is true on your own activity page.
 export function reactionBar(c, activityId, start, { own = false, open: startOpen = own } = {}) {
@@ -31,7 +31,7 @@ export function reactionBar(c, activityId, start, { own = false, open: startOpen
 
 export async function viewChallenges(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
+  const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
   c.shell(h('div', {}, h('h1', {}, 'Challenges'), friendTabs(c, '/challenges'), body));
   let d;
   try { d = await c.api('/api/challenges'); } catch (e) { return c.showError(body, e); }

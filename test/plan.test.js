@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { trainingPlan } from '../server/plan.js';
+import { editPlan } from '../server/plan-edit.js';
+import { parseRaces, stampRaces } from '../server/progress.js';
+import { planEvents, calendarFeed } from '../server/phone.js';
+import { dayNum, iso } from '../server/streaks.js';
+
+const today = '2026-12-07'; // a Monday
+const base = { name: 'Spring half', date: '2027-03-14', distance_m: 21097, goal_s: 7200, level: 'intermediate' };
+const runs = Array.from({ length: 12 }, (_, i) => ({ sport: 'run', local_date: iso(dayNum(today) - 1 - i * 2), distance_m: 7000, duration_s: 2400, indoor: 0 }));
+const sessions = (p) => p.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest');
+
+test('the plan starts on the chosen day, uses the chosen weekdays and stays put as new runs arrive', () => {
+  const race = { ...base, start: '2026-12-14', built: today, run_days: [1, 3, 5, 6], long_day: 6 };
+  const p = trainingPlan(race, runs, today);
+  assert.equal(p.start, '2026-12-14');
+  assert.ok(sessions(p).every((d) => d.date >= '2026-12-14'));
+  const week = p.weeks[1].days;
+  assert.deepEqual(week.filter((d) => d.type !== 'rest').map((d) => d.date.slice(8)), ['22', '24', '26', '27'].map((x) => x), 'only the chosen days run');
+  assert.equal(week.find((d) => d.type === 'long').date, '2026-12-27');
+  const later = trainingPlan(race, [...runs, { sport: 'run', local_date: '2026-12-12', distance_m: 30000, duration_s: 9000 }], '2026-12-13');
+  assert.deepEqual(later.weeks.map((w) => w.volume_m), p.weeks.map((w) => w.volume_m), 'new runs do not change a built plan');
+  assert.equal(p.weeks.length, later.weeks.length);
+});
+
+test('runs are matched to sessions once, a moved run counts, and a missed one is missed', () => {
+  const race = { ...base, start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 };
+  const plan = trainingPlan(race, [], today);
+  const first = sessions(plan)[0];
+  const ran = (date, m) => ({ sport: 'run', local_date: date, distance_m: m, duration_s: m / 3 });
+  const week = sessions(plan).filter((d) => d.date < '2026-12-14');
+  const acts = [ran(week[0].date, week[0].distance_m), ran('2026-12-12', week[1].distance_m)];
+  const done = trainingPlan(race, acts, '2026-12-13');
+  const s = sessions(done).filter((d) => d.date < '2026-12-14');
+  assert.equal(s[0].status, 'done');
+  assert.equal(s[1].status, 'moved');
+  assert.equal(s[2].status, 'missed');
+  assert.equal(first.status, 'today');
+  const short = trainingPlan(race, [ran(week[0].date, week[0].distance_m * 0.4)], '2026-12-13');
+  assert.equal(sessions(short)[0].status, 'short');
+});
+
+test('moves, skips and edited distances change the plan and the calendar', () => {
+  const race = { ...base, start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 };
+  const plan = trainingPlan(race, [], today);
+  const [a, b] = sessions(plan);
+  const moved = trainingPlan({ ...race, moves: { [a.orig]: '2026-12-10' }, skips: [b.orig], edits: { [sessions(plan)[2].orig]: 9000 } }, [], today);
+  assert.ok(sessions(moved).some((d) => d.orig === a.orig && d.date === '2026-12-10' && d.moved));
+  assert.ok(moved.weeks[0].days.find((d) => d.orig === b.orig).skipped);
+  assert.equal(sessions(moved).find((d) => d.orig === sessions(plan)[2].orig).distance_m, 9000);
+  const two = trainingPlan({ ...race, moves: { [a.orig]: b.date } }, [], today);
+  assert.ok(two.weeks[0].days.filter((d) => d.date === b.date && d.type !== 'rest').every((d) => d.warn));
+  const text = calendarFeed(planEvents(1, race, moved, today), '20261207T000000Z');
+  assert.ok(text.includes(`UID:run-1-${race.date}-${race.distance_m}-${a.orig}@voyageur`) && text.includes('DTSTART;VALUE=DATE:20261210'));
+  assert.ok(!text.includes(`-${b.orig}@voyageur`), 'a skipped session leaves the calendar');
+});
+
+test('rebuilding keeps the past, clears later changes and checks its input', () => {
+  const stamped = stampRaces([{ ...base }], today);
+  assert.ok(stamped.changed && stamped.races[0].start === today && stamped.races[0].built === today);
+  const [race] = parseRaces([{ ...stamped.races[0], run_days: [0, 2, 4, 6], long_day: 6 }]);
+  const acts = { activities: runs, today: '2026-12-21', units: 'km' };
+  const out = editPlan({ ...race, moves: { '2026-12-27': '2026-12-26' } }, { set: { start: '2026-12-28', level: 'advanced' } }, acts);
+  assert.equal(out.race.start, '2026-12-28');
+  assert.deepEqual(out.race.moves, {});
+  assert.ok(out.race.kept.length && out.race.kept.every((k) => k.date < '2026-12-28'));
+  assert.ok(out.race.kept.some((k) => k.date === '2026-12-26'), 'the moved workout is kept where it was moved');
+  const p = trainingPlan(out.race, runs, '2026-12-21');
+  assert.ok(p.weeks.some((w) => w.start === '2026-12-14') && p.level === 'advanced');
+  assert.ok(sessions(p).some((d) => d.date === '2026-12-26'));
+  const all = editPlan(out.race, { rebuild: 'all', set: { start: '2026-12-28' } }, acts);
+  assert.deepEqual(all.race.kept, []);
+  assert.ok(out.before.weeks && out.after.weeks);
+  assert.throws(() => editPlan(race, { set: { start: '2026-12-01' } }, acts), /today/);
+  assert.throws(() => editPlan(race, { set: { start: '2027-03-12' } }, acts), /week of the race|least a week/);
+  assert.throws(() => parseRaces([{ ...race, run_days: [0, 1] }]), /3 to 6/);
+  assert.throws(() => parseRaces([{ ...race, run_days: [0, 1, 2], long_day: 6 }]), /long run/);
+  assert.throws(() => parseRaces([{ ...race, moves: { '2026-12-10': 'x' } }]), /moved/);
+  assert.throws(() => parseRaces([{ ...race, moves: { __proto__: '2026-12-10', 'x': 1 } }]), /moved/);
+  assert.throws(() => editPlan(race, { set: { moves: { '2026-12-10': '2026-12-01' } } }, acts), /today or later/);
+});
