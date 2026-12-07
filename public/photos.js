@@ -8,6 +8,7 @@ const PHOTOS = [
   { file: 'lake-dog', tall: true, place: 'Bear Head Lake State Park, Minnesota' },
   { file: 'shore-sunset', tall: false, place: 'Lake Huron · Port Austin, Michigan' },
   { file: 'overlook', tall: false, place: 'Bean and Bear Lake Overlook · Superior Hiking Trail, near Silver Bay, Minnesota' },
+  { file: 'bluff', tall: false, place: 'Petit Jean State Park, Arkansas' },
   { file: 'mountain-lake', tall: false, place: 'Rocky Mountain National Park' },
   { file: 'dusk', tall: false, place: 'Lake Huron · Port Austin, Michigan' },
 ];
