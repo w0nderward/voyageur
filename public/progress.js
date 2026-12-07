@@ -7,7 +7,7 @@ const PERIOD = { week: 'this week', month: 'this month', year: 'this year' };
 const RACE = [['5K', 5000], ['10K', 10000], ['Half marathon', 21097.5], ['Marathon', 42195]];
 
 export const homeTabs = ({ h, nav }, current) => h('nav', { class: 'subtabs', 'aria-label': 'Home views' },
-  [['/', 'Overview'], ['/activities', 'Activities'], ['/progress', 'Progress'], ['/records', 'Records'], ['/month', 'Month']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
+  [['/', 'Overview'], ['/activities', 'Activities'], ['/progress', 'Progress'], ['/records', 'Records']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
 
 const bar = (h, share) => h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, Math.max(0, share * 100)).toFixed(1)}%` }));
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
