@@ -5,6 +5,7 @@ import { zoneRows } from './insights.js';
 import { placeCards, weatherCard, shareCard } from './places.js';
 import { photoCard, liftList } from './log.js';
 import { homeTabs } from './progress.js';
+import { tagChips } from './analysis.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -56,6 +57,7 @@ function activityForm(c, a, { adding }) {
   const climb = input({ type: 'text', inputmode: 'decimal' }, a.elevation_m == null ? '' : String(Math.round(a.elevation_m * feet)));
   const effort = h('select', {}, h('option', { value: '' }, 'Not set'), Array.from({ length: 10 }, (_, i) => h('option', { value: i + 1, selected: a.effort === i + 1 }, `${i + 1}${i === 0 ? ' - very easy' : i === 9 ? ' - all out' : ''}`)));
   effort.dataset.was = effort.value;
+  const tags = input({ type: 'text', maxlength: 200, placeholder: 'race, treadmill, with-dog' }, (a.tags || '').split(',').filter(Boolean).join(', '));
   const notes = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'How did it feel? Any soreness?' });
   notes.value = a.notes || '';
   notes.dataset.was = notes.value;
@@ -81,6 +83,7 @@ function activityForm(c, a, { adding }) {
     }
     if (changed(effort)) out.effort = effort.value ? Number(effort.value) : null;
     if (changed(notes)) out.notes = notes.value.trim() || null;
+    if (changed(tags)) out.tags = tags.value.split(',').map((t) => t.trim()).filter(Boolean);
     if (adding) {
       out.date = date.value;
       out.time = time.value;
@@ -110,7 +113,7 @@ function activityForm(c, a, { adding }) {
     field('Name', name), field('Type', sport),
     field(`Distance (${c.mi() ? 'miles' : 'km'})`, distance), field('Time', duration),
     field(`Climb (${c.mi() ? 'feet' : 'metres'})`, climb), field('Effort', effort)),
-  field('Private notes', notes), msg, h('div', { class: 'row' }, submit));
+  field('Tags (separate with commas)', tags), field('Private notes', notes), msg, h('div', { class: 'row' }, submit));
 }
 
 export async function viewActivity(c, id) {
@@ -153,7 +156,9 @@ export async function viewActivity(c, id) {
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     d.track ? mapCard(h, [d.track.points]) : null,
     stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null,
+    a.tags ? tagChips(c, a.tags.split(',')) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
+    d.track ? h('p', { class: 'small' }, h('a', { href: `/api/activities/${a.id}/gpx`, download: `voyageur-${a.id}.gpx` }, 'Download route (GPX)')) : null,
     d.track ? trackCards(c, d.track, d.activity, { map: false }) : null,
     d.lifting?.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Sets'), d.lifting.map((s) => h('div', {}, liftList(c, s), h('a', { class: 'small', href: `/strength?session=${s.id}`, onclick: nav }, 'Edit in the strength log')))) : null,
     photoCard(c, d, () => viewActivity(c, id)),

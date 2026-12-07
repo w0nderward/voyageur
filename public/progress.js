@@ -216,6 +216,7 @@ export async function viewProgress(c) {
 }
 
 export async function viewRecords(c) {
+  const { predictCard, trendsCard } = await import('./analysis.js');
   const { h, nav } = c;
   const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
   c.shell(h('div', {}, h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), homeTabs(c, '/records'), c.sides(body)));
@@ -280,7 +281,7 @@ export async function viewRecords(c) {
     longest.hidden = !shown;
   };
   pick('all');
-  c.fill(body, h('div', { class: 'switch wide', role: 'group', 'aria-label': 'Show records for' }, buttons), parts);
+  c.fill(body, h('div', { class: 'switch wide', role: 'group', 'aria-label': 'Show records for' }, buttons), parts, predictCard(c), trendsCard(c));
 }
 
 export function emailCard(c, notify, save) {

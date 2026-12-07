@@ -1,3 +1,4 @@
+import { syncHealthCard } from './analysis.js';
 // History of one daily value: every day, what each source reported and which one the app used.
 const SHORT = { steps: 'Steps', sleep_s: 'Sleep', resting_hr: 'Resting HR', hrv_sdnn: 'HRV (Apple)', hrv_rmssd: 'HRV (Garmin)', weight_kg: 'Weight', vo2max: 'VO₂ max', stress: 'Stress' };
 const RANGES = [[30, '30 days'], [90, '3 months'], [365, 'A year'], [3650, 'All']];
@@ -31,5 +32,6 @@ export async function viewHistory(c) {
         h('td', {}, c.fmtDate(x.date), x.differs ? ' ⚠️' : ''),
         h('td', { class: 'r' }, meta.fmt(x.value)),
         h('td', { class: 'r small muted' }, Object.entries(x.sources).map(([s, v]) => `${SOURCE[s] || s} ${meta.fmt(v)}`).join(' · '))))))),
-    h('p', { class: 'muted small' }, 'The app counts one value per day: the source you ranked first under Source priority. It never adds two sources together.'));
+    h('p', { class: 'muted small' }, 'The app counts one value per day: the source you ranked first under Source priority. It never adds two sources together.'),
+    syncHealthCard(c));
 }

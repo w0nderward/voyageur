@@ -5,6 +5,22 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.6] - 2026-12-07
+
+### Added
+- **More detailed activity types.** Each activity now has a kind within its sport, read from the type your watch or phone recorded: road, trail, track, treadmill or virtual runs; road, mountain, gravel, indoor or e-bike rides; pool or open water swims; and more. Kinds always count toward their sport in every total. The Activities filter, the year and Month dropdowns and the activity page show them.
+- **Ball sports.** Basketball, volleyball, soccer, tennis, pickleball, golf and other team and racquet sports now have their own group instead of landing in "Other". Existing "Other" activities are re-read on start-up.
+- **Change an activity's type**, one at a time from Fix or annotate, or many at once with Select, then Change type. The change survives later syncs.
+- **Gear for anything.** Shoes, bikes, watches and other gear each have a default activity type (a sport or one kind of it) and an "added on" date. Mileage is every matching activity since that date. Shoes still go to the newest pair in use.
+- **Sync health** on the History pages: when each value last arrived, days missing lately, and days where two sources disagree.
+- **Year pace**: "On pace for" shows where your year ends at the current rate.
+- **Race predictor** with equivalent 5K, 10K, half and marathon times from your recent runs, and a chart of your best 5K equivalent over time (Records).
+- **Your week** recap on Home: last week against the week before, with a note to go easy when resting heart rate is up and HRV is down for a few days.
+- **Fitness trends** (Records): efficiency (metres per heartbeat) by month and your pace after short and long nights of sleep.
+- **Tags** on activities, with a tag filter on the Activities page.
+- **Export** all activities as CSV (Settings), and a route as GPX from its activity page.
+- **Light, dark or match my device** in Settings.
+
 ## [0.7.5] - 2026-12-07
 
 ### Added
