@@ -1,5 +1,5 @@
 :root {
-  --bg: #f2f2f7;
+  --bg: #eef1ef;
   --surface: #ffffff;
   --surface-2: #ececf0;
   --text: #1c1c1e;
@@ -7,6 +7,8 @@
   --line: #e5e5ea;
   --accent: #0a6e55;
   --accent-soft: #d6ede5;
+  --lake: #2a6f93;
+  --sun: #c8651a;
   --warn: #9a4a00;
   --danger: #b3261e;
   --garmin: #0a5fc2;
@@ -27,6 +29,8 @@
     --line: #38383a;
     --accent: #5fd0ae;
     --accent-soft: #17392f;
+    --lake: #7fc0df;
+    --sun: #ffb074;
     --warn: #ffab5e;
     --danger: #ff8a80;
     --garmin: #6cb0ff;
@@ -79,7 +83,7 @@ nav.tabs a[aria-current="page"] { background: var(--accent-soft); color: var(--t
   main.page { padding-bottom: 6rem !important; }
 }
 
-main.page { max-width: 1100px; margin: 0 auto; padding: 1.25rem; }
+main.page { max-width: none; margin: 0; padding: 1.25rem clamp(1rem, 3vw, 2.5rem); }
 .grid { display: grid; gap: 1rem; }
 .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 .grid.tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -290,12 +294,19 @@ table.list select { min-height: 34px; padding: .25rem .5rem; font-size: .9rem; }
 
 /* ---------- Sign-in page ---------- */
 .login-page {
+  position: relative; overflow: hidden; isolation: isolate;
   min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
   display: flex; align-items: flex-start; justify-content: center;
   padding: clamp(1rem, 7vh, 4.5rem) 1rem 1rem;
-  background: #7fb8dc url(scene.svg) 50% 100% / cover no-repeat;
+  background: #1f3a37;
 }
-@media (prefers-reduced-motion: reduce) { .login-page { background-image: url(scene-still.svg); } }
+.login-backdrop { position: fixed; inset: 0; z-index: -1; background: #1f3a37; }
+.login-photo { position: absolute; inset: 0; background-size: cover; background-position: 50% 60%; opacity: 0; transition: opacity 1.6s ease; }
+.login-photo.on { opacity: 1; }
+.login-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(8 20 22 / 25%), rgb(8 20 22 / 5%) 40%, rgb(8 20 22 / 45%)); }
+.login-caption { position: absolute; z-index: 1; left: 1rem; bottom: .8rem; color: #fff; font-size: .8rem; text-shadow: 0 1px 6px rgb(0 0 0 / 70%); }
+@media (min-width: 900px) { .login-page { justify-content: flex-start; align-items: center; padding-left: clamp(2rem, 9vw, 9rem); } }
+@media (prefers-reduced-motion: reduce) { .login-photo { transition: none; } }
 .login-card {
   width: min(100%, 400px); box-sizing: border-box; text-align: left;
   padding: 1.5rem; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
@@ -626,7 +637,7 @@ button, .btn, select, input[type="text"], input[type="email"], input[type="passw
 button, .btn { border-radius: 999px; padding-inline: 1.05rem; }
 .card input, .card select { border-color: var(--line); }
 
-nav.subtabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; padding: 3px; margin: .25rem 0 1rem; border: 0; border-radius: 999px; background: var(--surface-2); max-width: 560px; }
+nav.subtabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; padding: 3px; margin: .25rem 0 1rem; border: 0; border-radius: 999px; background: var(--surface-2); max-width: 100%; width: max-content; }
 nav.subtabs a { flex: 1 0 auto; text-align: center; padding: .45rem .6rem; margin: 0; border: 0; border-radius: 999px; font-size: .85rem; color: var(--text); }
 nav.subtabs a[aria-current="page"] { background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / 14%); }
 @media (prefers-color-scheme: dark) { nav.subtabs a[aria-current="page"], .switch button[aria-pressed="true"] { background: #636366; } }
@@ -686,7 +697,7 @@ nav.subtabs a[aria-current="page"] { background: var(--surface); box-shadow: 0 1
 .page-title { align-items: flex-end; }
 
 /* workout cards */
-.feed { display: grid; gap: 14px; max-width: 640px; }
+.feed { display: grid; gap: 14px; }
 .feed-card { display: grid; gap: .7rem; min-width: 0; }
 .feed-head { display: flex; gap: .7rem; align-items: center; }
 .avatar { display: grid; place-items: center; width: 42px; height: 42px; flex: none; border-radius: 50%; background: var(--accent-soft); font-size: 1.3rem; }
@@ -712,3 +723,49 @@ nav.subtabs a[aria-current="page"] { background: var(--surface); box-shadow: 0 1
 .plan-icon { width: 1.6rem; flex: none; text-align: center; }
 .plan h3 { margin: .25rem 0 0; }
 .plan-more { padding-left: .25rem; }
+
+/* Activities: you on the left, the cards in the middle, what is coming up on the right. */
+.cols { display: grid; grid-template-columns: 17rem minmax(0, 1fr) 20rem; gap: 1.25rem; align-items: start; }
+.main-col { min-width: 0; }
+.main-col .filters { margin-bottom: 1rem; }
+.side { min-width: 0; }
+.side h2 { font-size: 1rem; }
+.side-stats { display: grid; grid-template-columns: repeat(3, auto); gap: .75rem; justify-content: start; }
+.side-stats .big { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.glance { list-style: none; margin: 0; padding: 0; }
+.glance li { display: flex; gap: .5rem; align-items: center; padding: .25rem 0; }
+nav.subtabs.small-tabs { background: transparent; border-radius: 0; padding: 0; margin: 0 0 .75rem; border-bottom: 1px solid var(--line); gap: .25rem; }
+nav.subtabs.small-tabs a { font-size: .85rem; padding: .3rem .6rem; }
+@media (max-width: 1180px) {
+  .cols { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .cols .main-col { grid-row: 1 / span 2; }
+  .cols > .side-l, .cols > .side-r { grid-column: 2; }
+}
+@media (max-width: 800px) {
+  .cols { display: block; }
+  .cols > .side, .cols > .side-slot { display: none; }
+}
+@media (min-width: 1000px) { .page-stack.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr)); gap: 1rem; align-items: start; } .page-stack.cards > * { margin-top: 0 !important; } .page-stack > .section-title, .page-stack > [role="alert"] { grid-column: 1 / -1; } }
+
+/* The training plan. */
+.plan-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 960px) { .plan-grid { grid-template-columns: minmax(0, 1fr); } }
+.plan-grid > * + * { margin-top: 0 !important; }
+.plan-day { display: flex; gap: .7rem; align-items: flex-start; padding: .55rem .5rem; border-bottom: 1px solid var(--line); }
+.plan-week li.plan-day.today, .plan-day.today { background: var(--accent-soft); border-radius: 12px; }
+.plan-day.rest strong { color: var(--muted); font-weight: 600; }
+.plan-day.skipped strong { text-decoration: line-through; color: var(--muted); }
+.plan-day.before { opacity: .45; }
+.plan-actions summary { cursor: pointer; color: var(--accent); width: max-content; }
+.plan-actions .row { margin-top: .4rem; gap: .4rem; }
+.warn { color: var(--warn); }
+.steps { margin: 0; padding-left: 1.2rem; }
+.day-picks { display: flex; flex-wrap: wrap; gap: .4rem; }
+.row.wrap { flex-wrap: wrap; }
+button.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.big { font-size: 1.4rem; }
+
+/* Colors from the photos: pine, lake water and sunset. */
+header.top { border-image: linear-gradient(90deg, var(--lake), var(--accent), var(--sun)) 1; border-bottom-width: 2px; }
+.plan-day.today { box-shadow: inset 3px 0 0 var(--sun); }
+.badge.ok { color: var(--accent); }

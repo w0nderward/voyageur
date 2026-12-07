@@ -13,8 +13,8 @@ import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
-import { parseGoals, parseRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
-import { stepStreak, dayStreak, weekStreak, parseTimeOff } from './streaks.js';
+import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
+import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum } from './streaks.js';
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
@@ -23,6 +23,7 @@ import { createLog } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
+import { editPlan } from './plan-edit.js';
 import { createFeed } from './feed.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate } from './updates.js';
@@ -39,10 +40,10 @@ import {
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -431,9 +432,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const today = isoToday();
       const activities = q.allActivities.all(s.userId);
       const from = new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10);
+      const stamped = stampRaces(s.settings.races || [], today);
+      if (stamped.changed) { s.settings = { ...s.settings, races: stamped.races }; q.saveSettings.run(JSON.stringify(s.settings), s.userId); }
       return send(res, 200, {
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
-        races: racePlans(s.settings.races || [], activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units }) })),
+        races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units }) })),
         load: trainingLoad(activities, today),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
@@ -502,16 +505,48 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, await places.fetchWeather(s.userId, Number(extra[1])));
     }
     // Calendar apps and widgets cannot sign in, so each has its own secret that can only read these summaries.
-    if (p === '/api/feed' && m === 'GET') return send(res, 200, feed.feed(requireSession(req).userId, url.searchParams.get('before')));
+    if (p === '/api/feed' && m === 'GET') return send(res, 200, feed.feed(requireSession(req).userId, url.searchParams.get('before'), String(url.searchParams.get('sport') || '').slice(0, 20)));
     if (p === '/api/activities/cards' && m === 'GET') {
       const s = requireSession(req);
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
       return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset)));
     }
+    // The small panels beside the activity list: this week, your streak, the latest workout, goals and the plan.
+    if (p === '/api/side' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const all = q.allActivities.all(s.userId);
+      const mon = dayNum(today) - ((dayNum(today) + 3) % 7);
+      const week = all.filter((a) => dayNum(a.local_date) >= mon);
+      const latest = all.at(-1);
+      const stamped = stampRaces(s.settings.races || [], today).races;
+      const next = stamped.map((r, n) => ({ r, n })).filter((x) => x.r.date >= today).sort((a, b) => a.r.date.localeCompare(b.r.date))[0];
+      const plan = next ? trainingPlan(next.r, all, today, { units: s.settings.units }) : null;
+      const days = plan?.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest') || [];
+      const inWeek = days.filter((d) => dayNum(d.date) >= mon && dayNum(d.date) < mon + 7);
+      return send(res, 200, {
+        week: { distance_m: week.reduce((t, a) => t + (a.distance_m || 0), 0), duration_s: week.reduce((t, a) => t + (a.duration_s || 0), 0), sessions: week.length },
+        streak: weekStreak(all, s.settings.weeklyGoal, today, s.settings.timeOff || []),
+        latest: latest && { id: latest.id, name: latest.name, sport: latest.sport, local_date: latest.local_date, distance_m: latest.distance_m, duration_s: latest.duration_s },
+        goals: (s.settings.goals || []).slice(0, 3).map((g) => goalProgress(g, all, today)),
+        plan: next && { name: next.r.name, date: next.r.date, daysLeft: dayNum(next.r.date) - dayNum(today), today: days.filter((d) => d.date === today), week: inWeek.map(({ date, type, title, status, distance_m }) => ({ date, type, title, status, distance_m })) },
+      });
+    }
+    if (p === '/api/races/plan' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 65536);
+      const races = stampRaces(s.settings.races || [], isoToday()).races;
+      const n = Number(b.n);
+      if (!Number.isInteger(n) || !races[n]) throw new HttpError(404, 'Race not found');
+      const today = isoToday();
+      const out = editPlan(races[n], b, { activities: q.allActivities.all(s.userId), today, units: s.settings.units });
+      if (!b.preview) q.saveSettings.run(JSON.stringify({ ...s.settings, races: races.map((r, i) => (i === n ? out.race : r)) }), s.userId);
+      return send(res, 200, { before: out.before, after: out.after, rebuilt: out.rebuilt, saved: !b.preview });
+    }
     if (p === '/api/races/calendar.ics' && m === 'GET') {
       const s = requireSession(req);
       const n = Number(url.searchParams.get('race'));
-      const race = (s.settings.races || [])[n];
+      const race = stampRaces(s.settings.races || [], isoToday()).races[n];
       if (!race) throw new HttpError(404, 'Race not found');
       const today = isoToday();
       const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units });

@@ -1,5 +1,5 @@
 // Workout cards: the friends feed, and the detailed view of your own activities.
-import { friendTabs, reactionBar } from './social.js';
+import { reactionBar } from './social.js';
 import { routeMap } from './map.js';
 
 const ICON = { run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', strength: '🏋️', yoga: '🧘', row: '🚣', ski: '⛷️', cardio: '❤️', other: '⭐' };
@@ -49,29 +49,36 @@ export function activityCard(c, a) {
     reactionBar(c, a.id, a.reactions, { own: a.mine, open: false }));
 }
 
-export async function viewFeed(c) {
+// Your friends' workouts, newest first. Never yours.
+export function friendCards(c, { sport = '', compact = false } = {}) {
   const { h } = c;
-  const list = h('div', { class: 'feed' }, h('p', { class: 'muted' }, 'Loading…'));
-  c.shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), list));
+  const box = h('div', { class: 'feed' }, h('p', { class: 'muted' }, 'Loading…'));
+  const cards = h('div', { class: 'feed' });
+  const rows = h('tbody');
   let next = null;
   const msg = h('div', { role: 'alert' });
   const more = h('button', { onclick: () => load() }, 'Show more');
-  const cards = h('div', { class: 'feed' });
   async function load() {
     more.disabled = true;
     let r;
-    try { r = await c.api(`/api/feed${next ? `?before=${next}` : ''}`); } catch (e) { more.disabled = false; return c.showError(next ? msg : list, e); }
+    try { r = await c.api(`/api/feed?sport=${encodeURIComponent(sport)}${next ? `&before=${next}` : ''}`); } catch (e) { more.disabled = false; return c.showError(next ? msg : box, e); }
     const first = !next;
     next = r.next;
-    cards.append(...r.items.map((a) => activityCard(c, a)));
+    if (compact) {
+      rows.append(...r.items.map((a) => h('tr', {},
+        h('td', {}, h('div', {}, a.name || c.sports[a.sport] || a.sport), h('div', { class: 'muted small' }, `${a.owner.name} · ${c.fmtDate(a.local_date)} · ${c.sports[a.sport] || a.sport}`)),
+        h('td', { class: 'r' }, a.distance_m ? c.fmtDist(a.distance_m, 2) : '—'), h('td', { class: 'r hide-sm' }, a.duration_s ? c.fmtDuration(a.duration_s) : '—'))));
+    } else cards.append(...r.items.map((a) => activityCard(c, a)));
     more.disabled = false;
     more.hidden = !next;
     if (!first) return;
     const invite = !r.friends ? h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link and their workouts appear here.'), h('a', { class: 'btn primary', href: '/profile#friends', onclick: c.nav }, 'Invite a friend')) : null;
-    if (!r.items.length) return c.fill(list, invite || h('div', { class: 'card empty' }, h('p', { class: 'muted' }, `No workouts in the last ${r.days} days.`)));
-    c.fill(list, invite, cards, msg, h('div', {}, more), h('p', { class: 'muted small' }, `Workouts from the last ${r.days} days. Map tiles come from OpenStreetMap, which can see the area shown.`));
+    if (!r.items.length) return c.fill(box, invite || h('div', { class: 'card empty' }, h('p', { class: 'muted' }, `No friend workouts in the last ${r.days} days.`)));
+    c.fill(box, invite, compact ? h('div', { class: 'card' }, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Workout'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'))), rows)) : cards, msg, h('div', {}, more),
+      h('p', { class: 'muted small' }, `Friends’ workouts from the last ${r.days} days.${compact ? '' : ' Map tiles come from OpenStreetMap, which can see the area shown.'}`));
   }
   load();
+  return box;
 }
 
 // Your own activities as cards, a page at a time.

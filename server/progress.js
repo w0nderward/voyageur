@@ -28,6 +28,18 @@ export function parseGoals(list) {
   });
 }
 
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+const dates = (list, max, what) => {
+  if (!Array.isArray(list) || list.length > max || !list.every((d) => typeof d === 'string' && validDate(d))) bad(`Check the ${what}`);
+  return [...new Set(list)];
+};
+const dateMap = (obj, max, ok, what) => {
+  const entries = obj && typeof obj === 'object' && !Array.isArray(obj) ? Object.entries(obj) : bad(`Check the ${what}`);
+  if (entries.length > max) bad(`Too many ${what}`);
+  return Object.fromEntries(entries.map(([k, v]) => { if (!DATE_KEY.test(k) || !validDate(k) || !ok(v)) bad(`Check the ${what}`); return [k, v]; }));
+};
+const TYPES = ['easy', 'long', 'tempo', 'intervals', 'race'];
+
 export function parseRaces(list) {
   if (!Array.isArray(list) || list.length > 20) bad('Keep up to 20 races');
   return list.map((r) => {
@@ -40,8 +52,41 @@ export function parseRaces(list) {
     if (level !== 'auto' && !LEVELS[level]) bad('Choose a plan level');
     if (r.days != null && !(Number.isInteger(r.days) && r.days >= 3 && r.days <= 6)) bad('Training days are 3 to 6 a week');
     if (r.long_day != null && !(Number.isInteger(r.long_day) && r.long_day >= 0 && r.long_day <= 6)) bad('Choose a day for the long run');
-    return { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null, level, days: r.days ?? null, long_day: r.long_day ?? 6 };
+    const long_day = r.long_day ?? 6;
+    let run_days = null;
+    if (r.run_days != null) {
+      if (!Array.isArray(r.run_days) || !r.run_days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6)) bad('Choose the days to run');
+      run_days = [...new Set(r.run_days)].sort((a, b) => a - b);
+      if (run_days.length < 3 || run_days.length > 6) bad('Training days are 3 to 6 a week');
+      if (!run_days.includes(long_day)) bad('The long run must be on a training day');
+    }
+    const out = { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null, level, days: run_days ? run_days.length : r.days ?? null, run_days, long_day };
+    if (r.start != null) {
+      if (!validDate(String(r.start)) || dayNum(r.start) > dayNum(r.date) - 7) bad('Start the plan at least a week before the race');
+      out.start = r.start;
+    }
+    if (r.built != null) { if (!validDate(String(r.built))) bad('Check the plan'); out.built = r.built; }
+    out.kept = (r.kept ?? []).slice(0, 400).map((k) => {
+      if (!k || !validDate(String(k.date)) || !TYPES.includes(k.type) || !inRange(k.distance_m, 0, 200_000)) bad('Check the plan');
+      return { date: k.date, type: k.type, distance_m: k.distance_m, ...(k.skip ? { skip: true } : {}), ...(k.done ? { done: true } : {}) };
+    });
+    out.moves = dateMap(r.moves ?? {}, 300, (v) => typeof v === 'string' && validDate(v) && v < r.date, 'moved workouts');
+    out.edits = dateMap(r.edits ?? {}, 300, (v) => inRange(v, 1000, 100_000), 'workout distances');
+    out.skips = dates(r.skips ?? [], 300, 'skipped workouts');
+    out.marks = dates(r.marks ?? [], 300, 'marked workouts');
+    return out;
   });
+}
+
+// Races saved before plans could be edited get a start day and a build day, once, so their plans stop drifting.
+export function stampRaces(races, today) {
+  let changed = false;
+  const out = races.map((r) => {
+    if (r.built && r.start) return r;
+    changed = true;
+    return { ...r, start: r.start || today, built: r.built || today, kept: r.kept || [], moves: r.moves || {}, edits: r.edits || {}, skips: r.skips || [], marks: r.marks || [] };
+  });
+  return { races: out, changed };
 }
 
 function periodBounds(period, today) {

@@ -36,7 +36,7 @@ Voyageur is written from scratch as a multi-user server app.
   The heatmap opens around your current location if you allow it (https only). Friends see routes only with the first and last 200 m cut off, and only if you leave that sharing on.
 - **Strength:** Garmin sync reads the sets recorded on your watch into a log you can correct or add
   to, with records for each lift.
-- **Progress and records:** goals, a race planner, training load and recovery trends, all-time bests and
+- **Progress and records:** goals, training load and recovery trends, all-time bests and
   achievements.
 - **Kudos, comments and challenges:** react to the workouts friends share and join monthly challenges.
 - **Optional emails:** a warning when syncing stops, and weekly or monthly recaps with training totals.

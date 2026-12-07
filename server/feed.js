@@ -35,7 +35,7 @@ export function createFeed({ db, friends, social }) {
     user: db.prepare('SELECT id, settings FROM users WHERE id = ? AND disabled = 0'),
     friendIds: db.prepare('SELECT CASE WHEN user_a = ?1 THEN user_b ELSE user_a END AS id FROM friendships WHERE user_a = ?1 OR user_b = ?1'),
     page: db.prepare(`SELECT * FROM activities WHERE hidden = 0 AND user_id IN (SELECT value FROM json_each(?1)) AND (user_id = ?2 OR local_date >= ?3)
-      AND (start_utc < ?4 OR (start_utc = ?4 AND id < ?5)) ORDER BY start_utc DESC, id DESC LIMIT ?6`),
+      AND (?7 = '' OR sport = ?7) AND (start_utc < ?4 OR (start_utc = ?4 AND id < ?5)) ORDER BY start_utc DESC, id DESC LIMIT ?6`),
     own: db.prepare(`SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (?4 = '' OR sport = ?4)
       ORDER BY start_utc DESC, id DESC LIMIT ?5 OFFSET ?6`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
@@ -64,12 +64,12 @@ export function createFeed({ db, friends, social }) {
   }
 
   return {
-    // Newest first, yourself included. `before` is the `next` of the page above.
-    feed(viewer, before) {
+    // Newest first, friends only: the viewer never appears. `before` is the `next` of the page above.
+    feed(viewer, before, sport = '') {
       const m = /^(\d{1,12})-(\d{1,12})$/.exec(before || '');
       if (before && !m) throw new HttpError(400, 'Bad page marker');
-      const people = [viewer, ...q.friendIds.all(viewer).map((r) => r.id).filter((id) => friends.sharesRecent(id))];
-      const rows = q.page.all(JSON.stringify(people), viewer, since(), m ? Number(m[1]) : Number.MAX_SAFE_INTEGER, m ? Number(m[2]) : 0, PAGE + 1);
+      const people = q.friendIds.all(viewer).map((r) => r.id).filter((id) => friends.sharesRecent(id));
+      const rows = q.page.all(JSON.stringify(people), viewer, since(), m ? Number(m[1]) : Number.MAX_SAFE_INTEGER, m ? Number(m[2]) : 0, PAGE + 1, sport);
       const shown = rows.slice(0, PAGE);
       const last = shown[shown.length - 1];
       return { items: shown.map((a) => card(a, viewer)), next: rows.length > PAGE ? `${last.start_utc}-${last.id}` : null, friends: q.friendIds.all(viewer).length, days: FEED_DAYS };
