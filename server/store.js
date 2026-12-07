@@ -222,6 +222,9 @@ export function createStore(db) {
     },
 
     // Removed activities are only hidden, so the next sync does not bring them back and they can be restored.
+    setHiddenMany(userId, ids, hidden) {
+      return tx(db, () => ids.reduce((n, id) => n + q.setHidden.run(hidden ? 1 : 0, now(), id, userId).changes, 0));
+    },
     setHidden(userId, id, hidden) {
       return q.setHidden.run(hidden ? 1 : 0, now(), id, userId).changes > 0;
     },

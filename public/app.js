@@ -2,6 +2,7 @@
 import { framed, tidy } from './axes.js';
 import { shoesCard } from './shoes.js';
 import { viewMonth } from './month.js';
+import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
@@ -18,7 +19,7 @@ import { todaySection, totalsPanel, section } from './home.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 applyIcon();
-const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
+const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '' };
 const $app = document.getElementById('app');
 const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
 const METRIC = {
@@ -216,12 +217,12 @@ const ICONS = {
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/month', '/calendar', '/activities', '/friends', '/sync'];
+const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/activities', '/friends', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = ['/friends', '/challenges', '/progress', '/records', '/month', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
+  const here = ['/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -442,6 +443,7 @@ async function viewDashboard() {
           h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
           b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
           lineChart(b.series, { height: 64, ...axisOf(k) }),
+          h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
           srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
       }))) : null,
     isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
@@ -489,12 +491,19 @@ async function viewActivities() {
   const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['detailed', 'Detailed'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { remember('view', key); load(true); } }, label)));
   const mine = activityWho() === 'mine';
   let query = '';
+  let selecting = false;
+  const picked = new Set();
+  const bar = h('div', { class: 'row select-bar', role: 'region', 'aria-label': 'Selected activities' });
+  const choose = h('button', { type: 'button', onclick: () => { selecting = !selecting; picked.clear(); load(true); } }, 'Select');
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search workouts', 'aria-label': 'Search workouts', oninput: (e) => { clearTimeout(search.t); search.t = setTimeout(() => { query = e.target.value.trim(); load(true); }, 250); } });
   for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
+  const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
+  const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
+    h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
-    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views),
+    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) removedList(ctx, removed);
 
@@ -503,13 +512,30 @@ async function viewActivities() {
     const view = activityView();
     for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     if (!mine) return list.replaceChildren(friendCards(ctx, { sport: state.sport, compact: view === 'compact' }));
-    if (view === 'detailed' && !query) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport }));
+    const showBar = () => {
+      choose.textContent = selecting ? 'Done' : 'Select';
+      choose.setAttribute('aria-pressed', String(selecting));
+      bar.replaceChildren(...(selecting ? [h('span', { class: 'grow' }, picked.size ? `${picked.size} selected` : 'Tick the activities to remove'),
+        h('button', { type: 'button', onclick: () => { for (const cb of list.querySelectorAll('input.pick')) { cb.checked = true; picked.add(Number(cb.value)); } showBar(); } }, 'Select shown'),
+        h('button', { type: 'button', class: 'danger', disabled: !picked.size, onclick: removePicked }, picked.size ? `Remove ${picked.size}` : 'Remove')] : []));
+    };
+    const removePicked = async () => {
+      if (!picked.size || !confirm(`Remove ${picked.size} ${picked.size === 1 ? 'activity' : 'activities'} from your totals? You can restore them from the Removed list at the bottom of this page.`)) return;
+      try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'remove', ids: [...picked] } }); } catch (e) { return showError(list, e); }
+      picked.clear(); selecting = false; viewActivities();
+    };
+    showBar();
+    if (view === 'detailed' && !query && !selecting) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from }));
     let r;
-    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
-    if (query) r.items = r.items.filter((a) => !state.sport || a.sport === state.sport);
+    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    if (query) {
+      const want = { garmin: ['garmin'], apple: ['apple'], manual: ['manual'], both: ['garmin', 'apple'] }[state.from] || [];
+      r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
+    }
     offset += r.items.length;
     for (const a of r.items) {
       tbody.append(h('tr', {},
+        selecting ? h('td', {}, h('input', { type: 'checkbox', class: 'pick', value: a.id, checked: picked.has(a.id), 'aria-label': `Select ${a.name || SPORT_LABEL[a.sport] || a.sport}, ${fmtDate(a.local_date)}`, onchange: (e) => { if (e.target.checked) picked.add(a.id); else picked.delete(a.id); showBar(); } })) : null,
         h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport)),
         h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m, 2) : '—'),
         h('td', { class: 'r hide-sm' }, fmtDuration(a.duration_s)),
@@ -520,7 +546,7 @@ async function viewActivities() {
     if (!offset) list.replaceChildren(h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
     else {
       fill(list, h('div', { class: 'card' }, h('table', { class: 'list' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Activity'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'), h('th', { class: 'r hide-sm' }, 'Climb'), h('th', { class: 'r hide-sm' }, 'Avg HR'), h('th', { class: 'r' }, 'Source'))),
+        h('thead', {}, h('tr', {}, selecting ? h('th', {}, '') : null, h('th', {}, 'Activity'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'), h('th', { class: 'r hide-sm' }, 'Climb'), h('th', { class: 'r hide-sm' }, 'Avg HR'), h('th', { class: 'r' }, 'Source'))),
         tbody)), r.items.length === 50 && !query ? h('p', { style: null }, more) : null);
     }
   }
@@ -560,7 +586,7 @@ function sides(main) {
 
 const activityContext = () => ({
   pic, sides,
-  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
+  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL, metric: METRIC, axisOf,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
 });
 
@@ -1422,6 +1448,7 @@ function render() {
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/month') return viewMonth(activityContext());
+  if (state.route === '/history') return viewHistory(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());
@@ -1445,7 +1472,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/progress', '/records', '/month', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 

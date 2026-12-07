@@ -18,8 +18,9 @@ import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum } from './strea
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
-import { searchActivities } from './search.js';
+import { searchActivities, sourcePair } from './search.js';
 import { monthReview, validMonth } from './month.js';
+import { metricHistory, HISTORY_METRICS } from './history.js';
 import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
@@ -46,7 +47,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/month', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -118,7 +119,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
     activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
-      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
+      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
@@ -141,6 +142,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     exportActivities: db.prepare('SELECT * FROM activities WHERE user_id = ? ORDER BY start_utc'),
     exportSources: db.prepare('SELECT activity_id, source, external_id, data FROM activity_sources WHERE user_id = ?'),
+    historyDaily: db.prepare('SELECT date, source, value, updated_at FROM daily_values WHERE user_id = ? AND metric = ? AND date >= ?'),
     exportDaily: db.prepare('SELECT date, metric, source, value FROM daily_values WHERE user_id = ? ORDER BY date'),
     log: db.prepare('INSERT INTO sync_log (user_id, source, at, ok, summary) VALUES (?,?,?,?,?)'),
     mySessions: db.prepare('SELECT id_hash, created_at, last_seen_at, expires_at, user_agent, ip FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen_at DESC'),
@@ -427,9 +429,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       const year = yearParam(url);
       const sport = (url.searchParams.get('sport') || '').slice(0, 20);
+      const src = sourcePair(url.searchParams.get('source') || '');
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, limit, offset) });
+      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, ...src.flatMap((x) => [x, x]), limit, offset) });
     }
 
     if (p === '/api/month' && m === 'GET') {
@@ -438,6 +441,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const ym = url.searchParams.get('ym') || today.slice(0, 7);
       if (!validMonth(ym, today)) throw new HttpError(400, 'Choose a month up to this one');
       return send(res, 200, monthReview(q.allActivities.all(s.userId), ym, today));
+    }
+
+    if (p === '/api/history' && m === 'GET') {
+      const s = requireSession(req);
+      const metric = url.searchParams.get('metric') || 'steps';
+      if (!HISTORY_METRICS.includes(metric)) throw new HttpError(400, 'Unknown metric');
+      const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 60, 7), 3650);
+      const from = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+      return send(res, 200, { metric, days: metricHistory(q.historyDaily.all(s.userId, metric, from), priorityFor(s.userId)) });
     }
 
     if (p === '/api/search' && m === 'GET') {
@@ -528,6 +540,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const id = store.addManual(s.userId, rec, extra, priorityOf(s.settings));
       return send(res, 201, { id });
     }
+    if (p === '/api/activities/bulk' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 8192);
+      const ids = Array.isArray(b?.ids) ? [...new Set(b.ids.map(Number))].filter((n) => Number.isInteger(n) && n > 0) : [];
+      if (!ids.length || ids.length > 500 || ids.length !== b.ids.length) throw new HttpError(400, 'Choose between 1 and 500 activities');
+      if (b.action !== 'remove' && b.action !== 'restore') throw new HttpError(400, 'Unknown action');
+      return send(res, 200, { changed: store.setHiddenMany(s.userId, ids, b.action === 'remove') });
+    }
     if (p === '/api/activities/removed' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, { items: q.removed.all(s.userId) });
@@ -544,7 +564,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/activities/cards' && m === 'GET') {
       const s = requireSession(req);
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset)));
+      return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset), url.searchParams.get('source') || ''));
     }
     // The small panels beside the activity list: this week, your streak, the latest workout, goals and the plan.
     if (p === '/api/side' && m === 'GET') {
