@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.11] - 2026-12-07
+
+### Changed
+- New app icon: a canoe on the lake at sunset, flat shapes instead of the old mountain.
+
 ## [0.4.10] - 2026-12-07
 
 ### Added
