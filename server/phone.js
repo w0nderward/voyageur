@@ -2,11 +2,11 @@
 import { dailyScores } from './scores.js';
 import { INDOOR_SQL } from './wrapped.js';
 import { createHash, randomBytes } from 'node:crypto';
+import { trainingPlan } from './plan.js';
 import { HttpError } from './security.js';
 import { now } from './db.js';
 import { encrypt, newVapidKeys, vapidHeader, allowedEndpoint } from './push.js';
 import { stepStreak, weekStreak, offDays, dayNum, iso } from './streaks.js';
-import { trainingPlan } from './plan.js';
 import { wellnessCheck, weeklyRecap } from './analysis.js';
 
 const hash = (t) => createHash('sha256').update(t).digest('hex');
@@ -62,7 +62,7 @@ function fold(line) {
 
 export function calendarFeed(events, stamp) {
   const day = (d) => d.replaceAll('-', '');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Voyageur//EN', 'X-WR-CALNAME:Voyageur'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Voyageur//EN', 'X-WR-CALNAME:Voyageur', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
   for (const e of events) {
     lines.push('BEGIN:VEVENT', `UID:${e.id}@voyageur`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${day(e.from)}`, `DTEND;VALUE=DATE:${day(iso(dayNum(e.to) + 1))}`, `SUMMARY:${esc(e.title)}`, ...(e.text ? [`DESCRIPTION:${esc(e.text)}`] : []), 'TRANSP:TRANSPARENT', 'END:VEVENT');
   }
@@ -70,7 +70,7 @@ export function calendarFeed(events, stamp) {
   return `${lines.map(fold).join('\r\n')}\r\n`;
 }
 
-export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl = fetch }) {
+export function createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor: plans, fetchImpl = fetch }) {
   const q = {
     subs: db.prepare('SELECT endpoint, p256dh, auth FROM push_subs WHERE user_id = ?'),
     subUsers: db.prepare('SELECT DISTINCT u.id, u.settings FROM users u JOIN push_subs s ON s.user_id = u.id WHERE u.disabled = 0'),
@@ -87,6 +87,8 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
     get: db.prepare('SELECT v FROM meta WHERE k = ?'),
     set: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
   };
+  // The app passes the one shared plan builder; on its own, build each race's plan from the saved settings.
+  const plansFor = plans || ((userId, settings, today) => (settings.races || []).map((race) => ({ race, plan: trainingPlan(race, q.activities.all(userId), today, { units: settings.units }) })));
   const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
 
   function vapid() {
@@ -207,12 +209,8 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
       if (!u) return null;
       const s = parse(u.settings);
       const today = iso(Math.floor(at / 86400));
-      const activities = q.activities.all(u.id);
       const events = [];
-      (s.races || []).forEach((r) => {
-        const plan = trainingPlan(r, activities, today, { units: s.units });
-        events.push(...planEvents(u.id, r, plan, today));
-      });
+      plansFor(u.id, s, today).forEach(({ race, plan }) => events.push(...planEvents(u.id, race, plan, today)));
       // Only the kind of day off, never the private note.
       (s.timeOff || []).forEach((x) => events.push({ id: `off-${u.id}-${x.from}-${x.kind}`, from: x.from, to: x.to, title: { rest: 'Rest', illness: 'Day off', injury: 'Day off' }[x.kind] }));
       return calendarFeed(events, `${today.replaceAll('-', '')}T000000Z`);

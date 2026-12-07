@@ -97,6 +97,16 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await (await b.fetch('/api/calendar?year=2026')).json()).items[0].name, 'Dog walk');
   assert.equal((await b.fetch(`/api/activities/${id}`, { method: 'DELETE' })).status, 200);
   assert.equal((await (await b.fetch('/api/calendar?year=2026')).json()).items.length, 0);
+
+  // The calendar lists exactly the workouts the plan page shows,
+  const iso = (n) => new Date(Date.now() + n * 86400_000).toISOString().slice(0, 10);
+  const race = { name: 'Test 10K', date: iso(84), distance_m: 10000, goal_s: 3000 };
+  assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [race] } })).status, 200);
+  const shown = (await (await b.fetch('/api/progress')).json()).races[0].plan.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest' && !d.skipped && d.date >= iso(0));
+  const listed = (await (await b.fetch(`/api/calendar?year=${iso(0).slice(0, 4)}`)).json()).planned;
+  assert.deepEqual(listed.map((d) => d.date + d.title), shown.filter((d) => d.date.startsWith(iso(0).slice(0, 4))).map((d) => d.date + d.title));
+  assert.ok(listed.length > 5);
+  assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [] } })).status, 200);
   assert.equal((await (await b.fetch('/api/activities/removed')).json()).items.length, 1);
   assert.equal((await b.fetch(`/activities/${id}`)).status, 200);
 
@@ -212,6 +222,12 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 
   const dash = await (await b.fetch('/api/dashboard?year=2026')).json();
+  // The two halves together are the whole thing, so the page can show the first while the second loads.
+  const core = await (await b.fetch('/api/dashboard?year=2026&part=core')).json();
+  const extras = await (await b.fetch('/api/dashboard?year=2026&part=extras')).json();
+  assert.ok(core.totals && !core.scores);
+  assert.ok(extras.scores && !extras.totals);
+  assert.deepEqual({ ...core, ...extras }, dash);
   assert.equal(dash.totals.sessions, 3);
   assert.equal(dash.totals.merged, 1);
   assert.equal(dash.body.steps.series.find(([d]) => d === '2026-12-01')[1], 11000, 'Garmin steps, not 11000 + 11200');
