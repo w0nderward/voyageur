@@ -72,7 +72,7 @@ export function normalizeApplePayload(body) {
     if (typeof v === 'string') { try { v = JSON.parse(v); } catch { /* falls through to the error */ } }
     if (v && typeof v === 'object' && !Array.isArray(v)) v = [v];
     if (Array.isArray(v)) v = v.flat(3);
-    if (!Array.isArray(v)) throw new HttpError(400, `${k} must be an array`);
+    if (!Array.isArray(v)) throw new HttpError(400, `${k} must be an array (got ${typeof v}${typeof v === 'string' ? `: "${v.slice(0, 60)}"` : ''})`);
     if (v.length > LIMITS[k]) throw new HttpError(413, `Too many ${k} in one request (max ${LIMITS[k]}). Send them in batches.`);
     return v;
   };
