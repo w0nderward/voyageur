@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-07
+
+### Fixed
+- **A Shortcut with nothing to send no longer fails.** If a list in the Shortcut (steps, blood pressure and so on) was empty, because Health had no samples for those days, the server answered "metrics must be an array". An empty list, empty text or a missing field now simply means no data.
+
 ## [0.8.5] - 2026-12-07
 
 ### Added

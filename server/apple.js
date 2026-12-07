@@ -67,7 +67,7 @@ export function normalizeApplePayload(body) {
   const out = { activities: [], daily: [], bp: [], rejected: 0 };
   const list = (k) => {
     let v = body[k];
-    if (v === undefined) return [];
+    if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return []; // a Shortcut variable with nothing in it arrives empty
     // Shortcuts is fussy about lists: accept a JSON string, one object, or lists nested inside lists.
     if (typeof v === 'string') { try { v = JSON.parse(v); } catch { /* falls through to the error */ } }
     if (v && typeof v === 'object' && !Array.isArray(v)) v = [v];
