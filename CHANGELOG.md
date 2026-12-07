@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.14] - 2026-12-07
+
+### Changed
+- **A design polish pass across the app.** Checkboxes, the search box, date and time fields and the file pickers now use the app's green and rounded style. Journal, Body and Cycle keep to a readable width on wide screens, and the Calendar and yearly heatmap are centred. On phones the Activities tabs (List, Calendar, Heatmap, Segments, Strength) all fit instead of being cut off, and the Activities filters sit two to a row with the search box on top.
+
 ## [0.8.13] - 2026-12-07
 
 ### Changed
