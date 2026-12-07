@@ -188,7 +188,7 @@ export async function viewPlan(c) {
     const list = days.filter((d) => d.type !== 'rest');
     const set = (patch) => edit(race, { moves: race.moves, skips: race.skips, edits: race.edits, marks: race.marks, notes: race.notes, effort: race.effort, ...patch });
     const raceDay = race.date;
-    const earliest = race.start > today ? race.start : today;
+    const earliest = today;
     const latest = addDays(raceDay, -1);
 
     const toggle = (key, orig, on) => set({ [key]: on ? [...new Set([...(race[key] || []), orig])] : (race[key] || []).filter((x) => x !== orig) });

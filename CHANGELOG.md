@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.12] - 2026-12-07
+
+### Fixed
+- **Plan start date can be today again.** Once a plan had a start date in the future (such as next Monday), the date picker would not let you go back earlier, even to today. You can now pick any day from today until the day before the race, and the Today button works.
+
 ## [0.7.11] - 2026-12-07
 
 ### Changed
