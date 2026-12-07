@@ -19,9 +19,12 @@ const LEVEL = { good: 'Ready', fair: 'Fair', low: 'Take it easy' };
 const SKIES = [[1, 'clear', 'Clear'], [3, 'cloud', 'Cloudy'], [48, 'cloud', 'Fog'], [57, 'rain', 'Drizzle'], [67, 'rain', 'Rain'], [77, 'snow', 'Snow'], [82, 'rain', 'Showers'], [86, 'snow', 'Snow showers'], [99, 'storm', 'Thunderstorm']];
 
 // A small line of conditions and a tint to match, only when the person has turned it on.
+let lastWeather = { at: 0, ask: null };
 function weatherChip(c, card, slot) {
   if (!c.settings().homeWeather) return;
-  c.api('/api/weather/now').then((r) => {
+  // The card is redrawn as the page fills in, so one lookup is shared for a minute.
+  if (!lastWeather.ask || Date.now() - lastWeather.at > 60_000) lastWeather = { at: Date.now(), ask: c.api('/api/weather/now') };
+  lastWeather.ask.then((r) => {
     const w = r.weather;
     if (!r.enabled || !w) return;
     const sky = w.code == null ? ['clear', 'Clear'] : SKIES.find(([max]) => w.code <= max)?.slice(1) || ['cloud', 'Cloudy'];
