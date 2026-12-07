@@ -104,3 +104,74 @@ export function exportCard(c) {
 
 // Labels you put on an activity, and a way to filter by them.
 export const tagChips = (c, tags) => (tags?.length ? c.h('div', { class: 'row tags' }, tags.map((t) => c.h('span', { class: 'badge' }, `#${t}`))) : null);
+
+const ZONE = ['Z1 Warm-up', 'Z2 Easy', 'Z3 Steady', 'Z4 Hard', 'Z5 Max'];
+
+// Time in each heart rate zone for the last twelve weeks. Mostly easy running is the usual aim.
+export function zonesCard(c) {
+  const { h } = c;
+  const card = loading(c, 'Heart rate zones by week');
+  c.api(`/api/zones-weekly?today=${localDate()}`).then((d) => {
+    const weeks = d.weeks.filter((w) => w.total_s > 0);
+    if (!d.max || !weeks.length) return card.remove();
+    const easy = weeks.slice(-4);
+    const share = easy.reduce((n, w) => n + w.zones[0] + w.zones[1] + w.zones[2], 0) / easy.reduce((n, w) => n + w.total_s, 0);
+    c.fill(card, h('h2', {}, 'Heart rate zones by week'),
+      h('p', { class: 'small muted' }, `Based on a maximum of ${d.max.value} bpm. Each bar is one week; wider means more time.`),
+      h('div', { class: 'zone-legend small' }, ZONE.map((z, i) => h('span', {}, h('i', { class: `zdot z${i + 1}`, 'aria-hidden': 'true' }), ` ${z}`))),
+      h('div', { class: 'stack' }, d.weeks.map((w) => h('div', { class: 'zone-week' },
+        h('span', { class: 'small muted zone-label' }, c.fmtDate(w.start)),
+        w.total_s ? h('div', { class: 'zone-bar', role: 'img', 'aria-label': `Week of ${c.fmtDate(w.start)}: ${w.zones.map((s, i) => `${ZONE[i]} ${Math.round(s / 60)} minutes`).join(', ')}` },
+          w.zones.map((s, i) => (s ? h('span', { class: `z${i + 1}`, style: `width:${((s / w.total_s) * 100).toFixed(1)}%` }) : null))) : h('div', { class: 'zone-bar empty' }),
+        h('span', { class: 'small num zone-total' }, w.total_s ? c.fmtDuration(w.total_s) : '–')))),
+      h('p', { class: 'small' }, `Last 4 weeks: ${Math.round(share * 100)}% in zones 1 to 3. ${share >= 0.75 ? 'A good easy base.' : share >= 0.6 ? 'Fairly balanced. Easy days could be a little easier.' : 'Most of your time is hard. Slowing your easy runs usually helps you recover.'}`));
+  }).catch(() => card.remove());
+  return card;
+}
+
+// Resting heart rate and HRV against their usual, and weight beside running pace.
+export function baselinesCard(c) {
+  const { h } = c;
+  const card = loading(c, 'Baselines');
+  c.api(`/api/baselines?today=${localDate()}`).then((d) => {
+    const parts = [];
+    const side = (title, pts, unit, note) => {
+      if (pts.length < 8) return;
+      const last = pts.at(-1);
+      parts.push(h('div', { class: 'stack' }, h('h3', {}, title),
+        c.lineChart(pts.map((p) => [p.date, p.value]), { height: 100, y: unit, x: 'Date', fmt: (v) => String(Math.round(v)) }),
+        h('p', { class: 'small' }, last.base ? `Latest ${Math.round(last.value)}, against a 28-day average of ${Math.round(last.base)}. ${note(last)}` : `Latest ${Math.round(last.value)}.`)));
+    };
+    side('Resting heart rate', d.resting_hr, 'Beats per minute', (l) => (l.value >= l.base + 5 ? 'Higher than usual. Watch for illness or heavy fatigue.' : l.value <= l.base - 3 ? 'Lower than usual, often a sign of good recovery.' : 'About normal.'));
+    side(d.hrv_metric === 'hrv_rmssd' ? 'HRV (RMSSD)' : 'HRV (SDNN)', d.hrv, 'Milliseconds', (l) => (l.value <= l.base * 0.85 ? 'Lower than usual. Take it easy if you also feel tired.' : l.value >= l.base * 1.1 ? 'Higher than usual.' : 'About normal.'));
+    if (d.weightPace.length >= 4) {
+      const lb = c.mi();
+      parts.push(h('div', { class: 'stack' }, h('h3', {}, 'Weight and running pace'),
+        h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Week of'), h('th', { class: 'r' }, 'Weight'), h('th', { class: 'r' }, 'Average pace'), h('th', { class: 'r hide-sm' }, 'Runs'))),
+          h('tbody', {}, [...d.weightPace].reverse().slice(0, 12).map((w) => h('tr', {}, h('td', {}, c.fmtDate(w.start)), h('td', { class: 'r' }, `${(lb ? w.weight_kg * 2.20462 : w.weight_kg).toFixed(1)} ${lb ? 'lb' : 'kg'}`), h('td', { class: 'r' }, paceOf(c, w.pace_s_per_km)), h('td', { class: 'r muted hide-sm' }, String(w.runs)))))),
+        h('p', { class: 'tiny muted' }, 'A pattern, not a rule: pace also moves with training, weather and routes.')));
+    }
+    if (!parts.length) return card.remove();
+    c.fill(card, h('h2', {}, 'Baselines'), ...parts);
+  }).catch(() => card.remove());
+  return card;
+}
+
+const rate = (c, sport, perKm) => (sport === 'ride' ? `${((3600 / perKm) / (c.mi() ? 1.609344 : 1)).toFixed(1)} ${c.mi() ? 'mph' : 'km/h'}` : paceOf(c, perKm));
+
+// Loops you keep repeating, to pick one again.
+export function routesCard(c) {
+  const { h } = c;
+  const card = loading(c, 'Routes you repeat');
+  c.api('/api/routes').then((d) => {
+    if (!d.routes.length) return card.remove();
+    c.fill(card, h('h2', {}, 'Routes you repeat'), h('p', { class: 'small muted' }, 'Runs, rides and walks that start in the same place and cover about the same distance.'),
+      h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Route'), h('th', { class: 'r' }, 'Times'), h('th', { class: 'r hide-sm' }, 'Average'), h('th', { class: 'r' }, 'Best'))),
+        h('tbody', {}, d.routes.map((r) => h('tr', {},
+          h('td', {}, h('a', { href: `/activities/${r.last_id}`, onclick: c.nav }, r.name || `${c.sports[r.sport]} loop`), h('div', { class: 'tiny muted' }, `${c.fmtDist(r.distance_m, 1)} · last ${c.fmtDate(r.last_date)}`)),
+          h('td', { class: 'r' }, String(r.count)),
+          h('td', { class: 'r small muted hide-sm' }, rate(c, r.sport, r.avg_pace_s_per_km)),
+          h('td', { class: 'r' }, h('a', { href: `/activities/${r.best_id}`, onclick: c.nav }, rate(c, r.sport, r.best_pace_s_per_km))))))));
+  }).catch(() => card.remove());
+  return card;
+}

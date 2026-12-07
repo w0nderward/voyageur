@@ -116,6 +116,75 @@ function activityForm(c, a, { adding }) {
   field('Tags (separate with commas)', tags), field('Private notes', notes), msg, h('div', { class: 'row' }, submit));
 }
 
+// Every figure we hold about an activity: what was used, what each source reported, and what the route adds.
+function allData(c, d) {
+  const { h } = c;
+  const a = d.activity;
+  const U = c.mi() ? 1609.344 : 1000;
+  const un = c.mi() ? 'mi' : 'km';
+  const when = (utc) => (utc ? new Date(utc * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '');
+  const perUnit = (x) => (x.distance_m && x.duration_s ? (() => { const sec = Math.round(x.duration_s / (x.distance_m / U)); return `${Math.floor(sec / 60)}:${pad(sec % 60)} /${un}`; })() : '');
+  const speed = (x) => (x.distance_m && x.duration_s ? `${((x.distance_m / U) / (x.duration_s / 3600)).toFixed(1)} ${c.mi() ? 'mph' : 'km/h'}` : '');
+  const rows = [
+    ['Name', (x) => x.name || ''],
+    ['Sport', (x) => c.sports[x.sport] || x.sport || ''],
+    ['Type on the device', (x) => x.sport_raw || ''],
+    ['Date', (x) => x.local_date || ''],
+    ['Start', (x) => (x.local_time ? x.local_time : '')],
+    ['Started (your clock)', (x) => when(x.start_utc)],
+    ['Ended (your clock)', (x) => when(x.end_utc)],
+    ['Moving time', (x) => (x.duration_s ? clock(x.duration_s) : '')],
+    ['Start to finish', (x) => (x.start_utc && x.end_utc ? clock(x.end_utc - x.start_utc) : '')],
+    ['Distance', (x) => (x.distance_m ? `${(x.distance_m / U).toFixed(2)} ${un}` : '')],
+    ['Pace', perUnit],
+    ['Speed', speed],
+    ['Climb', (x) => (x.elevation_m != null ? c.fmtElev(x.elevation_m) : '')],
+    ['Average heart rate', (x) => (x.avg_hr ? `${Math.round(x.avg_hr)} bpm` : '')],
+    ['Energy', (x) => (x.kcal ? `${Math.round(x.kcal).toLocaleString()} kcal` : '')],
+    ['Indoors', (x) => (x.indoor ? 'Yes' : '')],
+  ];
+  const sources = d.sources;
+  const names = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
+  const table = h('table', { class: 'list data-table' },
+    h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'Shown'), sources.length ? sources.map((s) => h('th', { class: 'r' }, names[s.source] || s.source)) : null)),
+    h('tbody', {}, rows.map(([label, f]) => {
+      const used = f(a);
+      const each = sources.map((s) => f(s));
+      if (!used && !each.some(Boolean)) return null;
+      return h('tr', {}, h('td', { class: 'muted' }, label), h('td', { class: 'r' }, used || '–'), each.map((v) => h('td', { class: 'r small muted' }, v || '–')));
+    }).filter(Boolean)));
+
+  // What only the route can tell: speeds, altitude and heart rate range.
+  const pts = d.track?.points || [];
+  const extra = [];
+  if (pts.length) {
+    const hrs = pts.map((p) => p[5]).filter((v) => v > 0);
+    const ele = pts.map((p) => p[4]).filter((v) => v != null);
+    let top = 0; let down = 0;
+    for (let i = 1; i < pts.length; i += 1) {
+      const dt = pts[i][0] - pts[i - 1][0];
+      if (dt > 0 && dt <= 60) top = Math.max(top, (pts[i][3] - pts[i - 1][3]) / dt);
+      if (pts[i][4] != null && pts[i - 1][4] != null && pts[i][4] < pts[i - 1][4]) down += pts[i - 1][4] - pts[i][4];
+    }
+    extra.push(['Route points', String(pts.length)], ['Route length', `${(pts.at(-1)[3] / U).toFixed(2)} ${un}`]);
+    if (top > 0) extra.push(['Fastest stretch', c.mi() ? `${(top * 2.23694).toFixed(1)} mph` : `${(top * 3.6).toFixed(1)} km/h`]);
+    if (hrs.length) extra.push(['Highest heart rate', `${Math.max(...hrs)} bpm`], ['Lowest heart rate', `${Math.min(...hrs)} bpm`]);
+    if (ele.length) extra.push(['Highest point', c.fmtElev(Math.max(...ele))], ['Lowest point', c.fmtElev(Math.min(...ele))], ['Total descent', c.fmtElev(down)]);
+  }
+  const more = [['Activity number', String(a.id)], ['Last changed', when(a.updated_at)], a.effort ? ['Effort', `${a.effort} of 10`] : null,
+    Object.keys(d.edits || {}).length ? ['Corrected by you', Object.keys(d.edits).join(', ')] : null, a.tags ? ['Tags', a.tags.split(',').join(', ')] : null].filter(Boolean);
+  return h('div', { class: 'card stack' }, h('h2', {}, 'All the data'),
+    h('p', { class: 'small muted' }, sources.length > 1 ? 'Shown is what the app counts. Each source’s own figures are beside it.' : 'Everything held for this activity.'),
+    table,
+    extra.length ? h('table', { class: 'list' }, h('tbody', {}, [...extra, ...more].map(([k, v]) => h('tr', {}, h('td', { class: 'muted' }, k), h('td', { class: 'r' }, v))))) : more.length ? h('table', { class: 'list' }, h('tbody', {}, more.map(([k, v]) => h('tr', {}, h('td', { class: 'muted' }, k), h('td', { class: 'r' }, v))))) : null,
+    sources.length > 1 && !a.hidden ? h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'Not the same workout? Pull one recording out into its own activity:'),
+      h('div', { class: 'row' }, sources.map((s) => h('button', { type: 'button', class: 'quiet small', onclick: async () => {
+        if (!confirm(`Make the ${names[s.source] || s.source} recording its own activity? Later syncs keep them apart.`)) return;
+        try { const r = await c.api(`/api/activities/${a.id}/recordings/${s.id}/split`, { method: 'POST', body: {} }); c.go(`/activities/${r.id}`); } catch (e) { c.showError(table, e); }
+      } }, `Split off ${names[s.source] || s.source}`)))) : null,
+    d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, on the Sync page.'));
+}
+
 export async function viewActivity(c, id) {
   const { h, nav } = c;
   const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Loading…'));
@@ -142,14 +211,6 @@ export async function viewActivity(c, id) {
   ].filter(Boolean);
   const act = async (method, path) => { try { await c.api(path, { method }); c.render(); } catch (e) { c.showError(msg, e); } };
   const several = d.sources.length > 1;
-  const removeRecording = async (s) => {
-    if (!confirm(`Remove only the ${s.duration_s ? clock(s.duration_s) : ''} recording? The others are kept. You can restore it from the Activities page.`)) return;
-    try {
-      await c.api(`/api/activities/${a.id}/recordings/${s.id}`, { method: 'DELETE' });
-      c.go('/activities');
-    } catch (e) { c.showError(msg, e); }
-  };
-  const SOURCE = { garmin: 'Garmin', apple: 'Apple Health', manual: 'Added by hand', file: 'Imported file' };
   c.fill(body,
     h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, `${c.sports[a.sport] || a.sport}${kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : ''} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources)),
       h('h1', {}, a.name || c.sports[a.sport] || a.sport)),
@@ -170,14 +231,7 @@ export async function viewActivity(c, id) {
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),
       activityForm(c, a, { adding: false }),
       Object.keys(d.edits).length ? h('p', {}, h('button', { onclick: async () => { try { await c.api(`/api/activities/${a.id}`, { method: 'PUT', body: { reset: true } }); c.render(); } catch (e) { c.showError(msg, e); } } }, 'Undo my corrections')) : null),
-    h('div', { class: 'card' }, h('h2', {}, 'What was recorded'),
-      h('table', { class: 'list' }, h('tbody', {}, d.sources.map((s) => h('tr', {},
-        h('td', {}, SOURCE[s.source] || s.source, several ? h('div', { class: 'tiny muted' }, `${c.fmtDate(s.local_date)}${s.local_time ? ` at ${s.local_time}` : ''}`) : null),
-        h('td', { class: 'r' }, s.distance_m ? c.fmtDist(s.distance_m, 2) : '—'),
-        h('td', { class: 'r' }, s.duration_s ? clock(s.duration_s) : '—'),
-        several && !a.hidden ? h('td', { class: 'r' }, h('button', { class: 'quiet danger', type: 'button', 'aria-label': `Remove the ${s.duration_s ? clock(s.duration_s) : ''} recording`, onclick: () => removeRecording(s) }, 'Remove')) : null)))),
-      several && !a.hidden ? h('p', { class: 'muted small' }, 'Remove takes out one recording and keeps the others. Remove activity, below, takes out all of them.') : null,
-      d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, on the Sync page.')),
+    allData(c, d),
     msg,
     a.hidden ? null : h('p', {}, h('button', { class: 'danger', onclick: () => {
       if (confirm(`Remove this activity${several ? `, including all ${d.sources.length} recordings,` : ''} from your totals? You can restore it from the Activities page.`)) act('DELETE', `/api/activities/${a.id}`);

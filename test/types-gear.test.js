@@ -66,3 +66,25 @@ test('the browser list of kinds matches the server', async () => {
   const { KINDS: web } = await import('../public/kinds.js');
   assert.deepEqual(web, KINDS);
 });
+
+test('activities can be merged and a recording split off, and syncs keep them that way', () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1, 't', 'a', 0)").run();
+  const store = createStore(db);
+  const pr = ['garmin', 'apple'];
+  const rec = (start, raw) => ({ start_utc: start, end_utc: start + 1800, local_date: '2026-12-01', sport: 'run', sport_raw: raw, name: 'x', duration_s: 1800, distance_m: 5000 });
+  store.ingest(1, 'garmin', pr, { activities: [{ external_id: 'g', rec: rec(1_700_000_000, 'running') }] });
+  store.ingest(1, 'apple', pr, { activities: [{ external_id: 'a', rec: rec(1_700_000_030, 'Running') }] });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1, 'paired on first sync');
+  const id = db.prepare('SELECT id FROM activities').get().id;
+  const link = db.prepare("SELECT id FROM activity_sources WHERE source = 'apple'").get().id;
+  assert.ok(store.splitRecording(1, id, link, pr));
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 2);
+  store.ingest(1, 'apple', pr, { activities: [{ external_id: 'a', rec: rec(1_700_000_030, 'Running') }] });
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 2, 'a re-sync does not pair them again');
+  const ids = db.prepare('SELECT id FROM activities').all().map((r) => r.id);
+  assert.equal(store.merge(1, ids, pr).merged, 1);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1);
+  assert.equal(db.prepare('SELECT sources FROM activities').get().sources.split(',').length, 2);
+  assert.equal(store.merge(1, [ids[0]], pr), null, 'needs two or more');
+});

@@ -547,13 +547,21 @@ async function viewActivities() {
       ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}`, selected: `${k}:${kk}` === state.sport }, `\u00a0\u00a0${kv}`))]));
   const tagSel = h('select', { 'aria-label': 'Tag', hidden: true, onchange: (e) => { state.tag = e.target.value; load(true); } }, h('option', { value: '' }, 'Any tag'));
   api('/api/tags').then((r) => { if (!r.tags.length) return; tagSel.hidden = false; tagSel.append(...r.tags.map((x) => h('option', { value: x.tag, selected: x.tag === state.tag }, `#${x.tag} (${x.n})`))); }).catch(() => { /* optional filter */ });
+  // Saved filters: one tap to bring back a sport, source and tag together.
+  const saved = h('div', { class: 'row tags', 'aria-label': 'Saved filters' });
+  let filters = [];
+  const saveFilters = async (next) => { try { filters = (await api('/api/filters', { method: 'PUT', body: { filters: next } })).filters; drawSaved(); } catch (e) { showError(list, e); } };
+  const drawSaved = () => saved.replaceChildren(...filters.map((f) => h('span', { class: 'chip-group' },
+    h('button', { type: 'button', class: 'quiet small', onclick: () => { state.sport = f.sport; state.from = f.source; state.tag = f.tag; sportSel.value = f.sport; sourceSel.value = f.source; tagSel.value = f.tag; load(true); } }, f.name),
+    h('button', { type: 'button', class: 'quiet small', 'aria-label': `Delete the filter ${f.name}`, onclick: () => saveFilters(filters.filter((x) => x.id !== f.id)) }, '×'))),
+    h('button', { type: 'button', class: 'quiet small', onclick: () => { const name = prompt('Name this filter'); if (name) saveFilters([...filters, { name, sport: state.sport, source: state.from, tag: state.tag }]); } }, '＋ Save this filter'));
   const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
   const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
     h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
-    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? tagSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
+    sides(h('div', {}, mine ? saved : null, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? tagSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
-  if (mine) removedList(ctx, removed);
+  if (mine) { removedList(ctx, removed); api('/api/filters').then((r) => { filters = r.filters; drawSaved(); }).catch(() => { /* optional */ }); }
 
   async function load(reset) {
     if (reset) { offset = 0; tbody.replaceChildren(); }
@@ -565,8 +573,14 @@ async function viewActivities() {
       choose.setAttribute('aria-pressed', String(selecting));
       bar.replaceChildren(...(selecting ? [h('span', { class: 'grow' }, picked.size ? `${picked.size} selected` : 'Tick the activities to remove'),
         h('button', { type: 'button', onclick: () => { for (const cb of list.querySelectorAll('input.pick')) { cb.checked = true; picked.add(Number(cb.value)); } showBar(); } }, 'Select shown'),
+        h('button', { type: 'button', disabled: picked.size < 2 || picked.size > 6, title: 'Put 2 to 6 activities together as one', onclick: mergePicked }, 'Merge'),
         h('button', { type: 'button', disabled: !picked.size, onclick: changeType }, 'Change type'),
         h('button', { type: 'button', class: 'danger', disabled: !picked.size, onclick: removePicked }, picked.size ? `Remove ${picked.size}` : 'Remove')] : []));
+    };
+    const mergePicked = async () => {
+      if (!confirm(`Put these ${picked.size} activities together as one? Their recordings, pictures and comments move to the earliest one. You can pull a recording back out on its page.`)) return;
+      try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'merge', ids: [...picked] } }); } catch (e) { return showError(list, e); }
+      picked.clear(); selecting = false; viewActivities();
     };
     const changeType = () => {
       const pick = h('select', { 'aria-label': 'New type' }, Object.entries(SPORT_LABEL).flatMap(([k, v]) => [h('option', { value: k }, v),

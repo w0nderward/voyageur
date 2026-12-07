@@ -273,6 +273,8 @@ export async function viewPlan(c) {
         d.note ? h('p', { class: 'small note' }, `📝 ${d.note}`) : null,
         d.steps?.length > 1 ? h('ol', { class: 'steps' }, d.steps.map((s) => h('li', {}, h('strong', {}, s.label), ' ', s.text))) : h('p', { class: 'small' }, d.detail),
         STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null,
+        d.type !== 'rest' && race.n !== undefined ? h('p', { class: 'small' }, h('a', { href: `/api/races/workout.fit?race=${race.n}&date=${d.date}&today=${todayIso()}`, download: `voyageur-${d.date}.fit` }, '⌚ Garmin workout file (.fit)'),
+          h('span', { class: 'muted' }, ' · copy it to the GARMIN/NewFiles folder on your watch over USB')) : null,
         d.date === today && ready?.level === 'low' && ['tempo', 'intervals', 'long'].includes(d.type) && !d.status.match(/^(done|moved|short)$/) ? h('p', { class: 'small warn' }, `⚠️ Readiness is low today (${ready.score} out of 100). A hard session can wait: consider an easy run, or move it to tomorrow.`) : null)));
 
     const cu = plan.catchUp;
@@ -282,6 +284,7 @@ export async function viewPlan(c) {
       cu.suggestions.map((x) => h('div', { class: 'row wrap' }, h('div', { class: 'grow small' }, h('strong', {}, `${weekday(x.date)}: ${x.title}`), h('div', { class: 'muted' }, x.text)),
         x.action === 'move' ? h('button', { type: 'button', onclick: () => set({ moves: { ...race.moves, [x.orig]: x.to } }) }, `Move to ${weekday(x.to)}`) : h('button', { type: 'button', onclick: () => toggle('skips', x.orig, true) }, 'Skip it'))),
       cu.effort ? h('p', { class: 'small' }, `${cu.effort.kind === 'ease' ? '🥵' : '😌'} ${cu.effort.text}`) : null,
+      cu.illness ? h('p', { class: cu.illness.level === 'warn' ? 'small warn' : 'small' }, `${cu.illness.level === 'warn' ? '🤒' : '👀'} ${cu.illness.text}`) : null,
       cu.ramp ? h('p', { class: 'small warn' }, `📈 The last 7 days (${c.fmtDist(cu.ramp.last_km * 1000, 0)}) were ${cu.ramp.percent}% above your usual week (${c.fmtDist(cu.ramp.avg_km * 1000, 0)}). A jump like that raises the chance of injury, so keep the next few days easy.`) : null,
       cu.rebuild ? h('div', { class: 'stack' }, h('p', { class: 'small' }, cu.rebuild.text),
         h('button', { type: 'button', onclick: () => { if (confirm('Rebuild the plan from today? Your moves, skips and changed distances from today on are cleared. Past weeks stay.')) send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set: { start: today }, rebuild: 'future' }); } }, 'Rebuild from today')) : null,
@@ -296,14 +299,15 @@ export async function viewPlan(c) {
         x.planned ? h('span', { class: 'badge ok' }, 'In your plan') : h('button', { type: 'button', onclick: () => addTuneUp(x) }, 'Add to plan')))) : null;
 
     const rp = plan.racePlan;
-    let negative = false;
+    let style = 'even';
     const splitBody = h('div', {});
     const drawSplits = () => splitBody.replaceChildren(h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, rp.unit === 'mi' ? 'Mile' : 'Km'), h('th', { class: 'r' }, 'Time'))),
-      h('tbody', {}, rp.marks.map((m) => h('tr', {}, h('td', {}, `${m.at}`), h('td', { class: 'r' }, clock(negative ? m.negative_s : m.even_s)))))));
+      h('tbody', {}, rp.marks.map((m) => h('tr', {}, h('td', {}, `${m.at}`), h('td', { class: 'r' }, clock({ even: m.even_s, negative: m.negative_s, careful: m.careful_s }[style])))))));
     if (rp) drawSplits();
     const raceDayCard = !rp ? null : h('details', { class: 'card stack' }, h('summary', {}, h('strong', {}, `Race day plan · goal ${clock(rp.goal_s)}`)),
       h('p', { class: 'small' }, `Even pace is ${clock(rp.pace_s)} per ${rp.unit === 'mi' ? 'mile' : 'km'}.`),
-      h('div', { class: 'row' }, h('label', { class: 'small' }, h('input', { type: 'checkbox', onchange: (e) => { negative = e.target.checked; drawSplits(); } }), ' Second half about 2% faster')),
+      h('div', { class: 'row' }, h('select', { 'aria-label': 'Pacing style', onchange: (e) => { style = e.target.value; drawSplits(); } },
+        h('option', { value: 'even' }, 'Even pace'), h('option', { value: 'negative' }, 'Second half about 2% faster'), h('option', { value: 'careful' }, 'Careful start: first third 3% slower'))),
       splitBody,
       rp.fuel.length ? h('p', { class: 'small' }, `⛽ Fuel at about ${rp.fuel.map((f) => `${f.minutes} min (${rp.unit} ${f.at})`).join(', ')}, with the gels or chews you have already tried in training. Sip water at the aid stations.`) : h('p', { class: 'small muted' }, 'A race this short needs no fuel on the way. Sip water if you want.'),
       h('strong', { class: 'small' }, 'Race week checklist'), h('ul', { class: 'small' }, rp.checklist.map((t) => h('li', {}, t))));

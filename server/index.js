@@ -21,8 +21,10 @@ import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
 import { metricHistory, HISTORY_METRICS } from './history.js';
-import { predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth } from './analysis.js';
+import { heatPace, routeGroups, predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth, zonesByWeek, baselines } from './analysis.js';
 import { csvOf, gpxOf } from './exporting.js';
+import { workoutSteps, encodeWorkout } from './workout-file.js';
+import { parseFilters } from './filters.js';
 import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
@@ -185,6 +187,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const settingsOf = (userId) => {
     try { return JSON.parse(q.settings.get(userId)?.settings || '{}'); } catch { return {}; }
   };
+  const wellnessFor = (userId, today) => wellnessCheck(store.daily(userId, new Date(Date.parse(today) - 40 * 86400_000).toISOString().slice(0, 10), today, priorityFor(userId)), today);
   const priorityFor = (userId) => priorityOf(settingsOf(userId));
   store.fillKinds(priorityFor);
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
@@ -486,6 +489,28 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const daily = store.daily(s.userId, '1990-01-01', localToday(url), priorityFor(s.userId));
       return send(res, 200, { efficiency: efficiencyTrend(activities), sleep: sleepVsRunning(activities, daily) });
     }
+    if (p === '/api/zones-weekly' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const max = maxHrOf(s);
+      if (!max) return send(res, 200, { max: null, weeks: [] });
+      const from = new Date(Date.parse(today) - 12 * 7 * 86400_000).toISOString().slice(0, 10);
+      const rows = db.prepare('SELECT a.local_date AS date, t.points FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ?').all(s.userId, from)
+        .map((r) => ({ date: r.date, points: JSON.parse(r.points) }));
+      return send(res, 200, { max, weeks: zonesByWeek(rows, max.value, today, 12, zoneSeconds) });
+    }
+    if (p === '/api/baselines' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const from = new Date(Date.parse(today) - 150 * 86400_000).toISOString().slice(0, 10);
+      return send(res, 200, baselines(store.daily(s.userId, from, today, priorityFor(s.userId)), q.allActivities.all(s.userId), today));
+    }
+    if (p === '/api/routes' && m === 'GET') {
+      const s = requireSession(req);
+      const rows = db.prepare(`SELECT a.id, a.sport, a.name, a.local_date, a.distance_m, a.duration_s, json_extract(t.points, '$[0][1]') AS lat, json_extract(t.points, '$[0][2]') AS lon
+        FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.sport IN ('run', 'ride', 'walk', 'hike')`).all(s.userId);
+      return send(res, 200, { routes: routeGroups(rows) });
+    }
     if (p === '/api/tags' && m === 'GET') {
       const s = requireSession(req);
       const counts = {};
@@ -524,6 +549,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { shoes: shoeMileage(s.settings.shoes, q.allActivities.all(s.userId)) });
     }
 
+    if (p === '/api/filters' && m === 'GET') return send(res, 200, { filters: requireSession(req).settings.savedFilters || [] });
+    if (p === '/api/filters' && m === 'PUT') {
+      const s = mutating(req);
+      const b = await readJson(req, 8 * 1024);
+      let savedFilters;
+      try { savedFilters = parseFilters(b.filters); } catch (e) { throw new HttpError(400, e.message); }
+      s.settings = { ...s.settings, savedFilters };
+      q.saveSettings.run(JSON.stringify(s.settings), s.userId);
+      return send(res, 200, { filters: savedFilters });
+    }
+
     if (p === '/api/progress' && m === 'GET') {
       const s = requireSession(req);
       const today = localToday(url);
@@ -533,7 +569,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (stamped.changed) { s.settings = { ...s.settings, races: stamped.races }; q.saveSettings.run(JSON.stringify(s.settings), s.userId); }
       return send(res, 200, {
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
-        races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stamped.races, shoes: s.settings.shoes || [] }) })),
+        races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stamped.races, shoes: s.settings.shoes || [], wellness: wellnessFor(s.userId, today) }) })),
         load: trainingLoad(activities, today),
         ready: (() => { const r = readiness(activities, store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), today); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
@@ -603,6 +639,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const priority = priorityOf(s.settings);
         return send(res, 200, { changed: ids.reduce((n, id) => n + (store.edit(s.userId, id, { sport: c.sport, kind: c.kind }, priority) ? 1 : 0), 0) });
       }
+      if (b.action === 'merge') {
+        const r = store.merge(s.userId, ids, priorityOf(s.settings));
+        if (!r) throw new HttpError(400, 'Choose between 2 and 6 of your own activities to put together');
+        return send(res, 200, { changed: r.merged + 1, id: r.id });
+      }
       if (b.action !== 'remove' && b.action !== 'restore') throw new HttpError(400, 'Unknown action');
       return send(res, 200, { changed: store.setHiddenMany(s.userId, ids, b.action === 'remove') });
     }
@@ -664,6 +705,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const today = localToday(url);
       const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stampRaces(s.settings.races || [], today).races });
       return send(res, 200, calendarFeed(planEvents(s.userId, race, plan, today), `${today.replaceAll('-', '')}T000000Z`), { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="voyageur-training-plan.ics"' });
+    }
+    if (p === '/api/races/workout.fit' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const race = stampRaces(s.settings.races || [], today).races[Number(url.searchParams.get('race'))];
+      if (!race) throw new HttpError(404, 'Race not found');
+      const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stampRaces(s.settings.races || [], today).races });
+      const day = plan?.weeks.flatMap((w) => w.days).find((d) => d.date === url.searchParams.get('date'));
+      const steps = day && workoutSteps(day, plan.paces);
+      if (!steps) throw new HttpError(404, 'There is no run planned that day');
+      const file = encodeWorkout(day.title.replace(/[^A-Za-z0-9 ]/g, '').trim() || 'Run', steps);
+      return send(res, 200, file, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="voyageur-${day.date}.fit"` });
     }
     const subscribed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
     if (subscribed && m === 'GET') {
@@ -730,6 +783,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/segments' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: places.addSegment(s.userId, await readJson(req, 2048)) }); }
     const seg = p.match(/^\/api\/segments\/(\d{1,12})$/);
     if (seg && m === 'DELETE') { places.removeSegment(mutating(req).userId, Number(seg[1])); return send(res, 200, { ok: true }); }
+    const splitOne = p.match(/^\/api\/activities\/(\d{1,12})\/recordings\/(\d{1,12})\/split$/);
+    if (splitOne && m === 'POST') {
+      const s = mutating(req);
+      const done = store.splitRecording(s.userId, Number(splitOne[1]), Number(splitOne[2]), priorityOf(s.settings));
+      if (!done) throw new HttpError(400, 'That recording is the only one in this activity');
+      return send(res, 200, done);
+    }
     const one = p.match(/^\/api\/activities\/(\d{1,12})\/recordings\/(\d{1,12})$/);
     if (one && m === 'DELETE') {
       const s = mutating(req);
@@ -745,7 +805,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);

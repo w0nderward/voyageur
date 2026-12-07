@@ -6,6 +6,7 @@ import { now } from './db.js';
 import { encrypt, newVapidKeys, vapidHeader, allowedEndpoint } from './push.js';
 import { stepStreak, weekStreak, offDays, dayNum, iso } from './streaks.js';
 import { trainingPlan } from './plan.js';
+import { wellnessCheck, weeklyRecap } from './analysis.js';
 
 const hash = (t) => createHash('sha256').update(t).digest('hex');
 const KINDS = ['calendar', 'widget'];
@@ -119,6 +120,18 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
     return sent;
   }
 
+  // Miles (or km) this week since Monday, the usual weekly distance goal if one is set, and the next race.
+  function weekDistance(userId, settings, today) {
+    const t = dayNum(today);
+    const monday = t - ((new Date(t * 86400_000).getUTCDay() + 6) % 7);
+    const metres = q.activities.all(userId).filter((a) => dayNum(a.local_date) >= monday && dayNum(a.local_date) <= t).reduce((n, a) => n + (a.distance_m || 0), 0);
+    const goal = (settings.goals || []).find((g) => g.period === 'week' && g.metric === 'distance' && !g.sport);
+    const race = (settings.races || []).filter((r) => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+    const unit = settings.units === 'km' ? 'km' : 'mi';
+    const per = unit === 'km' ? 1000 : 1609.344;
+    return { unit, weekDistance: Math.round((metres / per) * 10) / 10, weekDistanceGoal: goal ? Math.round((goal.target / per) * 10) / 10 : null, nextRace: race ? { name: race.name, date: race.date, daysLeft: dayNum(race.date) - t } : null };
+  }
+
   function standing(userId, settings, today) {
     const daily = store.daily(userId, '0000-01-01', today, priorityOf(settings));
     return { steps: stepStreak(daily, settings.stepGoal, today, settings.timeOff), weekly: weekStreak(q.activities.all(userId), settings.weeklyGoal, today, settings.timeOff) };
@@ -138,6 +151,21 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
       const text = reminderText(settings, steps, weekly, here.date);
       q.set.run(key, here.date);
       if (text) sent += await notify(u.id, { title: 'Voyageur', body: text });
+      // A heads-up when resting heart rate is up and HRV down, once a day, and a one-line recap on Mondays.
+      const warnKey = `unwell:${u.id}`;
+      if (q.get.get(warnKey)?.v !== here.date) {
+        const w = wellnessCheck(store.daily(u.id, iso(dayNum(here.date) - 40), here.date, priorityOf(settings)), here.date);
+        if (w.level === 'warn') { q.set.run(warnKey, here.date); sent += await notify(u.id, { title: 'Voyageur', body: 'Resting heart rate is up and HRV is down for a few days. Consider an easy day.' }); }
+      }
+      const recapKey = `recap:${u.id}`;
+      if (new Date(`${here.date}T12:00:00Z`).getUTCDay() === 1 && q.get.get(recapKey)?.v !== here.date) {
+        const r = weeklyRecap(q.activities.all(u.id), here.date);
+        q.set.run(recapKey, here.date);
+        if (r.totals.sessions) {
+          const per = settings.units === 'km' ? 1000 : 1609.344;
+          sent += await notify(u.id, { title: 'Last week', body: `${r.totals.sessions} sessions, ${(r.totals.distance_m / per).toFixed(1)} ${settings.units === 'km' ? 'km' : 'mi'}, ${r.totals.active_days} active days.` });
+        }
+      }
     }
     return sent;
   }
@@ -193,7 +221,7 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, fetchImpl
       if (!u) return null;
       const s = parse(u.settings);
       const { steps, weekly } = standing(u.id, s, today);
-      return { date: today, steps: steps?.today ?? null, stepGoal: steps?.goal ?? null, stepStreak: steps?.current ?? null, weekWorkouts: weekly.thisWeek, weeklyGoal: weekly.goal, weekStreak: weekly.current ?? null };
+      return { date: today, steps: steps?.today ?? null, stepGoal: steps?.goal ?? null, stepStreak: steps?.current ?? null, weekWorkouts: weekly.thisWeek, weeklyGoal: weekly.goal, weekStreak: weekly.current ?? null, ...weekDistance(u.id, s, today) };
     },
   };
 }

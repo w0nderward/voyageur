@@ -59,6 +59,10 @@ test('a reminder is sent once in the evening, in the person’s own time zone', 
   assert.ok(cal.includes('SUMMARY:Race: Spring\\; 10K') && cal.includes('Long run') && !cal.includes('knee-secret'));
   const token = phone.createFeed(me, 'widget');
   assert.equal(phone.widget(token, '2026-12-04').steps, 5000);
+  const wd = phone.widget(token, '2026-12-04');
+  assert.equal(wd.weekDistance, 0);
+  assert.ok(['mi', 'km'].includes(wd.unit));
+  assert.ok(wd.nextRace === null || wd.nextRace.daysLeft > 0);
   assert.equal(phone.calendar(token), null, 'a widget key cannot read the calendar');
 });
 

@@ -191,7 +191,41 @@ export function createStore(db) {
     return { separated: groups.length - 1 };
   }
 
+  // Puts several activities together as one: the earliest keeps its place and takes the others' recordings,
+  // pictures, comments and route. A later sync leaves them together, since each recording stays linked to it.
+  function merge(userId, ids, priority) {
+    const rows = ids.map((id) => q.own.get(id, userId)).filter(Boolean);
+    if (rows.length !== ids.length || rows.length < 2 || rows.length > 6) return null;
+    rows.sort((a, b) => (a.hidden - b.hidden) || (a.start_utc - b.start_utc));
+    const [main, ...rest] = rows;
+    for (const r of rest) {
+      db.prepare('UPDATE activity_sources SET activity_id = ? WHERE activity_id = ?').run(main.id, r.id);
+      db.prepare('UPDATE photos SET activity_id = ? WHERE activity_id = ?').run(main.id, r.id);
+      db.prepare('UPDATE comments SET activity_id = ? WHERE activity_id = ?').run(main.id, r.id);
+      db.prepare('UPDATE OR IGNORE kudos SET activity_id = ? WHERE activity_id = ?').run(main.id, r.id);
+      db.prepare('UPDATE OR IGNORE activity_tracks SET activity_id = ? WHERE activity_id = ?').run(main.id, r.id);
+      db.prepare('DELETE FROM activities WHERE id = ?').run(r.id);
+    }
+    recompute(main.id, priority);
+    return { id: main.id, merged: rest.length };
+  }
+
+  // One recording leaves an activity and becomes an activity of its own.
+  function splitRecording(userId, activityId, linkId, priority) {
+    const a = q.own.get(activityId, userId);
+    const ranked = a ? rankLinks(q.links.all(activityId), priority) : [];
+    const one = ranked.find((l) => l.id === linkId);
+    if (!one || ranked.length < 2) return null;
+    const id = q.insertActivity.get(userId, one.d.start_utc, one.d.end_utc, one.d.local_date, one.d.sport, now()).id;
+    q.moveLink.run(id, one.id);
+    recompute(id, priority);
+    recompute(activityId, priority);
+    return { id };
+  }
+
   return {
+    merge: (userId, ids, priority) => tx(db, () => merge(userId, ids, priority)),
+    splitRecording: (userId, activityId, linkId, priority) => tx(db, () => splitRecording(userId, activityId, linkId, priority)),
     removeRecording: (userId, activityId, linkId, priority) => tx(db, () => removeRecording(userId, activityId, linkId, priority)),
 
     // One activity with what each source said about it, or null if it is not this user's.

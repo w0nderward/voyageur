@@ -121,6 +121,8 @@ function segmentForm(c, d) {
 
 const SKY = [[0, 'Clear'], [3, 'Cloudy'], [48, 'Fog'], [57, 'Drizzle'], [67, 'Rain'], [77, 'Snow'], [82, 'Showers'], [86, 'Snow showers'], [99, 'Thunderstorm']];
 
+const coolPace = (c, perKm) => { const sec = Math.round(perKm * (c.mi() ? 1.609344 : 1)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} /${c.mi() ? 'mi' : 'km'}`; };
+
 export function weatherCard(c, d) {
   const { h } = c;
   if (!d.track?.points.some((p) => p[1] != null)) return null;
@@ -129,6 +131,7 @@ export function weatherCard(c, d) {
     const temp = c.mi() ? `${Math.round(w.temp_c * 1.8 + 32)} °F` : `${Math.round(w.temp_c)} °C`;
     const wind = w.wind_kmh == null ? null : c.mi() ? `wind ${Math.round(w.wind_kmh / 1.609)} mph` : `wind ${Math.round(w.wind_kmh)} km/h`;
     c.fill(box, h('h2', {}, 'Weather'), h('p', {}, [SKY.find(([max]) => w.code <= max)?.[1], temp, w.humidity == null ? null : `${Math.round(w.humidity)}% humidity`, wind, w.rain_mm ? `${w.rain_mm} mm rain` : null].filter(Boolean).join(' · ')),
+      d.heat ? h('p', { class: 'small' }, `🌡️ About ${Math.round((d.heat.factor - 1) * 100)}% slower than cool weather. That pace would have been around ${coolPace(c, d.heat.cool_pace_s_per_km)} in cool weather. A rule of thumb, not a measurement.`) : null,
       h('p', { class: 'muted small' }, h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener noreferrer' }, 'Weather data by Open-Meteo.com')));
   };
   if (d.weather) show(d.weather);

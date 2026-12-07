@@ -216,7 +216,7 @@ export function planSettings(race, today) {
   };
 }
 
-export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [], others = [], shoes = [] } = {}) {
+export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [], others = [], shoes = [], wellness = null } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
   if (raceDay <= t || race.distance_m > 100_000) return null;
@@ -343,7 +343,7 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
   return {
     level, auto, run_days: slots, days: slots.length, long_day: longDay, start: iso(Math.max(startDay, first)), built: saved.built, assessment: found, paces: p, weeks, warnings,
     startsLater: Math.max(startDay, first) > t, short: topLong < shape.long * set.long * 0.85,
-    catchUp: catchUp(weeks, today, raceDay, timeOff, { effort: effortAdvice, ramp }),
+    catchUp: catchUp(weeks, today, raceDay, timeOff, { effort: effortAdvice, ramp, wellness }),
     tuneUps: tunes, adherence, forecast,
     racePlan: racePlan(race, p, found, units),
     shoeWarning: shoeWarning(shoes, activities, sessions, today, raceDay),
@@ -386,9 +386,9 @@ function racePlan(race, p, found, units) {
   const unit = units === 'km' ? 1000 : MILE;
   const marks = [];
   const perUnit = total / (race.distance_m / unit);
-  for (let k = 1; k <= Math.floor(race.distance_m / unit); k++) marks.push({ at: k, even_s: Math.round(perUnit * k), negative_s: Math.round(negativeAt(total, race.distance_m, k * unit)) });
+  for (let k = 1; k <= Math.floor(race.distance_m / unit); k++) marks.push({ at: k, even_s: Math.round(perUnit * k), negative_s: Math.round(negativeAt(total, race.distance_m, k * unit)), careful_s: Math.round(carefulAt(total, race.distance_m, k * unit)) });
   const last = race.distance_m / unit;
-  if (last - Math.floor(last) > 0.05) marks.push({ at: Math.round(last * 100) / 100, even_s: Math.round(total), negative_s: Math.round(total) });
+  if (last - Math.floor(last) > 0.05) marks.push({ at: Math.round(last * 100) / 100, even_s: Math.round(total), negative_s: Math.round(total), careful_s: Math.round(total) });
   const minutes = total / 60;
   const fuel = minutes <= 75 ? [] : Array.from({ length: Math.floor((minutes - 10) / 40) }, (_, i) => {
     const mins = 40 * (i + 1);
@@ -404,6 +404,13 @@ function racePlan(race, p, found, units) {
     'Start at your goal pace or a touch slower, and save the effort for the second half.',
   ];
   return { goal_s: Math.round(total), unit: unit === 1000 ? 'km' : 'mi', pace_s: Math.round(perUnit), marks, fuel, checklist };
+}
+
+// A careful start: the first third about 3% slower than goal pace, the rest steady enough to still finish on time.
+export function carefulAt(total, distance, at) {
+  const third = distance / 3;
+  const first = (total / 3) * 1.03;
+  return at <= third ? first * (at / third) : first + (total - first) * ((at - third) / (distance - third));
 }
 
 // Time at a distance when the second half is about 2% faster than the first.
@@ -436,7 +443,7 @@ function labelWeeks(weeks) {
 }
 
 // Gentle advice on what to do about missed workouts and time off. Nothing is ever made up by adding miles.
-export function catchUp(weeks, today, raceDay, timeOff = [], { effort = null, ramp = null } = {}) {
+export function catchUp(weeks, today, raceDay, timeOff = [], { effort = null, ramp = null, wellness = null } = {}) {
   const t = dayNum(today);
   const days = weeks.flatMap((w) => w.days);
   const daysToRace = raceDay - t;
@@ -465,8 +472,22 @@ export function catchUp(weeks, today, raceDay, timeOff = [], { effort = null, ra
   // Back after time off: keep the first runs easy.
   const back = timeOff.filter((o) => o.to < today && dayNum(today) - dayNum(o.to) <= 7 && dayNum(o.to) - dayNum(o.from) + 1 >= 3 && o.kind !== 'rest').sort((a, b) => b.to.localeCompare(a.to))[0];
   const easeBack = back ? { kind: back.kind, away: dayNum(back.to) - dayNum(back.from) + 1, runs: Math.min(5, Math.max(2, Math.round((dayNum(back.to) - dayNum(back.from) + 1) / 2))) } : null;
-  if (!suggestions.length && !rebuild && !easeBack && !effort && !ramp) return null;
-  return { suggestions, rebuild, easeBack, effort, ramp };
+  // Resting heart rate up and HRV down for days: swap a hard session today or tomorrow for an easy day.
+  let illness = null;
+  if (wellness && wellness.level !== 'none') {
+    const hard = days.filter((d) => HARD.has(d.type) && !d.skipped && (d.date === today || d.date === iso(t + 1)))[0] || null;
+    const to = hard ? freeDay() : null;
+    illness = {
+      level: wellness.level, rhr: wellness.rhr, hrv: wellness.hrv,
+      session: hard && { date: hard.date, title: hard.title, type: hard.type },
+      to: to && daysToRace > 7 ? to : null,
+      text: wellness.level === 'warn'
+        ? (hard ? `Swap ${hard.date === today ? "today's" : "tomorrow's"} ${hard.title.toLowerCase()} for rest or an easy 20 to 30 minutes.${to && daysToRace > 7 ? ` Do it on ${to} if you feel well again.` : ' Skip it if you still feel off.'}` : 'Keep your next run easy, or rest. A couple of quiet days now costs less than a week in bed.')
+        : 'One recovery sign is off. Keep hard sessions short, and swap them for easy running if you feel run down.',
+    };
+  }
+  if (!suggestions.length && !rebuild && !easeBack && !effort && !ramp && !illness) return null;
+  return { suggestions, rebuild, easeBack, effort, ramp, illness };
 }
 
 // The share of past workouts that were done, since the plan began and over the last four weeks.

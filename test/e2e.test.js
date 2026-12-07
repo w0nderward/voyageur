@@ -172,6 +172,15 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const rg = await (await b.fetch('/api/range?from=2026-01-01&to=2026-12-03&today=2026-12-03')).json();
   assert.ok(rg.hasData && rg.totals.sessions >= 3 && rg.buckets.length > 0);
   assert.equal((await b.fetch('/api/range?from=2026-12-03&to=2026-01-01')).status, 400);
+  const sf = await b.fetch('/api/filters', { method: 'PUT', json: { filters: [{ name: 'My runs', sport: 'run' }] } });
+  assert.equal(sf.status, 200);
+  assert.equal((await (await b.fetch('/api/filters')).json()).filters[0].name, 'My runs');
+  assert.equal((await b.fetch('/api/filters', { method: 'PUT', json: { filters: [{ name: 'bad' }] } })).status, 400);
+  for (const path of ['/api/zones-weekly', '/api/baselines', '/api/routes']) assert.equal((await b.fetch(path)).status, 200, path);
+  const fit = await b.fetch('/api/races/workout.fit?race=0&date=2026-12-03');
+  assert.ok([404, 200].includes(fit.status));
+  const pair = (await (await b.fetch('/api/activities?year=2026')).json()).items.filter((x) => x.id !== run.id).slice(0, 2).map((x) => x.id);
+  assert.equal((await bulk({ action: 'merge', ids: [pair[0]] })).status, 400, 'merge needs at least two');
   const sh = await (await b.fetch('/api/sync-health?today=2026-12-03')).json();
   assert.ok(sh.metrics.find((m) => m.metric === 'steps').last);
   assert.ok((await b.fetch('/api/recap?today=2026-12-03')).ok && (await b.fetch('/api/predict')).ok && (await b.fetch('/api/trends')).ok);
