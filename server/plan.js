@@ -160,8 +160,9 @@ const RUN_MATCH = 0.8;
 
 // Matches the runs actually done to the planned sessions: each run counts once.
 // A session is done on its own day, done on another day that week ("moved"), short, missed or still ahead.
-function addStatus(sessions, activities, today) {
+function addStatus(sessions, activities, today, timeOff = []) {
   const t = dayNum(today);
+  const offOn = (date) => timeOff.find((o) => o.from <= date && date <= o.to);
   const runs = activities.filter((a) => a.sport === 'run' && a.distance_m > 0 && dayNum(a.local_date) <= t).map((a) => ({ date: a.local_date, m: a.distance_m, used: false }));
   const todo = sessions.filter((s) => s.type !== 'rest').sort((a, b) => a.date.localeCompare(b.date));
   const take = (s, pool) => {
@@ -186,6 +187,8 @@ function addStatus(sessions, activities, today) {
     const other = runs.filter((r) => !r.used && dayNum(r.date) >= week && dayNum(r.date) < week + 7 && dayNum(r.date) <= t && r.m >= s.distance_m * RUN_MATCH);
     const best = other.sort((a, b) => Math.abs(a.m - s.distance_m) - Math.abs(b.m - s.distance_m))[0];
     if (best) { best.used = true; s.done_m = Math.round(best.m); s.status = 'moved'; continue; }
+    const off = offOn(s.date);
+    if (off) { s.status = 'off'; s.off_kind = off.kind; continue; }
     s.status = dayNum(s.date) < t ? 'missed' : dayNum(s.date) === t ? 'today' : 'upcoming';
   }
 }
@@ -199,7 +202,7 @@ export function planSettings(race, today) {
   };
 }
 
-export function trainingPlan(race, activities, today, { units = 'mi' } = {}) {
+export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [] } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
   if (raceDay <= t || race.distance_m > 100_000) return null;
@@ -273,7 +276,7 @@ export function trainingPlan(race, activities, today, { units = 'mi' } = {}) {
     [s.title, s.detail, s.steps] = describe(s, p, level, w, race.name || 'race day');
     if (s.edited) s.outside = Math.abs(s.distance_m - s.generated_m) > s.generated_m * 0.25;
   }
-  addStatus(sessions, activities, today);
+  addStatus(sessions, activities, today, timeOff);
   const done = new Map();
   for (const a of activities) if (a.sport === 'run' && a.distance_m && dayNum(a.local_date) <= t) done.set(a.local_date, (done.get(a.local_date) || 0) + a.distance_m);
   const order = { race: 0, long: 1, intervals: 2, tempo: 3, easy: 4 };
@@ -297,10 +300,54 @@ export function trainingPlan(race, activities, today, { units = 'mi' } = {}) {
       done_m: m <= t ? Math.round(days.reduce((s, x, i) => s + (days.findIndex((y) => y.date === x.date) === i ? done.get(x.date) || 0 : 0), 0)) : null,
     };
   });
+  labelWeeks(weeks);
   const warnings = [];
   if (weeks.some((wk) => wk.days.some((x) => x.warn === 'Hard sessions back to back' && !x.moved))) warnings.push('Your chosen days leave no rest day between some hard sessions.');
   return {
     level, auto, run_days: slots, days: slots.length, long_day: longDay, start: iso(Math.max(startDay, first)), built: saved.built, assessment: found, paces: p, weeks, warnings,
     startsLater: Math.max(startDay, first) > t, short: topLong < shape.long * set.long * 0.85,
+    catchUp: catchUp(weeks, today, raceDay, timeOff),
   };
+}
+
+// A name for each week: base, build, peak, cutback, taper or race week.
+function labelWeeks(weeks) {
+  const building = weeks.filter((w) => w.phase === 'build');
+  const top = building.reduce((best, w) => (!best || w.volume_m >= best.volume_m ? w : best), null);
+  building.forEach((w, i) => { w.label = w === top && building.length >= 3 ? 'Peak' : building.length >= 6 && i < building.length / 3 ? 'Base' : 'Build'; });
+  for (const w of weeks) w.label ||= { easier: 'Cutback week', taper: 'Taper', race: 'Race week', earlier: 'Earlier' }[w.phase] || 'Build';
+}
+
+// Gentle advice on what to do about missed workouts and time off. Nothing is ever made up by adding miles.
+export function catchUp(weeks, today, raceDay, timeOff = []) {
+  const t = dayNum(today);
+  const days = weeks.flatMap((w) => w.days);
+  const daysToRace = raceDay - t;
+  const missed = days.filter((d) => d.status === 'missed' && !d.kept && dayNum(d.date) >= t - 14);
+  const busy = new Set(days.filter((d) => d.type !== 'rest' && !d.skipped).map((d) => d.date));
+  const hardOn = new Set(days.filter((d) => HARD.has(d.type) && !d.skipped).map((d) => d.date));
+  // The next free day within three days that is not next to a hard session.
+  const freeDay = () => {
+    for (let n = 1; n <= 3; n++) {
+      const date = iso(t + n);
+      if (dayNum(date) >= raceDay - 1 || busy.has(date)) continue;
+      if (hardOn.has(iso(t + n - 1)) || hardOn.has(iso(t + n + 1))) continue;
+      return date;
+    }
+    return null;
+  };
+  const suggestions = missed.map((d) => {
+    const base = { orig: d.orig, date: d.date, type: d.type, title: d.title };
+    if (d.type === 'easy' || d.type === 'race') return { ...base, action: 'skip', text: 'Easy runs are not made up. Skip it and carry on.' };
+    const to = daysToRace > 14 && dayNum(d.date) >= t - 3 ? freeDay() : null;
+    if (to) return { ...base, action: 'move', to, text: `You can do it on ${to} instead, with an easy day on each side.` };
+    return { ...base, action: 'skip', text: daysToRace <= 14 ? 'With the race this close, skip it rather than squeeze it in.' : 'It is too late to fit in. Skip it and carry on.' };
+  });
+  const recent = missed.filter((d) => dayNum(d.date) >= t - 10);
+  const rebuild = recent.length >= 3 ? { missed: recent.length, text: `You have missed ${recent.length} workouts in the last 10 days. Rebuilding from today starts the build again from where you are now.` } : null;
+  // Back after time off: keep the first runs easy.
+  const back = timeOff.filter((o) => o.to < today && dayNum(today) - dayNum(o.to) <= 7 && dayNum(o.to) - dayNum(o.from) + 1 >= 3 && o.kind !== 'rest').sort((a, b) => b.to.localeCompare(a.to))[0];
+  const easeBack = back ? { kind: back.kind, away: dayNum(back.to) - dayNum(back.from) + 1, runs: Math.min(5, Math.max(2, Math.round((dayNum(back.to) - dayNum(back.from) + 1) / 2))) } : null;
+  if (!suggestions.length && !rebuild && !easeBack) return null;
+  return { suggestions, rebuild, easeBack };
 }

@@ -5,6 +5,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-07
+
+### Added
+- Training plan: a "Plan vs what you ran" chart with planned and actual distance for each week, and how many weeks reached 80% of the plan.
+- Training plan: a "Catching up" card. For missed workouts it suggests skipping or moving them (missed miles are never added on top), and after several missed workouts it offers to rebuild from today.
+- Training plan: days you mark as rest, illness or injury no longer count as missed. After 3 or more days off for illness or injury, it suggests easing back in.
+- Training plan: weeks are labelled Base, Build, Peak, Cutback week, Taper and Race week.
+
 ## [0.7.1] - 2026-12-07
 
 ### Added

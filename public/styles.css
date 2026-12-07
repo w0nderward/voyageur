@@ -823,3 +823,9 @@ input.search { flex: 1 1 11rem; min-width: 0; }
 
 .select-bar:not(:empty) { position: sticky; top: 0; z-index: 2; gap: .5rem; align-items: center; padding: .5rem .75rem; margin: .5rem 0; background: var(--bg); border: 1px solid var(--line, currentColor); border-radius: .75rem; }
 input.pick { width: 1.25rem; height: 1.25rem; }
+
+svg.chart .pb-plan { fill: none; stroke: var(--accent); stroke-width: 1.5; opacity: .6; }
+svg.chart .pb-done { fill: var(--accent); }
+.swatch { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; vertical-align: -1px; }
+.pb-plan-sw { border: 2px solid var(--accent); opacity: .6; }
+.pb-done-sw { background: var(--accent); }

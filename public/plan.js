@@ -1,4 +1,5 @@
 // The training plan: the race, today's workout, every week, and the choices that shape it.
+import { framed, tidy } from './axes.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const DAY_MS = 86400_000;
@@ -14,7 +15,7 @@ const LEGACY = { beginner: 'novice1', intermediate: 'intermediate1', advanced: '
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const LONG_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const SESSION = { rest: '😴', easy: '🏃', long: '🛣️', tempo: '⏱️', intervals: '⚡', race: '🏁' };
-const STATUS = { done: ['ok', '✅ Done'], short: ['', '🟡 Short'], moved: ['ok', '↔️ Done on another day'], missed: ['err', '❌ Missed'], skipped: ['', '⏭️ Skipped'], today: ['', '📍 Today'] };
+const STATUS = { done: ['ok', '✅ Done'], short: ['', '🟡 Short'], moved: ['ok', '↔️ Done on another day'], missed: ['err', '❌ Missed'], skipped: ['', '⏭️ Skipped'], off: ['', '🛌 Time off'], today: ['', '📍 Today'] };
 const weekday = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const fields = ['name', 'date', 'distance_m', 'goal_s', 'level', 'days', 'run_days', 'long_day', 'start', 'built', 'kept', 'moves', 'notes', 'edits', 'skips', 'marks'];
@@ -51,6 +52,38 @@ function askChoice(c, { title, text, options }) {
     document.body.append(popup);
     popup.showModal();
   });
+}
+
+// Planned and actual distance for each week, side by side. Weeks still to come show only the plan.
+function planVsActual(c, weeks, unit, today) {
+  const { h } = c;
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, ...kids) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); n.append(...kids); return n; };
+  const w = window.innerWidth <= 640 ? 360 : 600;
+  const height = 150;
+  const pad = { l: 4, r: 4, t: 8, b: 6 };
+  const planned = weeks.map((x) => x.volume_m / unit);
+  const ran = weeks.map((x) => (x.done_m == null ? null : x.done_m / unit));
+  const max = Math.max(1, ...planned, ...ran.map((v) => v || 0));
+  const bw = (w - pad.l - pad.r) / Math.max(1, weeks.length);
+  const y = (v) => pad.t + (height - pad.t - pad.b) * (1 - v / max);
+  const svg = el('svg', { class: 'chart', viewBox: `0 0 ${w} ${height}`, role: 'img', 'aria-label': 'Planned and actual distance for each week' });
+  weeks.forEach((wk, i) => {
+    const x0 = pad.l + i * bw;
+    const half = Math.max(1, bw * 0.38);
+    const tip = `Week of ${wk.start}: planned ${tidy(planned[i])}${ran[i] != null ? `, ran ${tidy(ran[i])}` : ''}`;
+    svg.append(el('rect', { class: 'pb-plan', x: x0 + bw * 0.1, y: y(planned[i]), width: half, height: Math.max(0, y(0) - y(planned[i])) }, el('title', {}, tip)));
+    if (ran[i] != null) svg.append(el('rect', { class: 'pb-done', x: x0 + bw * 0.1 + half, y: y(ran[i]), width: half, height: Math.max(0, y(0) - y(ran[i])) }, el('title', {}, tip)));
+  });
+  const first = weeks[0]?.start;
+  const last = weeks[weeks.length - 1]?.start;
+  const md = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8))}` : '');
+  const past = weeks.filter((x) => x.done_m != null && x.volume_m > 0 && x.start <= today);
+  const hit = past.filter((x) => x.done_m >= x.volume_m * 0.8).length;
+  return h('div', { class: 'stack' },
+    framed(h, svg, { y: `Distance (${c.mi() ? 'mi' : 'km'})`, x: 'Week starting (month/day)', yTicks: [max, max / 2, 0].map(tidy), xTicks: [first, weeks[Math.floor(weeks.length / 2)]?.start, last].map(md) }),
+    h('div', { class: 'small row wrap' }, h('span', {}, h('span', { class: 'swatch pb-plan-sw' }), ' Planned'), h('span', {}, h('span', { class: 'swatch pb-done-sw' }), ' Ran')),
+    past.length ? h('p', { class: 'small muted' }, `You reached at least 80% of the plan in ${hit} of ${past.length} weeks so far.`) : null);
 }
 
 function basis(c, race, plan) {
@@ -183,20 +216,32 @@ export async function viewPlan(c) {
         STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null,
         d.date === today && ready?.level === 'low' && ['tempo', 'intervals', 'long'].includes(d.type) && !d.status.match(/^(done|moved|short)$/) ? h('p', { class: 'small warn' }, `⚠️ Readiness is low today (${ready.score} out of 100). A hard session can wait: consider an easy run, or move it to tomorrow.`) : null)));
 
+    const cu = plan.catchUp;
+    const KIND_WORD = { illness: ' for illness', injury: ' for injury' };
+    const catching = !cu ? null : h('div', { class: 'card stack' }, h('h2', {}, '🧭 Catching up'),
+      cu.easeBack ? h('p', { class: 'small' }, `Welcome back after ${cu.easeBack.away} days off${KIND_WORD[cu.easeBack.kind] || ''}. Keep your next ${cu.easeBack.runs} runs easy, and skip any tempo or interval session until then.`) : null,
+      cu.suggestions.map((x) => h('div', { class: 'row wrap' }, h('div', { class: 'grow small' }, h('strong', {}, `${weekday(x.date)}: ${x.title}`), h('div', { class: 'muted' }, x.text)),
+        x.action === 'move' ? h('button', { type: 'button', onclick: () => set({ moves: { ...race.moves, [x.orig]: x.to } }) }, `Move to ${weekday(x.to)}`) : h('button', { type: 'button', onclick: () => toggle('skips', x.orig, true) }, 'Skip it'))),
+      cu.rebuild ? h('div', { class: 'stack' }, h('p', { class: 'small' }, cu.rebuild.text),
+        h('button', { type: 'button', onclick: () => { if (confirm('Rebuild the plan from today? Your moves, skips and changed distances from today on are cleared. Past weeks stay.')) send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set: { start: today }, rebuild: 'future' }); } }, 'Rebuild from today')) : null,
+      h('p', { class: 'tiny muted' }, 'Missed miles are never added on top. Suggestions only.'));
+
     const weeks = plan.weeks.filter((w) => w.phase !== 'earlier' || w.volume_m);
     const chart = h('div', { class: 'card stack' }, h('h2', {}, 'Weekly distance'),
       c.barChart(weeks.map((w) => w.volume_m / unit), { labels: weeks.map((w, i) => (i % 2 === 0 ? `${Number(w.start.slice(5, 7))}/${Number(w.start.slice(8))}` : '')), height: 130, highlightLast: false, y: `Planned distance (${c.mi() ? 'mi' : 'km'})`, x: 'Week starting (month/day)' }),
       h('p', { class: 'small muted' }, 'Gentle build, an easier week every fourth week, then a taper. The last bar is race week.'));
 
-    const thisWeek = h('div', { class: 'card stack' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week', h('span', { class: 'muted small' }, ` ${PHASE[current.phase]} · ${total(current)}`)), weekList(current));
+    const versus = h('div', { class: 'card stack' }, h('h2', {}, 'Plan vs what you ran'), planVsActual(c, weeks, unit, today));
+
+    const thisWeek = h('div', { class: 'card stack' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week', h('span', { class: 'muted small' }, ` ${current.label || PHASE[current.phase]} · ${total(current)}`)), weekList(current));
 
     const every = h('div', { class: 'card stack' }, h('h2', {}, `All ${weeks.length} weeks`), weeks.map((w) => {
       const inside = h('div', {});
       // Filled when first opened: a long plan has well over a hundred days.
-      return h('details', { class: 'plan-more', ontoggle: (e) => { if (e.target.open && !inside.firstChild) inside.append(weekList(w)); } }, h('summary', {}, `${c.fmtDate(w.start)} · ${PHASE[w.phase]} · ${total(w)}`), inside);
+      return h('details', { class: 'plan-more', ontoggle: (e) => { if (e.target.open && !inside.firstChild) inside.append(weekList(w)); } }, h('summary', {}, `${c.fmtDate(w.start)} · ${w.label || PHASE[w.phase]} · ${total(w)}`), inside);
     }));
 
-    return h('div', { class: 'plan-grid' }, h('div', { class: 'stack' }, header, workout, thisWeek, every), h('div', { class: 'stack' }, chart, pacing(c, race, plan), setup(race, plan, earliest), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), calendar(race)));
+    return h('div', { class: 'plan-grid' }, h('div', { class: 'stack' }, header, workout, catching, thisWeek, every), h('div', { class: 'stack' }, chart, versus, pacing(c, race, plan), setup(race, plan, earliest), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), calendar(race)));
   }
 
   function setup(race, plan, earliest) {
