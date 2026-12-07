@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-07
+
+### Fixed
+- A plan now starts on the start date you chose. For a race more than 24 weeks away it used to begin later than the date shown; plans now cover up to 52 weeks.
+
 ## [0.4.9] - 2026-12-07
 
 ### Added
