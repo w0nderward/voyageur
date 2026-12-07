@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-07
+
+### Fixed
+- **Today's section no longer fails when you have set a heart rate maximum.** The strain score was handed your maximum in the wrong form, came out as "not a number", and the whole Today section (scores, streaks and goals) failed to draw and stayed on loading shapes. Strain now works with a saved maximum, and with the highest rate seen in your recordings when none is saved.
+
 ## [0.8.3] - 2026-12-07
 
 ### Changed

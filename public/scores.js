@@ -40,7 +40,8 @@ export function scoresCard(c, sc) {
   const recovery = rec?.score != null
     ? gauge(h, rec.score / 100, rec.level, String(rec.score), 'of 100', `Recovery ${rec.score} out of 100, ${LEVEL[rec.level]}`)
     : gauge(h, 0, 'none', '–', rec?.pending ? 'syncing' : 'no data', 'Recovery is not available yet');
-  const strain = gauge(h, sc.strain.value / 10, 'strain', sc.strain.value.toFixed(1), 'of 10', `Strain ${sc.strain.value.toFixed(1)} out of 10, ${sc.strain.level}`);
+  const sv = Number.isFinite(sc.strain.value) ? sc.strain.value : 0;
+  const strain = gauge(h, sv / 10, 'strain', sv.toFixed(1), 'of 10', `Strain ${sv.toFixed(1)} out of 10, ${sc.strain.level || 'light'}`);
   const sleep = sc.sleep
     ? gauge(h, sc.sleep.score / 100, 'sleep', hm(sc.sleep.seconds), `score ${sc.sleep.score}`, `Sleep ${hm(sc.sleep.seconds)} hours, score ${sc.sleep.score} out of 100`)
     : gauge(h, 0, 'none', '–', 'no data', 'No sleep recorded yet');
