@@ -854,3 +854,13 @@ svg.chart .pb-done { fill: var(--accent); }
 .swatch { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; vertical-align: -1px; }
 .pb-plan-sw { border: 2px solid var(--accent); opacity: .6; }
 .pb-done-sw { background: var(--accent); }
+
+/* Heart rate zones by week */
+.zone-legend { display: flex; flex-wrap: wrap; gap: .25rem .9rem; }
+.zdot { display: inline-block; width: .7rem; height: .7rem; border-radius: 3px; vertical-align: -1px; }
+.zone-week { display: grid; grid-template-columns: 4.5rem 1fr 3.5rem; gap: .5rem; align-items: center; }
+.zone-bar { display: flex; height: .9rem; border-radius: 5px; overflow: hidden; background: var(--surface-2); }
+.zone-bar span { display: block; height: 100%; }
+.zone-total { text-align: right; }
+.z1 { background: #9ec5e6; } .z2 { background: var(--lake); } .z3 { background: var(--accent); } .z4 { background: var(--sun); } .z5 { background: var(--danger); }
+.data-table td, .data-table th { font-size: .9rem; }

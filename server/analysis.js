@@ -149,3 +149,96 @@ export function syncHealth(rows, today, metrics, days = 14) {
     return { metric, last: dates.at(-1) || null, missing, differs, days, sources };
   });
 }
+
+// Time in each heart rate zone for each of the last weeks. `tracks` is [{ date, points }].
+export function zonesByWeek(tracks, maxHr, today, weeks = 12, zoneSeconds) {
+  const t = dayNum(today);
+  const thisMonday = t - ((new Date(t * DAY).getUTCDay() + 6) % 7);
+  const out = Array.from({ length: weeks }, (_, i) => ({ start: iso(thisMonday - 7 * (weeks - 1 - i)), zones: [0, 0, 0, 0, 0] }));
+  for (const tr of tracks) {
+    const n = dayNum(tr.date);
+    const w = out[weeks - 1 - Math.floor((thisMonday - (n - ((new Date(n * DAY).getUTCDay() + 6) % 7))) / 7)];
+    if (!w) continue;
+    zoneSeconds(tr.points, maxHr).forEach((s, z) => { w.zones[z] += s; });
+  }
+  return out.map((w) => {
+    const total = w.zones.reduce((a, b) => a + b, 0);
+    return { ...w, total_s: Math.round(total), easy_share: total ? (w.zones[0] + w.zones[1] + w.zones[2]) / total : null };
+  });
+}
+
+// Resting heart rate and HRV against their own 28-day average, and weekly weight beside weekly running pace.
+export function baselines(daily, activities, today, days = 120) {
+  const t = dayNum(today);
+  const series = (metric) => {
+    const pts = [];
+    for (let i = days; i >= 0; i -= 1) {
+      const v = daily[iso(t - i)]?.[metric]?.value;
+      if (v > 0) pts.push({ date: iso(t - i), value: v });
+    }
+    return pts.map((p) => {
+      const win = pts.filter((q) => { const d = dayNum(p.date) - dayNum(q.date); return d >= 0 && d < 28; });
+      return { ...p, base: win.length >= 7 ? Math.round(mean(win.map((q) => q.value)) * 10) / 10 : null };
+    });
+  };
+  const hrvMetric = Object.values(daily).filter((d) => d.hrv_rmssd).length >= Object.values(daily).filter((d) => d.hrv_sdnn).length ? 'hrv_rmssd' : 'hrv_sdnn';
+  const monday = (n) => n - ((new Date(n * DAY).getUTCDay() + 6) % 7);
+  const weeks = new Map();
+  for (let i = days; i >= 0; i -= 1) {
+    const v = daily[iso(t - i)]?.weight_kg?.value;
+    if (!(v > 0)) continue;
+    const k = monday(t - i);
+    const w = weeks.get(k) || { start: iso(k), kg: [], speeds: [] };
+    w.kg.push(v); weeks.set(k, w);
+  }
+  for (const a of activities) {
+    if (!goodRun(a)) continue;
+    const w = weeks.get(monday(dayNum(a.local_date)));
+    if (w) w.speeds.push(a.distance_m / a.duration_s);
+  }
+  const weightPace = [...weeks.values()].sort((a, b) => (a.start < b.start ? -1 : 1)).filter((w) => w.kg.length && w.speeds.length >= 1)
+    .map((w) => ({ start: w.start, weight_kg: Math.round(mean(w.kg) * 10) / 10, pace_s_per_km: Math.round(1000 / mean(w.speeds)), runs: w.speeds.length }));
+  return { resting_hr: series('resting_hr'), hrv: series(hrvMetric), hrv_metric: hrvMetric, weightPace };
+}
+
+// How much slower heat and humidity make a run. Below about 10 C there is no penalty; above it, roughly 0.4% of pace
+// for each degree, and a little more when it is also humid. A rule of thumb, capped at 15%.
+export function heatFactor(tempC, humidity = null) {
+  if (!Number.isFinite(tempC) || tempC <= 10) return 1;
+  const humid = humidity != null && tempC >= 20 && humidity > 60 ? (humidity - 60) * 0.001 : 0;
+  return 1 + Math.min(0.15, (tempC - 10) * 0.004 + humid);
+}
+
+// Pace you would probably have run in cool weather, for a run with weather on file.
+export function heatPace(activity, weather) {
+  if (activity.sport !== 'run' || !(activity.distance_m > 0 && activity.duration_s > 0) || !weather) return null;
+  const factor = heatFactor(weather.temp_c, weather.humidity);
+  if (factor < 1.01) return null;
+  const pace = activity.duration_s / (activity.distance_m / 1000);
+  return { factor: Math.round(factor * 1000) / 1000, pace_s_per_km: Math.round(pace), cool_pace_s_per_km: Math.round(pace / factor) };
+}
+
+// Loops you keep coming back to: runs, rides and walks that start in the same place and cover about the same distance.
+// rows: [{ id, sport, name, local_date, distance_m, duration_s, lat, lon }]
+export function routeGroups(rows, limit = 12) {
+  const groups = new Map();
+  for (const r of rows) {
+    if (!(r.distance_m >= 1000 && r.duration_s > 0) || r.lat == null || r.lon == null) continue;
+    const key = [r.sport, Math.round(r.lat / 0.004), Math.round(r.lon / 0.004), Math.round(Math.log(r.distance_m) / Math.log(1.12))].join('|');
+    const g = groups.get(key) || { sport: r.sport, runs: [] };
+    g.runs.push(r);
+    groups.set(key, g);
+  }
+  return [...groups.values()].filter((g) => g.runs.length >= 2).map((g) => {
+    const names = {};
+    for (const r of g.runs) if (r.name) names[r.name] = (names[r.name] || 0) + 1;
+    const latest = g.runs.reduce((b, r) => (r.local_date > b.local_date ? r : b));
+    const best = g.runs.reduce((b, r) => (r.duration_s / r.distance_m < b.duration_s / b.distance_m ? r : b));
+    const dist = mean(g.runs.map((r) => r.distance_m));
+    return {
+      sport: g.sport, name: Object.entries(names).sort((a, b) => b[1] - a[1])[0]?.[0] || null, count: g.runs.length, distance_m: Math.round(dist),
+      avg_pace_s_per_km: Math.round(mean(g.runs.map((r) => r.duration_s / (r.distance_m / 1000)))), best_pace_s_per_km: Math.round(best.duration_s / (best.distance_m / 1000)), best_id: best.id,
+      last_date: latest.local_date, last_id: latest.id, first_date: g.runs.reduce((m, r) => (r.local_date < m ? r.local_date : m), '9999'),
+    };
+  }).sort((a, b) => b.count - a.count || (a.last_date < b.last_date ? 1 : -1)).slice(0, limit);
+}

@@ -91,3 +91,80 @@ test('tags are cleaned', () => {
   assert.throws(() => parseTags(['x'.repeat(30)]));
   assert.throws(() => parseTags('nope'));
 });
+
+import { zonesByWeek, baselines } from '../server/analysis.js';
+
+test('heart rate zones add up by week', () => {
+  const pts = [[0, 0, 0, 0, 0, 100], [60, 0, 0, 0, 0, 100], [120, 0, 0, 0, 0, 170]];
+  const zs = (points, max) => { const o = [0, 0, 0, 0, 0]; for (let i = 1; i < points.length; i += 1) { const z = points[i][5] / max >= 0.9 ? 4 : points[i][5] / max >= 0.5 ? 0 : 0; o[z] += points[i][0] - points[i - 1][0]; } return o; };
+  const w = zonesByWeek([{ date: '2026-12-02', points: pts }, { date: '2026-11-01', points: pts }], 180, '2026-12-07', 4, zs);
+  assert.equal(w.length, 4);
+  const last = w.at(-1);
+  assert.equal(last.start, '2026-12-07');
+  const prior = w.at(-2);
+  assert.equal(prior.start, '2026-11-30');
+  assert.equal(prior.total_s, 120);
+  assert.equal(prior.zones[4], 60);
+  assert.equal(prior.easy_share, 0.5);
+  assert.equal(last.easy_share, null);
+});
+
+test('baselines compare with a 28-day average and pair weight with pace', () => {
+  const daily = {};
+  for (let i = 0; i < 40; i += 1) daily[new Date(Date.parse('2026-12-07') - i * 86400_000).toISOString().slice(0, 10)] = { resting_hr: { value: 50 + (i < 3 ? 8 : 0) }, weight_kg: { value: 70 } };
+  const b = baselines(daily, [run('2026-12-02', 5, 25), run('2026-11-25', 5, 30)], '2026-12-07');
+  const latest = b.resting_hr.at(-1);
+  assert.equal(latest.value, 58);
+  assert.ok(latest.base > 50 && latest.base < 55);
+  assert.equal(b.weightPace.length, 2);
+  assert.equal(b.weightPace[1].pace_s_per_km, 300);
+});
+
+import { heatFactor, heatPace, routeGroups } from '../server/analysis.js';
+
+test('heat slows pace above 10 C, a little more when humid', () => {
+  assert.equal(heatFactor(5), 1);
+  assert.ok(Math.abs(heatFactor(20) - 1.04) < 1e-9);
+  assert.ok(heatFactor(30, 90) > heatFactor(30, 40));
+  assert.ok(heatFactor(60) <= 1.15);
+  assert.equal(heatPace({ sport: 'run', distance_m: 5000, duration_s: 1800 }, { temp_c: 8 }), null);
+  const hp = heatPace({ sport: 'run', distance_m: 5000, duration_s: 1800 }, { temp_c: 30, humidity: 50 });
+  assert.equal(hp.pace_s_per_km, 360);
+  assert.ok(hp.cool_pace_s_per_km < 340);
+  assert.equal(heatPace({ sport: 'ride', distance_m: 5000, duration_s: 1800 }, { temp_c: 30 }), null);
+});
+
+test('loops you repeat are grouped by start and distance', () => {
+  const r = (id, date, km, lat, lon, name = null) => ({ id, sport: 'run', name, local_date: date, distance_m: km * 1000, duration_s: km * 330, lat, lon });
+  const g = routeGroups([r(1, '2026-11-01', 5, 44.0, -88.0, 'Home loop'), r(2, '2026-11-08', 5.1, 44.001, -88.001, 'Home loop'), r(3, '2026-11-15', 5, 44.0, -88.0), r(4, '2026-11-02', 10, 44.0, -88.0), r(5, '2026-11-03', 5, 45.0, -89.0)]);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].count, 3);
+  assert.equal(g[0].name, 'Home loop');
+  assert.equal(g[0].last_date, '2026-11-15');
+});
+
+import { carefulAt, catchUp } from '../server/plan.js';
+import { parseFilters } from '../server/filters.js';
+
+test('a careful start is slower early and still ends on the goal time', () => {
+  assert.ok(carefulAt(3600, 10000, 3333) > 3600 / 3);
+  assert.equal(Math.round(carefulAt(3600, 10000, 10000)), 3600);
+});
+
+test('illness turns a hard session today into an easy-day suggestion', () => {
+  const day = (date, type) => ({ date, orig: date, type, title: type === 'tempo' ? 'Tempo run' : 'Easy run', status: 'today' });
+  const weeks = [{ days: [day('2026-12-07', 'tempo'), day('2026-12-08', 'rest'), day('2026-12-09', 'rest'), day('2026-12-10', 'easy')] }];
+  const cu = catchUp(weeks, '2026-12-07', Date.parse('2027-03-01') / 86400000, [], { wellness: { level: 'warn', rhr: { base: 52, recent: 62 }, hrv: { base: 50, recent: 30 } } });
+  assert.equal(cu.illness.level, 'warn');
+  assert.equal(cu.illness.session.type, 'tempo');
+  assert.match(cu.illness.text, /Swap today's tempo run/);
+  assert.equal(catchUp(weeks, '2026-12-07', Date.parse('2027-03-01') / 86400000, [], { wellness: { level: 'none' } }), null);
+});
+
+test('saved filters are checked', () => {
+  const ok = parseFilters([{ name: 'Treadmill runs', sport: 'run:treadmill', source: 'garmin' }]);
+  assert.match(ok[0].id, /^[0-9a-f]{8}$/);
+  assert.throws(() => parseFilters([{ name: 'x', sport: 'run:basketball' }]));
+  assert.throws(() => parseFilters([{ name: 'x' }]), /at least/);
+  assert.throws(() => parseFilters([{ name: '', sport: 'run' }]));
+});

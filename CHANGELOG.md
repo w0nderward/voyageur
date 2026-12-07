@@ -5,6 +5,23 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.8] - 2026-12-07
+
+### Added
+- **Illness feeds the plan.** When resting heart rate is up and HRV is down for a few days, Catching up on the plan page suggests swapping today's or tomorrow's hard session for rest or an easy run, and offers a free day to move it to.
+- **Heart rate zones by week** and **Baselines** on Records: twelve weeks of time in each zone, resting heart rate and HRV against your own 28-day average, and weekly weight beside running pace.
+- **Heat-adjusted pace.** When an activity has its weather looked up, it shows roughly how much slower the heat made you and the pace you would likely have run in cool weather.
+- **Routes you repeat** on Records: runs, rides and walks that start in the same place and cover about the same distance, with how many times, last time and best pace.
+- **Saved filters** on the Activities page: save a sport, source and tag together and bring them back in one tap.
+- **Merge and split.** Select 2 to 6 activities and Merge them into one. On an activity with several recordings, split one off into its own activity. Later syncs keep them as you left them.
+- **Garmin workout files.** Each planned run has a download for a .fit workout file with warm-up, repeats and pace targets. Copy it to the GARMIN/NewFiles folder on your watch over USB. It follows the FIT format but has not been tried on a watch.
+- **Push alerts** (for phones with reminders turned on): a heads-up when the illness warning shows, and a one-line recap on Monday.
+- **Widget feed** now includes this week's distance, your weekly distance goal and the next race.
+- **Careful start** pacing on the race day plan: the first third about 3% slower.
+
+### Changed
+- The activity page's "What was recorded" section is replaced by **All the data**: every figure we hold, with each source's own values beside what the app counts, plus figures from the route (fastest stretch, heart rate range, highest and lowest point, descent).
+
 ## [0.7.7] - 2026-12-07
 
 ### Changed
