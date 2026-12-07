@@ -319,9 +319,11 @@ export function createGarminClient(cfg, log) {
       // Garmin's fitness age is a bonus: asked once per sync, and given up on for this run if the service will not answer.
       if (!noFitnessAge.has(userId)) {
         try {
-          const row = mapFitnessAge(await apiGet(userId, apiKey, `/fitnessage-service/fitnessage/${untilDate}`, {}), untilDate);
-          if (row) daily.push(row);
-        } catch { noFitnessAge.add(userId); }
+          const payload = await apiGet(userId, apiKey, `/fitnessage-service/fitnessage/${untilDate}`, {});
+          const row = mapFitnessAge(payload, untilDate);
+          if (row) { daily.push(row); log.info(`garmin fitness age user=${userId}: ${row.value}`); }
+          else log.info(`garmin fitness age user=${userId}: no value in the answer (fields: ${Object.keys(payload || {}).slice(0, 12).join(', ') || 'none'})`);
+        } catch (e) { noFitnessAge.add(userId); log.info(`garmin fitness age user=${userId}: not available (${String(e.message).slice(0, 120)})`); }
       }
       return { activities, daily };
     },

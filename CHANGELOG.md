@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-12-07
+
+### Changed
+- **The log now says why Garmin's fitness age is missing.** After each Garmin sync the log has one line: the value found, "no value in the answer" with the fields Garmin sent, or "not available" with the reason.
+
 ## [0.8.8] - 2026-12-07
 
 ### Fixed
