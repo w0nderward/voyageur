@@ -5,7 +5,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
-## [0.7.0] - 2026-12-07
+## [0.6.1] - 2026-12-07
 
 ### Added
 - History page for every daily value (steps, sleep, resting heart rate, HRV, weight, VO₂ max, stress): each day with what Garmin and Apple reported, which one the app used, and a ⚠️ where two sources are more than 20% apart. Open it from "See every day" on the steps and sleep cards, or "Every day" on a Body tile.
