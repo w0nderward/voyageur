@@ -820,3 +820,6 @@ main.page nav.subtabs[aria-label="Profile sections"] { margin-inline: auto; }
 .shoe-bar.warn .bar-fill { background: #d9892f; }
 .shoe-bar.err .bar-fill { background: #d65a4a; }
 input.search { flex: 1 1 11rem; min-width: 0; }
+
+.select-bar:not(:empty) { position: sticky; top: 0; z-index: 2; gap: .5rem; align-items: center; padding: .5rem .75rem; margin: .5rem 0; background: var(--bg); border: 1px solid var(--line, currentColor); border-radius: .75rem; }
+input.pick { width: 1.25rem; height: 1.25rem; }

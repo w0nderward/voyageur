@@ -540,6 +540,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const id = store.addManual(s.userId, rec, extra, priorityOf(s.settings));
       return send(res, 201, { id });
     }
+    if (p === '/api/activities/bulk' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 8192);
+      const ids = Array.isArray(b?.ids) ? [...new Set(b.ids.map(Number))].filter((n) => Number.isInteger(n) && n > 0) : [];
+      if (!ids.length || ids.length > 500 || ids.length !== b.ids.length) throw new HttpError(400, 'Choose between 1 and 500 activities');
+      if (b.action !== 'remove' && b.action !== 'restore') throw new HttpError(400, 'Unknown action');
+      return send(res, 200, { changed: store.setHiddenMany(s.userId, ids, b.action === 'remove') });
+    }
     if (p === '/api/activities/removed' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, { items: q.removed.all(s.userId) });

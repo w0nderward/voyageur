@@ -491,6 +491,10 @@ async function viewActivities() {
   const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['detailed', 'Detailed'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { remember('view', key); load(true); } }, label)));
   const mine = activityWho() === 'mine';
   let query = '';
+  let selecting = false;
+  const picked = new Set();
+  const bar = h('div', { class: 'row select-bar', role: 'region', 'aria-label': 'Selected activities' });
+  const choose = h('button', { type: 'button', onclick: () => { selecting = !selecting; picked.clear(); load(true); } }, 'Select');
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search workouts', 'aria-label': 'Search workouts', oninput: (e) => { clearTimeout(search.t); search.t = setTimeout(() => { query = e.target.value.trim(); load(true); }, 250); } });
   for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
@@ -499,7 +503,7 @@ async function viewActivities() {
   const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
     h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
-    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views),
+    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) removedList(ctx, removed);
 
@@ -508,7 +512,20 @@ async function viewActivities() {
     const view = activityView();
     for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     if (!mine) return list.replaceChildren(friendCards(ctx, { sport: state.sport, compact: view === 'compact' }));
-    if (view === 'detailed' && !query) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from }));
+    const showBar = () => {
+      choose.textContent = selecting ? 'Done' : 'Select';
+      choose.setAttribute('aria-pressed', String(selecting));
+      bar.replaceChildren(...(selecting ? [h('span', { class: 'grow' }, picked.size ? `${picked.size} selected` : 'Tick the activities to remove'),
+        h('button', { type: 'button', onclick: () => { for (const cb of list.querySelectorAll('input.pick')) { cb.checked = true; picked.add(Number(cb.value)); } showBar(); } }, 'Select shown'),
+        h('button', { type: 'button', class: 'danger', disabled: !picked.size, onclick: removePicked }, picked.size ? `Remove ${picked.size}` : 'Remove')] : []));
+    };
+    const removePicked = async () => {
+      if (!picked.size || !confirm(`Remove ${picked.size} ${picked.size === 1 ? 'activity' : 'activities'} from your totals? You can restore them from the Removed list at the bottom of this page.`)) return;
+      try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'remove', ids: [...picked] } }); } catch (e) { return showError(list, e); }
+      picked.clear(); selecting = false; viewActivities();
+    };
+    showBar();
+    if (view === 'detailed' && !query && !selecting) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from }));
     let r;
     try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     if (query) {
@@ -518,6 +535,7 @@ async function viewActivities() {
     offset += r.items.length;
     for (const a of r.items) {
       tbody.append(h('tr', {},
+        selecting ? h('td', {}, h('input', { type: 'checkbox', class: 'pick', value: a.id, checked: picked.has(a.id), 'aria-label': `Select ${a.name || SPORT_LABEL[a.sport] || a.sport}, ${fmtDate(a.local_date)}`, onchange: (e) => { if (e.target.checked) picked.add(a.id); else picked.delete(a.id); showBar(); } })) : null,
         h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport)),
         h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m, 2) : '—'),
         h('td', { class: 'r hide-sm' }, fmtDuration(a.duration_s)),
@@ -528,7 +546,7 @@ async function viewActivities() {
     if (!offset) list.replaceChildren(h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
     else {
       fill(list, h('div', { class: 'card' }, h('table', { class: 'list' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Activity'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'), h('th', { class: 'r hide-sm' }, 'Climb'), h('th', { class: 'r hide-sm' }, 'Avg HR'), h('th', { class: 'r' }, 'Source'))),
+        h('thead', {}, h('tr', {}, selecting ? h('th', {}, '') : null, h('th', {}, 'Activity'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'), h('th', { class: 'r hide-sm' }, 'Climb'), h('th', { class: 'r hide-sm' }, 'Avg HR'), h('th', { class: 'r' }, 'Source'))),
         tbody)), r.items.length === 50 && !query ? h('p', { style: null }, more) : null);
     }
   }

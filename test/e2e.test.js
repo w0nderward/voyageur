@@ -148,6 +148,13 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const items = (await (await b.fetch('/api/activities?year=2026')).json()).items;
   assert.equal(items.length, 3, 'run (merged), ride, yoga');
   const run = items.find((a) => a.sport === 'run');
+  const bulk = (body) => b.fetch('/api/activities/bulk', { method: 'POST', json: body });
+  assert.equal((await bulk({ action: 'remove', ids: [] })).status, 400);
+  assert.equal((await bulk({ action: 'burn', ids: [items[0].id] })).status, 400);
+  const gone = await (await bulk({ action: 'remove', ids: [items[0].id, items[1].id] })).json();
+  assert.equal(gone.changed, 2);
+  assert.equal((await (await b.fetch('/api/activities?year=2026')).json()).items.length, items.length - 2);
+  assert.equal((await (await bulk({ action: 'restore', ids: [items[0].id, items[1].id] })).json()).changed, 2);
   const both = (await (await b.fetch('/api/activities?year=2026&source=both')).json()).items;
   assert.deepEqual(both.map((a) => a.sport), ['run'], 'only the run was recorded by both');
   assert.ok((await (await b.fetch('/api/activities?year=2026&source=apple')).json()).items.length >= 1);
