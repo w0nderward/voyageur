@@ -4,7 +4,7 @@ const PHOTOS = [
   { file: 'canoe', tall: true, place: 'Voyageurs National Park' },
   { file: 'sunset-waves', tall: true, place: 'Lake Huron · Port Austin, Michigan' },
   { file: 'halfdome', tall: true, place: 'Half Dome, Yosemite' },
-  { file: 'autumn', tall: true, place: '' },
+  { file: 'autumn', tall: true, place: 'Bean and Bear Lake Trail · Superior Hiking Trail, near Silver Bay, Minnesota' },
   { file: 'lake-dog', tall: true, place: 'Bear Head Lake State Park, Minnesota' },
   { file: 'shore-sunset', tall: false, place: 'Lake Huron · Port Austin, Michigan' },
   { file: 'overlook', tall: false, place: 'Bean and Bear Lake Overlook · Superior Hiking Trail, near Silver Bay, Minnesota' },
