@@ -330,6 +330,35 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     return { max, seconds };
   }
 
+  // Finished page results, kept per person. Any write to their data makes them stale; a background pass then
+  // rebuilds the ones used recently, so opening a page usually just reads a ready answer.
+  const results = new Map();
+  const RECENT_MS = 24 * 3600_000;
+  let warmTimer = null;
+  const settledSettings = (userId) => ({ userId, settings: settingsOf(userId) });
+  const cached = (key, build) => {
+    const hit = results.get(key);
+    if (hit && hit.gen === db.changes.gen) { hit.used = Date.now(); return hit.body; }
+    const gen = db.changes.gen;
+    const body = build();
+    results.set(key, { body, gen, used: Date.now(), build });
+    if (results.size > 300) for (const k of results.keys()) { if (results.size <= 200) break; results.delete(k); }
+    return body;
+  };
+  const warm = () => {
+    warmTimer = null;
+    const due = [...results].filter(([, e]) => e.gen !== db.changes.gen && Date.now() - e.used < RECENT_MS).map(([k]) => k);
+    const next = () => {
+      const key = due.shift();
+      if (!key) return;
+      const e = results.get(key);
+      try { if (e) { const gen = db.changes.gen; e.body = e.build(); e.gen = gen; } } catch { results.delete(key); }
+      setImmediate(next);
+    };
+    next();
+  };
+  db.changes.on(() => { if (!warmTimer) { warmTimer = setTimeout(warm, 2000); warmTimer.unref(); } });
+
   async function api(req, res, url, ip) {
     const p = url.pathname;
     const m = req.method;
@@ -487,40 +516,43 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     // ?part=core is the year's figures, quick to build. ?part=extras is everything that reads the whole history
     // (today's scores, streaks, goals), so the page can show the first while the second is still being worked out.
     if (p === '/api/dashboard' && m === 'GET') {
-      const s = requireSession(req);
+      const user = requireSession(req);
       const year = yearParam(url);
-      const prio = priorityOf(s.settings);
       const part = url.searchParams.get('part');
       const today = localToday(url);
-      const out = {};
-      if (part !== 'extras') {
-        const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
-        const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
-        const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
-        Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
-      }
-      if (part !== 'core') {
-        // Scores, readiness and goals only look back a few months, so they read a recent window. Streaks need
-        // every date, and "On this day" only the matching dates, so those read light lists instead of every activity.
-        const history = store.daily(s.userId, '0000-01-01', today, prio);
-        const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
-        const windowFrom = iso(dayNum(today) - 120);
-        const from = windowFrom < `${today.slice(0, 4)}-01-01` ? windowFrom : `${today.slice(0, 4)}-01-01`;
-        const recent = q.activitiesRange.all(s.userId, from, today);
-        const recentDaily = Object.fromEntries(Object.entries(history).filter(([d]) => d >= windowFrom));
-        Object.assign(out, {
-          steps: stepStreak(history, stepGoal, today, timeOff),
-          sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
-          weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
-          goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
-          weight: weightTrend(history, s.settings.weightGoalKg, today),
-          readiness: readiness(recent, recentDaily, today),
-          scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
-          onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
-          review: reviewWindow(year, today),
-        });
-      }
-      return send(res, 200, out);
+      return send(res, 200, cached(`dash|${user.userId}|${year}|${today}|${part}`, () => {
+        const s = settledSettings(user.userId);
+        const prio = priorityOf(s.settings);
+        const out = {};
+        if (part !== 'extras') {
+          const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
+          const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
+          const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
+          Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
+        }
+        if (part !== 'core') {
+          // Scores, readiness and goals only look back a few months, so they read a recent window. Streaks need
+          // every date, and "On this day" only the matching dates, so those read light lists instead of every activity.
+          const history = store.daily(s.userId, '0000-01-01', today, prio);
+          const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
+          const windowFrom = iso(dayNum(today) - 120);
+          const from = windowFrom < `${today.slice(0, 4)}-01-01` ? windowFrom : `${today.slice(0, 4)}-01-01`;
+          const recent = q.activitiesRange.all(s.userId, from, today);
+          const recentDaily = Object.fromEntries(Object.entries(history).filter(([d]) => d >= windowFrom));
+          Object.assign(out, {
+            steps: stepStreak(history, stepGoal, today, timeOff),
+            sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
+            weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
+            goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
+            weight: weightTrend(history, s.settings.weightGoalKg, today),
+            readiness: readiness(recent, recentDaily, today),
+            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
+            onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
+            review: reviewWindow(year, today),
+          });
+        }
+        return out;
+      }));
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -575,11 +607,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { today, metrics: syncHealth(q.recentDaily.all(s.userId, from), today, HISTORY_METRICS), activities: activitySources });
     }
     if (p === '/api/recap' && m === 'GET') {
-      const s = requireSession(req);
+      const user = requireSession(req);
       const today = localToday(url);
-      const from = new Date(Date.parse(today) - 40 * 86400_000).toISOString().slice(0, 10);
-      const daily = store.daily(s.userId, from, today, priorityFor(s.userId));
-      return send(res, 200, { recap: weeklyRecap(q.allActivities.all(s.userId), today), wellness: wellnessCheck(daily, today) });
+      return send(res, 200, cached(`recap|${user.userId}|${today}`, () => {
+        const from = new Date(Date.parse(today) - 40 * 86400_000).toISOString().slice(0, 10);
+        const daily = store.daily(user.userId, from, today, priorityFor(user.userId));
+        return { recap: weeklyRecap(q.allActivities.all(user.userId), today), wellness: wellnessCheck(daily, today) };
+      }));
     }
     if (p === '/api/predict' && m === 'GET') {
       const s = requireSession(req);
@@ -769,24 +803,27 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     // The small panels beside the activity list: this week, your streak, the latest workout, goals and the plan.
     if (p === '/api/side' && m === 'GET') {
-      const s = requireSession(req);
+      const user = requireSession(req);
       const today = localToday(url);
-      const all = q.allActivities.all(s.userId);
-      const mon = dayNum(today) - ((dayNum(today) + 3) % 7);
-      const week = all.filter((a) => dayNum(a.local_date) >= mon);
-      const latest = all.at(-1);
-      const stamped = stampRaces(s.settings.races || [], today).races;
-      const next = stamped.map((r, n) => ({ r, n })).filter((x) => x.r.date >= today).sort((a, b) => a.r.date.localeCompare(b.r.date))[0];
-      const plan = next ? trainingPlan(next.r, all, today, { units: s.settings.units }) : null;
-      const days = plan?.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest') || [];
-      const inWeek = days.filter((d) => dayNum(d.date) >= mon && dayNum(d.date) < mon + 7);
-      return send(res, 200, {
-        week: { distance_m: week.reduce((t, a) => t + (a.distance_m || 0), 0), duration_s: week.reduce((t, a) => t + (a.duration_s || 0), 0), sessions: week.length },
-        streak: weekStreak(all, s.settings.weeklyGoal, today, s.settings.timeOff || []),
-        latest: latest && { id: latest.id, name: latest.name, sport: latest.sport, local_date: latest.local_date, distance_m: latest.distance_m, duration_s: latest.duration_s },
-        goals: (s.settings.goals || []).slice(0, 3).map((g) => goalProgress(g, all, today)),
-        plan: next && { name: next.r.name, date: next.r.date, daysLeft: dayNum(next.r.date) - dayNum(today), today: days.filter((d) => d.date === today), week: inWeek.map(({ date, type, title, status, distance_m }) => ({ date, type, title, status, distance_m })) },
-      });
+      return send(res, 200, cached(`side|${user.userId}|${today}`, () => {
+        const s = settledSettings(user.userId);
+        const all = q.allActivities.all(s.userId);
+        const mon = dayNum(today) - ((dayNum(today) + 3) % 7);
+        const week = all.filter((a) => dayNum(a.local_date) >= mon);
+        const latest = all.at(-1);
+        const stamped = stampRaces(s.settings.races || [], today).races;
+        const next = stamped.map((r, n) => ({ r, n })).filter((x) => x.r.date >= today).sort((a, b) => a.r.date.localeCompare(b.r.date))[0];
+        const plan = next ? trainingPlan(next.r, all, today, { units: s.settings.units }) : null;
+        const days = plan?.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest') || [];
+        const inWeek = days.filter((d) => dayNum(d.date) >= mon && dayNum(d.date) < mon + 7);
+        return {
+          week: { distance_m: week.reduce((t, a) => t + (a.distance_m || 0), 0), duration_s: week.reduce((t, a) => t + (a.duration_s || 0), 0), sessions: week.length },
+          streak: weekStreak(all, s.settings.weeklyGoal, today, s.settings.timeOff || []),
+          latest: latest && { id: latest.id, name: latest.name, sport: latest.sport, local_date: latest.local_date, distance_m: latest.distance_m, duration_s: latest.duration_s },
+          goals: (s.settings.goals || []).slice(0, 3).map((g) => goalProgress(g, all, today)),
+          plan: next && { name: next.r.name, date: next.r.date, daysLeft: dayNum(next.r.date) - dayNum(today), today: days.filter((d) => d.date === today), week: inWeek.map(({ date, type, title, status, distance_m }) => ({ date, type, title, status, distance_m })) },
+        };
+      }));
     }
     if (p === '/api/races/plan' && m === 'POST') {
       const s = mutating(req);

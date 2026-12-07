@@ -453,7 +453,28 @@ export function openDb(dataDir) {
       try { chmodSync(join(dataDir, f), 0o600); } catch { /* may not exist yet */ }
     }
   }
+  watchChanges(db);
   return db;
+}
+
+// Counts writes to the tables that pages are built from, so results worked out earlier can tell when
+// they are out of date. `db.changes.gen` goes up on every such write; `db.changes.on(fn)` hears about it.
+const WATCHED = /\b(activities|daily_values|activity_sources|activity_tracks|users|journal|reflections|bp_readings|lab_results|cycle_days|strength|photos|segments|route_tries|set_tries)\b/i;
+function watchChanges(db) {
+  const changes = { gen: 0, listeners: [], on(fn) { this.listeners.push(fn); } };
+  const bump = () => { changes.gen += 1; for (const fn of changes.listeners) fn(); };
+  const prepare = db.prepare.bind(db);
+  db.prepare = (sql) => {
+    const st = prepare(sql);
+    if (/^\s*(INSERT|UPDATE|DELETE|REPLACE)/i.test(sql) && WATCHED.test(sql)) {
+      for (const m of ['run', 'get', 'all']) {
+        const orig = st[m].bind(st);
+        st[m] = (...a) => { const r = orig(...a); bump(); return r; };
+      }
+    }
+    return st;
+  };
+  db.changes = changes;
 }
 
 export function tx(db, fn) {

@@ -228,6 +228,14 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.ok(core.totals && !core.scores);
   assert.ok(extras.scores && !extras.totals);
   assert.deepEqual({ ...core, ...extras }, dash);
+  // Results are kept between visits but never out of date: adding an activity shows up at once.
+  const before = (await (await b.fetch('/api/dashboard?year=2026&part=core')).json()).totals.sessions;
+  assert.equal((await b.fetch('/api/dashboard?year=2026&part=core')).status, 200);
+  const walk = await b.fetch('/api/activities', { method: 'POST', json: { sport: 'walk', duration_s: 900, date: '2026-01-05', time: '10:00' } });
+  assert.equal(walk.status, 201);
+  assert.equal((await (await b.fetch('/api/dashboard?year=2026&part=core')).json()).totals.sessions, before + 1);
+  assert.equal((await b.fetch(`/api/activities/${(await walk.json()).id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await (await b.fetch('/api/dashboard?year=2026&part=core')).json()).totals.sessions, before);
   assert.equal(dash.totals.sessions, 3);
   assert.equal(dash.totals.merged, 1);
   assert.equal(dash.body.steps.series.find(([d]) => d === '2026-12-01')[1], 11000, 'Garmin steps, not 11000 + 11200');

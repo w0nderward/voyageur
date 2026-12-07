@@ -502,18 +502,20 @@ async function viewDashboard() {
   };
   // Show what was loaded last time straight away. The year's figures arrive first and are shown as soon as
   // they do; the scores, streaks and goals (which read the whole history) fill in when they are ready.
-  if (shown?.totals) paint(shown);
+  // A card that cannot be drawn from this data should say so, not leave the page waiting for ever.
+  const draw = (d, pending) => { try { paint(d, pending); } catch (e) { console.error(e); body.prepend(h('div', { class: 'notice err' }, `Part of this page could not be drawn: ${e.message || e}`)); } };
+  if (shown?.totals) draw(shown);
   const query = `year=${state.year}&today=${localDate()}`;
   const coreReq = api(`/api/dashboard?${query}&part=core`);
   const extrasReq = api(`/api/dashboard?${query}&part=extras`);
   extrasReq.catch(() => {});
   let core;
   try { core = await coreReq; } catch (e) { return shown?.totals ? undefined : showError(body, e); }
-  paint({ ...shown, ...core }, true);
+  draw({ ...shown, ...core }, true);
   let d;
-  try { d = { ...core, ...(await extrasReq) }; } catch (e) { paint({ ...shown, ...core }); body.prepend(h('div', { class: 'notice err' }, `Scores and streaks did not load: ${e.message || e}`)); return; }
+  try { d = { ...core, ...(await extrasReq) }; } catch (e) { draw({ ...shown, ...core }); body.prepend(h('div', { class: 'notice err' }, `Scores and streaks did not load: ${e.message || e}`)); return; }
   try { localStorage.setItem(key, JSON.stringify(d)); } catch { /* storage full or blocked */ }
-  paint(d);
+  draw(d);
 }
 
 // How activities are listed, and whose, remembered on this device.
