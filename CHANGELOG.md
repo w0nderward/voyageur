@@ -5,6 +5,15 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.4] - 2026-12-07
+
+### Added
+- Training plan: tap how each finished workout felt (very easy to very hard). Three hard-feeling workouts in a row suggest easing off.
+- Training plan: a warning when the last 7 days are more than 30% above your usual week.
+- Training plan: cross-training days (up to three), shown on those rest days and counted as done when you log a ride, swim, row, strength or similar session of 20 minutes or more.
+- Training plan: how much of the plan you have done so far, and a forecast finish time from your latest tune-up or best recent run.
+- Training plan: a "What if?" box for trying another goal time, and a "Hot day or treadmill?" box that adjusts your paces.
+
 ## [0.7.3] - 2026-12-07
 
 ### Added

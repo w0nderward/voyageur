@@ -174,3 +174,26 @@ test('B races, tune-ups, race-day splits and shoe warnings', () => {
   assert.ok(warn.date > today);
   assert.equal(trainingPlan(race, worn, today, { shoes: [{ ...shoes[0], limit_m: 5_000_000 }] }).shoeWarning, null);
 });
+
+test('adherence, effort advice, ramp warnings, cross-training days and a finish forecast', () => {
+  const later = '2026-12-21';
+  const race = { ...base, level: 'intermediate1', start: today, built: today, run_days: [0, 2, 4, 6], long_day: 6, cross_days: [1] };
+  const plan0 = trainingPlan(race, [], today);
+  const done = sessions(plan0).filter((d) => d.date < later).map((d) => ({ sport: 'run', local_date: d.date, distance_m: d.distance_m, duration_s: d.distance_m / 3, indoor: 0 }));
+  const p = trainingPlan({ ...race, effort: Object.fromEntries(sessions(plan0).filter((d) => d.date < later).slice(-3).map((d) => [d.date, 5])) }, done, later);
+  assert.equal(p.adherence.percent, 100);
+  assert.equal(p.catchUp.effort.kind, 'ease');
+  // A Tuesday is a cross-training day, and a ride that day counts.
+  const tue = p.weeks[1].days.find((d) => d.date === '2026-12-15');
+  assert.equal(tue.title, 'Cross-training');
+  const rode = trainingPlan(race, [...done, { sport: 'ride', local_date: '2026-12-15', distance_m: 20000, duration_s: 3600, indoor: 0 }], later);
+  assert.equal(rode.weeks[1].days.find((d) => d.date === '2026-12-15').status, 'done');
+  assert.equal(trainingPlan(race, [], later).adherence?.percent, 0);
+  // A week well above the weeks before it is flagged.
+  const steady = Array.from({ length: 28 }, (_, i) => ({ sport: 'run', local_date: iso(dayNum(later) - 7 - i), distance_m: 4000, duration_s: 1500, indoor: 0 }));
+  const big = Array.from({ length: 6 }, (_, i) => ({ sport: 'run', local_date: iso(dayNum(later) - i), distance_m: 8000, duration_s: 3000, indoor: 0 }));
+  const r = trainingPlan(race, [...steady, ...big], later).catchUp.ramp;
+  assert.ok(r && r.percent > 30);
+  assert.ok(p.forecast === null || p.forecast.time_s > 0);
+  assert.throws(() => parseRaces([{ ...race, cross_days: [1, 2, 3, 4] }]), /cross-training/);
+});

@@ -170,6 +170,7 @@ function raceWeekDays(start, raceDay, race, v) {
 }
 
 const RUN_MATCH = 0.8;
+const CROSS = new Set(['ride', 'swim', 'row', 'strength', 'yoga', 'cardio', 'ski']);
 
 // Matches the runs actually done to the planned sessions: each run counts once.
 // A session is done on its own day, done on another day that week ("moved"), short, missed or still ahead.
@@ -211,7 +212,7 @@ export function planSettings(race, today) {
   const raceDay = dayNum(race.date);
   const start = race.start && dayNum(race.start) <= raceDay ? race.start : today;
   return {
-    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [], notes: race.notes || {},
+    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [], notes: race.notes || {}, effort: race.effort || {},
   };
 }
 
@@ -282,6 +283,7 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
   for (const k of saved.kept) if (dayNum(k.date) < first && k.type !== 'rest') sessions.push({ date: k.date, orig: k.date, type: k.type, distance_m: k.distance_m, skipped: !!k.skip, marked: !!k.done, kept: true });
   for (const s of sessions) {
     s.note = saved.notes[s.orig] || '';
+    s.effort = saved.effort[s.orig] || null;
     if (s.kept) continue;
     const to = saved.moves[s.orig];
     if (to && s.type !== 'race') { s.date = to; s.moved = true; }
@@ -312,7 +314,11 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
       const date = iso(m + d);
       const here = sessions.filter((s) => s.date === date).sort((a, b) => order[a.type] - order[b.type]);
       if (here.length) days.push(...here);
-      else days.push({ date, orig: date, type: 'rest', distance_m: 0, title: 'Rest', detail: dayNum(date) < startDay ? '' : 'Rest, or gentle cross-training.', steps: [], before: dayNum(date) < startDay, status: null, done_m: null });
+      else {
+        const cross = dayNum(date) >= startDay && (race.cross_days || []).includes((m + d + 3) % 7) && dayNum(date) < raceDay - 1;
+        const did = cross && dayNum(date) <= t ? activities.some((a) => a.local_date === date && CROSS.has(a.sport) && a.duration_s >= 1200) : false;
+        days.push({ date, orig: date, type: 'rest', distance_m: 0, title: cross ? 'Cross-training' : 'Rest', detail: dayNum(date) < startDay ? '' : cross ? 'Bike, swim, row or lift for 30 to 45 minutes at an easy effort. Not a run.' : 'Rest, or gentle cross-training.', steps: [], cross: !!cross, before: dayNum(date) < startDay, status: did ? 'done' : null, done_m: null });
+      }
     }
     // Hard sessions on back-to-back days, or two on one day, are allowed but flagged.
     const hard = days.filter((x) => HARD.has(x.type) && !x.skipped);
@@ -326,13 +332,19 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
     };
   });
   labelWeeks(weeks);
+  const adherence = adherenceOf(sessions, t);
+  const effortAdvice = effortAdviceOf(sessions, t);
+  const ramp = rampOf(activities, t);
+  const tunes = tuneUps(race, activities, saved, first, p, found, t, others);
+  const lastTune = tunes.filter((x) => x.result).sort((a, b) => b.result.date.localeCompare(a.result.date))[0];
+  const forecast = lastTune ? { time_s: lastTune.result.predicted_s, source: `your ${lastTune.label} on ${lastTune.result.date}` } : found.based_on ? { time_s: found.based_on.predicted_s, source: `your ${(found.based_on.distance_m / 1000).toFixed(1)} km run on ${found.based_on.date}` } : null;
   const warnings = [];
   if (weeks.some((wk) => wk.days.some((x) => x.warn === 'Hard sessions back to back' && !x.moved))) warnings.push('Your chosen days leave no rest day between some hard sessions.');
   return {
     level, auto, run_days: slots, days: slots.length, long_day: longDay, start: iso(Math.max(startDay, first)), built: saved.built, assessment: found, paces: p, weeks, warnings,
     startsLater: Math.max(startDay, first) > t, short: topLong < shape.long * set.long * 0.85,
-    catchUp: catchUp(weeks, today, raceDay, timeOff),
-    tuneUps: tuneUps(race, activities, saved, first, p, found, t, others),
+    catchUp: catchUp(weeks, today, raceDay, timeOff, { effort: effortAdvice, ramp }),
+    tuneUps: tunes, adherence, forecast,
     racePlan: racePlan(race, p, found, units),
     shoeWarning: shoeWarning(shoes, activities, sessions, today, raceDay),
   };
@@ -424,7 +436,7 @@ function labelWeeks(weeks) {
 }
 
 // Gentle advice on what to do about missed workouts and time off. Nothing is ever made up by adding miles.
-export function catchUp(weeks, today, raceDay, timeOff = []) {
+export function catchUp(weeks, today, raceDay, timeOff = [], { effort = null, ramp = null } = {}) {
   const t = dayNum(today);
   const days = weeks.flatMap((w) => w.days);
   const daysToRace = raceDay - t;
@@ -453,6 +465,37 @@ export function catchUp(weeks, today, raceDay, timeOff = []) {
   // Back after time off: keep the first runs easy.
   const back = timeOff.filter((o) => o.to < today && dayNum(today) - dayNum(o.to) <= 7 && dayNum(o.to) - dayNum(o.from) + 1 >= 3 && o.kind !== 'rest').sort((a, b) => b.to.localeCompare(a.to))[0];
   const easeBack = back ? { kind: back.kind, away: dayNum(back.to) - dayNum(back.from) + 1, runs: Math.min(5, Math.max(2, Math.round((dayNum(back.to) - dayNum(back.from) + 1) / 2))) } : null;
-  if (!suggestions.length && !rebuild && !easeBack) return null;
-  return { suggestions, rebuild, easeBack };
+  if (!suggestions.length && !rebuild && !easeBack && !effort && !ramp) return null;
+  return { suggestions, rebuild, easeBack, effort, ramp };
+}
+
+// The share of past workouts that were done, since the plan began and over the last four weeks.
+function adherenceOf(sessions, t) {
+  const share = (list) => {
+    const due = list.filter((x) => !x.kept && x.type !== 'rest' && x.status && !['today', 'upcoming', 'off', 'skipped'].includes(x.status));
+    if (due.length < 3) return null;
+    const got = due.reduce((n, x) => n + (x.status === 'done' || x.status === 'moved' ? 1 : x.status === 'short' ? 0.5 : 0), 0);
+    return { percent: Math.round((got / due.length) * 100), workouts: due.length };
+  };
+  const all = share(sessions);
+  return all ? { ...all, last4: share(sessions.filter((x) => dayNum(x.date) > t - 28)) } : null;
+}
+
+// How the last few rated workouts felt: 1 very easy to 5 very hard.
+function effortAdviceOf(sessions, t) {
+  const rated = sessions.filter((x) => x.effort && ['done', 'moved', 'short'].includes(x.status) && dayNum(x.date) > t - 14).sort((a, b) => a.date.localeCompare(b.date)).slice(-3);
+  if (rated.length < 3) return null;
+  const avg = rated.reduce((n, x) => n + x.effort, 0) / rated.length;
+  if (avg >= 4.3) return { kind: 'ease', text: 'Your last three workouts felt very hard. Make the next easy runs truly easy, and move or skip a hard session if you are still tired.' };
+  if (avg <= 2 && rated.every((x) => x.type !== 'easy')) return { kind: 'room', text: 'Your last three workouts felt easy. If you feel fresh, you could run the next hard session a touch faster. Do not add extra miles.' };
+  return null;
+}
+
+// A jump in the last 7 days against the 4 weeks before.
+function rampOf(activities, t) {
+  const km = (from, to) => activities.filter((a) => a.sport === 'run' && a.distance_m && dayNum(a.local_date) >= from && dayNum(a.local_date) <= to).reduce((n, a) => n + a.distance_m / 1000, 0);
+  const last = km(t - 6, t);
+  const avg = km(t - 34, t - 7) / 4;
+  if (avg <= 0 || last < 20 || last <= avg * 1.3) return null;
+  return { percent: Math.round((last / avg - 1) * 100), last_km: last, avg_km: avg };
 }
