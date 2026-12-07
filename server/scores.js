@@ -1,0 +1,121 @@
+// Daily scores worked out from what is already stored: strain, sleep, stress, an energy figure that
+// combines them, and a rough biological age. All are rules of thumb, not medical measurements.
+import { dayNum, iso } from './streaks.js';
+import { readiness, sessionLoad } from './insights.js';
+
+const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+const r1 = (v) => Math.round(v * 10) / 10;
+
+// Effort for one day on a 0 to 10 scale. About an hour of steady running is around 5.
+export function strainOn(activities, date, maxHr) {
+  const load = activities.filter((a) => a.local_date === date).reduce((s, a) => s + sessionLoad(a, maxHr), 0);
+  const value = r1(10 * (1 - Math.exp(-load / 90)));
+  return { value, load: Math.round(load), level: value < 3.5 ? 'light' : value < 6.5 ? 'moderate' : value < 8.5 ? 'high' : 'all out' };
+}
+
+export function strainDays(activities, today, maxHr, days = 7) {
+  const t = dayNum(today);
+  return Array.from({ length: days }, (_, i) => { const date = iso(t - days + 1 + i); return { date, value: strainOn(activities, date, maxHr).value }; });
+}
+
+// Sleep against the goal, less a little when bedtimes and sleep lengths vary a lot from night to night.
+export function sleepScore(daily, today, goalH = 8) {
+  const s = daily[today]?.sleep_s?.value;
+  if (s == null) return null;
+  const t = dayNum(today);
+  let score = clip((s / (goalH * 3600)) * 100, 0, 100);
+  if (s > (goalH + 2) * 3600) score -= 10;
+  const week = Array.from({ length: 7 }, (_, i) => daily[iso(t - i)]?.sleep_s?.value).filter((v) => v != null).map((v) => v / 3600);
+  let steady = null;
+  if (week.length >= 4) {
+    const m = mean(week);
+    steady = Math.sqrt(mean(week.map((v) => (v - m) ** 2)));
+    score -= Math.min(10, steady * 5);
+  }
+  score = Math.round(clip(score, 0, 100));
+  return { score, seconds: s, goalH, steadyH: steady == null ? null : r1(steady), level: score >= 85 ? 'good' : score >= 65 ? 'fair' : 'low' };
+}
+
+const STRESS_LEVELS = [[26, 'Calm'], [51, 'Low'], [76, 'Medium'], [101, 'High']];
+
+// The watch's all-day stress when there is one. Otherwise an estimate from resting heart rate and HRV against your usual.
+export function stressScore(daily, today) {
+  const g = daily[today]?.stress?.value;
+  const label = (v) => STRESS_LEVELS.find(([top]) => v < top)[1];
+  if (g != null) return { value: Math.round(g), label: label(g), derived: false };
+  const t = dayNum(today);
+  const usual = (m) => { const v = Array.from({ length: 30 }, (_, i) => daily[iso(t - 1 - i)]?.[m]?.value).filter((x) => x != null); return v.length >= 7 ? mean(v) : null; };
+  const rhr = daily[today]?.resting_hr?.value;
+  const hrv = daily[today]?.hrv_rmssd?.value ?? daily[today]?.hrv_sdnn?.value;
+  const hrvKey = daily[today]?.hrv_rmssd ? 'hrv_rmssd' : 'hrv_sdnn';
+  const ur = usual('resting_hr');
+  const uh = usual(hrvKey);
+  let v = 35;
+  let used = 0;
+  if (rhr != null && ur != null) { v += (rhr - ur) * 5; used++; }
+  if (hrv != null && uh != null) { v -= ((hrv - uh) / uh) * 80; used++; }
+  if (!used) return null;
+  v = Math.round(clip(v, 0, 100));
+  return { value: v, label: label(v), derived: true };
+}
+
+// One figure for how much is left in the tank, from recovery, sleep, stress and the day's strain.
+export function energyBank({ recovery, sleep, stress, strain }) {
+  const parts = [];
+  if (recovery != null) parts.push([0.4, recovery]);
+  if (sleep != null) parts.push([0.25, sleep]);
+  if (stress != null) parts.push([0.15, 100 - stress]);
+  if (strain != null && (recovery != null || sleep != null)) parts.push([0.2, 100 - strain * 10]);
+  if (recovery == null && sleep == null) return null;
+  const w = parts.reduce((s, [x]) => s + x, 0);
+  const value = Math.round(clip(parts.reduce((s, [x, v]) => s + x * v, 0) / w, 0, 100));
+  return { value, level: value >= 70 ? 'high' : value >= 40 ? 'medium' : 'low' };
+}
+
+const latest = (daily, metric, today, within) => {
+  const t = dayNum(today);
+  for (let i = 0; i <= within; i++) { const v = daily[iso(t - i)]?.[metric]?.value; if (v != null) return v; }
+  return null;
+};
+
+// A rough "body age" from habits and fitness markers. It moves by a few years at most either way.
+export function biologicalAge({ birthYear, daily, activities, today }) {
+  const year = Number(today.slice(0, 4));
+  if (!Number.isInteger(birthYear) || birthYear < 1900 || birthYear > year - 13) return null;
+  const age = year - birthYear;
+  const t = dayNum(today);
+  const days = (m, n = 30) => Array.from({ length: n }, (_, i) => daily[iso(t - i)]?.[m]?.value).filter((v) => v != null);
+  const parts = [];
+  const add = (key, years, value) => parts.push({ key, years: r1(years), value });
+  const rhr = days('resting_hr');
+  if (rhr.length >= 7) add('resting_hr', clip((mean(rhr) - 62) * 0.25, -4, 4), mean(rhr));
+  const vo2 = latest(daily, 'vo2max', today, 90);
+  if (vo2 != null) add('vo2max', clip((50 - 0.4 * (age - 20) - vo2) * 0.5, -5, 5), vo2);
+  const sleep = days('sleep_s');
+  if (sleep.length >= 7) { const h = mean(sleep) / 3600; add('sleep', h < 6 ? 2 : h < 7 ? 1 : h <= 9 ? -0.5 : 0.5, h); }
+  const from = iso(t - 27);
+  const mins = activities.filter((a) => a.local_date >= from && a.local_date <= today).reduce((s, a) => s + (a.duration_s || 0), 0) / 60 / 4;
+  if (activities.length) add('activity', mins >= 150 ? -1.5 : mins >= 90 ? -0.5 : mins < 30 ? 1.5 : 0, mins);
+  const steps = days('steps');
+  if (steps.length >= 7) { const s = mean(steps); add('steps', s >= 10000 ? -1 : s >= 7000 ? -0.5 : s < 4000 ? 1 : 0, s); }
+  if (parts.length < 2) return null;
+  const delta = r1(clip(parts.reduce((s, p) => s + p.years, 0), -10, 10));
+  return { age, bioAge: r1(age + delta), delta, parts };
+}
+
+// Everything the home screen shows, in one place.
+export function dailyScores({ activities, daily, today, maxHr, settings = {} }) {
+  const rec = readiness(activities, daily, today);
+  const recovery = rec && !rec.pending ? rec : null;
+  const strain = strainOn(activities, today, maxHr);
+  const sleep = sleepScore(daily, today, settings.sleepGoalH || 8);
+  const stress = stressScore(daily, today);
+  const energy = energyBank({ recovery: recovery?.score ?? null, sleep: sleep?.score ?? null, stress: stress?.value ?? null, strain: strain.value });
+  return {
+    recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level } : { pending: true }) : null,
+    strain: { ...strain, week: strainDays(activities, today, maxHr) },
+    sleep, stress, energy,
+    bioAge: biologicalAge({ birthYear: settings.birthYear, daily, activities, today }),
+  };
+}

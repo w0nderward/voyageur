@@ -32,6 +32,7 @@ import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
+import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 applyIcon();
@@ -233,12 +234,12 @@ const ICONS = {
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/activities', '/friends', '/sync'];
+const REFRESHABLE = ['/', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/activities', '/friends', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = ['/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
+  const here = ['/journal', '/body', '/timeline', '/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -463,8 +464,8 @@ async function viewDashboard() {
       h('span', { style: 'font-size:2rem' }, '🎬'),
       h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
       h('span', { class: 'play' }, 'Play ▶')) : null,
-    totalsMount,
     isCurrentYear ? todaySection(c, d, reload) : null,
+    totalsMount,
     isCurrentYear ? recapCard(c) : null,
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
@@ -661,6 +662,7 @@ const activityContext = () => ({
   pic, sides,
   h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL, metric: METRIC, axisOf,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
+  settings: () => state.me.settings, reloadMe: async () => { state.me = await api('/api/me'); },
 });
 
 async function viewSync() {
@@ -789,6 +791,7 @@ function renderApple(card, src) {
         const r = await api('/api/apple/import', { method: 'POST', body: {
           workouts: result.workouts.slice(i * W, (i + 1) * W).map(({ route, ...w }) => w),
           daily: result.daily.slice(i * D, (i + 1) * D),
+          ...(i === 0 && result.bp?.length ? { bp: result.bp.slice(-2000) } : {}),
           final: last,
           summary: last ? `Export file: ${result.workouts.length} workouts, ${result.daily.length} days` : undefined,
         } });
@@ -1035,6 +1038,7 @@ async function viewProfile() {
   const initials = (u.name || u.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
 
   const nick = h('input', { type: 'text', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
+  const birth = h('input', { type: 'number', inputmode: 'numeric', min: 1900, max: new Date().getFullYear() - 13, step: 1, value: st.birthYear || '', placeholder: 'For example 1990', 'aria-label': 'Birth year' });
   const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
 
   const sessionsCard = h('div', { class: 'card stack' });
@@ -1100,6 +1104,10 @@ async function viewProfile() {
         h('div', {}, h('div', { class: 'small muted' }, 'Units'),
           radio('units', 'mi', st.units !== 'km', 'Miles, feet, lb', () => save({ units: 'mi' })),
           radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' }))),
+        h('label', { class: 'field' }, h('span', {}, 'Birth year (for body age; stays on your server)'),
+          h('div', { class: 'row' }, birth, h('button', { onclick: () => save({ birthYear: birth.value ? Number(birth.value) : null }) }, 'Save'))),
+        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.homeWeather === true, onchange: (e) => save({ homeWeather: e.target.checked }) }), 'Show the weather on the Overview'),
+        h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
         h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
@@ -1528,6 +1536,9 @@ function render() {
   if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }
   if (state.route === '/history') return viewHistory(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
+  if (state.route === '/journal') return viewJournal(activityContext());
+  if (state.route === '/body') return viewBody(activityContext());
+  if (state.route === '/timeline') return viewTimeline(activityContext());
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());
   if (state.route === '/compare') return viewCompare(activityContext());

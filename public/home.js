@@ -1,5 +1,6 @@
 // The Home dashboard: today at a glance, goals, then the year.
 import { kindLabel } from './kinds.js';
+import { scoresCard } from './scores.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
 const num = (v) => v.toLocaleString('en-US');
@@ -127,7 +128,7 @@ function goals(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [h('div', { class: 'dash-hero' }, readiness(c, d.readiness), week(c, d.onTrack)), goals(c, d, reload)];
+  return [scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, readiness(c, d.readiness), week(c, d.onTrack)), goals(c, d, reload)];
 }
 
 export function totalsPanel(c, year, stats, note) {

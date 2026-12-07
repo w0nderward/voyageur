@@ -232,6 +232,29 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const bob = (await signIn('bob', ['voyageur-users'])).b;
   assert.equal((await (await bob.fetch('/api/activities?year=2026')).json()).items.length, 0);
 
+  // Scores come with the dashboard. The journal, blood pressure and labs are private and need the CSRF token.
+  assert.equal(dash.scores.strain.week.length, 7);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthYear: 1990 } })).status, 200);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthYear: 3000 } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { cycleTracking: 'yes' } })).status, 400);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.birthYear, 1990);
+  assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 } }, csrf: false })).status, 403);
+  assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 }, mood: 3 } })).status, 200);
+  assert.equal((await b.fetch('/api/bp', { method: 'POST', json: { date: '2026-12-01', systolic: 121, diastolic: 79 } })).status, 201);
+  assert.equal((await b.fetch('/api/labs', { method: 'POST', json: { date: '2026-12-01', name: 'LDL', value: 90 } })).status, 201);
+  const day = await (await b.fetch('/api/timeline?date=2026-12-01')).json();
+  assert.equal(day.journal.mood, 3);
+  assert.equal(day.pressure.length, 1);
+  assert.equal(day.activities.length, 1);
+  assert.equal((await b.fetch('/api/timeline?date=nope')).status, 400);
+  const theirs = await (await bob.fetch('/api/timeline?date=2026-12-01')).json();
+  assert.equal(theirs.journal, null);
+  assert.equal(theirs.pressure.length, 0);
+  assert.equal((await (await bob.fetch('/api/bp')).json()).readings.length, 0);
+  assert.equal((await (await bob.fetch('/api/labs')).json()).tests.length, 0);
+  assert.equal((await (await bob.fetch('/api/journal')).json()).today.mood, null);
+  assert.deepEqual(await (await bob.fetch('/api/weather/now')).json(), { enabled: false }, 'weather is off until asked for');
+
   // ---- Admin & profile ----
   // Alice signed in first on a server with no admin group, so she is admin; Bob is not.
   assert.equal((await (await b.fetch('/api/me')).json()).user.isAdmin, true);

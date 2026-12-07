@@ -7,7 +7,7 @@ import { normalizeSport } from './sports.js';
 import { METRICS } from './store.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const LIMITS = { workouts: 5000, daily: 20000, metrics: 50000 };
+const LIMITS = { workouts: 5000, daily: 20000, metrics: 50000, bp: 5000 };
 
 const METRIC_ALIASES = {
   steps: ['steps', 1], step_count: ['steps', 1], stepcount: ['steps', 1],
@@ -64,7 +64,7 @@ export function workoutId(rec) {
 
 export function normalizeApplePayload(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object');
-  const out = { activities: [], daily: [], rejected: 0 };
+  const out = { activities: [], daily: [], bp: [], rejected: 0 };
   const list = (k) => {
     let v = body[k];
     if (v === undefined) return [];
@@ -124,6 +124,15 @@ export function normalizeApplePayload(body) {
     const value = num(m.value, -1e9, 1e9);
     if (!alias || value === null) { out.rejected++; continue; }
     pushDaily(dateOnly(m.date), alias[0], value * alias[1]);
+  }
+  // Blood pressure is kept as readings, not daily values, because several can be taken in a day.
+  for (const r of list('bp')) {
+    const systolic = num(r?.systolic, 50, 260);
+    const diastolic = num(r?.diastolic, 30, 160);
+    const date = dateOnly(r?.date);
+    if (!date || systolic === null || diastolic === null || diastolic >= systolic) { out.rejected++; continue; }
+    const pulse = num(r.pulse, 20, 250);
+    out.bp.push({ date, time: /^\d{2}:\d{2}$/.test(r.time || '') ? r.time : null, systolic: Math.round(systolic), diastolic: Math.round(diastolic), pulse: pulse === null ? null : Math.round(pulse) });
   }
   return out;
 }

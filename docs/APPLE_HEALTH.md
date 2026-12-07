@@ -90,6 +90,7 @@ Accepted body (all parts optional):
 {
   "metrics": [{ "type": "steps", "date": "2026-12-01", "value": 9231 }],
   "daily":   [{ "date": "2026-12-01", "steps": 9231, "resting_hr": 51, "hrv_sdnn": 44, "sleep_s": 25200, "weight_kg": 74.8 }],
+  "bp":      [{ "date": "2026-12-01", "time": "07:30", "systolic": 118, "diastolic": 76, "pulse": 58 }],
   "workouts": [{ "type": "Running", "start": "2026-12-01T17:00:00-06:00", "end": "2026-12-01T17:31:00-06:00",
                  "distance_m": 5012, "kcal": 330, "avg_hr": 150 }]
 }
@@ -97,7 +98,8 @@ Accepted body (all parts optional):
 
 Metric types: `steps`, `resting_hr`, `hrv` (SDNN, ms), `sleep_s` / `sleep_minutes` / `sleep_hours`,
 `weight_kg` / `weight_lb`, `vo2max`. Dates may be `YYYY-MM-DD` or a full timestamp; the calendar day
-as written is used. A day sent twice is overwritten, not added.
+as written is used. A day sent twice is overwritten, not added. Blood pressure readings (`bp`) are kept as
+separate readings; sending the same date, time and numbers again does nothing.
 
 Tokens can only write Apple Health data for your own account. Revoke them on the Sync page.
 
