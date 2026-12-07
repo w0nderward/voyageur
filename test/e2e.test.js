@@ -265,6 +265,12 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(dash.scores.strain.week.length, 7);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthYear: 1990 } })).status, 200);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthYear: 3000 } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthday: '2020-02-30' } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthday: '1990-06-15' } })).status, 200);
+  const me2 = (await (await b.fetch('/api/me')).json()).settings;
+  assert.equal(me2.birthday, '1990-06-15');
+  assert.equal(me2.birthYear, 1990);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthYear: 1990 } })).status, 200);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { cycleTracking: 'yes' } })).status, 400);
   assert.equal((await (await b.fetch('/api/me')).json()).settings.birthYear, 1990);
   assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 } }, csrf: false })).status, 403);

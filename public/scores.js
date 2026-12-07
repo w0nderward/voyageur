@@ -51,14 +51,14 @@ export function scoresCard(c, sc) {
   const tiles = [];
   if (sc.energy) tiles.push(tile('Energy Bank', `${sc.energy.value}`, sc.energy.level === 'high' ? 'Plenty left' : sc.energy.level === 'medium' ? 'Some left' : 'Running low', sc.energy.value / 100, sc.energy.level));
   if (sc.stress) tiles.push(tile('Stress', sc.stress.label, sc.stress.derived ? `${sc.stress.value} of 100, estimated` : `${sc.stress.value} of 100`, sc.stress.value / 100, sc.stress.value >= 51 ? 'low' : ''));
-  if (sc.bioAge) tiles.push(tile('Body age', `${sc.bioAge.bioAge}`, sc.bioAge.delta === 0 ? `Same as your ${sc.bioAge.age}` : `${Math.abs(sc.bioAge.delta)} yr ${sc.bioAge.delta < 0 ? 'younger' : 'older'} than ${sc.bioAge.age}`, null));
+  if (sc.bioAge) tiles.push(tile('Body age', `${sc.bioAge.bioAge}`, sc.bioAge.delta === 0 ? `Same as your ${sc.bioAge.age}` : `${Math.abs(sc.bioAge.delta)} yr ${sc.bioAge.delta < 0 ? 'younger' : 'older'} than ${sc.bioAge.age}${sc.bioAge.garmin != null ? ` · Garmin says ${sc.bioAge.garmin}` : ''}`, null));
   const sky = h('span', { class: 'small muted sky-line' });
   const card = h('section', { class: 'card scores' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, 'Today'), sky), h('a', { class: 'small', href: '/timeline', onclick: nav }, 'Day view →')),
     h('div', { class: 'gauges' },
       h('div', {}, recovery, cap('Recovery', rec?.level), ), h('div', {}, strain, cap('Strain')), h('div', {}, sleep, cap('Sleep'))),
     tiles.length ? h('div', { class: 'score-tiles' }, tiles) : null,
-    h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps and activity.' : ' Add a birth year in Profile to see a body age.'),
+    h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps and activity.' : ' Add your birthday in Profile to see a body age.'),
     h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
   weatherChip(c, card, sky);
   return card;
