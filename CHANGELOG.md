@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.13] - 2026-12-07
+
+### Changed
+- **The day-by-day pages (Steps, Sleep, Resting HR, HRV, Weight, VO2 max, Stress) are redesigned.** Summary tiles for latest, average, highest and lowest, a larger chart, and the days grouped by month with a bar showing how each day compares and each source's value as a badge. They use the same tiles, bars and badges as the Overview.
+
 ## [0.8.12] - 2026-12-07
 
 ### Fixed
