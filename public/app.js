@@ -412,7 +412,7 @@ async function viewDashboard() {
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
   let shown = null;
   try { shown = JSON.parse(localStorage.getItem(key)); } catch { /* none kept */ }
-  const paint = (d) => {
+  const paint = (d, pending = false) => {
     if (!d.totals.sessions && !Object.keys(d.body).length) {
       fill(body, h('div', { class: 'card empty' },
         h('h2', {}, 'Nothing here yet'),
@@ -466,7 +466,9 @@ async function viewDashboard() {
         h('span', { style: 'font-size:2rem' }, '🎬'),
         h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
         h('span', { class: 'play' }, 'Play ▶')) : null,
-      isCurrentYear ? todaySection(c, d, reload) : null,
+      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
+      isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
+      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
       totalsMount,
       isCurrentYear ? recapCard(c) : null,
       h('div', { class: 'grid cols-2' },
@@ -497,12 +499,20 @@ async function viewDashboard() {
       isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
     );
   };
-  // Show what was loaded last time straight away, then swap in the fresh figures when they arrive.
+  // Show what was loaded last time straight away. The year's figures arrive first and are shown as soon as
+  // they do; the scores, streaks and goals (which read the whole history) fill in when they are ready.
   if (shown?.totals) paint(shown);
+  const query = `year=${state.year}&today=${localDate()}`;
+  const coreReq = api(`/api/dashboard?${query}&part=core`);
+  const extrasReq = api(`/api/dashboard?${query}&part=extras`);
+  extrasReq.catch(() => {});
+  let core;
+  try { core = await coreReq; } catch (e) { return shown?.totals ? undefined : showError(body, e); }
+  paint({ ...shown, ...core }, true);
   let d;
-  try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return shown?.totals ? undefined : showError(body, e); }
+  try { d = { ...core, ...(await extrasReq) }; } catch (e) { paint({ ...shown, ...core }); body.prepend(h('div', { class: 'notice err' }, `Scores and streaks did not load: ${e.message || e}`)); return; }
   try { localStorage.setItem(key, JSON.stringify(d)); } catch { /* storage full or blocked */ }
-  if (JSON.stringify(d) !== JSON.stringify(shown)) paint(d);
+  paint(d);
 }
 
 // How activities are listed, and whose, remembered on this device.

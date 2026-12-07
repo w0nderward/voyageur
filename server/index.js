@@ -192,12 +192,22 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   };
   const wellnessFor = (userId, today) => wellnessCheck(store.daily(userId, new Date(Date.parse(today) - 40 * 86400_000).toISOString().slice(0, 10), today, priorityFor(userId)), today);
   const priorityFor = (userId) => priorityOf(settingsOf(userId));
+  // Every race with its plan, built one way for the Plan page, the calendar, the downloaded file and the phone feed.
+  const plansFor = (userId, settings, today) => {
+    const { races } = stampRaces(settings.races || [], today);
+    const everything = q.allActivities.all(userId);
+    return racePlans(races, everything, today).map((race) => {
+      let plan = null;
+      try { plan = trainingPlan(race, everything, today, { units: settings.units, timeOff: settings.timeOff || [], others: races, shoes: settings.shoes || [], wellness: wellnessFor(userId, today) }); } catch { plan = null; }
+      return { race, plan };
+    });
+  };
   store.fillKinds(priorityFor);
   // Older tracks get their stored figures a few at a time, so start-up stays quick.
   const fillStats = () => { try { if (fillTrackStats(db)) setTimeout(fillStats, 20).unref(); } catch (e) { log?.error?.('track stats', e); } };
   setTimeout(fillStats, 200).unref();
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
-  const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, ...pushOptions });
+  const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor, ...pushOptions });
 
   const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
 
@@ -304,21 +314,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const wellbeing = createWellbeing({ db });
 
   // Every run still to come in the plans for upcoming races, with the race itself.
-  const plannedDays = (s, today) => {
-    const { races } = stampRaces(s.settings.races || [], today);
-    const everything = q.allActivities.all(s.userId);
-    const out = [];
-    for (const race of races) {
-      if (!race || race.date < today) continue;
-      let plan = null;
-      try { plan = trainingPlan(race, everything, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: races }); } catch { plan = null; }
-      for (const d of (plan?.weeks || []).flatMap((w) => w.days)) {
-        if (d.type === 'rest' || d.skipped || d.date < today) continue;
-        out.push({ date: d.date, title: d.title, type: d.type, detail: d.detail || '', race: race.name });
-      }
-    }
-    return out.sort((a, b) => a.date.localeCompare(b.date));
-  };
+  const plannedDays = (s, today) => plansFor(s.userId, s.settings, today).flatMap(({ race, plan }) => (race.date < today ? [] : (plan?.weeks || []).flatMap((w) => w.days)
+    .filter((d) => d.type !== 'rest' && !d.skipped && d.date >= today).map((d) => ({ date: d.date, title: d.title, type: d.type, detail: d.detail || '', race: race.name }))))
+    .sort((a, b) => a.date.localeCompare(b.date));
   const places = createPlaces({ db, ...weatherOptions });
   const topHr = db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?');
   const histRows = db.prepare('SELECT a.id, a.local_date AS date, t.hr_hist FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ? AND t.hr_hist IS NOT NULL');
@@ -484,23 +482,38 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (await wellbeing.route(req, res, url, { send, requireSession, mutating, todayOf: localToday, daily: (u, t) => store.daily(u, '0000-01-01', t, priorityFor(u)) })) return;
 
+    // ?part=core is the year's figures, quick to build. ?part=extras is everything that reads the whole history
+    // (today's scores, streaks, goals), so the page can show the first while the second is still being worked out.
     if (p === '/api/dashboard' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
       const prio = priorityOf(s.settings);
-      const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
-      const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
-      const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
+      const part = url.searchParams.get('part');
       const today = localToday(url);
-      const history = store.daily(s.userId, '0000-01-01', today, prio);
-      const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
-      const steps = stepStreak(history, stepGoal, today, timeOff);
-      const sleep = dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff);
-      const everything = q.allActivities.all(s.userId);
-      const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
-      const ready = readiness(everything, history, today);
-      const memories = onThisDay(everything, history, today);
-      return send(res, 200, { ...buildDashboard({ year, today: localToday(url), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, scores: dailyScores({ activities: everything, daily: history, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }), onThisDay: memories, review: reviewWindow(year, today) });
+      const out = {};
+      if (part !== 'extras') {
+        const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
+        const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
+        const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
+        Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
+      }
+      if (part !== 'core') {
+        const history = store.daily(s.userId, '0000-01-01', today, prio);
+        const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
+        const everything = q.allActivities.all(s.userId);
+        Object.assign(out, {
+          steps: stepStreak(history, stepGoal, today, timeOff),
+          sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
+          weekly: weekStreak(everything, weeklyGoal, today, timeOff),
+          goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)),
+          weight: weightTrend(history, s.settings.weightGoalKg, today),
+          readiness: readiness(everything, history, today),
+          scores: dailyScores({ activities: everything, daily: history, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
+          onThisDay: onThisDay(everything, history, today),
+          review: reviewWindow(year, today),
+        });
+      }
+      return send(res, 200, out);
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -782,18 +795,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/races/calendar.ics' && m === 'GET') {
       const s = requireSession(req);
       const n = Number(url.searchParams.get('race'));
-      const race = stampRaces(s.settings.races || [], localToday(url)).races[n];
-      if (!race) throw new HttpError(404, 'Race not found');
       const today = localToday(url);
-      const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stampRaces(s.settings.races || [], today).races });
+      const found = plansFor(s.userId, s.settings, today).find((x) => x.race.n === n);
+      if (!found) throw new HttpError(404, 'Race not found');
+      const { race, plan } = found;
       return send(res, 200, calendarFeed(planEvents(s.userId, race, plan, today), `${today.replaceAll('-', '')}T000000Z`), { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="voyageur-training-plan.ics"' });
     }
     if (p === '/api/races/workout.fit' && m === 'GET') {
       const s = requireSession(req);
       const today = localToday(url);
-      const race = stampRaces(s.settings.races || [], today).races[Number(url.searchParams.get('race'))];
-      if (!race) throw new HttpError(404, 'Race not found');
-      const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stampRaces(s.settings.races || [], today).races });
+      const found = plansFor(s.userId, s.settings, today).find((x) => x.race.n === Number(url.searchParams.get('race')));
+      if (!found?.plan) throw new HttpError(404, 'Race not found');
+      const { race, plan } = found;
       const day = plan?.weeks.flatMap((w) => w.days).find((d) => d.date === url.searchParams.get('date'));
       const steps = day && workoutSteps(day, plan.paces);
       if (!steps) throw new HttpError(404, 'There is no run planned that day');
@@ -1298,7 +1311,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         return p === '/auth/login' ? await auth.login(req, res) : await auth.callback(req, res, url);
       }
 
-      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') return await api(req, res, url, ip);
+      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') {
+        // Slow requests are logged (path only, no query or token) so a sluggish page can be traced.
+        const began = performance.now();
+        res.on('close', () => { const ms = Math.round(performance.now() - began); if (ms >= 1000) log.warn(`slow request ${req.method} ${p.replace(/^\/feed\/.*/, '/feed/…')} ${ms} ms`); });
+        return await api(req, res, url, ip);
+      }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
       const versioned = p.match(/^\/v\/([0-9a-f]{12})(\/.+)$/);
