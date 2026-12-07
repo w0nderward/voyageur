@@ -1311,7 +1311,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         return p === '/auth/login' ? await auth.login(req, res) : await auth.callback(req, res, url);
       }
 
-      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') return await api(req, res, url, ip);
+      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') {
+        // Slow requests are logged (path only, no query or token) so a sluggish page can be traced.
+        const began = performance.now();
+        res.on('close', () => { const ms = Math.round(performance.now() - began); if (ms >= 1000) log.warn(`slow request ${req.method} ${p.replace(/^\/feed\/.*/, '/feed/…')} ${ms} ms`); });
+        return await api(req, res, url, ip);
+      }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'Method not allowed');
       const versioned = p.match(/^\/v\/([0-9a-f]{12})(\/.+)$/);
