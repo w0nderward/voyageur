@@ -67,9 +67,11 @@ export async function viewPlan(c) {
   const { h } = c;
   const body = h('div', { class: 'stack page-stack' }, h('p', { class: 'muted' }, 'Loading…'));
   c.shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Training plan')), body));
+  let ready = null;
   const load = async () => {
     let d;
     try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
+    ready = d.ready;
     draw(d.races);
   };
   const msg = h('div', { role: 'alert' });
@@ -166,7 +168,8 @@ export async function viewPlan(c) {
       (todays.length ? todays : ahead ? [ahead] : []).map((d) => h('div', { class: 'stack' },
         h('div', {}, h('span', { 'aria-hidden': 'true' }, `${SESSION[d.type]} `), h('strong', {}, d.title), d.date !== today ? h('span', { class: 'muted' }, ` · ${weekday(d.date)}`) : null),
         d.steps?.length > 1 ? h('ol', { class: 'steps' }, d.steps.map((s) => h('li', {}, h('strong', {}, s.label), ' ', s.text))) : h('p', { class: 'small' }, d.detail),
-        STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null)));
+        STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null,
+        d.date === today && ready?.level === 'low' && ['tempo', 'intervals', 'long'].includes(d.type) && !d.status.match(/^(done|moved|short)$/) ? h('p', { class: 'small warn' }, `⚠️ Readiness is low today (${ready.score} out of 100). A hard session can wait: consider an easy run, or move it to tomorrow.`) : null)));
 
     const weeks = plan.weeks.filter((w) => w.phase !== 'earlier' || w.volume_m);
     const chart = h('div', { class: 'card stack' }, h('h2', {}, 'Weekly distance'),
@@ -181,7 +184,7 @@ export async function viewPlan(c) {
       return h('details', { class: 'plan-more', ontoggle: (e) => { if (e.target.open && !inside.firstChild) inside.append(weekList(w)); } }, h('summary', {}, `${c.fmtDate(w.start)} · ${PHASE[w.phase]} · ${total(w)}`), inside);
     }));
 
-    return h('div', { class: 'plan-grid' }, h('div', { class: 'stack' }, header, workout, thisWeek, every), h('div', { class: 'stack' }, chart, setup(race, plan, earliest), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), calendar(race)));
+    return h('div', { class: 'plan-grid' }, h('div', { class: 'stack' }, header, workout, thisWeek, every), h('div', { class: 'stack' }, chart, pacing(c, race, plan), setup(race, plan, earliest), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), calendar(race)));
   }
 
   function setup(race, plan, earliest) {
@@ -287,4 +290,27 @@ export function planGlance(c, side) {
     todays.length ? todays.map((d) => h('div', { class: 'small' }, `${SESSION[d.type]} Today: ${d.title}`, STATUS[d.status] && d.status !== 'today' ? ` · ${STATUS[d.status][1]}` : '')) : h('div', { class: 'small muted' }, 'No workout today.'),
     p.week.length ? h('ul', { class: 'glance' }, p.week.map((d) => h('li', {}, h('span', { 'aria-hidden': 'true' }, SESSION[d.type]), h('span', { class: 'grow small' }, `${weekday(d.date)} ${d.title}`), STATUS[d.status] && d.status !== 'today' ? h('span', { class: 'small' }, STATUS[d.status][1].slice(0, 2)) : null))) : null,
     h('a', { class: 'small', href: '/plan', onclick: c.nav }, 'Open the plan'));
+}
+
+// Race-day pacing: an even pace, and a version that starts a touch easier and finishes a touch faster.
+function pacing(c, race, plan) {
+  const { h } = c;
+  const total = race.goal_s || plan.assessment?.based_on?.predicted_s;
+  if (!total || !race.distance_m) return null;
+  const unit = c.mi() ? 1609.344 : 1000;
+  const name = c.mi() ? 'mi' : 'km';
+  const dist = race.distance_m / unit;
+  const pace = total / dist;
+  const evenAt = (x) => x * pace;
+  const negAt = (x) => (x <= dist / 2 ? x * pace * 1.01 : (dist / 2) * pace * 1.01 + (x - dist / 2) * pace * 0.99);
+  const step = dist > 25 ? 5 : dist > 10 ? 2 : 1;
+  const marks = [];
+  for (let x = step; x < dist - 0.01; x += step) marks.push(x);
+  marks.push(dist);
+  const fmtMark = (x) => (x === dist ? `Finish (${dist.toFixed(1)} ${name})` : `${x} ${name}`);
+  return h('div', { class: 'card stack' }, h('h2', {}, 'Race-day pacing'),
+    h('p', { class: 'small' }, `${race.goal_s ? 'Goal' : 'Predicted'} ${clock(total)}: an even pace of ${clock(pace)} per ${name}.`),
+    h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'At'), h('th', { class: 'r' }, 'Even pace'), h('th', { class: 'r' }, 'Easy start'))),
+      h('tbody', {}, marks.map((x) => h('tr', {}, h('td', {}, fmtMark(x)), h('td', { class: 'r' }, clock(evenAt(x))), h('td', { class: 'r' }, clock(negAt(x))))))),
+    h('p', { class: 'small muted' }, `Easy start: the first half about 1% slower (${clock(pace * 1.01)} per ${name}), the second half about 1% faster (${clock(pace * 0.99)}), same finish time. Practise it on your long runs.`));
 }

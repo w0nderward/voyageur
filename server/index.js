@@ -18,6 +18,8 @@ import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum } from './strea
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
+import { searchActivities } from './search.js';
+import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
@@ -429,6 +431,27 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, limit, offset) });
     }
 
+    if (p === '/api/search' && m === 'GET') {
+      const s = requireSession(req);
+      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '').map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+      return send(res, 200, { items });
+    }
+
+    if (p === '/api/shoes' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, { shoes: shoeMileage(s.settings.shoes || [], q.allActivities.all(s.userId)) });
+    }
+
+    if (p === '/api/shoes' && m === 'PUT') {
+      const s = mutating(req);
+      const b = await readJson(req, 16 * 1024);
+      let shoes;
+      try { shoes = parseShoes(b.shoes); } catch (e) { throw new HttpError(400, e.message); }
+      s.settings = { ...s.settings, shoes };
+      q.saveSettings.run(JSON.stringify(s.settings), s.userId);
+      return send(res, 200, { shoes: shoeMileage(s.settings.shoes, q.allActivities.all(s.userId)) });
+    }
+
     if (p === '/api/progress' && m === 'GET') {
       const s = requireSession(req);
       const today = localToday(url);
@@ -440,6 +463,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
         races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units }) })),
         load: trainingLoad(activities, today),
+        ready: (() => { const r = readiness(activities, store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), today); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
         fitness: fitnessSeries(activities, today, maxHrOf(s)?.value),

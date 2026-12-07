@@ -1,5 +1,6 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { framed, tidy } from './axes.js';
+import { shoesCard } from './shoes.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
@@ -486,11 +487,13 @@ async function viewActivities() {
   const who = h('div', { class: 'switch', role: 'group', 'aria-label': 'Whose activities' }, [['mine', 'Mine'], ['friends', 'Friends']].map(([key, label]) => h('button', { type: 'button', 'data-who': key, onclick: () => { remember('who', key); viewActivities(); } }, label)));
   const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['detailed', 'Detailed'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { remember('view', key); load(true); } }, label)));
   const mine = activityWho() === 'mine';
+  let query = '';
+  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search workouts', 'aria-label': 'Search workouts', oninput: (e) => { clearTimeout(search.t); search.t = setTimeout(() => { query = e.target.value.trim(); load(true); }, 250); } });
   for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
-    sides(h('div', {}, h('div', { class: 'row filters' }, who, sportSel, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views),
+    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views),
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) removedList(ctx, removed);
 
@@ -499,9 +502,10 @@ async function viewActivities() {
     const view = activityView();
     for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     if (!mine) return list.replaceChildren(friendCards(ctx, { sport: state.sport, compact: view === 'compact' }));
-    if (view === 'detailed') return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport }));
+    if (view === 'detailed' && !query) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport }));
     let r;
-    try { r = await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    if (query) r.items = r.items.filter((a) => !state.sport || a.sport === state.sport);
     offset += r.items.length;
     for (const a of r.items) {
       tbody.append(h('tr', {},
@@ -516,7 +520,7 @@ async function viewActivities() {
     else {
       fill(list, h('div', { class: 'card' }, h('table', { class: 'list' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Activity'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'), h('th', { class: 'r hide-sm' }, 'Climb'), h('th', { class: 'r hide-sm' }, 'Avg HR'), h('th', { class: 'r' }, 'Source'))),
-        tbody)), r.items.length === 50 ? h('p', { style: null }, more) : null);
+        tbody)), r.items.length === 50 && !query ? h('p', { style: null }, more) : null);
     }
   }
   load(true);
@@ -987,7 +991,7 @@ async function viewProfile() {
         h('p', { class: 'muted small' }, 'Applies to this device. To change the icon on your home screen, remove the app and add it again.')),
       emailCard({ h }, st.notify, save),
     ],
-    goals: () => [goalSettings(activityContext())],
+    goals: () => [goalSettings(activityContext()), shoesCard(activityContext())],
     connections: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Connections'),
         h('div', { class: 'row' }, h('span', { class: 'badge garmin' }, 'Garmin'), h('span', { class: 'small' },
