@@ -82,7 +82,7 @@ export function friendCards(c, { sport = '', compact = false } = {}) {
 }
 
 // Your own activities as cards, a page at a time.
-export function ownCards(c, { year, sport }) {
+export function ownCards(c, { year, sport, source = '' }) {
   const { h } = c;
   const box = h('div', { class: 'feed' }, h('p', { class: 'muted' }, 'Loading…'));
   const cards = h('div', { class: 'feed' });
@@ -92,7 +92,7 @@ export function ownCards(c, { year, sport }) {
   async function load() {
     more.disabled = true;
     let r;
-    try { r = await c.api(`/api/activities/cards?year=${year}&sport=${encodeURIComponent(sport)}&offset=${offset}`); } catch (e) { more.disabled = false; return c.showError(offset ? msg : box, e); }
+    try { r = await c.api(`/api/activities/cards?year=${year}&sport=${encodeURIComponent(sport)}&source=${source}&offset=${offset}`); } catch (e) { more.disabled = false; return c.showError(offset ? msg : box, e); }
     const first = !offset;
     offset += r.items.length;
     cards.append(...r.items.map((a) => activityCard(c, a)));

@@ -19,7 +19,7 @@ import { todaySection, totalsPanel, section } from './home.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 applyIcon();
-const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
+const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '' };
 const $app = document.getElementById('app');
 const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
 const METRIC = {
@@ -495,8 +495,11 @@ async function viewActivities() {
   for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
+  const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
+  const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
+    h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
-    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views),
+    sides(h('div', {}, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views),
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) removedList(ctx, removed);
 
@@ -505,10 +508,13 @@ async function viewActivities() {
     const view = activityView();
     for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     if (!mine) return list.replaceChildren(friendCards(ctx, { sport: state.sport, compact: view === 'compact' }));
-    if (view === 'detailed' && !query) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport }));
+    if (view === 'detailed' && !query) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from }));
     let r;
-    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
-    if (query) r.items = r.items.filter((a) => !state.sport || a.sport === state.sport);
+    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    if (query) {
+      const want = { garmin: ['garmin'], apple: ['apple'], manual: ['manual'], both: ['garmin', 'apple'] }[state.from] || [];
+      r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
+    }
     offset += r.items.length;
     for (const a of r.items) {
       tbody.append(h('tr', {},

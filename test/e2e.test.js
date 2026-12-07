@@ -148,6 +148,11 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const items = (await (await b.fetch('/api/activities?year=2026')).json()).items;
   assert.equal(items.length, 3, 'run (merged), ride, yoga');
   const run = items.find((a) => a.sport === 'run');
+  const both = (await (await b.fetch('/api/activities?year=2026&source=both')).json()).items;
+  assert.deepEqual(both.map((a) => a.sport), ['run'], 'only the run was recorded by both');
+  assert.ok((await (await b.fetch('/api/activities?year=2026&source=apple')).json()).items.length >= 1);
+  assert.equal((await (await b.fetch('/api/activities?year=2026&source=manual')).json()).items.length, 0);
+  assert.equal((await (await b.fetch('/api/activities/cards?year=2026&source=both')).json()).items.length, 1);
   // A route uploaded for the Apple workout attaches to the merged run; an unknown workout is not attached.
   const track = { points: [[0, 44.5, -93.2, 0, 250, 120], [60, 44.501, -93.2, 150, 251, 130], [120, 44.502, -93.2, 300, 252, 135]] };
   const routed = await (await b.fetch('/api/apple/route', { method: 'POST', json: { workout: { type: 'HKWorkoutActivityTypeRunning', start: '2026-12-01 17:00:00 -0600', end: '2026-12-01 17:30:00 -0600', distance_m: 4989, source_name: 'Connect' }, track } })).json();

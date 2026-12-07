@@ -3,6 +3,7 @@
 import { HttpError } from './security.js';
 import { sharingOf } from './friends.js';
 import { iso } from './streaks.js';
+import { sourcePair } from './search.js';
 
 export const FEED_DAYS = 90;
 export const HIDE_M = 200;
@@ -37,6 +38,7 @@ export function createFeed({ db, friends, social }) {
     page: db.prepare(`SELECT * FROM activities WHERE hidden = 0 AND user_id IN (SELECT value FROM json_each(?1)) AND (user_id = ?2 OR local_date >= ?3)
       AND (?7 = '' OR sport = ?7) AND (start_utc < ?4 OR (start_utc = ?4 AND id < ?5)) ORDER BY start_utc DESC, id DESC LIMIT ?6`),
     own: db.prepare(`SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (?4 = '' OR sport = ?4)
+      AND (?7 = '' OR sources LIKE '%' || ?7 || '%') AND (?8 = '' OR sources LIKE '%' || ?8 || '%')
       ORDER BY start_utc DESC, id DESC LIMIT ?5 OFFSET ?6`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
     photos: db.prepare('SELECT token FROM photos WHERE activity_id = ? ORDER BY id'),
@@ -74,8 +76,8 @@ export function createFeed({ db, friends, social }) {
       const last = shown[shown.length - 1];
       return { items: shown.map((a) => card(a, viewer)), next: rows.length > PAGE ? `${last.start_utc}-${last.id}` : null, friends: q.friendIds.all(viewer).length, days: FEED_DAYS };
     },
-    own(userId, year, sport, offset) {
-      const rows = q.own.all(userId, `${year}-01-01`, `${year}-12-31`, sport, PAGE + 1, offset);
+    own(userId, year, sport, offset, source = '') {
+      const rows = q.own.all(userId, `${year}-01-01`, `${year}-12-31`, sport, PAGE + 1, offset, ...sourcePair(source));
       return { items: rows.slice(0, PAGE).map((a) => card(a, userId)), more: rows.length > PAGE };
     },
     // A picture, for its owner or a friend who is shown that activity and its pictures.

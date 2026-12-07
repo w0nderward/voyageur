@@ -18,3 +18,8 @@ export function searchActivities(list, text, { limit = 100 } = {}) {
   }
   return out;
 }
+
+// "Imported from" filter as two substrings that must both appear in an activity's sources ('' matches anything).
+export function sourcePair(source) {
+  return { garmin: ['garmin', ''], apple: ['apple', ''], manual: ['manual', ''], both: ['garmin', 'apple'] }[source] || ['', ''];
+}
