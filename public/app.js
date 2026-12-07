@@ -412,6 +412,8 @@ async function viewDashboard() {
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
   let shown = null;
   try { shown = JSON.parse(localStorage.getItem(key)); } catch { /* none kept */ }
+  const c = activityContext();
+  const recap = now ? recapCard(c) : null; // one card, so it asks the server once however often the page is redrawn
   const paint = (d, pending = false) => {
     if (!d.totals.sessions && !Object.keys(d.body).length) {
       fill(body, h('div', { class: 'card empty' },
@@ -421,7 +423,6 @@ async function viewDashboard() {
       return;
     }
 
-    const c = activityContext();
     const t = d.totals;
     const ytd = d.ytdCompare;
     const isCurrentYear = d.year === new Date().getFullYear();
@@ -470,7 +471,7 @@ async function viewDashboard() {
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
       isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
       totalsMount,
-      isCurrentYear ? recapCard(c) : null,
+      isCurrentYear ? recap : null,
       h('div', { class: 'grid cols-2' },
         h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
             describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),

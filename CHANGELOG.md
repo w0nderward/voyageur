@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-07
+
+### Fixed
+- **The Summary asks the server less.** The page redrew itself as data arrived and asked for the recap and the weather again each time, up to three times over. Each is now asked for once.
+
 ## [0.8.1] - 2026-12-07
 
 ### Changed
