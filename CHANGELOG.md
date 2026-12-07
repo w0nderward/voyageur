@@ -5,6 +5,15 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-07
+
+### Added
+- Goals now say what is still needed: what is left, a daily share, a weekly share for month and year goals, and about how many of your usual workouts that is (for example "12.4 mi to go: 3.1 mi a day for 4 days. Or about 2 runs of 6.2 mi, your usual"). It works for any sport or all sports.
+
+### Changed
+- Plan levels now use Hal Higdon's names: Novice 1, Novice 2, Intermediate 1, Intermediate 2, Advanced 1 and Advanced 2. The schedules are still Voyageur's own, not Hal Higdon's published plans. Plans saved with the old names move to Novice 1, Intermediate 1 and Advanced 1.
+- Saving or rebuilding a saved plan now always asks you to confirm first.
+
 ## [0.7.0] - 2026-12-07
 
 ### Added

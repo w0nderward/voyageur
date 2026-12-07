@@ -18,6 +18,20 @@ function amount(c, metric, v) {
   return `${Math.round(v * 10) / 10}`;
 }
 
+// What it still takes to reach a goal, in the goal's own units.
+function needLine(c, g) {
+  const n = g.need;
+  if (!n) return null;
+  const { h } = c;
+  const say = (v) => amount(c, g.metric, v);
+  const noun = g.sport ? (c.sports[g.sport] || g.sport).toLowerCase() : 'workout';
+  const parts = [`${say(n.remaining)} to go: ${say(n.perDay)} a day for ${n.days} day${n.days === 1 ? '' : 's'}`];
+  if (n.perWeek) parts.push(`about ${say(n.perWeek)} a week`);
+  const text = parts.join(', ');
+  const sessions = n.sessions && n.sessions <= n.days ? ` Or about ${n.sessions} ${n.sessions === 1 ? noun : `${noun}s`} of ${say(n.avgSession)}, your usual.` : '';
+  return h('div', { class: 'small muted' }, '🎯 ', text, '.', sessions);
+}
+
 export function goalsCard(c, goals, reload, { edit = false } = {}) {
   const { h } = c;
   const msg = h('div', { role: 'alert' });
@@ -36,7 +50,8 @@ export function goalsCard(c, goals, reload, { edit = false } = {}) {
         g.state === 'done' ? h('span', { class: 'badge ok' }, 'Reached')
           : g.state === 'ahead' ? h('span', { class: 'badge ok' }, 'On pace')
             : h('span', { class: 'badge err' }, `${amount(c, g.metric, g.expected - g.done)} behind pace`),
-        h('span', { class: 'muted' }, ` · ${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left`))))
+        h('span', { class: 'muted' }, ` · ${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left`)),
+      needLine(c, g)))
       : h('p', { class: 'muted' }, 'Set a target and see whether you are on pace for it.'),
     !edit ? h('a', { class: 'small', href: '/profile', onclick: c.nav }, 'Edit goals in Profile') : h('details', {}, h('summary', {}, 'Add a goal'), h('form', { class: 'stack', onsubmit: (e) => {
       e.preventDefault();

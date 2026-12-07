@@ -67,7 +67,7 @@ test('rebuilding keeps the past, clears later changes and checks its input', () 
   assert.ok(out.race.kept.length && out.race.kept.every((k) => k.date < '2026-12-28'));
   assert.ok(out.race.kept.some((k) => k.date === '2026-12-26'), 'the moved workout is kept where it was moved');
   const p = trainingPlan(out.race, runs, '2026-12-21');
-  assert.ok(p.weeks.some((w) => w.start === '2026-12-14') && p.level === 'advanced');
+  assert.ok(p.weeks.some((w) => w.start === '2026-12-14') && p.level === 'advanced1');
   assert.ok(sessions(p).some((d) => d.date === '2026-12-26'));
   const all = editPlan(out.race, { rebuild: 'all', set: { start: '2026-12-28' } }, acts);
   assert.deepEqual(all.race.kept, []);
