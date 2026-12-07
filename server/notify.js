@@ -13,7 +13,7 @@ const isoDay = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 
 export function recapText({ title, activities, units, appUrl }) {
   const total = (f) => activities.reduce((s, a) => s + (a[f] || 0), 0);
-  const dist = (m) => (units === 'mi' ? `${(m / 1609.344).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`);
+  const dist = (m) => (units !== 'km' ? `${(m / 1609.344).toFixed(1)} mi` : `${(m / 1000).toFixed(1)} km`);
   const hours = (s) => `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`;
   const lines = [title, ''];
   if (!activities.length) lines.push('No sessions this time. Rest counts too.');
@@ -53,7 +53,7 @@ export function createNotifier({ cfg, db, mailer, log }) {
       let settings = {};
       try { settings = JSON.parse(u.settings || '{}'); } catch { /* defaults */ }
       const want = notifyOf(settings);
-      const units = settings.units === 'mi' ? 'mi' : 'km';
+      const units = settings.units === 'km' ? 'km' : 'mi';
       const attempt = async (...args) => {
         try { if (await once(...args)) sent += 1; } catch (e) { log.warn(`notification to user=${u.id} failed: ${e.message}`); }
       };

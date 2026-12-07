@@ -316,7 +316,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         csrf: s.csrf,
         build,
         settings: {
-          units: s.settings.units === 'mi' ? 'mi' : 'km',
+          units: s.settings.units === 'km' ? 'km' : 'mi',
           priority: priorityOf(s.settings),
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
@@ -475,7 +475,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
       const own = matchRecords(s.settings.records || [], activities, diary.sessions(s.userId));
-      return send(res, 200, { ...withOwnRecords(allTimeRecords(activities), diary.lifts(s.userId, activities), own), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+      return send(res, 200, { ...withOwnRecords(allTimeRecords(activities), diary.lifts(s.userId, activities), own), achievements: achievements(activities, s.settings.units === 'km' ? 'km' : 'mi') });
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
@@ -670,6 +670,21 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (!store.setHidden(s.userId, id, m === 'DELETE')) missing();
         return send(res, 200, { ok: true });
       }
+    }
+
+    if (p === '/api/shortcut-link' && m === 'GET') {
+      requireSession(req);
+      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || null });
+    }
+
+    if (p === '/api/admin/shortcut-link' && m === 'PUT') {
+      const s = requireAdmin(req, { mutate: true });
+      const b = await readJson(req, 1024);
+      const url = typeof b.url === 'string' ? b.url.trim() : '';
+      if (url && !/^https:\/\/(www\.)?icloud\.com\/shortcuts\/[0-9a-f]{32}\/?$/i.test(url)) throw new HttpError(400, 'Paste the shared link from the Shortcuts app. It looks like https://www.icloud.com/shortcuts/…');
+      if (url) q.metaSet.run('shortcut_url', url); else db.prepare("DELETE FROM meta WHERE k = 'shortcut_url'").run();
+      audit.log('admin.shortcut_link', { actor: s.userId, detail: url ? 'set' : 'removed', ip });
+      return send(res, 200, { url: url || null });
     }
 
     if (p === '/api/sources' && m === 'GET') {

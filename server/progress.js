@@ -179,8 +179,8 @@ export function achievements(activities, units) {
     }
     if (i < steps.length) out.push({ key: `${key}_${steps[i]}`, title: title(steps[i]), date: null, progress: total / steps[i] });
   };
-  const perUnit = units === 'mi' ? 1609.344 : 1000;
-  const unit = units === 'mi' ? 'miles' : 'km';
+  const perUnit = units === 'km' ? 1000 : 1609.344;
+  const unit = units === 'km' ? 'km' : 'miles';
   ladder('sessions', (n) => (n === 1 ? 'First session' : `${n.toLocaleString('en-US')} sessions`), [1, 10, 50, 100, 250, 500, 1000, 2500, 5000], () => 1);
   ladder(`distance_${units}`, (n) => `${n.toLocaleString('en-US')} ${unit}`, [100, 500, 1000, 2500, 5000, 10000, 25000], (a) => (a.distance_m || 0) / perUnit);
   ladder('everest', (n) => (n === 1 ? 'Climbed an Everest' : `Climbed ${n} Everests`), [1, 5, 10, 25], (a) => (a.elevation_m || 0) / 8849);
