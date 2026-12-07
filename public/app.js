@@ -1,5 +1,6 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { framed, tidy } from './axes.js';
+import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
@@ -14,6 +15,7 @@ import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section } from './home.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
+applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false };
 const $app = document.getElementById('app');
 const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
@@ -222,7 +224,7 @@ function shell(content) {
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
     h('header', { class: 'top' },
-      h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: '/icon.svg', alt: '' }), 'Voyageur'),
+      h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
       REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       // On phones the tabs sit at the bottom, and Admin moves up beside the name to leave them room.
       state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-top') : null,
@@ -967,6 +969,11 @@ async function viewProfile() {
           radio('units', 'mi', st.units === 'mi', 'Miles, feet, lb', () => save({ units: 'mi' }))),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
         h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
+      h('div', { class: 'card stack' }, h('h2', {}, 'App icon'),
+        h('div', { class: 'icon-picks' }, APP_ICONS.map((i) => h('label', { class: 'icon-pick' },
+          h('input', { type: 'radio', name: 'app-icon', value: i.id, checked: currentIcon() === i.id, onchange: () => { chooseIcon(i.id); flash(msg, 'Icon changed.'); } }),
+          h('img', { src: `/icons/${i.id}.svg`, alt: '' }), h('span', {}, i.name)))),
+        h('p', { class: 'muted small' }, 'Applies to this device. To change the icon on your home screen, remove the app and add it again.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
         h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
         radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
@@ -1329,7 +1336,7 @@ async function viewLogin() {
   const sso = methods.oidc ? h('a', { class: methods.local ? 'btn' : 'btn primary', href: '/auth/login' }, 'Sign in with Authentik') : null;
   $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h),
     h('div', { class: 'login-card' },
-      h('img', { src: '/icon.svg', alt: '' }),
+      h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }),
       h('h1', {}, 'Voyageur'),
       h('p', { class: 'muted' }, 'Your training, on your own server.'),
       form,
@@ -1346,7 +1353,7 @@ function viewMustChange() {
   const a = h('input', { type: 'password', id: 'mc-new', autocomplete: 'new-password', required: true, minlength: 12 });
   const b = h('input', { type: 'password', id: 'mc-new2', autocomplete: 'new-password', required: true, minlength: 12 });
   $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h), h('div', { class: 'login-card' },
-    h('img', { src: '/icon.svg', alt: '' }),
+    h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }),
     h('h1', {}, 'Choose a new password'),
     h('p', { class: 'muted' }, 'You signed in with a temporary password. Pick your own to continue (12 or more characters).'),
     h('form', { class: 'stack', onsubmit: async (e) => {

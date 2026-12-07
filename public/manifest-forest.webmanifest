@@ -1,0 +1,16 @@
+{
+  "name": "Voyageur",
+  "short_name": "Voyageur",
+  "description": "Your training, on your own server.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#0a6e55",
+  "icons": [
+    { "src": "/icons/forest-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/forest-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/forest-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/forest.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

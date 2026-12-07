@@ -3,7 +3,7 @@
 const VERSION = 'voyageur-0.4.11';
 // The server fills this in with the current build's address prefix.
 const BASE = '';
-const SHELL = ['/', '/manifest.webmanifest', '/icon.svg',
+const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/forest.svg',
   ...['styles.css', 'app.js', 'axes.js', 'activities.js', 'route.js', 'map.js', 'insights.js', 'places.js', 'log.js', 'phone.js', 'home.js', 'tracks.js', 'social.js', 'feed.js', 'plan.js', 'photos.js', 'progress.js', 'friends.js', 'wrapped.js', 'apple-health.js', 'apple-worker.js'].map((f) => `${BASE}/${f}`)];
 
 self.addEventListener('install', (e) => {

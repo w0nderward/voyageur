@@ -7,8 +7,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.4.11] - 2026-12-07
 
+### Added
+- Choose your app icon on Profile: Forest, Daylight, Night or Golden hour. Applies to this device; add the app to your home screen again to change its icon.
+
 ### Changed
-- New app icon: the mountains over a lake with a low sun, drawn in flat shapes.
+- New app icon: mountains over a lake with a low sun, drawn in flat shapes.
 
 ## [0.4.10] - 2026-12-07
 
