@@ -60,7 +60,12 @@ export function parseRaces(list) {
       if (run_days.length < 3 || run_days.length > 6) bad('Training days are 3 to 6 a week');
       if (!run_days.includes(long_day)) bad('The long run must be on a training day');
     }
-    const out = { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null, priority: r.priority === 'B' ? 'B' : 'A', level, days: run_days ? run_days.length : r.days ?? null, run_days, long_day };
+    let cross_days = [];
+    if (r.cross_days != null) {
+      if (!Array.isArray(r.cross_days) || !r.cross_days.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) || r.cross_days.length > 3) bad('Choose up to 3 cross-training days');
+      cross_days = [...new Set(r.cross_days)].filter((d) => !run_days || !run_days.includes(d)).sort((a, b) => a - b);
+    }
+    const out = { name, date: r.date, distance_m: r.distance_m, goal_s: r.goal_s ?? null, priority: r.priority === 'B' ? 'B' : 'A', cross_days, level, days: run_days ? run_days.length : r.days ?? null, run_days, long_day };
     if (r.start != null) {
       if (!validDate(String(r.start)) || dayNum(r.start) > dayNum(r.date) - 7) bad('Start the plan at least a week before the race');
       out.start = r.start;
@@ -71,6 +76,7 @@ export function parseRaces(list) {
       return { date: k.date, type: k.type, distance_m: k.distance_m, ...(k.skip ? { skip: true } : {}), ...(k.done ? { done: true } : {}) };
     });
     out.moves = dateMap(r.moves ?? {}, 300, (v) => typeof v === 'string' && validDate(v) && v < r.date, 'moved workouts');
+    out.effort = dateMap(r.effort ?? {}, 400, (v) => Number.isInteger(v) && v >= 1 && v <= 5, 'effort ratings');
     out.edits = dateMap(r.edits ?? {}, 300, (v) => inRange(v, 1000, 100_000), 'workout distances');
     out.skips = dates(r.skips ?? [], 300, 'skipped workouts');
     out.marks = dates(r.marks ?? [], 300, 'marked workouts');
