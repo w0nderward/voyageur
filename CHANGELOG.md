@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-07
+
+### Added
+- Sync: an admin can paste one shared iCloud Shortcut link. Everyone then gets an **Add the Shortcut** button, **Copy server address** and **Create token and copy**, instead of building the Shortcut by hand. (iPhones only import Apple-signed Shortcuts, so a file cannot be sent straight from the server; the docs explain the one-time setup.)
+
 ## [0.5.2] - 2026-12-07
 
 ### Changed
