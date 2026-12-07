@@ -154,3 +154,13 @@ test('a Shortcut that sends an empty list, empty text or nothing is not an error
   }
   assert.throws(() => normalizeApplePayload({ metrics: 5 }), /metrics must be an array/);
 });
+
+test('a Shortcut list sent as text of joined objects is still read', () => {
+  const one = '{"systolic":"138","diastolic":"71","time":"13:51","date":"2026-12-07"}';
+  const two = '{"systolic":"120","diastolic":"80","time":"08:00","date":"2026-12-06"}';
+  for (const bp of [one + two, one + '\n' + two, one + ',' + two, '[' + one + ',' + two + ']']) {
+    const out = normalizeApplePayload({ bp });
+    assert.equal(out.bp.length, 2);
+    assert.equal(out.bp[0].systolic, 138);
+  }
+});

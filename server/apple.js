@@ -62,6 +62,24 @@ export function workoutId(rec) {
   return 'aw_' + createHash('sha256').update(`${rec.start_utc}|${rec.end_utc}|${rec.sport}`).digest('hex').slice(0, 32);
 }
 
+// Shortcuts often sends a list of dictionaries as text: a JSON array, or several objects one after another
+// ({...}{...} or one per line, with or without commas). Read all of those; anything else is returned unchanged.
+export function parseLoose(text) {
+  try { return JSON.parse(text); } catch { /* try the looser shapes */ }
+  const out = [];
+  let depth = 0, start = -1, inStr = false, esc = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{') { if (depth++ === 0) start = i; }
+    else if (c === '}' && depth > 0 && --depth === 0) {
+      try { out.push(JSON.parse(text.slice(start, i + 1))); } catch { return text; }
+    }
+  }
+  return out.length ? out : text;
+}
+
 export function normalizeApplePayload(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object');
   const out = { activities: [], daily: [], bp: [], rejected: 0 };
@@ -69,7 +87,7 @@ export function normalizeApplePayload(body) {
     let v = body[k];
     if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return []; // a Shortcut variable with nothing in it arrives empty
     // Shortcuts is fussy about lists: accept a JSON string, one object, or lists nested inside lists.
-    if (typeof v === 'string') { try { v = JSON.parse(v); } catch { /* falls through to the error */ } }
+    if (typeof v === 'string') v = parseLoose(v);
     if (v && typeof v === 'object' && !Array.isArray(v)) v = [v];
     if (Array.isArray(v)) v = v.flat(3);
     if (!Array.isArray(v)) throw new HttpError(400, `${k} must be an array (got ${typeof v}${typeof v === 'string' ? `: "${v.slice(0, 60)}"` : ''})`);
