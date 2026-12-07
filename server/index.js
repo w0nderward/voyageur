@@ -455,7 +455,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/search' && m === 'GET') {
       const s = requireSession(req);
-      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '').map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '').map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
       return send(res, 200, { items });
     }
 

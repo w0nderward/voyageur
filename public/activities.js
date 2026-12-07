@@ -1,4 +1,5 @@
 import { reactionBar } from './social.js';
+import { KINDS, kindLabel } from './kinds.js';
 import { trackCards, mapCard } from './route.js';
 import { zoneRows } from './insights.js';
 import { placeCards, weatherCard, shareCard } from './places.js';
@@ -46,7 +47,9 @@ function activityForm(c, a, { adding }) {
   const date = input({ type: 'date', required: true }, iso(now.getFullYear(), now.getMonth(), now.getDate()));
   const time = input({ type: 'time', required: true }, `${pad(now.getHours())}:00`);
   const name = input({ type: 'text', maxlength: 120 }, a.name);
-  const sport = h('select', {}, Object.entries(c.sports).map(([k, v]) => h('option', { value: k, selected: k === (a.sport || 'run') }, v)));
+  const here = `${a.sport || 'run'}${a.kind ? `:${a.kind}` : ''}`;
+  const sport = h('select', {}, Object.entries(c.sports).flatMap(([k, v]) => [h('option', { value: k, selected: k === here }, v),
+    ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}`, selected: `${k}:${kk}` === here }, `\u00a0\u00a0${v} · ${kv}`))]));
   sport.dataset.was = adding ? '' : sport.value;
   const distance = input({ type: 'text', inputmode: 'decimal' }, a.distance_m == null ? '' : String(Math.round((a.distance_m / unit) * 100) / 100));
   const duration = input({ type: 'text', placeholder: '45:00 or 1:05:00', required: adding }, clock(a.duration_s));
@@ -68,7 +71,7 @@ function activityForm(c, a, { adding }) {
       return n / scale;
     };
     if (changed(name)) out.name = name.value.trim() || null;
-    if (changed(sport)) out.sport = sport.value;
+    if (changed(sport)) { const [sp, kind] = sport.value.split(':'); out.sport = sp; out.kind = kind || null; }
     if (changed(distance)) out.distance_m = num(distance, 1 / unit, 'Distance');
     if (changed(climb)) out.elevation_m = num(climb, feet, 'Climb');
     if (changed(duration)) {
@@ -104,7 +107,7 @@ function activityForm(c, a, { adding }) {
   } },
   h('div', { class: 'form-grid' },
     adding ? [field('Date', date), field('Start time', time)] : null,
-    field('Name', name), field('Sport', sport),
+    field('Name', name), field('Type', sport),
     field(`Distance (${c.mi() ? 'miles' : 'km'})`, distance), field('Time', duration),
     field(`Climb (${c.mi() ? 'feet' : 'metres'})`, climb), field('Effort', effort)),
   field('Private notes', notes), msg, h('div', { class: 'row' }, submit));
@@ -145,7 +148,7 @@ export async function viewActivity(c, id) {
   };
   const SOURCE = { garmin: 'Garmin', apple: 'Apple Health', manual: 'Added by hand', file: 'Imported file' };
   c.fill(body,
-    h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, `${c.sports[a.sport] || a.sport} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources)),
+    h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, `${c.sports[a.sport] || a.sport}${kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : ''} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources)),
       h('h1', {}, a.name || c.sports[a.sport] || a.sport)),
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     d.track ? mapCard(h, [d.track.points]) : null,

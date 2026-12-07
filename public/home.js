@@ -1,4 +1,5 @@
 // The Home dashboard: today at a glance, goals, then the year.
+import { kindLabel } from './kinds.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
 const num = (v) => v.toLocaleString('en-US');
@@ -140,11 +141,20 @@ export function totalsPanel(c, year, stats, note) {
 // `by` maps a sport to its totals. `paint` runs when the choice changes.
 export function sportFilter(c, by, labels, paint) {
   const { h } = c;
-  const sports = Object.entries(by).filter(([, v]) => v.distance_m > 0).sort((a, b) => b[1].distance_m - a[1].distance_m).map(([k]) => k);
+  const flat = {};
+  const names = {};
+  const order = [];
+  const sports = Object.entries(by).filter(([, v]) => v.distance_m > 0).sort((a, b) => b[1].distance_m - a[1].distance_m);
+  for (const [k, v] of sports) {
+    flat[k] = v; names[k] = labels[k] || k; order.push(k);
+    // Kinds are listed under their sport once there is more than one to tell apart. They still count toward the sport.
+    const kinds = Object.entries(v.kinds || {}).filter(([, x]) => x.distance_m > 0).sort((a, b) => b[1].distance_m - a[1].distance_m);
+    if (kinds.length > 1) for (const [kk, x] of kinds) { flat[`${k}:${kk}`] = x; names[`${k}:${kk}`] = `${labels[k] || k} · ${kindLabel(k, kk) || kk}`; order.push(`${k}:${kk}`); }
+  }
   let current = '';
   const select = h('select', { class: 'sport-filter', 'aria-label': 'Activity type', onchange: (e) => { current = e.target.value; paint(); } },
-    h('option', { value: '' }, 'All activities'), sports.map((k) => h('option', { value: k }, labels[k] || k)));
-  return { key: () => current, label: () => (current ? labels[current] || current : 'All activities'), select: sports.length > 1 ? select : null };
+    h('option', { value: '' }, 'All activities'), order.map((k) => h('option', { value: k }, k.includes(':') ? `\u00a0\u00a0${names[k].split(' · ')[1]}` : names[k])));
+  return { key: () => current, get: (k) => flat[k], label: () => (current ? names[current] || current : 'All activities'), select: order.length > 1 ? select : null };
 }
 
 export const section = (c, title, extra, ...kids) => c.h('section', {}, heading(c.h, title, extra), ...kids);

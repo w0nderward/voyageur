@@ -1,6 +1,7 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { framed, tidy } from './axes.js';
 import { shoesCard } from './shoes.js';
+import { KINDS, kindLabel } from './kinds.js';
 import { viewMonth } from './month.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
@@ -21,7 +22,7 @@ import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, ad
 applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '' };
 const $app = document.getElementById('app');
-const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
+const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', ball: 'Ball sports', other: 'Other' };
 const METRIC = {
   resting_hr: { label: 'Resting heart rate', fmt: (v) => `${Math.round(v)} bpm`, lowerIsBetter: true },
   hrv_rmssd: { label: 'HRV (Garmin, overnight)', fmt: (v) => `${Math.round(v)} ms` },
@@ -413,7 +414,7 @@ async function viewDashboard() {
   const totalsMount = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, totalsBox);
   const paintTotals = () => {
     const one = filter.key();
-    const x = one ? d.bySport[one] : t;
+    const x = one ? filter.get(one) : t;
     const cmp = !one; // last year's totals are for all activities only
     totalsBox.replaceChildren(totalsPanel(c, `${isCurrentYear ? d.year : `All of ${d.year}`}${one ? ` · ${filter.label()}` : ''}`, [
       ['Sessions', x.sessions.toLocaleString(), cmp ? vsLast(t.sessions, ytd.sessions, (n) => n) : null],
@@ -509,7 +510,8 @@ async function viewActivities() {
   const search = h('input', { type: 'search', class: 'search', placeholder: 'Search workouts', 'aria-label': 'Search workouts', oninput: (e) => { clearTimeout(search.t); search.t = setTimeout(() => { query = e.target.value.trim(); load(true); }, 250); } });
   for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
-    h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
+    h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).flatMap(([k, v]) => [h('option', { value: k, selected: k === state.sport }, v),
+      ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}`, selected: `${k}:${kk}` === state.sport }, `\u00a0\u00a0${kv}`))]));
   const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
   const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
     h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
@@ -528,7 +530,18 @@ async function viewActivities() {
       choose.setAttribute('aria-pressed', String(selecting));
       bar.replaceChildren(...(selecting ? [h('span', { class: 'grow' }, picked.size ? `${picked.size} selected` : 'Tick the activities to remove'),
         h('button', { type: 'button', onclick: () => { for (const cb of list.querySelectorAll('input.pick')) { cb.checked = true; picked.add(Number(cb.value)); } showBar(); } }, 'Select shown'),
+        h('button', { type: 'button', disabled: !picked.size, onclick: changeType }, 'Change type'),
         h('button', { type: 'button', class: 'danger', disabled: !picked.size, onclick: removePicked }, picked.size ? `Remove ${picked.size}` : 'Remove')] : []));
+    };
+    const changeType = () => {
+      const pick = h('select', { 'aria-label': 'New type' }, Object.entries(SPORT_LABEL).flatMap(([k, v]) => [h('option', { value: k }, v),
+        ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}` }, `\u00a0\u00a0${kv}`))]));
+      const apply = async () => {
+        const [sport, kind] = pick.value.split(':');
+        try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'type', ids: [...picked], sport, kind: kind || null } }); } catch (e) { return showError(list, e); }
+        picked.clear(); selecting = false; viewActivities();
+      };
+      bar.replaceChildren(h('span', { class: 'grow' }, `Set ${picked.size} to`), pick, h('button', { type: 'button', class: 'primary', onclick: apply }, 'Apply'), h('button', { type: 'button', onclick: showBar }, 'Cancel'));
     };
     const removePicked = async () => {
       if (!picked.size || !confirm(`Remove ${picked.size} ${picked.size === 1 ? 'activity' : 'activities'} from your totals? You can restore them from the Removed list at the bottom of this page.`)) return;
@@ -541,13 +554,13 @@ async function viewActivities() {
     try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     if (query) {
       const want = { garmin: ['garmin'], apple: ['apple'], manual: ['manual'], both: ['garmin', 'apple'] }[state.from] || [];
-      r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
+      r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport || `${a.sport}:${a.kind || ''}` === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
     }
     offset += r.items.length;
     for (const a of r.items) {
       tbody.append(h('tr', {},
         selecting ? h('td', {}, h('input', { type: 'checkbox', class: 'pick', value: a.id, checked: picked.has(a.id), 'aria-label': `Select ${a.name || SPORT_LABEL[a.sport] || a.sport}, ${fmtDate(a.local_date)}`, onchange: (e) => { if (e.target.checked) picked.add(a.id); else picked.delete(a.id); showBar(); } })) : null,
-        h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport)),
+        h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport, kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : '')),
         h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m, 2) : '—'),
         h('td', { class: 'r hide-sm' }, fmtDuration(a.duration_s)),
         h('td', { class: 'r hide-sm' }, a.elevation_m ? fmtElev(a.elevation_m) : '—'),

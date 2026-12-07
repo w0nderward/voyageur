@@ -4,7 +4,7 @@ const VERSION = 'voyageur-0.7.5';
 // The server fills this in with the current build's address prefix.
 const BASE = '';
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/forest.svg',
-  ...['styles.css', 'app.js', 'axes.js', 'activities.js', 'route.js', 'map.js', 'insights.js', 'places.js', 'log.js', 'phone.js', 'home.js', 'tracks.js', 'social.js', 'feed.js', 'plan.js', 'photos.js', 'shoes.js', 'month.js', 'history.js', 'icons.js', 'progress.js', 'friends.js', 'wrapped.js', 'apple-health.js', 'apple-worker.js'].map((f) => `${BASE}/${f}`)];
+  ...['styles.css', 'app.js', 'axes.js', 'activities.js', 'route.js', 'map.js', 'insights.js', 'places.js', 'log.js', 'phone.js', 'home.js', 'kinds.js', 'tracks.js', 'social.js', 'feed.js', 'plan.js', 'photos.js', 'shoes.js', 'month.js', 'history.js', 'icons.js', 'progress.js', 'friends.js', 'wrapped.js', 'apple-health.js', 'apple-worker.js'].map((f) => `${BASE}/${f}`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

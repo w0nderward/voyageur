@@ -61,3 +61,8 @@ test('gear counts every fitting activity since its added-on day', () => {
   assert.equal(m['Gravel bike'], 20000);
   assert.throws(() => parseShoes([{ name: 'x', type: 'run:basketball', from: '2026-01-01' }]));
 });
+
+test('the browser list of kinds matches the server', async () => {
+  const { KINDS: web } = await import('../public/kinds.js');
+  assert.deepEqual(web, KINDS);
+});

@@ -36,7 +36,7 @@ export async function viewMonth(c) {
   const tiles = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, grid);
   const paintTiles = () => {
     const one = filter.key();
-    const x = one ? by[one] : t;
+    const x = one ? filter.get(one) : t;
     grid.replaceChildren(h('div', { class: 'grid tiles' },
       tile('Sessions', String(x.sessions), one ? null : delta(t.sessions, p.sessions)),
       tile('Distance', c.fmtDist(x.distance_m, 1), one ? null : delta(t.distance_m, p.distance_m)),
