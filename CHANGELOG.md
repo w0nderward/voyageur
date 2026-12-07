@@ -5,6 +5,38 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Fixed
+- Apple Health sync accepts `metrics` and `workouts` sent as a single item, a list inside a list, or JSON text, which the Shortcuts app often produces.
+
+### Added
+- Month in review: a new Month tab on Home with totals against the month before, a day-by-day distance chart, weeks, sports and the biggest days. Step back and forward through months.
+- Home: this week so far next to the same days a year ago (sessions, distance, time).
+- Plan: a short note on any workout (Change → Add a note). It shows on the plan, in today's workout and in the calendar feed.
+
+### Changed
+- Apple Health doc: what to do when the Shortcut says Health access to Steps is off.
+- The evening goal reminder now also speaks up earlier in the week when your weekly workout goal is getting tight (at most one spare day left), not only on Sunday.
+
+## [0.5.3] - 2026-12-07
+
+### Added
+- Sync: an admin can paste one shared iCloud Shortcut link. Everyone then gets an **Add the Shortcut** button, **Copy server address** and **Create token and copy**, instead of building the Shortcut by hand. (iPhones only import Apple-signed Shortcuts, so a file cannot be sent straight from the server; the docs explain the one-time setup.)
+
+## [0.5.2] - 2026-12-07
+
+### Changed
+- New accounts start with US units (miles, feet, pounds, °F). Anyone can switch to kilometres in Profile → Preferences. Existing accounts keep the units they had.
+
+## [0.5.1] - 2026-12-07
+
+### Added
+- Year in review has a distance side: your farthest month by distance, average pace and speed, your biggest distance week, and the days your running total passed round numbers (100, 250, 500, 1,000 and so on, in your units).
+
+### Changed
+- The year in review now shows distance before time, compares with last year by distance first, and the share image charts distance by month, with a labelled caption.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

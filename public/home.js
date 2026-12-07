@@ -58,7 +58,21 @@ function week(c, track) {
   return h('div', { class: 'card week-card stack' },
     h('div', { class: 'dash-head' }, h('h2', {}, 'This week'), h('strong', {}, plural(thisWeek, 'session'))),
     days.length ? c.barChart(days.map((s) => Math.round(s / 60)), { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], height: 110, y: 'Training time (minutes)', x: 'Day of week', describe: (i) => `${name(i)}: ${Math.round(days[i] / 60)} min` }) : null,
-    h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`));
+    h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`),
+    sameWeek(c, track.lastYear));
+}
+
+// This week so far against the same days a year ago.
+function sameWeek(c, l) {
+  const { h } = c;
+  if (!l || !(l.thenWeek.sessions || l.then.sessions)) return null;
+  const row = (label, a, b) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', { class: 'r' }, a), h('td', { class: 'r' }, b));
+  const d = (x) => (x.distance_m > 0 ? c.fmtDist(x.distance_m, 1) : '–');
+  return h('div', { class: 'stack' },
+    h('div', { class: 'small muted' }, `The same days a year ago (week of ${c.fmtDate(l.from)})`),
+    h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'This week so far'), h('th', { class: 'r' }, 'A year ago'))),
+      h('tbody', {}, row('Sessions', String(l.now.sessions), String(l.then.sessions)), row('Distance', d(l.now), d(l.then)), row('Time', hm(l.now.duration_s), hm(l.then.duration_s)))),
+    l.thenWeek.sessions > l.then.sessions ? h('div', { class: 'small muted' }, `The whole of that week: ${plural(l.thenWeek.sessions, 'session')}${l.thenWeek.distance_m > 0 ? `, ${c.fmtDist(l.thenWeek.distance_m, 1)}` : ''}.`) : null);
 }
 
 const goalCard = (h, left, title, value, lines, extra) => h('div', { class: 'card dash-goal' }, left,

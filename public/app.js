@@ -1,6 +1,7 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { framed, tidy } from './axes.js';
 import { shoesCard } from './shoes.js';
+import { viewMonth } from './month.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
@@ -33,7 +34,7 @@ const METRIC = {
 
 // The unit and tick text for each daily value's graph.
 function axisOf(key) {
-  const lb = state.me?.settings.units === 'mi';
+  const lb = state.me?.settings.units !== 'km';
   const [y, fmt] = {
     resting_hr: ['Heart rate (bpm)'], hrv_rmssd: ['HRV (ms)'], hrv_sdnn: ['HRV (ms)'], sleep_s: ['Sleep (hours)', (v) => tidy(v / 3600)],
     steps: ['Steps a day'], weight_kg: [`Weight (${lb ? 'lb' : 'kg'})`, (v) => tidy(lb ? v * 2.20462 : v)], vo2max: ['VO₂ max'], stress: ['Stress score'],
@@ -85,7 +86,7 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 // ---------- formatting ----------
-const mi = () => state.me?.settings.units === 'mi';
+const mi = () => state.me?.settings.units !== 'km';
 const fmtDist = (m, digits = 1) => (m == null ? '—' : mi() ? `${(m / 1609.344).toFixed(digits)} mi` : `${(m / 1000).toFixed(digits)} km`);
 const fmtElev = (m) => (m == null ? '—' : mi() ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`);
 function fmtDuration(sec) {
@@ -215,12 +216,12 @@ const ICONS = {
 };
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/calendar', '/activities', '/friends', '/sync'];
+const REFRESHABLE = ['/', '/challenges', '/progress', '/records', '/month', '/calendar', '/activities', '/friends', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = ['/friends', '/challenges', '/progress', '/records', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
+  const here = ['/friends', '/challenges', '/progress', '/records', '/month', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -783,17 +784,39 @@ function renderFiles(card, src) {
 async function renderShortcut(card) {
   const msg = h('div');
   const label = h('input', { type: 'text', placeholder: 'Name, e.g. “Jane’s iPhone”', maxlength: 60 });
+  let link = null;
+  try { link = (await api('/api/shortcut-link')).url; } catch { /* the page still works without it */ }
+  const copy = async (text, note) => {
+    try { await navigator.clipboard.writeText(text); flash(msg, note); } catch { showError(msg, new Error('Copying was blocked. Select the text and copy it by hand.')); }
+  };
+  const linkInput = h('input', { type: 'url', placeholder: 'https://www.icloud.com/shortcuts/…', value: link || '', 'aria-label': 'Shared Shortcut link' });
   fill(card, h('h2', {}, 'Automatic Apple Health sync'),
-    h('p', { class: 'small' }, 'For daily automatic syncing, an iOS Shortcut can send recent Health data here with a personal token. See docs/APPLE_HEALTH.md for the shortcut recipe.'),
+    link ? h('div', { class: 'stack' },
+      h('p', { class: 'small' }, 'Install the ready-made Shortcut, then give it your address and a token when it asks.'),
+      h('ol', { class: 'small steps' },
+        h('li', {}, 'Tap ', h('strong', {}, 'Copy server address'), ', then ', h('strong', {}, 'Add the Shortcut'), ' and paste it into the first question.'),
+        h('li', {}, 'Tap ', h('strong', {}, 'Create token and copy'), ' below and paste it into the second question.'),
+        h('li', {}, 'In Shortcuts, open Automation → Time of Day → run the Shortcut, and turn off Ask Before Running.')),
+      h('div', { class: 'row' },
+        h('button', { type: 'button', onclick: () => copy(`${location.origin}/api/ingest/apple`, 'Server address copied.') }, 'Copy server address'),
+        h('a', { class: 'btn primary', href: link, rel: 'noopener' }, 'Add the Shortcut')))
+      : h('p', { class: 'small' }, 'For daily automatic syncing, an iOS Shortcut can send recent Health data here with a personal token. See docs/APPLE_HEALTH.md for the recipe, or ask an admin to add a ready-made Shortcut link.'),
     h('p', { class: 'small' }, 'Endpoint: ', h('code', {}, `${location.origin}/api/ingest/apple`)),
+    state.me.user.isAdmin ? h('details', {}, h('summary', { class: 'small muted' }, link ? 'Change the shared Shortcut link' : 'Add a shared Shortcut link (admin)'),
+      h('div', { class: 'stack', style: 'margin-top:.5rem' }, h('p', { class: 'small muted' }, 'Share the Shortcut from the Shortcuts app (Share → Copy iCloud Link) and paste it here. Everyone on this server then gets an Add button. Leave it empty to remove it. See docs/APPLE_HEALTH.md.'),
+        h('div', { class: 'row' }, linkInput, h('button', { type: 'button', onclick: async () => {
+          try { await api('/api/admin/shortcut-link', { method: 'PUT', body: { url: linkInput.value } }); await renderShortcut(card); } catch (e) { showError(msg, e); }
+        } }, 'Save')))) : null,
     h('div', { class: 'row' }, label, h('button', { onclick: async () => {
       try {
         const r = await api('/api/tokens', { method: 'POST', body: { label: label.value } });
         label.value = '';
+        let copied = false;
+        try { await navigator.clipboard.writeText(r.token); copied = true; } catch { /* shown below to copy by hand */ }
         await renderShortcut(card);
-        card.append(h('div', { class: 'notice stack' }, h('strong', {}, 'Copy this token now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
+        card.append(h('div', { class: 'notice stack' }, h('strong', {}, copied ? 'Token copied. It will not be shown again.' : 'Copy this token now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
       } catch (e) { showError(msg, e); }
-    } }, 'Create token')), msg);
+    } }, link ? 'Create token and copy' : 'Create token')), msg);
   try {
     const { items } = await api('/api/tokens');
     if (items.length) {
@@ -976,8 +999,8 @@ async function viewProfile() {
         h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'),
           h('div', { class: 'row' }, nick, h('button', { onclick: () => save({ nickname: nick.value }) }, 'Save'))),
         h('div', {}, h('div', { class: 'small muted' }, 'Units'),
-          radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' })),
-          radio('units', 'mi', st.units === 'mi', 'Miles, feet, lb', () => save({ units: 'mi' }))),
+          radio('units', 'mi', st.units !== 'km', 'Miles, feet, lb', () => save({ units: 'mi' })),
+          radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' }))),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
         h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
@@ -1398,6 +1421,7 @@ function render() {
   if (state.route === '/challenges') return viewChallenges(activityContext());
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
+  if (state.route === '/month') return viewMonth(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());
@@ -1421,7 +1445,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/progress', '/records', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/progress', '/records', '/month', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 

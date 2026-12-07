@@ -114,6 +114,14 @@ test('Apple payload validation rejects junk', () => {
   assert.throws(() => normalizeApplePayload({ workouts: new Array(5001).fill({}) }), /Too many/);
 });
 
+test('Apple payload accepts lists the way Shortcuts sends them', () => {
+  const m = { type: 'steps', date: '2026-12-02', value: 8000 };
+  for (const metrics of [[[m]], m, JSON.stringify([m])]) {
+    assert.deepEqual(normalizeApplePayload({ metrics }).daily, [{ date: '2026-12-02', metric: 'steps', value: 8000 }]);
+  }
+  assert.throws(() => normalizeApplePayload({ metrics: 'metrics' }), /must be an array/);
+});
+
 test('a recording left running can be taken out, freeing the workouts it swallowed', () => {
   const { db, store } = setup();
   const rec = (day, hour, minutes) => {

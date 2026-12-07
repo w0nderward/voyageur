@@ -133,14 +133,6 @@ export function buildSlides(w, f) {
     w.weeksElapsed > 4 ? h('p', { class: 'w-note w-rise d3' }, `You were active in ${w.activeWeeks} of ${w.weeksElapsed} weeks.`) : null,
     w.sources.merged ? h('p', { class: 'w-fine w-rise d4' }, `${w.sources.merged} of them were recorded by both Garmin and Apple. We counted each once.`) : null);
 
-  const finish = new Date(Date.UTC(w.year, 0, 1) + t.duration_s * 1000);
-  slide(3,
-    h('p', { class: 'w-kicker' }, 'Time on the move'),
-    h('div', { class: 'w-big' }, count(hours), h('small', {}, ' hours')),
-    h('p', { class: 'w-lead w-rise d2' }, hours >= 24
-      ? `Done in one go, starting New Year’s Day at midnight, you’d have finished on ${finish.toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' })}.`
-      : `That’s ${Math.round(t.duration_s / 60).toLocaleString()} minutes you chose to move.`));
-
   if (km >= 1) {
     const dist = f.dist(t.distance_m);
     const line = km >= 4500 ? `Enough to cross the USA coast to coast ${(km / 4500).toFixed(1)} times.`
@@ -152,6 +144,52 @@ export function buildSlides(w, f) {
       h('p', { class: 'w-lead w-rise d2' }, line),
       distanceList(w, f));
   }
+
+  const D = w.distance;
+  if (D) {
+    const mile = f.dist(1609.344).unit === 'mi';
+    const unitM = mile ? 1609.344 : 1000;
+    const unit = mile ? 'mi' : 'km';
+    const bmD = D.bestMonth;
+    slide(6,
+      h('p', { class: 'w-kicker' }, 'Your farthest month'),
+      h('h2', { class: 'w-title w-rise' }, MONTHS[bmD.index]),
+      h('p', { class: 'w-lead w-rise d2' }, `${f.distText(bmD.distance_m)} that month. ${f.distText(D.perWeek_m)} in an average active week.`),
+      bars(w.months.map((m) => m.distance_m), { labels: MONTHS.map((m) => m[0]), highlight: bmD.index, x: 'Month', y: 'Distance', top: (v) => f.distText(v) }));
+
+    const paceCard = (label, icon, big, sub) => h('div', { class: 'w-card w-rise' }, h('div', { class: 'w-card-label' }, `${icon} ${label}`), h('div', { class: 'w-card-value' }, big), h('div', { class: 'w-card-sub' }, sub));
+    const cards = [];
+    if (D.run && D.run.distance_m >= 1000) {
+      const pace = D.run.duration_s / (D.run.distance_m / unitM);
+      cards.push(paceCard('Running', '🏃', `${clock(pace)} /${unit}`, `average pace over ${f.distText(D.run.distance_m)} · longest run ${f.distText(D.run.longest_m)}`));
+    }
+    if (D.ride && D.ride.distance_m >= 1000) {
+      const speed = (D.ride.distance_m / unitM) / (D.ride.duration_s / 3600);
+      cards.push(paceCard('Cycling', '🚴', `${speed.toFixed(1)} ${mile ? 'mph' : 'km/h'}`, `average speed over ${f.distText(D.ride.distance_m)} · longest ride ${f.distText(D.ride.longest_m)}`));
+    }
+    if (D.bestWeek) cards.push(paceCard('Biggest distance week', '📅', f.distText(D.bestWeek.distance_m), `week of ${shortDate(D.bestWeek.start)} · ${D.bestWeek.sessions} sessions`));
+    if (cards.length) slide(7, h('p', { class: 'w-kicker' }, 'Pace and power'), h('div', { class: 'w-cards' }, cards));
+
+    const marks = [100, 250, 500, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000].filter((n) => n * unitM <= D.total_m)
+      .map((n) => ({ n, date: D.cumulative.find(([, m]) => m >= n * unitM)?.[0] })).filter((x) => x.date).slice(-5);
+    if (marks.length) {
+      slide(2,
+        h('p', { class: 'w-kicker' }, 'Distance milestones'),
+        h('ol', { class: 'w-rank w-dist w-rise d2' }, marks.map((x) => h('li', {},
+          h('span', { style: 'white-space:nowrap' }, `🏁 ${x.n.toLocaleString()}\u00a0${unit}`),
+          h('span', { class: 'w-rank-bar' }, h('span', { style: `--w:${Math.max(4, ((x.n * unitM) / D.total_m) * 100).toFixed(1)}%` })),
+          h('span', {}, shortDate(x.date))))),
+        h('p', { class: 'w-fine w-rise d4' }, 'The day your running total passed each round number.'));
+    }
+  }
+
+  const finish = new Date(Date.UTC(w.year, 0, 1) + t.duration_s * 1000);
+  slide(3,
+    h('p', { class: 'w-kicker' }, 'Time on the move'),
+    h('div', { class: 'w-big' }, count(hours), h('small', {}, ' hours')),
+    h('p', { class: 'w-lead w-rise d2' }, hours >= 24
+      ? `Done in one go, starting New Year’s Day at midnight, you’d have finished on ${finish.toLocaleDateString(undefined, { month: 'long', day: 'numeric', timeZone: 'UTC' })}.`
+      : `That’s ${Math.round(t.duration_s / 60).toLocaleString()} minutes you chose to move.`));
 
   if (t.elevation_m >= 100) {
     const e = f.elev(t.elevation_m);
@@ -194,7 +232,7 @@ export function buildSlides(w, f) {
       h('p', { class: 'w-kicker' }, 'Longest streak'),
       h('div', { class: 'w-big' }, count(w.streak.days), h('small', {}, ' days in a row')),
       h('p', { class: 'w-lead w-rise d2' }, `${shortDate(w.streak.start)} – ${shortDate(w.streak.end)}. No days off. 🔥`),
-      w.biggestWeek ? h('p', { class: 'w-note w-rise d3' }, `Biggest week: ${shortDate(w.biggestWeek.start)}, with ${w.biggestWeek.sessions} sessions and ${Math.round(w.biggestWeek.duration_s / 3600)} hours.`) : null);
+      w.biggestWeek ? h('p', { class: 'w-note w-rise d3' }, `Biggest week: ${shortDate(w.biggestWeek.start)}, with ${w.biggestWeek.sessions} sessions, ${Math.round(w.biggestWeek.duration_s / 3600)} hours${w.biggestWeek.distance_m > 0 ? ` and ${f.distText(w.biggestWeek.distance_m)}` : ''}.`) : null);
   }
 
   const hl = w.highlights;
@@ -242,11 +280,13 @@ export function buildSlides(w, f) {
   if (v && v.duration_s > 0) {
     const pt = pct(t.duration_s, v.duration_s);
     const ps = pct(t.sessions, v.sessions);
+    const pd = v.distance_m > 0 && t.distance_m > 0 ? pct(t.distance_m, v.distance_m) : null;
+    const lead = pd ?? pt;
     slide(3,
       h('p', { class: 'w-kicker' }, v.sameSpan ? `Compared with this point in ${w.year - 1}` : `Compared with ${w.year - 1}`),
-      h('div', { class: 'w-big' }, `${plus(pt)}%`, h('small', {}, ' time')),
-      h('p', { class: 'w-lead w-rise d2' }, pt >= 0 ? 'You did more than last year. 📈' : 'Less than last year, and that’s fine. Every year has its own shape.'),
-      h('p', { class: 'w-note w-rise d3' }, `${plus(ps)}% sessions · ${plus(pct(t.distance_m, v.distance_m) ?? 0)}% distance`));
+      h('div', { class: 'w-big' }, `${plus(lead)}%`, h('small', {}, pd === null ? ' time' : ' distance')),
+      h('p', { class: 'w-lead w-rise d2' }, lead >= 0 ? 'You did more than last year. 📈' : 'Less than last year, and that’s fine. Every year has its own shape.'),
+      h('p', { class: 'w-note w-rise d3' }, pd === null ? `${plus(ps)}% sessions · ${plus(pct(t.distance_m, v.distance_m) ?? 0)}% distance` : `${plus(pt)}% time · ${plus(ps)}% sessions`));
   }
 
   slide(9,
@@ -300,8 +340,8 @@ export async function drawShareCard(w, f) {
   const stats = [
     ['Sessions', t.sessions.toLocaleString()],
     ['Active days', t.active_days.toLocaleString()],
-    ['Hours', Math.round(t.duration_s / 3600).toLocaleString()],
     [f.dist(t.distance_m).unit === 'mi' ? 'Miles' : 'Kilometres', Math.round(f.dist(t.distance_m).value).toLocaleString()],
+    ['Hours', Math.round(t.duration_s / 3600).toLocaleString()],
     ['Climbed', f.elevText(t.elevation_m)],
     ['Longest streak', `${w.streak.days} days`],
   ];
@@ -328,12 +368,15 @@ export async function drawShareCard(w, f) {
     g.font = font(36, 600);
     g.fillText(split.map((r) => `${DIST_LABEL[r.sport]} ${Math.round(f.dist(r.distance_m).value).toLocaleString()} ${f.dist(r.distance_m).unit}`).join('  ·  '), 90, 1495, 900);
   }
-  // Month by month, time spent.
-  const maxM = Math.max(1, ...w.months.map((m) => m.duration_s));
+  // Month by month: distance when there is any, otherwise time spent.
+  const byDistance = !!w.distance;
+  const monthVal = (m) => (byDistance ? m.distance_m : m.duration_s);
+  const barBest = byDistance ? w.distance.bestMonth.index : w.bestMonth.index;
+  const maxM = Math.max(1, ...w.months.map(monthVal));
   const bw = 900 / 12;
   w.months.forEach((m, k) => {
-    const bh = Math.max(6, (m.duration_s / maxM) * 230);
-    g.fillStyle = k === w.bestMonth.index ? '#ffffff' : 'rgba(255,255,255,0.45)';
+    const bh = Math.max(6, (monthVal(m) / maxM) * 230);
+    g.fillStyle = k === barBest ? '#ffffff' : 'rgba(255,255,255,0.45)';
     roundRect(g, 90 + k * bw + 8, 1760 - bh, bw - 16, bh, 10);
     g.fill();
     g.fillStyle = 'rgba(255,255,255,0.85)';
@@ -342,9 +385,12 @@ export async function drawShareCard(w, f) {
     g.fillText(MONTHS[k][0], 90 + k * bw + bw / 2, 1800);
     g.textAlign = 'left';
   });
+  g.font = font(26, 600);
+  g.globalAlpha = 0.8;
+  g.fillText(byDistance ? `Distance by month, tallest bar ${f.distText(maxM)}` : 'Training time by month', 90, 1843);
   g.font = font(34, 600);
   g.globalAlpha = 0.85;
-  g.fillText(APP_NAME, 90, H - 50);
+  g.fillText(APP_NAME, 90, H - 40);
   g.globalAlpha = 1;
   return new Promise((resolve) => c.toBlob(resolve, 'image/png'));
 }

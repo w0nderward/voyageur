@@ -84,6 +84,38 @@ export function raceMilestones(activities, earlier = []) {
   });
 }
 
+
+// The distance side of the year: farthest month and week, running pace, riding speed, and the running total
+// day by day (the page picks the round-number milestones in the person's own units).
+export function distanceStory(acts, months, weeks) {
+  const total = sum(acts, (a) => a.distance_m);
+  if (!(total > 0)) return null;
+  const monthIndex = months.reduce((bi, m, i) => (m.distance_m > months[bi].distance_m ? i : bi), 0);
+  const bigWeek = [...weeks.values()].sort((a, b) => b.distance_m - a.distance_m)[0];
+  const ofSport = (sport) => acts.filter((a) => a.sport === sport && a.distance_m > 0 && a.duration_s > 0);
+  const stats = (list) => (list.length ? { sessions: list.length, distance_m: sum(list, (a) => a.distance_m), duration_s: sum(list, (a) => a.duration_s), longest_m: Math.max(...list.map((a) => a.distance_m)) } : null);
+  const run = stats(ofSport('run'));
+  const ride = stats(ofSport('ride'));
+  let running = 0;
+  const cumulative = [];
+  for (const a of [...acts].sort((x, y) => x.start_utc - y.start_utc)) {
+    if (!(a.distance_m > 0)) continue;
+    running += a.distance_m;
+    if (cumulative.at(-1)?.[0] === a.local_date) cumulative.at(-1)[1] = Math.round(running);
+    else cumulative.push([a.local_date, Math.round(running)]);
+  }
+  const activeWeeks = Math.max(1, weeks.size);
+  const activeDays = new Set(acts.filter((a) => a.distance_m > 0).map((a) => a.local_date)).size;
+  return {
+    total_m: total,
+    perWeek_m: total / activeWeeks,
+    perActiveDay_m: total / Math.max(1, activeDays),
+    bestMonth: { index: monthIndex, distance_m: months[monthIndex].distance_m },
+    bestWeek: bigWeek && bigWeek.distance_m > 0 ? { start: bigWeek.start, distance_m: bigWeek.distance_m, sessions: bigWeek.sessions } : null,
+    run, ride, cumulative,
+  };
+}
+
 export function choosePersona(f) {
   const rules = [
     { key: 'mountain_goat', when: f.climbPerKm >= 18 && f.elevation >= 3000, title: 'The Mountain Goat', line: 'Flat routes? Never heard of them. You went up whenever you could.' },
@@ -161,9 +193,10 @@ export function buildWrapped({ year, today, activities, prevActivities, earlierR
   for (const a of acts) {
     const n = dayNum(a.local_date);
     const monday = n - weekdayOf(a.local_date);
-    const w = weeks.get(monday) || { start: iso(monday), sessions: 0, duration_s: 0 };
+    const w = weeks.get(monday) || { start: iso(monday), sessions: 0, duration_s: 0, distance_m: 0 };
     w.sessions += 1;
     w.duration_s += a.duration_s || 0;
+    w.distance_m += a.distance_m || 0;
     weeks.set(monday, w);
   }
   const biggestWeek = [...weeks.values()].sort((a, b) => b.duration_s - a.duration_s)[0];
@@ -211,6 +244,8 @@ export function buildWrapped({ year, today, activities, prevActivities, earlierR
     };
   }
 
+  const distance = distanceStory(acts, months, weeks);
+
   const weekendShare = (weekdays[5] + weekdays[6]) / totals.sessions;
   const persona = choosePersona({
     sessions: totals.sessions,
@@ -230,6 +265,7 @@ export function buildWrapped({ year, today, activities, prevActivities, earlierR
     complete: lastDay === `${year}-12-31`,
     totals,
     distanceBySport: distanceBySport(acts),
+    distance,
     races: raceMilestones(acts, earlierRuns),
     topSports: topSports.slice(0, 5),
     sportCount: topSports.length,

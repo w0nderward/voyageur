@@ -15,11 +15,11 @@ const summary = (plan) => plan && ({
   start: plan.start, level: plan.level, runs_per_week: plan.days,
 });
 
-// body: { set?: {level, run_days, long_day, start, moves, skips, edits, marks}, rebuild?: 'future' | 'all', preview?: boolean }
+// body: { set?: {level, run_days, long_day, start, moves, skips, edits, marks, notes}, rebuild?: 'future' | 'all', preview?: boolean }
 export function editPlan(race, body, { activities, today, units }) {
   const set = body.set && typeof body.set === 'object' ? body.set : {};
   const next = { ...race };
-  for (const k of ['level', 'run_days', 'long_day', 'start', 'moves', 'skips', 'edits', 'marks']) if (k in set) next[k] = set[k];
+  for (const k of ['level', 'run_days', 'long_day', 'start', 'moves', 'skips', 'edits', 'marks', 'notes']) if (k in set) next[k] = set[k];
   const rebuild = body.rebuild === 'all' || body.rebuild === 'future' || REBUILD.some((k) => k in set && JSON.stringify(set[k]) !== JSON.stringify(race[k]));
   const before = trainingPlan(race, activities, today, { units });
   if (!before) bad('That race has passed');

@@ -56,7 +56,7 @@ function paces(race, found) {
 }
 
 function wording(units) {
-  const mi = units === 'mi';
+  const mi = units !== 'km';
   const unit = mi ? 'mi' : 'km';
   const pace = (perKm) => { const s = Math.round(perKm * (mi ? MILE / 1000 : 1)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const dist = (m) => `${Math.round((m / (mi ? MILE : 1000)) * 10) / 10} ${unit}`;
@@ -187,11 +187,11 @@ export function planSettings(race, today) {
   const raceDay = dayNum(race.date);
   const start = race.start && dayNum(race.start) <= raceDay ? race.start : today;
   return {
-    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [],
+    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [], notes: race.notes || {},
   };
 }
 
-export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
+export function trainingPlan(race, activities, today, { units = 'mi' } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
   if (raceDay <= t || race.distance_m > 100_000) return null;
@@ -252,6 +252,7 @@ export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
   // Weeks from before the plan's first week, kept when it was rebuilt.
   for (const k of saved.kept) if (dayNum(k.date) < first && k.type !== 'rest') sessions.push({ date: k.date, orig: k.date, type: k.type, distance_m: k.distance_m, skipped: !!k.skip, marked: !!k.done, kept: true });
   for (const s of sessions) {
+    s.note = saved.notes[s.orig] || '';
     if (s.kept) continue;
     const to = saved.moves[s.orig];
     if (to && s.type !== 'race') { s.date = to; s.moved = true; }

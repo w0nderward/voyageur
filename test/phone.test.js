@@ -49,6 +49,12 @@ test('a reminder is sent once in the evening, in the person’s own time zone', 
   assert.equal(await phone.run(at('2026-12-05T01:30:00Z')), 1);
   assert.equal(await phone.run(at('2026-12-05T02:30:00Z')), 0, 'once a day');
   assert.equal(reminderText({}, { goal: 8000, today: 9000 }, {}, '2026-12-04'), null);
+  // The weekly goal: quiet while there is room, a nudge once at most one spare day is left, the old message on Sunday.
+  assert.equal(reminderText({}, null, { goal: 3, thisWeek: 0 }, '2026-12-01'), null, 'Tuesday with 6 days left');
+  assert.match(reminderText({}, null, { goal: 3, thisWeek: 0 }, '2026-12-03'), /3 more workouts to hit your weekly goal, with 4 days left/, 'Thursday');
+  assert.match(reminderText({}, null, { goal: 4, thisWeek: 1 }, '2026-12-05'), /3 more workouts.*2 days left/);
+  assert.equal(reminderText({}, null, { goal: 3, thisWeek: 3 }, '2026-12-05'), null, 'goal met');
+  assert.match(reminderText({}, null, { goal: 3, thisWeek: 2 }, '2026-12-06'), /1 more workout to keep your weekly streak/);
   const cal = phone.calendar(phone.createFeed(me, 'calendar'), at('2026-12-04T00:00:00Z'));
   assert.ok(cal.includes('SUMMARY:Race: Spring\\; 10K') && cal.includes('Long run') && !cal.includes('knee-secret'));
   const token = phone.createFeed(me, 'widget');

@@ -80,6 +80,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(r2.status, 302);
   const me = await (await b.fetch('/api/me')).json();
   assert.equal(me.user.email, 'alice@example.com');
+  assert.equal(me.settings.units, 'mi', 'new accounts start with US units');
   b.csrf = me.csrf;
 
   // Replaying the same state fails.
@@ -156,6 +157,12 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(gear.shoes[0].used_m, run.distance_m, 'the run goes to the pair');
   assert.equal((await b.fetch('/api/shoes', { method: 'PUT', json: { shoes: [{ name: '', sport: 'run', from: '2026-11-01' }] } })).status, 400);
   assert.equal((await (await b.fetch('/api/shoes')).json()).shoes.length, 1);
+  // The shared Shortcut link: only iCloud shortcut links are accepted, and everyone signed in can read it.
+  assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: 'https://evil.example/shortcuts/' + 'a'.repeat(32) } })).status, 400);
+  assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: 'javascript:alert(1)' } })).status, 400);
+  assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}` } })).status, 200);
+  assert.equal((await (await b.fetch('/api/shortcut-link')).json()).url, `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}`);
+  assert.equal((await (await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: '' } })).json()).url, null);
   assert.equal(run.sources, 'garmin,apple');
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 

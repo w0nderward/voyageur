@@ -19,6 +19,7 @@ import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeart
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities } from './search.js';
+import { monthReview, validMonth } from './month.js';
 import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
@@ -45,7 +46,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/challenges', '/progress', '/records', '/month', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -316,7 +317,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         csrf: s.csrf,
         build,
         settings: {
-          units: s.settings.units === 'mi' ? 'mi' : 'km',
+          units: s.settings.units === 'km' ? 'km' : 'mi',
           priority: priorityOf(s.settings),
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
@@ -431,6 +432,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, limit, offset) });
     }
 
+    if (p === '/api/month' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const ym = url.searchParams.get('ym') || today.slice(0, 7);
+      if (!validMonth(ym, today)) throw new HttpError(400, 'Choose a month up to this one');
+      return send(res, 200, monthReview(q.allActivities.all(s.userId), ym, today));
+    }
+
     if (p === '/api/search' && m === 'GET') {
       const s = requireSession(req);
       const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '').map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
@@ -475,7 +484,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
       const own = matchRecords(s.settings.records || [], activities, diary.sessions(s.userId));
-      return send(res, 200, { ...withOwnRecords(allTimeRecords(activities), diary.lifts(s.userId, activities), own), achievements: achievements(activities, s.settings.units === 'mi' ? 'mi' : 'km') });
+      return send(res, 200, { ...withOwnRecords(allTimeRecords(activities), diary.lifts(s.userId, activities), own), achievements: achievements(activities, s.settings.units === 'km' ? 'km' : 'mi') });
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
@@ -670,6 +679,21 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (!store.setHidden(s.userId, id, m === 'DELETE')) missing();
         return send(res, 200, { ok: true });
       }
+    }
+
+    if (p === '/api/shortcut-link' && m === 'GET') {
+      requireSession(req);
+      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || null });
+    }
+
+    if (p === '/api/admin/shortcut-link' && m === 'PUT') {
+      const s = requireAdmin(req, { mutate: true });
+      const b = await readJson(req, 1024);
+      const url = typeof b.url === 'string' ? b.url.trim() : '';
+      if (url && !/^https:\/\/(www\.)?icloud\.com\/shortcuts\/[0-9a-f]{32}\/?$/i.test(url)) throw new HttpError(400, 'Paste the shared link from the Shortcuts app. It looks like https://www.icloud.com/shortcuts/…');
+      if (url) q.metaSet.run('shortcut_url', url); else db.prepare("DELETE FROM meta WHERE k = 'shortcut_url'").run();
+      audit.log('admin.shortcut_link', { actor: s.userId, detail: url ? 'set' : 'removed', ip });
+      return send(res, 200, { url: url || null });
     }
 
     if (p === '/api/sources' && m === 'GET') {
