@@ -5,9 +5,9 @@ const PHOTOS = [
   { file: 'sunset-waves', tall: true, place: 'Lake Huron · Port Austin, Michigan' },
   { file: 'halfdome', tall: true, place: 'Half Dome, Yosemite' },
   { file: 'autumn', tall: true, place: '' },
-  { file: 'lake-dog', tall: true, place: '' },
+  { file: 'lake-dog', tall: true, place: 'Bear Head Lake State Park, Minnesota' },
   { file: 'shore-sunset', tall: false, place: 'Lake Huron · Port Austin, Michigan' },
-  { file: 'mountain-lake', tall: false, place: '' },
+  { file: 'mountain-lake', tall: false, place: 'Rocky Mountain National Park' },
   { file: 'dusk', tall: false, place: 'Lake Huron · Port Austin, Michigan' },
 ];
 
