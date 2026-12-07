@@ -29,7 +29,7 @@ import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
-import { dailyScores, ageOn } from './scores.js';
+import { dailyScores, ageOn, biologicalAge } from './scores.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
 import { createOffsite } from './offsite.js';
@@ -609,6 +609,26 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const r = parseRange(url.searchParams.get('from'), url.searchParams.get('to'), today, first);
       if (r.error) throw new HttpError(400, r.error);
       return send(res, 200, { ...rangeReview(all, r.from, r.to, today), trimmed: r.trimmed });
+    }
+
+    // Body age at the end of each week for the last year, worked out the same way as today's, from what was known then.
+    if (p === '/api/body-age/history' && m === 'GET') {
+      const user = requireSession(req);
+      const today = localToday(url);
+      return send(res, 200, cached(`bodyage|${user.userId}|${today}`, () => {
+        const s = settledSettings(user.userId);
+        const t = dayNum(today);
+        const first = iso(t - 52 * 7 - 120);
+        const daily = store.daily(s.userId, first, today, priorityOf(s.settings));
+        const activities = q.activitiesRange.all(s.userId, first, today);
+        const points = [];
+        for (let w = 52; w >= 0; w--) {
+          const day = iso(t - w * 7);
+          const r = biologicalAge({ birthYear: s.settings.birthYear, birthday: s.settings.birthday, sex: s.settings.sex, heightCm: s.settings.heightCm, daily, activities, today: day });
+          if (r) points.push({ date: day, bioAge: r.bioAge, age: r.age });
+        }
+        return { points };
+      }));
     }
 
     if (p === '/api/history' && m === 'GET') {

@@ -253,3 +253,15 @@ test('body age allows for sex, and counts weight only with a height', () => {
   assert.equal(withHeight.parts.find((p) => p.key === 'bmi').years, -0.5);
   assert.equal(biologicalAge({ ...base, heightCm: 150 }).parts.find((p) => p.key === 'bmi').years, 2);
 });
+
+test('body age reports the most it can reach and what is not counted yet', () => {
+  const daily = {};
+  for (let i = 0; i < 30; i++) daily[iso(dayNum(TODAY) - i)] = { resting_hr: dv(62), sleep_s: dv(6.5 * 3600), steps: dv(6000) };
+  const r = biologicalAge({ birthday: '1990-01-01', daily, activities: [{ local_date: TODAY, duration_s: 3600 }], today: TODAY });
+  const best = r.parts.reduce((s, p) => s + p.best, 0);
+  assert.equal(r.bestDelta, Math.round(best * 10) / 10);
+  assert.equal(r.best, Math.round((r.age + r.bestDelta) * 10) / 10);
+  assert.ok(r.best < r.bioAge);
+  assert.equal(r.parts.find((p) => p.key === 'resting_hr').target, 46);
+  assert.deepEqual(r.missing.sort(), ['bmi', 'vo2max']);
+});

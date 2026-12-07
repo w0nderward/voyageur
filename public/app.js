@@ -145,7 +145,7 @@ function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) =>
 }
 
 // ---------- charts ----------
-function barChart(values, { labels = [], ref = null, height = 140, highlightLast = false, describe = null, x = 'Week', y: yTitle = 'Value' } = {}) {
+function barChartRaw(values, { labels = [], ref = null, height = 140, highlightLast = false, describe = null, x = 'Week', y: yTitle = 'Value' } = {}) {
   const w = window.innerWidth <= 640 ? 360 : 600; // a narrower drawing keeps the labels readable on phones
   const pad = { l: 26, r: 6, t: 8, b: 20 };
   const max = Math.max(1, ref || 0, ...values);
@@ -195,7 +195,7 @@ function readable(svg, count, indexAt, describe) {
   return h('div', {}, out, svg);
 }
 
-function lineChart(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy } = {}) {
+function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy } = {}) {
   const w = 600;
   const pad = { l: 4, r: 4, t: 6, b: 6 };
   if (series.length < 2) return h('p', { class: 'muted small' }, 'Not enough data yet.');
@@ -221,6 +221,41 @@ function lineChart(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt =
   const month = (t) => new Date(t).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short' });
   const day = (t) => (long ? `${month(t)} ’${String(new Date(t).getUTCFullYear()).slice(2)}` : `${month(t)} ${new Date(t).getUTCDate()}`);
   return framed(h, svg, { y: yTitle, x, yTicks: [v1, (v0 + v1) / 2, v0].map(fmt), xTicks: [x0, (x0 + x1) / 2, x1].map(day) });
+}
+
+// Every time chart can show a shorter stretch. The chips appear only when they would cut something, the
+// choice is remembered for the next chart, and a chip that would leave fewer than two points is disabled.
+const RANGES = [['1M', 30], ['3M', 91], ['6M', 183], ['1Y', 366]];
+function ranged(dates, render) {
+  const t = dates.map((d) => Date.parse(d));
+  const last = Math.max(...t);
+  const spanDays = (last - Math.min(...t)) / 86400_000;
+  const offered = RANGES.filter(([, d]) => d < spanDays - 3);
+  const keep = (days) => t.map((x, i) => (days === Infinity || x >= last - days * 86400_000 ? i : -1)).filter((i) => i >= 0);
+  if (!offered.length || t.length < 3) return render(keep(Infinity));
+  let saved = null;
+  try { saved = localStorage.getItem('vy.range'); } catch { /* private mode */ }
+  let cur = offered.some(([l]) => l === saved) && keep(RANGES.find(([l]) => l === saved)[1]).length >= 2 ? saved : 'All';
+  const all = [...offered, ['All', Infinity]];
+  const bar = h('div', { class: 'range-chips', role: 'group', 'aria-label': 'Date range' });
+  const body = h('div', {});
+  const paint = () => {
+    bar.replaceChildren(...all.map(([l, d]) => h('button', { type: 'button', class: `chip${l === cur ? ' on' : ''}`, 'aria-pressed': String(l === cur), disabled: keep(d).length < 2,
+      onclick: () => { cur = l; try { localStorage.setItem('vy.range', l); } catch { /* private mode */ } paint(); } }, l)));
+    body.replaceChildren(render(keep(all.find(([l]) => l === cur)[1])));
+  };
+  paint();
+  return h('div', { class: 'ranged' }, bar, body);
+}
+function lineChart(series, opts = {}) {
+  if (series.length < 2) return lineChartRaw(series, opts);
+  return ranged(series.map(([d]) => d), (idx) => lineChartRaw(idx.map((i) => series[i]), opts));
+}
+// Pass `dates` (one ISO date per bar) to let the chart show a shorter stretch.
+function barChart(values, opts = {}) {
+  const { dates, labels = [], describe } = opts;
+  if (!dates || dates.length !== values.length) return barChartRaw(values, opts);
+  return ranged(dates, (idx) => barChartRaw(idx.map((i) => values[i]), { ...opts, labels: idx.map((i) => labels[i]), describe: describe ? (j) => describe(idx[j]) : null }));
 }
 
 // ---------- layout ----------
@@ -473,7 +508,7 @@ async function viewDashboard() {
       totalsMount,
       isCurrentYear ? recap : null,
       h('div', { class: 'grid cols-2' },
-        h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
+        h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { dates: weeks.map((w) => w.start), labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
             describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
           h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
         h('div', { class: 'card' }, h('h3', {}, 'Distance by month'), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months, y: `Distance (${mi() ? 'mi' : 'km'})`, x: 'Month',
