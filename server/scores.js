@@ -133,9 +133,26 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {} }) 
   const stress = stressScore(daily, today);
   const energy = energyBank({ recovery: recovery?.score ?? null, sleep: sleep?.score ?? null, stress: stress?.value ?? null, strain: strain.value });
   return {
-    recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level } : { pending: true }) : null,
+    recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level, parts: recovery.parts } : { pending: true }) : null,
     strain: { ...strain, week: strainDays(activities, today, maxHr) },
     sleep, stress, energy,
     bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, sex: settings.sex, heightCm: settings.heightCm, daily, activities, today }),
   };
+}
+
+// Each score for every day of the last `days`, worked out from what was known on that day, for the history charts.
+export function scoreHistory({ activities, daily, today, maxHr, goalH = 8, days = 90 }) {
+  const t = dayNum(today);
+  const out = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const date = iso(t - i);
+    const rec = readiness(activities, daily, date);
+    const recovery = rec && !rec.pending ? rec.score : null;
+    const strain = strainOn(activities, date, maxHr).value;
+    const sleep = sleepScore(daily, date, goalH)?.score ?? null;
+    const stress = stressScore(daily, date)?.value ?? null;
+    const energy = energyBank({ recovery, sleep, stress, strain })?.value ?? null;
+    out.push({ date, recovery, strain, sleep, stress, energy });
+  }
+  return out;
 }

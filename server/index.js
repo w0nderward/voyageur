@@ -29,7 +29,7 @@ import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
-import { dailyScores, ageOn, biologicalAge } from './scores.js';
+import { dailyScores, ageOn, biologicalAge, scoreHistory } from './scores.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
 import { createOffsite } from './offsite.js';
@@ -628,6 +628,19 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           if (r) points.push({ date: day, bioAge: r.bioAge, age: r.age });
         }
         return { points };
+      }));
+    }
+
+    // Recovery, strain, sleep, stress and energy for each of the last 90 days, for the charts in the score popups.
+    if (p === '/api/scores/history' && m === 'GET') {
+      const user = requireSession(req);
+      const today = localToday(url);
+      return send(res, 200, cached(`scorehist|${user.userId}|${today}`, () => {
+        const s = settledSettings(user.userId);
+        const first = iso(dayNum(today) - 90 - 40);
+        const daily = store.daily(s.userId, first, today, priorityOf(s.settings));
+        const activities = q.activitiesRange.all(s.userId, first, today);
+        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90 }) };
       }));
     }
 
