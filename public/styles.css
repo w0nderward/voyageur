@@ -971,3 +971,24 @@ dialog.modal.wide { width: min(640px, calc(100% - 1.5rem)); }
 /* Date range chips above a chart. */
 .range-chips { display: flex; gap: .35rem; flex-wrap: wrap; margin-bottom: .35rem; }
 .range-chips button.chip:disabled { opacity: .4; }
+
+/* Day by day pages (Steps, Sleep, Resting HR and so on). */
+.hist-controls { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; justify-content: space-between; margin-bottom: .25rem; }
+.hist-controls nav.subtabs { margin: 0; }
+.page-stack.history { max-width: 56rem; }
+.hist-list { padding: .4rem 1.1rem 1rem; }
+.hist-month { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; padding: 1rem 0 .35rem; border-bottom: 1px solid var(--line); }
+.hist-month h3 { margin: 0; font-size: 1rem; }
+.hist-rows { list-style: none; margin: 0; padding: 0; }
+.hist-row { display: grid; grid-template-columns: 7.5rem minmax(3rem, 1fr) 5.5rem 15rem; align-items: center; gap: .75rem; padding: .45rem 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+.hist-row:last-child { border-bottom: 0; }
+.hist-day { display: flex; align-items: center; gap: .4rem; font-size: .92rem; }
+.hist-num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.hist-src { display: flex; gap: .3rem; justify-content: flex-end; flex-wrap: wrap; }
+.hist-list.one .hist-row { grid-template-columns: 7.5rem minmax(3rem, 1fr) 5.5rem; }
+.hist-list > button { margin-top: .9rem; }
+@media (max-width: 640px) {
+  .hist-list .hist-row, .hist-list.one .hist-row { grid-template-columns: 6rem minmax(2rem, 1fr) 4.5rem; }
+  .hist-src { grid-column: 1 / -1; justify-content: flex-start; padding-bottom: .15rem; }
+}
+@media (max-width: 640px) { .hist-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
