@@ -8,7 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.4.11] - 2026-12-07
 
 ### Changed
-- New app icon: a canoe on the lake at sunset, flat shapes instead of the old mountain.
+- New app icon: the mountains over a lake with a low sun, drawn in flat shapes.
 
 ## [0.4.10] - 2026-12-07
 
