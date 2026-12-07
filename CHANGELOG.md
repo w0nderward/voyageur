@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.8.2] - 2026-12-07
 
 ### Fixed
+- **Today's scores load faster.** Scores, readiness and goals now read the last few months instead of your whole history, and streaks and "On this day" read only the dates they need. The figures are unchanged; on a large library this part went from about 0.7 s to 0.1 s the first time and from 0.15 s to 0.07 s after that.
 - **The Summary asks the server less.** The page redrew itself as data arrived and asked for the recap and the weather again each time, up to three times over. Each is now asked for once.
 
 ## [0.8.1] - 2026-12-07

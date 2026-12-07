@@ -14,7 +14,7 @@ import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
-import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum } from './streaks.js';
+import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './streaks.js';
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist, maxHeartRate } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
@@ -130,6 +130,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
+    activityDates: db.prepare('SELECT local_date FROM activities WHERE user_id = ? AND hidden = 0'),
+    sameDay: db.prepare('SELECT id, local_date, sport, name, distance_m, duration_s FROM activities WHERE user_id = ? AND hidden = 0 AND substr(local_date, 6) = ? AND local_date < ?'),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     removed: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 1 ORDER BY start_utc DESC LIMIT 200'),
@@ -498,18 +500,23 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
       }
       if (part !== 'core') {
+        // Scores, readiness and goals only look back a few months, so they read a recent window. Streaks need
+        // every date, and "On this day" only the matching dates, so those read light lists instead of every activity.
         const history = store.daily(s.userId, '0000-01-01', today, prio);
         const { stepGoal, sleepGoalH, weeklyGoal, timeOff = [] } = s.settings;
-        const everything = q.allActivities.all(s.userId);
+        const windowFrom = iso(dayNum(today) - 120);
+        const from = windowFrom < `${today.slice(0, 4)}-01-01` ? windowFrom : `${today.slice(0, 4)}-01-01`;
+        const recent = q.activitiesRange.all(s.userId, from, today);
+        const recentDaily = Object.fromEntries(Object.entries(history).filter(([d]) => d >= windowFrom));
         Object.assign(out, {
           steps: stepStreak(history, stepGoal, today, timeOff),
           sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
-          weekly: weekStreak(everything, weeklyGoal, today, timeOff),
-          goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)),
+          weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
+          goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
           weight: weightTrend(history, s.settings.weightGoalKg, today),
-          readiness: readiness(everything, history, today),
-          scores: dailyScores({ activities: everything, daily: history, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
-          onThisDay: onThisDay(everything, history, today),
+          readiness: readiness(recent, recentDaily, today),
+          scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
+          onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
           review: reviewWindow(year, today),
         });
       }
