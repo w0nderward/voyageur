@@ -33,7 +33,7 @@ const METRIC = {
 
 // The unit and tick text for each daily value's graph.
 function axisOf(key) {
-  const lb = state.me?.settings.units === 'mi';
+  const lb = state.me?.settings.units !== 'km';
   const [y, fmt] = {
     resting_hr: ['Heart rate (bpm)'], hrv_rmssd: ['HRV (ms)'], hrv_sdnn: ['HRV (ms)'], sleep_s: ['Sleep (hours)', (v) => tidy(v / 3600)],
     steps: ['Steps a day'], weight_kg: [`Weight (${lb ? 'lb' : 'kg'})`, (v) => tidy(lb ? v * 2.20462 : v)], vo2max: ['VO₂ max'], stress: ['Stress score'],
@@ -85,7 +85,7 @@ async function api(path, { method = 'GET', body } = {}) {
 }
 
 // ---------- formatting ----------
-const mi = () => state.me?.settings.units === 'mi';
+const mi = () => state.me?.settings.units !== 'km';
 const fmtDist = (m, digits = 1) => (m == null ? '—' : mi() ? `${(m / 1609.344).toFixed(digits)} mi` : `${(m / 1000).toFixed(digits)} km`);
 const fmtElev = (m) => (m == null ? '—' : mi() ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`);
 function fmtDuration(sec) {
@@ -976,8 +976,8 @@ async function viewProfile() {
         h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'),
           h('div', { class: 'row' }, nick, h('button', { onclick: () => save({ nickname: nick.value }) }, 'Save'))),
         h('div', {}, h('div', { class: 'small muted' }, 'Units'),
-          radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' })),
-          radio('units', 'mi', st.units === 'mi', 'Miles, feet, lb', () => save({ units: 'mi' }))),
+          radio('units', 'mi', st.units !== 'km', 'Miles, feet, lb', () => save({ units: 'mi' })),
+          radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' }))),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
         h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),

@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-07
+
+### Changed
+- New accounts start with US units (miles, feet, pounds, °F). Anyone can switch to kilometres in Profile → Preferences. Existing accounts keep the units they had.
+
 ## [0.5.1] - 2026-12-07
 
 ### Added

@@ -56,7 +56,7 @@ function paces(race, found) {
 }
 
 function wording(units) {
-  const mi = units === 'mi';
+  const mi = units !== 'km';
   const unit = mi ? 'mi' : 'km';
   const pace = (perKm) => { const s = Math.round(perKm * (mi ? MILE / 1000 : 1)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const dist = (m) => `${Math.round((m / (mi ? MILE : 1000)) * 10) / 10} ${unit}`;
@@ -191,7 +191,7 @@ export function planSettings(race, today) {
   };
 }
 
-export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
+export function trainingPlan(race, activities, today, { units = 'mi' } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
   if (raceDay <= t || race.distance_m > 100_000) return null;

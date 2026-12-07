@@ -80,6 +80,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(r2.status, 302);
   const me = await (await b.fetch('/api/me')).json();
   assert.equal(me.user.email, 'alice@example.com');
+  assert.equal(me.settings.units, 'mi', 'new accounts start with US units');
   b.csrf = me.csrf;
 
   // Replaying the same state fails.

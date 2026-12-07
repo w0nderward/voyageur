@@ -328,6 +328,10 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   );
   `,
+  // Miles are the default for new accounts. Accounts that never chose keep the kilometres they have been seeing.
+  `
+  UPDATE users SET settings = json_set(settings, '$.units', 'km') WHERE json_valid(settings) AND json_extract(settings, '$.units') IS NULL;
+  `,
 ];
 
 export function openDb(dataDir) {
