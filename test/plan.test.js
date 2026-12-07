@@ -80,3 +80,11 @@ test('rebuilding keeps the past, clears later changes and checks its input', () 
   assert.throws(() => parseRaces([{ ...race, moves: { __proto__: '2026-12-10', 'x': 1 } }]), /moved/);
   assert.throws(() => editPlan(race, { set: { moves: { '2026-12-10': '2026-12-01' } } }, acts), /today or later/);
 });
+
+test('a plan starts on the chosen day even when the race is far away', () => {
+  const far = { ...base, date: '2027-06-06', start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 };
+  const p = trainingPlan(far, runs, today);
+  assert.equal(p.start, '2026-12-07');
+  assert.equal(p.weeks[0].start, '2026-12-07');
+  assert.ok(sessions(p).some((d) => d.date < '2026-12-21'));
+});
