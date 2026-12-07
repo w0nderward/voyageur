@@ -146,3 +146,11 @@ test('a recording left running can be taken out, freeing the workouts it swallow
   add('long', rec(1, '10', 2868));
   assert.deepEqual(shown(), [83, 18], 'syncing does not bring it back');
 });
+
+test('a Shortcut that sends an empty list, empty text or nothing is not an error', () => {
+  for (const empty of ['', '  ', null, []]) {
+    const n = normalizeApplePayload({ metrics: empty, bp: empty, daily: empty, workouts: empty });
+    assert.deepEqual([n.activities.length, n.daily.length, n.bp.length, n.rejected], [0, 0, 0, 0]);
+  }
+  assert.throws(() => normalizeApplePayload({ metrics: 5 }), /metrics must be an array/);
+});
