@@ -5,6 +5,24 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.9] - 2026-12-07
+
+### Changed
+- **A modern UI update.** A fresher green palette in light and dark, larger rounded cards, ring gauges, and the Overview now opens on today's scores instead of the year's totals.
+
+### Added
+- **Scores on the Overview.** Recovery, strain (0 to 10, from the day's training), and sleep (against your goal) as rings, with an Energy Bank that blends recovery, sleep, stress and strain. Stress comes from your Garmin when it has one and is estimated from resting heart rate and HRV otherwise. All are rules of thumb worked out from your own readings, not medical measurements.
+- **Body age.** A rough guide from resting heart rate, VO2 max, sleep, steps and activity. Add your birth year under Profile, Preferences to see it.
+- **Journal.** Log water, alcohol, caffeine, late meals, screens before bed, daylight, stretching, meditation, travel and stressful days, plus a mood and a note. After a few weeks, "What your nights say" shows how each habit lines up with your sleep, resting heart rate and HRV the next morning.
+- **How did it feel?** on every activity: a five-step feel and a short note.
+- **Day view.** A timeline of one day: scores, sleep and body readings, activities, strength sessions, blood pressure, the planned run and your journal. Step back and forward through days, or open any day from the calendar.
+- **Training calendar.** Planned runs from your race plans now appear on the calendar beside what you did, with the plan in the day list.
+- **Body log.** Blood pressure readings with an average and trend and the usual bands, lab results (one at a time or pasted) with your own reference limits and a trend per test, and optional cycle tracking with a usual length and a forecast. All private, never in the friends feed, and cycle tracking is off until you turn it on.
+- **Blood pressure from Apple Health.** An export import now brings in readings, and a Shortcut can send a `bp` list (see docs/APPLE_HEALTH.md).
+- **Muscle freshness and a plate calculator** on Strength, from your logged sets, plus a built-in exercise list to pick from and your cardio load for the week.
+- **Weather on the Overview**, off by default. Turn it on in Preferences to see conditions near where you last recorded a route, with a matching tint. It sends a position rounded to about 10 km to Open-Meteo.
+- **Widget feed** now includes recovery, strain, sleep score and energy.
+
 ## [0.7.8] - 2026-12-07
 
 ### Added

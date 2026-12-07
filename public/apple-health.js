@@ -16,6 +16,8 @@ const RECORD_TYPES = new Set([
   'HKQuantityTypeIdentifierHeartRateVariabilitySDNN',
   'HKQuantityTypeIdentifierBodyMass',
   'HKQuantityTypeIdentifierVO2Max',
+  'HKQuantityTypeIdentifierBloodPressureSystolic',
+  'HKQuantityTypeIdentifierBloodPressureDiastolic',
   'HKCategoryTypeIdentifierSleepAnalysis',
 ]);
 
@@ -246,6 +248,7 @@ export function createAggregator({ since = '' } = {}) {
   const hrv = new Map();
   const weight = new Map();
   const vo2 = new Map();
+  const pressure = new Map(); // 'date time' -> { systolic, diastolic }
   const sleep = new Map(); // date -> Map(source -> [[s,e],...])
   const workouts = [];
   let current = null;
@@ -271,6 +274,15 @@ export function createAggregator({ since = '' } = {}) {
       case 'HKQuantityTypeIdentifierHeartRateVariabilitySDNN': if (Number.isFinite(v)) add(hrv, date, v); return;
       case 'HKQuantityTypeIdentifierBodyMass': { const kg = toKg(v, a.unit); if (Number.isFinite(kg)) weight.set(date, kg); return; }
       case 'HKQuantityTypeIdentifierVO2Max': if (Number.isFinite(v)) vo2.set(date, v); return;
+      case 'HKQuantityTypeIdentifierBloodPressureSystolic':
+      case 'HKQuantityTypeIdentifierBloodPressureDiastolic': {
+        if (!Number.isFinite(v)) return;
+        const at = (a.startDate || '').slice(0, 16);
+        const o = pressure.get(at) || {};
+        o[a.type.endsWith('Systolic') ? 'systolic' : 'diastolic'] = Math.round(v);
+        pressure.set(at, o);
+        return;
+      }
       case 'HKCategoryTypeIdentifierSleepAnalysis': {
         if (!ASLEEP.has(a.value)) return;
         const s = epoch(a.startDate);
@@ -370,7 +382,8 @@ export function createAggregator({ since = '' } = {}) {
       }
       if (best > 0) day(d).sleep_s = Math.round(best);
     }
-    return { daily: [...daily.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), workouts, recordCount };
+    const bp = [...pressure].filter(([, o]) => o.systolic && o.diastolic).map(([at, o]) => ({ date: at.slice(0, 10), time: at.slice(11, 16), ...o })).sort((a, b) => (`${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1));
+    return { daily: [...daily.values()].sort((a, b) => (a.date < b.date ? -1 : 1)), workouts, bp, recordCount };
   }
 
   return { wants, onTag, onClose, result };

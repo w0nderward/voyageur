@@ -29,7 +29,9 @@ export async function viewStrength(c) {
   const msg = h('div', { role: 'alert' });
   const lines = h('div', { class: 'stack' });
   const rows = [];
-  const names = h('datalist', { id: 'exercise-names' }, d.exercises.map((e) => h('option', { value: e.exercise })));
+  const library = await c.api('/api/strength/muscles?today=' + localToday()).catch(() => null);
+  const known = [...new Set([...d.exercises.map((e) => e.exercise), ...(library?.exercises || []).map((e) => e.name)])];
+  const names = h('datalist', { id: 'exercise-names' }, known.map((e) => h('option', { value: e })));
   const addLine = (from = {}) => {
     const input = (attrs, value = '') => { const el = h('input', attrs); el.value = value; return el; };
     const row = { exercise: input({ type: 'text', maxlength: 60, list: 'exercise-names', 'aria-label': 'Exercise', placeholder: 'Exercise' }, from.exercise),
@@ -79,6 +81,8 @@ export async function viewStrength(c) {
   // Opened from a record: that session goes on top.
   const wanted = d.sessions.find((s) => s.id === Number(new URLSearchParams(location.search).get('session')));
   c.fill(body,
+    library ? musclesCard(c, library) : null,
+    plateCard(c),
     wanted ? h('div', { class: 'card stack picked-session' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, c.fmtDate(wanted.date)), editButton(wanted)), sessionLines(wanted)) : null,
     h('div', { class: 'card' }, title, h('form', { class: 'stack', onsubmit: save }, field(h, 'Date', date), names, lines,
       h('div', { class: 'row' }, h('button', { type: 'button', onclick: () => addLine() }, 'Add exercise')), field(h, 'Notes', notes), h('div', { class: 'row' }, submit, cancel), msg), h('p', { class: 'muted small' }, 'Sync adds the strength workouts recorded on your Garmin watch. Changes made later in Garmin Connect don’t come across, so correct them here.')),
@@ -122,4 +126,44 @@ export function photoCard(c, d, reload) {
     d.photos.length ? h('div', { class: 'photos' }, d.photos.map((token) => h('figure', {}, h('img', { src: `/api/photos/${token}`, alt: 'Activity photo', loading: 'lazy' }),
       h('button', { class: 'quiet', onclick: async () => { if (confirm('Delete this photo?')) { try { await c.api(`/api/photos/${token}`, { method: 'DELETE' }); reload(); } catch (e) { c.showError(msg, e); } } } }, 'Delete')))) : null,
     input, h('p', { class: 'muted small' }, 'Friends who see this workout see its photos, unless you turn that off on your Profile. Location details are removed.'), msg);
+}
+
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+// How fresh each muscle group is, from your logged sets, and cardio load for the week.
+function musclesCard(c, d) {
+  const { h } = c;
+  const trained = d.muscles.some((m) => m.days !== null);
+  const cardio = d.cardio;
+  const hours = (s) => `${Math.round((s / 3600) * 10) / 10} h`;
+  return h('div', { class: 'card stack' }, h('h2', {}, 'Muscle freshness'),
+    trained ? h('div', { class: 'muscles' }, d.muscles.map((m) => h('div', { class: 'muscle', title: m.days === null ? 'Not trained in the last 4 weeks' : `${m.sets} hard sets in 7 days, last ${m.days === 0 ? 'today' : `${m.days} days ago`}` },
+      h('span', { class: 'muscle-name' }, m.label),
+      h('span', { class: `meter ${m.freshness >= 100 ? '' : m.freshness >= 50 ? 'fair' : 'low'}`, role: 'img', 'aria-label': `${m.label} ${m.freshness} percent fresh` }, h('i', { style: `width:${m.freshness}%` })),
+      h('span', { class: 'small muted muscle-note' }, m.days === null ? 'Fresh' : `${m.sets} sets · ${m.days === 0 ? 'today' : `${m.days}d ago`}`))))
+      : h('p', { class: 'muted' }, 'Log a strength session and each muscle group shows how rested it is. Fresh again about three days after a hard session.'),
+    cardio ? h('p', { class: 'small muted' }, `Cardio load: ${hours(cardio.recent_s)} this week, ${cardio.usual_s ? `against ${hours(cardio.usual_s)} in a usual week.` : 'not enough history for a usual week yet.'}`) : null);
+}
+
+// What to put on each side of the bar.
+function plateCard(c) {
+  const { h } = c;
+  const lb = c.mi();
+  const sizes = lb ? [45, 35, 25, 10, 5, 2.5] : [25, 20, 15, 10, 5, 2.5, 1.25];
+  const target = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': `Total weight in ${lb ? 'lb' : 'kg'}`, placeholder: lb ? '225' : '100' });
+  const bar = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': `Bar weight in ${lb ? 'lb' : 'kg'}`, value: lb ? '45' : '20' });
+  const out = h('div', { role: 'status', class: 'small' });
+  const calc = async () => {
+    const t = Number(target.value.replace(',', '.'));
+    if (!(t > 0)) return out.replaceChildren();
+    try {
+      const r = await c.api(`/api/plates?target=${t}&bar=${Number(bar.value.replace(',', '.')) || 0}&plates=${sizes.join(',')}`);
+      if (r.side.length === 0 && r.ok) out.textContent = 'Just the bar.';
+      else if (r.total === 0 || (!r.ok && !r.side.length)) out.textContent = 'That is less than the bar.';
+      else out.textContent = `Each side: ${r.side.join(' + ')}${r.ok ? '' : `. The closest is ${r.total} ${lb ? 'lb' : 'kg'} (${Math.round(r.left * 100) / 100} short per side with your plates).`}`;
+    } catch (e) { out.textContent = e.message; }
+  };
+  return h('details', { class: 'card' }, h('summary', {}, 'Plate calculator'),
+    h('div', { class: 'stack' }, h('div', { class: 'grid2' }, h('label', { class: 'field' }, h('span', {}, 'Total'), target), h('label', { class: 'field' }, h('span', {}, 'Bar'), bar)),
+      h('button', { type: 'button', onclick: calc }, 'Work it out'), out, h('p', { class: 'tiny muted' }, `Plates used: ${sizes.join(', ')} ${lb ? 'lb' : 'kg'}.`)));
 }

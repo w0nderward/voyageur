@@ -6,6 +6,7 @@ import { placeCards, weatherCard, shareCard } from './places.js';
 import { photoCard, liftList } from './log.js';
 import { homeTabs } from './progress.js';
 import { tagChips } from './analysis.js';
+import { reflectionCard } from './wellbeing.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -219,6 +220,7 @@ export async function viewActivity(c, id) {
     stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null,
     a.tags ? tagChips(c, a.tags.split(',')) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
+    a.hidden ? null : reflectionCard(c, a.id),
     d.track ? h('p', { class: 'small' }, h('a', { href: `/api/activities/${a.id}/gpx`, download: `voyageur-${a.id}.gpx` }, 'Download route (GPX)')) : null,
     d.track ? trackCards(c, d.track, d.activity, { map: false }) : null,
     d.lifting?.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Sets'), d.lifting.map((s) => h('div', {}, liftList(c, s), h('a', { class: 'small', href: `/strength?session=${s.id}`, onclick: nav }, 'Edit in the strength log')))) : null,
@@ -268,13 +270,17 @@ export async function viewCalendar(c) {
   const dayBox = h('div');
   const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
   const offOn = (date) => r.timeOff.find((x) => date >= x.from && date <= x.to);
+  const planned = new Map();
+  for (const p of r.planned || []) planned.set(p.date, [...(planned.get(p.date) || []), p]);
 
   function showDay(date) {
     const list = days.get(date) || [];
     c.fill(dayBox, h('div', { class: 'card' }, h('h2', {}, c.fmtDate(date)),
       list.length ? h('ul', { class: 'plain' }, list.map((a) => h('li', {}, h('a', { href: `/activities/${a.id}`, onclick: nav },
         `${a.name || c.sports[a.sport] || a.sport}`), h('span', { class: 'muted small' }, ` ${[a.distance_m ? c.fmtDist(a.distance_m, 1) : null, a.duration_s ? clock(a.duration_s) : null].filter(Boolean).join(' · ')}`))))
-        : h('p', { class: 'muted' }, offOn(date) ? '' : 'Rest day.'),
+        : h('p', { class: 'muted' }, offOn(date) || planned.has(date) ? '' : 'Rest day.'),
+      (planned.get(date) || []).map((p) => h('p', { class: 'small' }, h('span', { class: 'badge' }, 'Planned'), ` ${p.title}`, p.detail ? h('span', { class: 'muted' }, ` · ${p.detail}`) : null, h('span', { class: 'muted' }, ` (${p.race})`))),
+      h('p', { class: 'small' }, h('a', { href: `/timeline?date=${date}`, onclick: nav }, 'Open this day')),
       offOn(date) ? h('p', { class: 'small' }, h('strong', {}, KIND[offOn(date).kind]), offOn(date).note ? ` · ${offOn(date).note}` : '') : null));
   }
   function drawMonth() {
@@ -290,8 +296,8 @@ export async function viewCalendar(c) {
         h('button', { 'aria-label': 'Next month', disabled: month === 11, onclick: () => step(1) }, '›')),
       h('div', { class: 'cal' }, heading.map((x) => h('span', { class: 'cal-dow' }, x)),
         Array.from({ length: column(first) }, () => h('span')),
-        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions`, onclick: () => showDay(date) },
-          h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
+        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
+          h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : planned.has(date) ? h('small', {}, 'Plan') : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
       h('p', { class: 'muted small' }, `${active.length} active day${active.length === 1 ? '' : 's'} · ${active.reduce((s, d) => s + days.get(d).length, 0)} sessions`));
   }
 

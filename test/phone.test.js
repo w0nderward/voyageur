@@ -60,6 +60,8 @@ test('a reminder is sent once in the evening, in the person’s own time zone', 
   const token = phone.createFeed(me, 'widget');
   assert.equal(phone.widget(token, '2026-12-04').steps, 5000);
   const wd = phone.widget(token, '2026-12-04');
+  assert.equal(typeof wd.strain, 'number');
+  assert.ok('recovery' in wd && 'energy' in wd && 'sleepScore' in wd);
   assert.equal(wd.weekDistance, 0);
   assert.ok(['mi', 'km'].includes(wd.unit));
   assert.ok(wd.nextRace === null || wd.nextRace.daysLeft > 0);

@@ -337,6 +337,54 @@ const MIGRATIONS = [
   ALTER TABLE activities ADD COLUMN kind TEXT;
   ALTER TABLE activities ADD COLUMN tags TEXT;
   `,
+  // Journal, workout reflections, blood pressure, lab results and cycle days. All private to their owner.
+  `
+  CREATE TABLE journal (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    data TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, date)
+  ) WITHOUT ROWID;
+  CREATE TABLE reflections (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    feel INTEGER,
+    note TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, activity_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE bp_readings (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    time TEXT,
+    systolic INTEGER NOT NULL,
+    diastolic INTEGER NOT NULL,
+    pulse INTEGER,
+    note TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX bp_user ON bp_readings(user_id, date);
+  CREATE TABLE lab_results (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    name TEXT NOT NULL,
+    value REAL NOT NULL,
+    unit TEXT,
+    low REAL,
+    high REAL,
+    note TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX lab_user ON lab_results(user_id, name, date);
+  CREATE TABLE cycle_days (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    PRIMARY KEY (user_id, date)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function openDb(dataDir) {

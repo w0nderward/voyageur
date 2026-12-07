@@ -1,0 +1,225 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores } from '../server/scores.js';
+import { muscleLoad, exerciseGroups, plateCalc, EXERCISES } from '../server/muscles.js';
+import { createWellbeing, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
+import { openDb } from '../server/db.js';
+import { iso, dayNum } from '../server/streaks.js';
+
+const TODAY = '2026-12-07';
+const day = (n) => iso(dayNum(TODAY) - n);
+const dv = (value) => ({ value, source: 'garmin' });
+
+test('strain grows with the day but never passes 10', () => {
+  const run = (min) => ({ local_date: TODAY, duration_s: min * 60 });
+  const none = strainOn([], TODAY, 190);
+  const hour = strainOn([run(60)], TODAY, 190);
+  const long = strainOn([run(60), run(180)], TODAY, 190);
+  assert.equal(none.value, 0);
+  assert.ok(hour.value > 4 && hour.value < 6, String(hour.value));
+  assert.ok(long.value > hour.value && long.value <= 10);
+  assert.equal(strainOn([{ local_date: day(1), duration_s: 3600 }], TODAY, 190).value, 0, 'only the day counts');
+});
+
+test('sleep score follows the goal and needs a night of sleep', () => {
+  assert.equal(sleepScore({}, TODAY), null);
+  const eight = sleepScore({ [TODAY]: { sleep_s: dv(8 * 3600) } }, TODAY, 8);
+  assert.equal(eight.score, 100);
+  const five = sleepScore({ [TODAY]: { sleep_s: dv(5 * 3600) } }, TODAY, 8);
+  assert.equal(five.score, 63);
+  assert.equal(five.level, 'low');
+  const daily = { [TODAY]: { sleep_s: dv(8 * 3600) } };
+  [5, 9, 6, 10].forEach((h, i) => { daily[day(i + 1)] = { sleep_s: dv(h * 3600) }; });
+  const uneven = sleepScore(daily, TODAY, 8);
+  assert.ok(uneven.score < 100 && uneven.steadyH > 1);
+});
+
+test('stress uses the watch when there is one and an estimate otherwise', () => {
+  assert.deepEqual(stressScore({ [TODAY]: { stress: dv(31) } }, TODAY), { value: 31, label: 'Low', derived: false });
+  assert.equal(stressScore({}, TODAY), null);
+  const daily = { [TODAY]: { resting_hr: dv(60), hrv_rmssd: dv(40) } };
+  for (let i = 1; i <= 10; i++) daily[day(i)] = { resting_hr: dv(52), hrv_rmssd: dv(60) };
+  const s = stressScore(daily, TODAY);
+  assert.equal(s.derived, true);
+  assert.ok(s.value > 60, String(s.value));
+});
+
+test('energy bank blends what it has and needs recovery or sleep', () => {
+  assert.equal(energyBank({ recovery: null, sleep: null, stress: 20, strain: 3 }), null);
+  const full = energyBank({ recovery: 90, sleep: 90, stress: 10, strain: 1 });
+  const tired = energyBank({ recovery: 40, sleep: 50, stress: 70, strain: 8 });
+  assert.ok(full.value > 85 && full.level === 'high');
+  assert.ok(tired.value < 45 && tired.level !== 'high');
+  assert.equal(energyBank({ recovery: 80, sleep: null, stress: null, strain: null }).value, 80);
+});
+
+test('biological age needs a birth year and moves by a few years', () => {
+  const daily = {};
+  for (let i = 0; i < 30; i++) daily[day(i)] = { resting_hr: dv(50), sleep_s: dv(7.5 * 3600), steps: dv(11000) };
+  daily[day(2)].vo2max = dv(55);
+  const acts = Array.from({ length: 20 }, (_, i) => ({ local_date: day(i), duration_s: 3600 }));
+  assert.equal(biologicalAge({ birthYear: null, daily, activities: acts, today: TODAY }), null);
+  const b = biologicalAge({ birthYear: 1990, daily, activities: acts, today: TODAY });
+  assert.equal(b.age, 36);
+  assert.ok(b.delta < 0 && b.bioAge < 36 && b.delta >= -10);
+  assert.equal(biologicalAge({ birthYear: 1990, daily: { [TODAY]: { steps: dv(5000) } }, activities: [], today: TODAY }), null, 'too little to say');
+});
+
+test('daily scores keep working with little data', () => {
+  const d = dailyScores({ activities: [], daily: {}, today: TODAY, maxHr: null, settings: {} });
+  assert.equal(d.recovery, null);
+  assert.equal(d.energy, null);
+  assert.equal(d.strain.value, 0);
+  assert.equal(d.strain.week.length, 7);
+});
+
+test('exercises map to muscles and load shows freshness', () => {
+  assert.ok(EXERCISES.length >= 50);
+  assert.equal(exerciseGroups('Barbell Bench Press').main, 'chest');
+  assert.equal(exerciseGroups('Back squat').main, 'quads');
+  assert.equal(exerciseGroups('Something odd'), null);
+  const sessions = [{ date: day(1), sets: [{ exercise: 'Squat', sets: 5, reps: 5 }, { exercise: 'Bench press', sets: 3, reps: 8 }] }];
+  const m = Object.fromEntries(muscleLoad(sessions, TODAY).map((x) => [x.group, x]));
+  assert.equal(m.quads.sets, 5);
+  assert.equal(m.glutes.sets, 2.5);
+  assert.equal(m.quads.days, 1);
+  assert.ok(m.quads.freshness < 50);
+  assert.equal(m.calves.freshness, 100);
+  assert.equal(m.back.days, null);
+});
+
+test('plate calculator loads each side and says when it cannot', () => {
+  assert.deepEqual(plateCalc(100).side, [25, 15]);
+  assert.deepEqual(plateCalc(62.5).side, [20, 1.25]);
+  assert.equal(plateCalc(20).side.length, 0);
+  assert.equal(plateCalc(10).ok, false);
+  assert.equal(plateCalc(101).ok, false);
+  assert.equal(plateCalc(0), null);
+  assert.deepEqual(plateCalc(135, 45, [45, 25, 10, 5, 2.5]).side, [45]);
+});
+
+test('journal entries are checked', () => {
+  const e = parseJournal({ date: TODAY, habits: { alcohol: 2, sunlight: true, travel: false, water: 0 }, mood: 4, note: ' ok ' });
+  assert.deepEqual(e.habits, { alcohol: 2, sunlight: true });
+  assert.equal(e.note, 'ok');
+  assert.throws(() => parseJournal({ date: TODAY, habits: { jetpack: true } }), /Unknown habit/);
+  assert.throws(() => parseJournal({ date: TODAY, habits: { alcohol: -1 } }));
+  assert.throws(() => parseJournal({ date: TODAY, habits: { sunlight: 'yes' } }));
+  assert.throws(() => parseJournal({ date: 'x' }));
+  assert.throws(() => parseJournal({ date: TODAY, mood: 9 }));
+});
+
+test('habit effects compare the next morning and need enough days on each side', () => {
+  const entries = [];
+  const daily = {};
+  for (let i = 1; i <= 16; i++) {
+    const date = day(i + 1);
+    const drank = i % 2 === 0;
+    entries.push({ date, habits: drank ? { alcohol: 2 } : {} });
+    daily[iso(dayNum(date) + 1)] = { sleep_s: dv((drank ? 6 : 7.5) * 3600), resting_hr: dv(drank ? 58 : 52) };
+  }
+  const out = habitEffects(entries, daily);
+  const alcohol = out.find((x) => x.key === 'alcohol');
+  assert.ok(Math.abs(alcohol.sleep.diff + 5400) < 1);
+  assert.equal(alcohol.resting_hr.diff, 6);
+  assert.equal(out.find((x) => x.key === 'travel'), undefined, 'a habit never logged says nothing');
+  assert.equal(habitEffects(entries.slice(0, 5), daily).length, 0);
+});
+
+test('blood pressure is checked and banded', () => {
+  assert.equal(bpBand(118, 76).key, 'normal');
+  assert.equal(bpBand(124, 78).key, 'elevated');
+  assert.equal(bpBand(134, 78).key, 'stage1');
+  assert.equal(bpBand(118, 84).key, 'stage1');
+  assert.equal(bpBand(150, 80).key, 'stage2');
+  assert.equal(bpBand(185, 100).key, 'crisis');
+  assert.deepEqual(parseBp({ date: TODAY, time: '07:30', systolic: 120, diastolic: 80, pulse: 60 }).pulse, 60);
+  assert.throws(() => parseBp({ date: TODAY, systolic: 80, diastolic: 120 }), /larger/);
+  assert.throws(() => parseBp({ date: TODAY, systolic: 120.5, diastolic: 80 }));
+  assert.throws(() => parseBp({ date: TODAY, time: '25:00', systolic: 120, diastolic: 80 }));
+});
+
+test('lab results parse singly and pasted, rejecting bad rows', () => {
+  assert.equal(parseLab({ date: TODAY, name: 'LDL', value: '98,5', unit: 'mg/dL', high: 100 }).value, 98.5);
+  assert.throws(() => parseLab({ date: TODAY, name: '', value: 1 }));
+  assert.throws(() => parseLab({ date: TODAY, name: 'X', value: 'abc' }));
+  assert.throws(() => parseLab({ date: TODAY, name: 'X', value: 1, low: 5, high: 2 }));
+  const r = parseLabCsv('date,test,result,unit,low,high\n2026-01-05,Ferritin,48,ng/mL,30,300\n2026-02-30x,Bad,1\n2026-03-01\tVitamin D\t22\tng/mL\t30\t100');
+  assert.equal(r.rows.length, 2);
+  assert.equal(r.rejected.length, 1);
+  assert.match(r.rejected[0], /Row 3/);
+});
+
+test('cycle days become starts, a usual length and a forecast', () => {
+  const days = [];
+  for (const start of ['2026-08-01', '2026-08-29', '2026-09-26', '2026-10-24']) for (let i = 0; i < 5; i++) days.push(iso(dayNum(start) + i));
+  const c = cycleSummary(days, '2026-11-02');
+  assert.equal(c.starts.length, 4);
+  assert.equal(c.avgCycle, 28);
+  assert.equal(c.avgPeriod, 5);
+  assert.equal(c.next, '2026-11-21');
+  assert.equal(c.day, 10);
+  assert.equal(cycleSummary(days.slice(0, 5), '2026-08-03').avgCycle, null, 'one cycle is not enough');
+});
+
+// ---- the routes, with the user's own data only ----
+function setup() {
+  const db = openDb(':memory:');
+  for (const id of [1, 2]) db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (?, 't', ?, 0)").run(id, `u${id}`);
+  db.prepare("INSERT INTO activities (id, user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (10, 1, 1, 2, '2026-12-06', 'run', 0), (20, 2, 1, 2, '2026-12-06', 'run', 0)").run();
+  const w = createWellbeing({ db });
+  const call = async (user, method, path, body) => {
+    const url = new URL(path, 'http://x');
+    const req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method, headers: { 'content-type': 'application/json' }, url: path });
+    let out = null;
+    const send = (res, status, data) => { out = { status, data }; };
+    const session = { userId: user };
+    const handled = await w.route(req, {}, url, { send, requireSession: () => session, mutating: () => session, todayOf: () => TODAY, daily: () => ({}) });
+    return handled ? out : null;
+  };
+  return { db, w, call };
+}
+
+test('routes keep each person’s entries apart and check ownership', async () => {
+  const { call, w } = setup();
+  assert.equal(await call(1, 'GET', '/api/other'), null);
+  assert.equal((await call(1, 'PUT', '/api/journal', { date: TODAY, habits: { sunlight: true }, mood: 5, note: 'good' })).status, 200);
+  assert.deepEqual((await call(1, 'GET', '/api/journal')).data.today.habits, { sunlight: true });
+  assert.equal((await call(2, 'GET', '/api/journal')).data.today.mood, null);
+  assert.equal(w.journalDay(2, TODAY), null);
+  // emptying an entry removes it
+  await call(1, 'PUT', '/api/journal', { date: TODAY, habits: {}, mood: null, note: '' });
+  assert.equal(w.journalDay(1, TODAY), null);
+
+  assert.equal((await call(1, 'PUT', '/api/reflections/10', { feel: 4, note: 'legs light' })).status, 200);
+  await assert.rejects(() => call(1, 'PUT', '/api/reflections/20', { feel: 4 }), /Not found/);
+  await assert.rejects(() => call(1, 'PUT', '/api/reflections/10', { feel: 9 }), /1 to 5/);
+  assert.equal((await call(1, 'GET', '/api/reflections/10')).data.feel, 4);
+  assert.equal(w.reflectionsOn(2, '2026-12-06').length, 0);
+
+  const bp = await call(1, 'POST', '/api/bp', { date: TODAY, systolic: 132, diastolic: 84 });
+  assert.equal(bp.data.band.key, 'stage1');
+  assert.equal((await call(2, 'GET', '/api/bp')).data.readings.length, 0);
+  const id = (await call(1, 'GET', '/api/bp')).data.readings[0].id;
+  await call(2, 'DELETE', `/api/bp/${id}`);
+  assert.equal((await call(1, 'GET', '/api/bp')).data.readings.length, 1, 'someone else cannot delete it');
+  await call(1, 'DELETE', `/api/bp/${id}`);
+  assert.equal((await call(1, 'GET', '/api/bp')).data.readings.length, 0);
+
+  assert.equal(w.addBpMany(1, [{ date: TODAY, time: '07:00', systolic: 120, diastolic: 80, pulse: null }]), 1);
+  assert.equal(w.addBpMany(1, [{ date: TODAY, time: '07:00', systolic: 120, diastolic: 80, pulse: null }]), 0, 'the same reading is kept once');
+
+  const imp = await call(1, 'POST', '/api/labs/import', { text: '2026-01-01,LDL,120,mg/dL,0,100\n2026-06-01,LDL,95,mg/dL,0,100' });
+  assert.equal(imp.data.added, 2);
+  const tests = (await call(1, 'GET', '/api/labs')).data.tests;
+  assert.equal(tests[0].latest.flag, 'ok');
+  assert.equal(tests[0].change, -25);
+  assert.equal(tests[0].results[0].flag, 'high');
+  assert.equal((await call(2, 'GET', '/api/labs')).data.tests.length, 0);
+
+  await call(1, 'PUT', '/api/cycle', { add: ['2026-11-01', '2026-11-02'], remove: [] });
+  assert.equal((await call(1, 'GET', '/api/cycle')).data.last, '2026-11-01');
+  assert.equal((await call(2, 'GET', '/api/cycle')).data.last, null);
+  await assert.rejects(() => call(1, 'PUT', '/api/cycle', { add: ['nope'] }));
+});
