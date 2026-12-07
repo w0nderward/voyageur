@@ -1031,3 +1031,9 @@ table.list td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* Beside the side panels the page uses the whole middle column, so no gap opens up next to the right panel. */
 .cols .page-stack.history { max-width: none; }
+
+/* The day list and sync health stay folded under the chart until opened. */
+.hist-list > summary, .hist-more > summary { padding: .65rem 0; }
+.hist-list:not([open]) { padding-bottom: .2rem; }
+details.hist-more { padding-top: .4rem; padding-bottom: .4rem; }
+details.hist-more > .card { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; margin-top: 0; }
