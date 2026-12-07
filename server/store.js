@@ -74,6 +74,7 @@ export function createStore(db) {
       elevation_m=?, avg_hr=?, kcal=?, sources=?, auto_sport=?, kind=?, updated_at=? WHERE id = ?`),
     edits: db.prepare('SELECT edits FROM activities WHERE id = ?'),
     own: db.prepare('SELECT * FROM activities WHERE id = ? AND user_id = ?'),
+    setTags: db.prepare('UPDATE activities SET tags = ? WHERE id = ?'),
     setEdits: db.prepare('UPDATE activities SET edits = ?, notes = ?, effort = ?, updated_at = ? WHERE id = ?'),
     setTrack: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at, source = 'file'`),
@@ -224,6 +225,7 @@ export function createStore(db) {
         }
         q.setEdits.run(Object.keys(edits).length ? JSON.stringify(edits) : null,
           changes.notes === undefined ? a.notes : changes.notes, changes.effort === undefined ? a.effort : changes.effort, now(), id);
+        if (changes.tags !== undefined) q.setTags.run(changes.tags, id);
         recompute(id, priority);
         return true;
       });

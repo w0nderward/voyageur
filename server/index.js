@@ -21,6 +21,8 @@ import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
 import { monthReview, validMonth } from './month.js';
 import { metricHistory, HISTORY_METRICS } from './history.js';
+import { predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth } from './analysis.js';
+import { csvOf, gpxOf } from './exporting.js';
 import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
@@ -82,6 +84,7 @@ function loadStatic(dir) {
 }
 
 // The date where the person is, as their device reports it. Anything more than a day from UTC is ignored.
+const tagParam = (url) => String(url.searchParams.get('tag') || '').toLowerCase().replace(/[^a-z0-9 -]/g, '').slice(0, 24);
 function localToday(url) {
   const utc = new Date().toISOString().slice(0, 10);
   const d = url.searchParams.get('today') || '';
@@ -119,7 +122,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
     activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
-      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
+      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
@@ -142,6 +145,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     exportActivities: db.prepare('SELECT * FROM activities WHERE user_id = ? ORDER BY start_utc'),
     exportSources: db.prepare('SELECT activity_id, source, external_id, data FROM activity_sources WHERE user_id = ?'),
+    recentDaily: db.prepare('SELECT date, metric, source, value, updated_at FROM daily_values WHERE user_id = ? AND date >= ?'),
+    tagRows: db.prepare("SELECT tags FROM activities WHERE user_id = ? AND hidden = 0 AND tags IS NOT NULL"),
     historyDaily: db.prepare('SELECT date, source, value, updated_at FROM daily_values WHERE user_id = ? AND metric = ? AND date >= ?'),
     exportDaily: db.prepare('SELECT date, metric, source, value FROM daily_values WHERE user_id = ? ORDER BY date'),
     log: db.prepare('INSERT INTO sync_log (user_id, source, at, ok, summary) VALUES (?,?,?,?,?)'),
@@ -431,9 +436,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const year = yearParam(url);
       const sport = (url.searchParams.get('sport') || '').slice(0, 20);
       const src = sourcePair(url.searchParams.get('source') || '');
+      const tag = tagParam(url);
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, sport, ...src.flatMap((x) => [x, x]), limit, offset) });
+      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, sport, ...src.flatMap((x) => [x, x]), tag, tag, limit, offset) });
     }
 
     if (p === '/api/month' && m === 'GET') {
@@ -451,6 +457,48 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 60, 7), 3650);
       const from = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
       return send(res, 200, { metric, days: metricHistory(q.historyDaily.all(s.userId, metric, from), priorityFor(s.userId)) });
+    }
+
+    if (p === '/api/sync-health' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const from = new Date(Date.parse(today) - 60 * 86400_000).toISOString().slice(0, 10);
+      const activitySources = db.prepare('SELECT source, MAX(updated_at) AS at FROM activity_sources WHERE user_id = ? GROUP BY source').all(s.userId);
+      return send(res, 200, { today, metrics: syncHealth(q.recentDaily.all(s.userId, from), today, HISTORY_METRICS), activities: activitySources });
+    }
+    if (p === '/api/recap' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const from = new Date(Date.parse(today) - 40 * 86400_000).toISOString().slice(0, 10);
+      const daily = store.daily(s.userId, from, today, priorityFor(s.userId));
+      return send(res, 200, { recap: weeklyRecap(q.allActivities.all(s.userId), today), wellness: wellnessCheck(daily, today) });
+    }
+    if (p === '/api/predict' && m === 'GET') {
+      const s = requireSession(req);
+      const activities = q.allActivities.all(s.userId);
+      return send(res, 200, { predictions: predictRaces(activities, localToday(url)), history: prHistory(activities) });
+    }
+    if (p === '/api/trends' && m === 'GET') {
+      const s = requireSession(req);
+      const activities = q.allActivities.all(s.userId);
+      const daily = store.daily(s.userId, '1990-01-01', localToday(url), priorityFor(s.userId));
+      return send(res, 200, { efficiency: efficiencyTrend(activities), sleep: sleepVsRunning(activities, daily) });
+    }
+    if (p === '/api/tags' && m === 'GET') {
+      const s = requireSession(req);
+      const counts = {};
+      for (const r of q.tagRows.all(s.userId)) for (const t of r.tags.split(',')) counts[t] = (counts[t] || 0) + 1;
+      return send(res, 200, { tags: Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([tag, n]) => ({ tag, n })) });
+    }
+    if (p === '/api/export/activities.csv' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, csvOf(q.allActivities.all(s.userId), s.settings.units === 'km' ? 'km' : 'mi'), { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="voyageur-activities.csv"' });
+    }
+    const gpx = p.match(/^\/api\/activities\/(\d{1,12})\/gpx$/);
+    if (gpx && m === 'GET') {
+      const found = store.activity(requireSession(req).userId, Number(gpx[1])) || (() => { throw new HttpError(404, 'Activity not found'); })();
+      if (!found.track) throw new HttpError(404, 'This activity has no route');
+      return send(res, 200, gpxOf(found.activity, found.track.points), { 'Content-Type': 'application/gpx+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="voyageur-${found.activity.id}.gpx"` });
     }
 
     if (p === '/api/search' && m === 'GET') {
@@ -572,7 +620,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/activities/cards' && m === 'GET') {
       const s = requireSession(req);
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset), url.searchParams.get('source') || ''));
+      return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset), url.searchParams.get('source') || '', tagParam(url)));
     }
     // The small panels beside the activity list: this week, your streak, the latest workout, goals and the plan.
     if (p === '/api/side' && m === 'GET') {

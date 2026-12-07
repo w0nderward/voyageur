@@ -335,6 +335,7 @@ const MIGRATIONS = [
   // The kind of an activity within its sport (trail run, treadmill run, basketball...). NULL until worked out at start-up.
   `
   ALTER TABLE activities ADD COLUMN kind TEXT;
+  ALTER TABLE activities ADD COLUMN tags TEXT;
   `,
 ];
 

@@ -2,6 +2,20 @@
 import { framed, tidy } from './axes.js';
 import { shoesCard } from './shoes.js';
 import { KINDS, kindLabel } from './kinds.js';
+
+// Light, dark or follow the device. The choice is kept on this device only.
+const THEMES = [['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']];
+const savedTheme = () => { try { return localStorage.getItem('vy-theme') || ''; } catch { return ''; } };
+function applyTheme(t) {
+  if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  try { if (t) localStorage.setItem('vy-theme', t); else localStorage.removeItem('vy-theme'); } catch { /* no storage */ }
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    if (meta.dataset.media === undefined) meta.dataset.media = meta.getAttribute('media') || '';
+    const own = meta.dataset.media.includes('dark') ? 'dark' : 'light';
+    meta.setAttribute('media', t && t !== own ? 'not all' : meta.dataset.media || 'all');
+  }
+}
+applyTheme(savedTheme());
 import { viewMonth } from './month.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
@@ -1057,6 +1071,10 @@ async function viewProfile() {
         h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
         radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
         radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Appearance'),
+        h('div', { role: 'radiogroup', 'aria-label': 'Appearance' }, THEMES.map(([v, l]) => h('label', { class: 'radio' },
+          h('input', { type: 'radio', name: 'theme', value: v, checked: savedTheme() === v, onchange: () => applyTheme(v) }), l))),
+        h('p', { class: 'muted small' }, 'Applies to this device.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'App icon'),
         h('div', { class: 'icon-picks' }, APP_ICONS.map((i) => h('label', { class: 'icon-pick' },
           h('input', { type: 'radio', name: 'app-icon', value: i.id, checked: currentIcon() === i.id, onchange: () => { chooseIcon(i.id); flash(msg, 'Icon changed.'); } }),
