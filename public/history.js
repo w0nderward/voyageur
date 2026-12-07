@@ -45,7 +45,7 @@ export async function viewHistory(c) {
     h('div', { class: 'hist-num' }, meta.fmt(x.value)),
     twoSources ? h('div', { class: 'hist-src' }, Object.entries(x.sources).map(([src, v]) => badge(src, v))) : null);
   const month = (m) => new Date(`${m}-01T00:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-  const list = h('div', { class: `card hist-list${twoSources ? '' : ' one'}` });
+  const list = h('details', { class: `card hist-list${twoSources ? '' : ' one'}` }, h('summary', {}, `Day by day · ${d.days.length} ${d.days.length === 1 ? 'day' : 'days'}`));
   let shown = 0;
   const STEP = 45;
   const more = h('button', { type: 'button', class: 'quiet', onclick: () => draw() }, 'Show more days');
@@ -76,5 +76,5 @@ export async function viewHistory(c) {
     odd ? h('p', { class: 'card small' }, `⚠️ On ${odd} ${odd === 1 ? 'day' : 'days'} the sources are more than 20% apart (marked ⚠️). Check one against the Health app or your watch. A big gap usually means a phone and a watch were both counted.`) : null,
     list,
     h('p', { class: 'muted small' }, 'The app counts one value per day: the source you ranked first under Source priority. It never adds two sources together.'),
-    syncHealthCard(c));
+    h('details', { class: 'card hist-more' }, h('summary', {}, 'Sync health'), syncHealthCard(c)));
 }

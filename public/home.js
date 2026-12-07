@@ -1,6 +1,6 @@
 // The Home dashboard: today at a glance, goals, then the year.
 import { kindLabel } from './kinds.js';
-import { scoresCard } from './scores.js';
+import { scoresCard, scoreDialog, tappable } from './scores.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
 const num = (v) => v.toLocaleString('en-US');
@@ -45,6 +45,12 @@ function readiness(c, r) {
       h('dl', { class: 'dash-parts' }, r.parts.map((p) => h('div', { title: `Usual ${PART[p.key][1](p.usual)}` }, h('dt', {}, PART[p.key][0]),
         h('dd', {}, PART[p.key][1](p.value), h('span', { class: p.points > 0 ? 'up' : p.points < 0 ? 'down' : 'muted', 'aria-label': `${p.points} points` }, p.points > 0 ? '▲' : p.points < 0 ? '▼' : '•'))))),
       h('div', { class: 'muted tiny' }, 'Against your last 30 days. Not medical advice.')));
+}
+
+// The readiness card opens the same recovery popup as the Recovery ring.
+function ready(c, d) {
+  const card = readiness(c, d.readiness);
+  return card && d.scores?.recovery?.score != null ? tappable(card, 'Readiness', () => scoreDialog(c, 'recovery', d.scores)) : card;
 }
 
 function week(c, track) {
@@ -128,7 +134,7 @@ function goals(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, readiness(c, d.readiness), week(c, d.onTrack)), goals(c, d, reload)];
+  return [scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack)), goals(c, d, reload)];
 }
 
 export function totalsPanel(c, year, stats, note) {

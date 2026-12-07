@@ -14,6 +14,17 @@ const gauge = (h, share, tone, middle, small, label) => {
   return h('div', { class: `gauge ${tone}`, role: 'img', 'aria-label': label }, svg, h('div', { class: 'g-mid' }, h('strong', {}, middle), small ? h('span', {}, small) : null));
 };
 
+// Make a box open its popup with a tap, Enter or Space.
+export function tappable(el, name, open) {
+  el.classList.add('tappable');
+  el.setAttribute('role', 'button');
+  el.setAttribute('tabindex', '0');
+  el.setAttribute('aria-label', `${name}: how it is worked out and how to improve it`);
+  el.addEventListener('click', open);
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  return el;
+}
+
 const hm = (s) => `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`;
 const LEVEL = { good: 'Ready', fair: 'Fair', low: 'Take it easy' };
 
@@ -50,24 +61,19 @@ export function scoresCard(c, sc) {
   const tile = (title, value, sub, share, tone) => h('div', { class: 'score-tile' }, h('div', { class: 'tiny muted' }, title), h('div', { class: 'score-value' }, value),
     share == null ? null : h('div', { class: `meter ${tone || ''}`, role: 'presentation' }, h('i', { style: `width:${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` })), h('div', { class: 'tiny muted' }, sub));
   const tiles = [];
-  if (sc.energy) tiles.push(tile('Energy Bank', `${sc.energy.value}`, sc.energy.level === 'high' ? 'Plenty left' : sc.energy.level === 'medium' ? 'Some left' : 'Running low', sc.energy.value / 100, sc.energy.level));
-  if (sc.stress) tiles.push(tile('Stress', sc.stress.label, sc.stress.derived ? `${sc.stress.value} of 100, estimated` : `${sc.stress.value} of 100`, sc.stress.value / 100, sc.stress.value >= 51 ? 'low' : ''));
+  if (sc.energy) tiles.push(tappable(tile('Energy Bank', `${sc.energy.value}`, sc.energy.level === 'high' ? 'Plenty left' : sc.energy.level === 'medium' ? 'Some left' : 'Running low', sc.energy.value / 100, sc.energy.level), 'Energy Bank', () => scoreDialog(c, 'energy', sc)));
+  if (sc.stress) tiles.push(tappable(tile('Stress', sc.stress.label, sc.stress.derived ? `${sc.stress.value} of 100, estimated` : `${sc.stress.value} of 100`, sc.stress.value / 100, sc.stress.value >= 51 ? 'low' : ''), 'Stress', () => scoreDialog(c, 'stress', sc)));
   if (sc.bioAge) {
     const bt = tile('Body age', `${sc.bioAge.bioAge}`, sc.bioAge.delta === 0 ? `Same as your ${sc.bioAge.age}` : `${Math.abs(sc.bioAge.delta)} yr ${sc.bioAge.delta < 0 ? 'younger' : 'older'} than ${sc.bioAge.age}`, null);
-    bt.classList.add('tappable');
-    bt.setAttribute('role', 'button');
-    bt.setAttribute('tabindex', '0');
-    bt.setAttribute('aria-label', 'Body age: how it is worked out and how to improve it');
-    const open = () => bodyAgeDialog(c, sc.bioAge);
-    bt.addEventListener('click', open);
-    bt.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
-    tiles.push(bt);
+    tiles.push(tappable(bt, 'Body age', () => bodyAgeDialog(c, sc.bioAge)));
   }
   const sky = h('span', { class: 'small muted sky-line' });
   const card = h('section', { class: 'card scores' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, 'Today'), sky), h('a', { class: 'small', href: '/timeline', onclick: nav }, 'Day view →')),
     h('div', { class: 'gauges' },
-      h('div', {}, recovery, cap('Recovery', rec?.level), ), h('div', {}, strain, cap('Strain')), h('div', {}, sleep, cap('Sleep'))),
+      tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
+      tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
+      tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc))),
     tiles.length ? h('div', { class: 'score-tiles' }, tiles) : null,
     h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps, activity and, with your height saved, weight.' : ' Add your birthday in Profile to see a body age.'),
     h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
@@ -85,6 +91,17 @@ const AGE_FACTORS = {
   bmi: { label: 'Weight (BMI)', show: (v) => `BMI ${Math.round(v * 10) / 10}`, goal: () => 'BMI 18.5 to 25', tip: 'A blunt measure, since muscle weighs more than fat, so it pulls only a little.', need: 'Needs your height (Profile) and a weight reading in the last 90 days.' },
 };
 
+function openModal(c, id, title, ...kids) {
+  const { h } = c;
+  const popup = h('dialog', { class: 'modal wide', 'aria-labelledby': id, onclick: (e) => { if (e.target === popup) popup.close(); }, onclose: () => popup.remove() },
+    h('div', { class: 'stack' },
+      h('div', { class: 'modal-head' }, h('h2', { id }, title), h('button', { type: 'button', class: 'quiet', 'aria-label': 'Close', onclick: () => popup.close() }, '✕')),
+      ...kids));
+  document.body.append(popup);
+  popup.showModal();
+  return popup;
+}
+
 function bodyAgeDialog(c, b) {
   const { h } = c;
   const trend = h('div', { class: 'stack' }, skeleton(h, 'lines'));
@@ -98,9 +115,7 @@ function bodyAgeDialog(c, b) {
       h('td', {}, room > 0 ? h('div', {}, `${room} yr to gain`, h('div', { class: 'tiny muted' }, `Goal: ${f.goal(p.target)}. ${f.tip}`)) : h('span', { class: 'ok-text' }, 'At the best level')));
   });
   const missing = (b.missing || []).filter((k) => AGE_FACTORS[k]);
-  const popup = h('dialog', { class: 'modal wide', 'aria-labelledby': 'body-age-title', onclick: (e) => { if (e.target === popup) popup.close(); }, onclose: () => popup.remove() },
-    h('div', { class: 'stack' },
-      h('div', { class: 'modal-head' }, h('h2', { id: 'body-age-title' }, `Body age ${b.bioAge}`), h('button', { type: 'button', class: 'quiet', 'aria-label': 'Close', onclick: () => popup.close() }, '✕')),
+  openModal(c, 'body-age-title', `Body age ${b.bioAge}`,
       h('p', {}, `Your real age is ${b.age}. Each reading below moves your body age younger or older, and the total (at most 10 years either way) is added to your age.`),
       h('div', { class: 'table-wrap' }, h('table', { class: 'list' },
         h('thead', {}, h('tr', {}, h('th', {}, 'Reading'), h('th', {}, 'Effect'), h('th', {}, 'How to improve'))),
@@ -111,13 +126,126 @@ function bodyAgeDialog(c, b) {
         h('div', { class: 'tiny muted' }, b.best >= b.bioAge ? 'You are already at the best level.' : `${Math.round((b.bioAge - b.best) * 10) / 10} yr below where you are now, if every reading above reached its goal.`)),
       h('div', { class: 'stack' }, h('div', { class: 'small muted' }, 'Body age over the last year (end of each week)'), trend),
       missing.length ? h('div', {}, h('div', { class: 'small muted' }, 'Not counted yet'), h('ul', { class: 'small' }, missing.map((k) => h('li', {}, `${AGE_FACTORS[k].label}: ${AGE_FACTORS[k].need}`)))) : null,
-      h('p', { class: 'tiny muted' }, 'A rough guide from rules of thumb, not a medical measure.')));
-  document.body.append(popup);
-  popup.showModal();
+      h('p', { class: 'tiny muted' }, 'A rough guide from rules of thumb, not a medical measure.'));
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   c.api(`/api/body-age/history?today=${today}`).then(({ points }) => {
     c.fill(trend, points.length > 1
       ? c.lineChart(points.map((x) => [x.date, x.bioAge]), { height: 120, y: 'Body age (years)', x: 'Week ending', fmt: (v) => v.toFixed(1) })
+      : h('p', { class: 'muted small' }, 'Not enough history yet. The chart fills in as readings build up.'));
+  }).catch(() => c.fill(trend, h('p', { class: 'muted small' }, 'Could not load the history.')));
+}
+
+// The other scores: what goes into each, how to move it, the most it can reach, and the last 90 days.
+const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
+const PART_LABEL = { sleep: 'Sleep', resting_hr: 'Resting heart rate', hrv: 'HRV', load: 'Training, last 7 days' };
+const PART_TIP = {
+  sleep: 'Sleep a little longer than your usual, at a steady time.',
+  resting_hr: 'A resting heart rate below your usual adds points. Easy running, sleep and less late alcohol lower it.',
+  hrv: 'Higher than your usual adds points. Rest, sleep and easy days raise it.',
+  load: 'A sudden jump in training takes points off. A lighter week than usual adds a few.',
+};
+const partValue = (p) => (p.key === 'sleep' || p.key === 'load' ? hm(p.value) : p.key === 'resting_hr' ? `${Math.round(p.value)} bpm` : `${Math.round(p.value)} ms`);
+const partUsual = (p) => (p.key === 'sleep' || p.key === 'load' ? hm(p.usual) : p.key === 'resting_hr' ? `${Math.round(p.usual)} bpm` : `${Math.round(p.usual)} ms`);
+
+function scoreSpec(c, kind, sc) {
+  const { h } = c;
+  const row = (label, now, effect, tip, tone) => ({ label, now, effect, tip, tone });
+  if (kind === 'recovery') {
+    const r = sc.recovery;
+    return {
+      title: `Recovery ${r.score}`, key: 'recovery', y: 'Recovery (score)', max: 100, best: '100',
+      intro: 'Recovery starts at 70. Your sleep, resting heart rate and HRV today are each compared with your average for the 30 days before, and your last 7 days of training with your usual week. Each can add or take off up to 15 points.',
+      rows: (r.parts || []).map((p) => row(PART_LABEL[p.key], `${partValue(p)} (usual ${partUsual(p)})`, `${sign(p.points)} points`, PART_TIP[p.key], p.points > 0 ? 'ok-text' : p.points < 0 ? 'bad-text' : '')),
+      maxNote: 'The most it can show is 100. Sleep, resting heart rate and HRV all beating your usual by a good margin, with a lighter training week, reaches it.',
+      note: 'Needs at least 7 days of earlier readings to compare with.',
+    };
+  }
+  if (kind === 'strain') {
+    const st = sc.strain;
+    return {
+      title: `Strain ${st.value.toFixed(1)}`, key: 'strain', y: 'Strain (0 to 10)', max: 10,
+      intro: 'Strain is how much effort you put in today, from 0 to 10. Each workout counts its minutes, weighted up when your average heart rate shows a harder effort. The scale bends, so each extra hour adds less. About an hour of steady running is around 5.',
+      rows: [row('Workload today', `${st.load} effort minutes`, st.level, 'Light is under 3.5, moderate under 6.5, high under 8.5, and all out above that.', '')],
+      maxNote: 'The most is 10, and it is only approached with several hours of hard effort. Higher is not better: match it to your recovery.',
+      note: 'Rest days score 0. That is a good thing when you are tired.',
+      tips: ['When recovery is low, keep strain light.', 'When recovery is high, a harder session is a good day for it.'],
+    };
+  }
+  if (kind === 'sleep') {
+    const sl = sc.sleep;
+    const long = sl.seconds > (sl.goalH + 2) * 3600;
+    return {
+      title: `Sleep ${hm(sl.seconds)}`, key: 'sleep', y: 'Sleep (score)', max: 100, best: '100',
+      intro: `The score is your sleep against your goal of ${sl.goalH} hours, out of 100. It loses up to 10 points when your sleep length varies a lot from night to night, and 10 more if you sleep more than 2 hours over the goal.`,
+      rows: [
+        row('Last night', `${hm(sl.seconds)} of ${sl.goalH} h`, `${Math.round(Math.min(100, (sl.seconds / (sl.goalH * 3600)) * 100))} of 100 before adjusting`, 'Closer to your goal is better. Change the goal in Profile.', ''),
+        row('Steadiness', sl.steadyH == null ? 'Needs 4 nights' : `${sl.steadyH} h variation`, sl.steadyH == null ? 'Not counted yet' : `${sign(-Math.round(Math.min(10, sl.steadyH * 5)))} points`, 'A steady bedtime and wake time keeps this at zero.', sl.steadyH > 1 ? 'bad-text' : 'ok-text'),
+        row('Too long', long ? 'Over the goal by 2 h or more' : 'Within range', long ? '−10 points' : '0', 'Sleeping much longer than your goal costs a little.', long ? 'bad-text' : 'ok-text'),
+      ],
+      maxNote: `The most is 100: sleep ${sl.goalH} hours or more, at the same time each night.`,
+      note: 'Sleep counts on the morning you wake up.',
+    };
+  }
+  if (kind === 'stress') {
+    const s = sc.stress;
+    return {
+      title: `Stress ${s.label}`, key: 'stress', y: 'Stress (0 to 100)', max: 100, lowerBetter: true,
+      intro: s.derived
+        ? 'Your watch has not given an all-day stress figure, so this is an estimate. It starts at 35, goes up when your resting heart rate is above your usual and down when your HRV is above your usual.'
+        : 'This is the all-day stress figure from your watch, from 0 (calm) to 100. It reads your heart rate variability through the day.',
+      rows: [
+        row('Today', `${s.value} of 100`, s.label, s.derived ? 'Wear your watch overnight for a measured figure.' : 'Lower is better. Easy movement, breathing time and sleep bring it down.', s.value >= 51 ? 'bad-text' : 'ok-text'),
+        row('Calm', '0 to 25', '', '', ''), row('Low', '26 to 50', '', '', ''), row('Medium', '51 to 75', '', '', ''), row('High', '76 to 100', '', '', ''),
+      ],
+      maxNote: 'Lower is better, and 0 is the lowest. Anything under 26 counts as calm.',
+      note: 'The estimate needs 7 days of resting heart rate or HRV to compare with.',
+    };
+  }
+  // energy
+  const e = sc.energy;
+  const w = [['Recovery', 40, sc.recovery?.score ?? null], ['Sleep', 25, sc.sleep?.score ?? null], ['Stress (low is good)', 15, sc.stress ? 100 - sc.stress.value : null], ['Strain today (low is good)', 20, sc.recovery?.score != null || sc.sleep ? 100 - sc.strain.value * 10 : null]];
+  return {
+    title: `Energy Bank ${e.value}`, key: 'energy', y: 'Energy (0 to 100)', max: 100, best: '100',
+    intro: 'Energy Bank blends how much is left in the tank from four readings. Each is turned into a score out of 100 and weighted. Anything missing today is left out and the rest share its weight.',
+    rows: w.map(([label, pct, v]) => row(label, v == null ? 'Not counted today' : `${Math.round(v)} of 100`, `${pct}% of the total`, label.startsWith('Recovery') ? 'Sleep, resting heart rate and HRV against your usual.' : label.startsWith('Sleep') ? 'Sleep at your goal, steadily.' : label.startsWith('Stress') ? 'Calmer days leave more in the bank.' : 'A hard day spends energy. A rest day keeps it.', '')),
+    maxNote: 'The most is 100: full recovery and sleep, low stress and a light day.',
+    note: 'Needs recovery or sleep to show.',
+  };
+}
+
+let historyAsk = { key: '', ask: null };
+function scoreHistoryFor(c, today) {
+  if (historyAsk.key !== today || !historyAsk.ask) historyAsk = { key: today, ask: c.api(`/api/scores/history?today=${today}`) };
+  return historyAsk.ask;
+}
+
+export function scoreDialog(c, kind, sc) {
+  const { h } = c;
+  const spec = scoreSpec(c, kind, sc);
+  const trend = h('div', { class: 'stack' }, skeleton(h, 'lines'));
+  const detailed = spec.rows.some((r) => r.tip || r.effect);
+  const table = h('div', { class: 'table-wrap' }, h('table', { class: 'list' },
+    h('thead', {}, h('tr', {}, h('th', {}, 'Reading'), h('th', {}, kind === 'stress' ? 'Range' : 'Today'), h('th', {}, kind === 'stress' ? 'Level' : 'Effect'), h('th', {}, 'How to improve'))),
+    h('tbody', {}, spec.rows.map((r) => h('tr', {},
+      h('td', {}, r.label),
+      h('td', { class: 'nowrap' }, r.now),
+      h('td', { class: `nowrap ${r.tone || ''}` }, r.effect),
+      h('td', { class: 'small muted' }, r.tip))))));
+  openModal(c, 'score-title', spec.title,
+    h('p', {}, spec.intro),
+    detailed ? table : null,
+    h('div', { class: 'card inset' },
+      h('div', { class: 'tiny muted' }, spec.lowerBetter ? 'Lowest it can be' : 'Most it can reach'),
+      h('div', { class: 'score-value' }, spec.lowerBetter ? '0' : String(spec.max)),
+      h('div', { class: 'tiny muted' }, spec.maxNote)),
+    spec.tips ? h('ul', { class: 'small' }, spec.tips.map((t) => h('li', {}, t))) : null,
+    h('div', { class: 'stack' }, h('div', { class: 'small muted' }, 'Your last 90 days'), trend),
+    h('p', { class: 'tiny muted' }, `${spec.note} A rough guide from rules of thumb, not a medical measure.`));
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  scoreHistoryFor(c, today).then(({ days }) => {
+    const pts = days.filter((d) => d[spec.key] != null).map((d) => [d.date, d[spec.key]]);
+    c.fill(trend, pts.length > 1
+      ? c.lineChart(pts, { height: 120, y: spec.y, x: 'Day', fmt: (v) => (kind === 'strain' ? v.toFixed(1) : String(Math.round(v))) })
       : h('p', { class: 'muted small' }, 'Not enough history yet. The chart fills in as readings build up.'));
   }).catch(() => c.fill(trend, h('p', { class: 'muted small' }, 'Could not load the history.')));
 }

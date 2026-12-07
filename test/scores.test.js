@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
-import { ageOn, strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores } from '../server/scores.js';
+import { ageOn, strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores, scoreHistory } from '../server/scores.js';
 import { muscleLoad, exerciseGroups, plateCalc, EXERCISES } from '../server/muscles.js';
 import { createWellbeing, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
 import { openDb } from '../server/db.js';
@@ -264,4 +264,18 @@ test('body age reports the most it can reach and what is not counted yet', () =>
   assert.ok(r.best < r.bioAge);
   assert.equal(r.parts.find((p) => p.key === 'resting_hr').target, 46);
   assert.deepEqual(r.missing.sort(), ['bmi', 'vo2max']);
+});
+
+test('score history gives one entry per day, from what was known that day', () => {
+  const daily = {};
+  for (let i = 0; i < 40; i++) daily[day(i)] = { sleep_s: dv(7 * 3600 + (i % 3) * 600), resting_hr: dv(52), hrv_rmssd: dv(60) };
+  const out = scoreHistory({ activities: [{ local_date: day(1), duration_s: 3600 }], daily, today: TODAY, maxHr: null, days: 10 });
+  assert.equal(out.length, 10);
+  assert.equal(out[9].date, TODAY);
+  assert.equal(out[0].date, day(9));
+  assert.ok(out[9].recovery > 0 && out[9].sleep > 0 && out[9].energy > 0);
+  assert.ok(out.find((d) => d.date === day(1)).strain > 3);
+  assert.equal(out[9].strain, 0);
+  const recovery = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings: {} }).recovery;
+  assert.ok(Array.isArray(recovery.parts) && recovery.parts.length >= 3);
 });
