@@ -248,7 +248,7 @@ function ranged(dates, render) {
   return h('div', { class: 'ranged' }, bar, body);
 }
 function lineChart(series, opts = {}) {
-  if (series.length < 2) return lineChartRaw(series, opts);
+  if (series.length < 2 || opts.range === false) return lineChartRaw(series, opts); // range: false when the page has its own picker
   return ranged(series.map(([d]) => d), (idx) => lineChartRaw(idx.map((i) => series[i]), opts));
 }
 // Pass `dates` (one ISO date per bar) to let the chart show a shorter stretch.
