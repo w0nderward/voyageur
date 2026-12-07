@@ -11,6 +11,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - **The server keeps finished Summary results ready.** The year's figures, today's scores and the side panels are kept per person and rebuilt quietly in the background (a couple of seconds after a sync, edit or import changes your data), so opening the Summary usually just reads a ready answer. A change always shows up on the next load.
 
 ### Fixed
+- **Today's section no longer fails when you have set a heart rate maximum.** The strain score was handed your maximum in the wrong form, came out as "not a number", and the whole Today section (scores, streaks and goals) failed to draw and stayed on loading shapes. Strain now works with a saved maximum, and with the highest rate seen in your recordings when none is saved.
 - **A card that cannot be drawn now says so.** If one part of the Summary fails on your data, a red note shows the reason instead of the page waiting for ever.
 
 ## [0.8.2] - 2026-12-07

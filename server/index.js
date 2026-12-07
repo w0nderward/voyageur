@@ -15,7 +15,7 @@ import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
 import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './streaks.js';
-import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist, maxHeartRate } from './insights.js';
+import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist } from './insights.js';
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
@@ -482,7 +482,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const planned = plannedDays(s, today).filter((d) => d.date === date);
       return send(res, 200, {
         date, today,
-        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
+        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings }),
         body: Object.fromEntries(['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn', 'steps', 'weight_kg', 'stress'].filter((k) => day[k]).map((k) => [k, day[k].value])),
         activities: acts,
         strength: diary.sessions(s.userId).filter((x) => x.date === date).map((x) => ({ id: x.id, sets: x.sets?.length ?? null })),
@@ -546,7 +546,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
             readiness: readiness(recent, recentDaily, today),
-            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHeartRate(s.settings.maxHr, []), settings: s.settings }),
+            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings }),
             onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
             review: reviewWindow(year, today),
           });
