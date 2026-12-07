@@ -88,3 +88,21 @@ test('a plan starts on the chosen day even when the race is far away', () => {
   assert.equal(p.weeks[0].start, '2026-12-07');
   assert.ok(sessions(p).some((d) => d.date < '2026-12-21'));
 });
+
+test('a note on a workout is kept, shown, sent to the calendar and checked', () => {
+  const race = { ...base, start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 };
+  const first = sessions(trainingPlan(race, [], today))[0];
+  const noted = { ...race, notes: { [first.orig]: '  Hilly route\n with Sam ' } };
+  const [checked] = parseRaces([noted]);
+  assert.equal(checked.notes[first.orig], 'Hilly route  with Sam', 'trimmed, with no line breaks');
+  const plan = trainingPlan(checked, [], today);
+  assert.equal(sessions(plan)[0].note, 'Hilly route  with Sam');
+  assert.equal(sessions(plan)[1].note, '');
+  const feed = calendarFeed(planEvents(1, checked, plan, today), 0);
+  assert.match(feed, /Note: Hilly route/);
+  assert.throws(() => parseRaces([{ ...race, notes: { [first.orig]: 'x'.repeat(161) } }]));
+  assert.throws(() => parseRaces([{ ...race, notes: { [first.orig]: '   ' } }]));
+  assert.throws(() => parseRaces([{ ...race, notes: { 'not-a-date': 'hi' } }]));
+  const edited = editPlan(checked, { set: { notes: {} } }, { activities: [], today, units: 'mi' });
+  assert.deepEqual(edited.race.notes, {});
+});

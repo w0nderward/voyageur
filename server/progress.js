@@ -74,6 +74,8 @@ export function parseRaces(list) {
     out.edits = dateMap(r.edits ?? {}, 300, (v) => inRange(v, 1000, 100_000), 'workout distances');
     out.skips = dates(r.skips ?? [], 300, 'skipped workouts');
     out.marks = dates(r.marks ?? [], 300, 'marked workouts');
+    const notes = dateMap(r.notes ?? {}, 300, (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= 160, 'workout notes (up to 160 characters)');
+    out.notes = Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, v.replace(/[\u0000-\u001f]/g, ' ').trim()]));
     return out;
   });
 }

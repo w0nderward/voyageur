@@ -26,8 +26,13 @@ export function reminderText(settings, steps, weekly, today) {
     const keep = steps.current ? ` Keep your ${steps.current}-day streak going.` : '';
     lines.push(steps.today == null ? `Today’s steps have not synced yet.${keep}` : `${(steps.goal - steps.today).toLocaleString('en-US')} steps to go today.${keep}`);
   }
-  const sunday = new Date(`${today}T00:00:00Z`).getUTCDay() === 0;
-  if (sunday && weekly?.goal && weekly.thisWeek < weekly.goal) lines.push(`${weekly.goal - weekly.thisWeek} more workout${weekly.goal - weekly.thisWeek === 1 ? '' : 's'} to keep your weekly streak.`);
+  const dow = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const sunday = dow === 0;
+  const left = weekly?.goal ? weekly.goal - weekly.thisWeek : 0;
+  const daysLeft = sunday ? 1 : 8 - dow; // today included, through Sunday
+  if (left > 0 && sunday) lines.push(`${left} more workout${left === 1 ? '' : 's'} to keep your weekly streak.`);
+  // Earlier in the week, only when the goal is getting tight: at most one spare day left.
+  else if (left > 0 && left >= daysLeft - 1) lines.push(`${left} more workout${left === 1 ? '' : 's'} to hit your weekly goal, with ${daysLeft} days left including today.`);
   return lines.length ? lines.join(' ') : null;
 }
 
@@ -37,7 +42,7 @@ const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, '\\$&').rep
 export function planEvents(userId, race, plan, today) {
   const days = (plan?.weeks || []).flatMap((w) => w.days).filter((d) => d.date >= today && d.type !== 'rest' && d.type !== 'race' && !d.skipped);
   return [{ id: `race-${userId}-${race.date}-${race.distance_m}`, from: race.date, to: race.date, title: `Race: ${race.name}`, text: plan?.weeks.at(-1).days.find((d) => d.type === 'race')?.detail },
-    ...days.map((d) => ({ id: `run-${userId}-${race.date}-${race.distance_m}-${d.orig}`, from: d.date, to: d.date, title: `${d.title} (${race.name})`, text: d.detail }))];
+    ...days.map((d) => ({ id: `run-${userId}-${race.date}-${race.distance_m}-${d.orig}`, from: d.date, to: d.date, title: `${d.title} (${race.name})`, text: d.note ? `${d.detail}\nNote: ${d.note}` : d.detail }))];
 }
 
 // Calendar files keep lines short: a long one continues on the next, after a space.

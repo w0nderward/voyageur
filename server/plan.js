@@ -187,7 +187,7 @@ export function planSettings(race, today) {
   const raceDay = dayNum(race.date);
   const start = race.start && dayNum(race.start) <= raceDay ? race.start : today;
   return {
-    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [],
+    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [], notes: race.notes || {},
   };
 }
 
@@ -252,6 +252,7 @@ export function trainingPlan(race, activities, today, { units = 'mi' } = {}) {
   // Weeks from before the plan's first week, kept when it was rebuilt.
   for (const k of saved.kept) if (dayNum(k.date) < first && k.type !== 'rest') sessions.push({ date: k.date, orig: k.date, type: k.type, distance_m: k.distance_m, skipped: !!k.skip, marked: !!k.done, kept: true });
   for (const s of sessions) {
+    s.note = saved.notes[s.orig] || '';
     if (s.kept) continue;
     const to = saved.moves[s.orig];
     if (to && s.type !== 'race') { s.date = to; s.moved = true; }
