@@ -40,7 +40,7 @@ export function activityCard(c, a) {
   const when = `${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time.slice(0, 5)}` : ''}`;
   return h('article', { class: 'card feed-card' },
     h('header', { class: 'feed-head' },
-      h('span', { class: 'avatar', 'aria-hidden': 'true' }, ICON[a.sport] || ICON.other),
+      c.pic(a.owner.id, ICON[a.sport] || ICON.other),
       h('div', { class: 'grow' }, h('strong', {}, a.owner.name), h('div', { class: 'muted small' }, `${when} · ${sport}`))),
     h('h2', { class: 'feed-title' }, a.mine ? h('a', { href: `/activities/${a.id}`, onclick: nav }, title) : title),
     stats.length ? h('dl', { class: 'feed-stats' }, stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value)))) : null,

@@ -207,7 +207,7 @@ export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
   const slots = runSlots(race, set, longDay);
   const shape = SHAPES.find((s) => race.distance_m <= s.upTo);
   const raceWeek = monday(raceDay);
-  const first = raceWeek - 7 * (Math.min((raceWeek - monday(Math.min(startDay, raceWeek))) / 7 + 1, 24) - 1);
+  const first = raceWeek - 7 * (Math.min((raceWeek - monday(Math.min(startDay, raceWeek))) / 7 + 1, 52) - 1);
   const count = (raceWeek - first) / 7 + 1;
   const building = Math.max(0, count - 1 - shape.taper.length);
   const longCap = shape.long * set.long;
@@ -290,7 +290,7 @@ export function trainingPlan(race, activities, today, { units = 'km' } = {}) {
   const warnings = [];
   if (weeks.some((wk) => wk.days.some((x) => x.warn === 'Hard sessions back to back' && !x.moved))) warnings.push('Your chosen days leave no rest day between some hard sessions.');
   return {
-    level, auto, run_days: slots, days: slots.length, long_day: longDay, start: saved.start, built: saved.built, assessment: found, paces: p, weeks, warnings,
-    startsLater: startDay > t, short: topLong < shape.long * set.long * 0.85,
+    level, auto, run_days: slots, days: slots.length, long_day: longDay, start: iso(Math.max(startDay, first)), built: saved.built, assessment: found, paces: p, weeks, warnings,
+    startsLater: Math.max(startDay, first) > t, short: topLong < shape.long * set.long * 0.85,
   };
 }

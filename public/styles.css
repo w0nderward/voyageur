@@ -769,3 +769,30 @@ button.chip[aria-pressed="true"] { background: var(--accent-soft); border-color:
 header.top { border-image: linear-gradient(90deg, var(--lake), var(--accent), var(--sun)) 1; border-bottom-width: 2px; }
 .plan-day.today { box-shadow: inset 3px 0 0 var(--sun); }
 .badge.ok { color: var(--accent); }
+
+details.advanced > summary { cursor: pointer; }
+details.advanced[open] > summary { margin-bottom: .75rem; }
+details.advanced .card { border: 0; padding: 0; background: transparent; }
+
+.avatar { overflow: hidden; }
+.pic-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.profile-head .avatar { width: 72px; height: 72px; font-size: 1.6rem; }
+.picture-row { gap: .5rem; margin-top: .4rem; }
+.picture-row .btn { cursor: pointer; }
+
+/* Touch and motion details: pressable things answer a press, colors ease, dialogs arrive instead of popping in. */
+:root { --ease-out: cubic-bezier(0.23, 1, 0.32, 1); }
+button, .btn, nav.tabs a, nav.subtabs a, .switch button { transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+button:not(:disabled):active, .btn:active, nav.tabs a:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  button:not(:disabled):not(.primary):hover, .btn:not(.primary):hover { background: color-mix(in srgb, var(--surface-2) 80%, var(--text)); }
+  nav.subtabs a:hover, nav.tabs a:hover { color: var(--text); }
+}
+dialog.modal { transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
+dialog.modal[open] { opacity: 1; transform: scale(1); }
+@starting-style { dialog.modal[open] { opacity: 0; transform: scale(0.96); } }
+dialog.modal::backdrop { transition: opacity 200ms ease; }
+@media (prefers-reduced-motion: reduce) {
+  button, .btn, nav.tabs a, nav.subtabs a, .switch button, dialog.modal, dialog.modal::backdrop { transition: none; }
+  button:not(:disabled):active, .btn:active, nav.tabs a:active { transform: none; }
+}

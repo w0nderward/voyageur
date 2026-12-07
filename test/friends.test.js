@@ -198,6 +198,29 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   assert.equal(evil.status, 403);
 });
 
+test('a profile picture is seen only by its owner and their friends, and loses its camera details', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const { call } = s;
+  const ada = await s.person('ada@example.com', 'Ada', true);
+  const bob = await s.person('bob@example.com', 'Bob');
+  const eve = await s.person('eve@example.com', 'Eve');
+  const segment = (marker, body) => Buffer.concat([Buffer.from([0xff, marker, 0, body.length + 2]), body]);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), segment(0xe0, Buffer.from('JFIF')), segment(0xe1, Buffer.from('Exif GPS-SECRET')), Buffer.from([0xff, 0xda]), Buffer.alloc(120, 1), Buffer.from([0xff, 0xd9])]);
+  assert.equal((await call(ada, 'PUT', '/api/avatar', { jpeg: 'not a picture' })).status, 400);
+  assert.equal((await call(ada, 'PUT', '/api/avatar', { jpeg: jpeg.toString('base64') })).status, 200);
+  assert.ok(!Buffer.from(s.app.db.prepare('SELECT data FROM avatars').get().data).includes('GPS-SECRET'));
+  const id = s.app.db.prepare("SELECT id FROM users WHERE email = 'ada@example.com'").get().id;
+  assert.equal((await call(ada, 'GET', `/api/avatar/${id}`)).status, 200);
+  assert.equal((await call(bob, 'GET', `/api/avatar/${id}`)).status, 204, 'strangers see nothing, same as having no picture');
+  const link = tokenIn((await call(ada, 'POST', '/api/invites', {})).body.url);
+  assert.equal((await call(bob, 'POST', '/api/invites/accept', { token: link })).status, 200);
+  assert.equal((await call(bob, 'GET', `/api/avatar/${id}`)).status, 200, 'friends see it');
+  assert.equal((await call(eve, 'GET', `/api/avatar/${id}`)).status, 204);
+  assert.equal((await call(ada, 'DELETE', '/api/avatar')).status, 200);
+  assert.equal((await call(bob, 'GET', `/api/avatar/${id}`)).status, 204, 'no picture, no error');
+});
+
 test('pages load scripts from per-build addresses that caches cannot confuse', async (t) => {
   const s = await start();
   t.after(s.close);

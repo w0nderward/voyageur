@@ -217,7 +217,7 @@ const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !sta
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = state.route === '/challenges' ? '/friends' : ['/progress', '/records', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
+  const here = ['/friends', '/challenges', '/progress', '/records', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -226,7 +226,7 @@ function shell(content) {
       REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       // On phones the tabs sit at the bottom, and Admin moves up beside the name to leave them room.
       state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-top') : null,
-      h('nav', { class: 'tabs' }, link('/', 'Dashboard', 'home', null, 'Home'), link('/plan', 'Plan', 'plan'), link('/sync', 'Sync', 'sync'), link('/friends', 'Friends', 'friends'), link('/profile', 'Profile', 'profile'),
+      h('nav', { class: 'tabs' }, link('/', 'Dashboard', 'home', null, 'Home'), link('/plan', 'Plan', 'plan'), link('/sync', 'Sync', 'sync'), link('/profile', 'Profile', 'profile'),
         state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-tab') : null)),
     h('main', { class: 'page' }, content),
   );
@@ -378,7 +378,7 @@ async function viewDashboard() {
   const reload = () => viewDashboard();
   const now = state.year === new Date().getFullYear();
   const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), yearPicker(reload)), homeTabs(activityContext(), '/'), body));
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), yearPicker(reload)), homeTabs(activityContext(), '/'), sides(body)));
   let d;
   try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return showError(body, e); }
 
@@ -487,12 +487,10 @@ async function viewActivities() {
   for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
   const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
     h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).map(([k, v]) => h('option', { value: k, selected: k === state.sport }, v)));
-  const left = h('div', { class: 'side-slot side-l' });
-  const right = h('div', { class: 'side-slot side-r' });
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
-    h('div', { class: 'cols' }, left, h('section', { class: 'main-col' }, h('div', { class: 'row filters' }, who, sportSel, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views), list, mine ? removed : null), right)));
+    sides(h('div', {}, h('div', { class: 'row filters' }, who, sportSel, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), views),
+      mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) removedList(ctx, removed);
-  api('/api/side').then((side) => { const [l, r] = sidePanels(side, ctx); left.replaceWith(l); right.replaceWith(r); }).catch(() => { /* the panels are optional */ });
 
   async function load(reset) {
     if (reset) { offset = 0; tbody.replaceChildren(); }
@@ -522,7 +520,39 @@ async function viewActivities() {
   load(true);
 }
 
+// A square 256 px copy of a chosen picture. Drawing it again also drops its camera details.
+async function squareJpeg(file) {
+  const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const side = Math.min(img.width, img.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 256, 256);
+  const url = canvas.toDataURL('image/jpeg', 0.85);
+  return url.slice(url.indexOf(',') + 1);
+}
+
+// A person's picture, or a stand-in until it loads (or if they have none).
+function pic(userId, fallback, cls = 'avatar') {
+  const box = h('span', { class: cls, 'aria-hidden': 'true' }, fallback);
+  const img = new Image();
+  img.className = 'pic-img';
+  img.alt = '';
+  img.onload = () => box.replaceChildren(img);
+  img.src = `/api/avatar/${userId}`;
+  return box;
+}
+
+// The Home pages share one layout: your week on the left, the page in the middle, the plan on the right.
+function sides(main) {
+  const left = h('div', { class: 'side-slot side-l' });
+  const right = h('div', { class: 'side-slot side-r' });
+  api(`/api/side?today=${localDate()}`).then((side) => { const [l, r] = sidePanels(side, activityContext()); left.replaceWith(l); right.replaceWith(r); }).catch(() => { /* the panels are optional */ });
+  return h('div', { class: 'cols' }, left, h('section', { class: 'main-col' }, main), right);
+}
+
 const activityContext = () => ({
+  pic, sides,
   h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
 });
@@ -905,11 +935,19 @@ async function viewProfile() {
 
   fill(wrap,
     h('div', { class: 'card profile-head' },
-      h('div', { class: 'avatar', 'aria-hidden': 'true' }, initials),
+      pic(u.id, initials, 'avatar big'),
       h('div', {},
         h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null),
         h('div', { class: 'muted' }, u.email || ''),
-        h('div', { class: 'muted small' }, `${u.createdAt ? `Member since ${fmtDay(u.createdAt)} · ` : ''}last sign-in ${fmtWhen(u.lastLoginAt)}`)),
+        h('div', { class: 'muted small' }, `${u.createdAt ? `Member since ${fmtDay(u.createdAt)} · ` : ''}last sign-in ${fmtWhen(u.lastLoginAt)}`),
+        h('div', { class: 'row picture-row' },
+          h('label', { class: 'btn small' }, 'Change picture', h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': 'Choose a profile picture', onchange: async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            try { await api('/api/avatar', { method: 'PUT', body: { jpeg: await squareJpeg(file) } }); viewProfile(); } catch (x) { showError(msg, x); }
+          } })),
+          h('button', { class: 'quiet small', type: 'button', onclick: async () => { try { await api('/api/avatar', { method: 'DELETE' }); viewProfile(); } catch (x) { showError(msg, x); } } }, 'Remove'),
+          h('span', { class: 'muted tiny' }, 'You and your friends can see it.'))),
       h('span', { class: 'spacer' }),
       p.identityProvider && p.signIn.linked.length ? h('a', { class: 'btn', href: `${p.identityProvider}/if/user/#/settings`, target: '_blank', rel: 'noopener' }, 'Authentik settings ↗') : null),
     p.identityProvider && p.signIn.linked.length ? h('p', { class: 'muted small' }, 'Your name, email and two-factor settings are managed in Authentik. They update here the next time you sign in with it.') : null,
@@ -953,13 +991,12 @@ async function viewProfile() {
               try { await api('/api/account', { method: 'DELETE', body: { confirm: 'DELETE' } }); location.href = '/'; } catch (e) { showError(msg, e); }
             } }, 'Delete account and data'))))),
 
-    sessionsCard,
-
+    h('details', { class: 'card advanced stack' }, h('summary', {}, h('strong', {}, 'Advanced'), h('span', { class: 'muted small' }, ' · signed-in devices and recent account activity')), sessionsCard,
     h('div', { class: 'card stack' }, h('h2', {}, 'Recent account activity'),
       p.activity.length ? h('table', { class: 'list' }, h('tbody', {}, p.activity.map((a) => h('tr', {},
         h('td', {}, h('div', {}, actionLabel(a.action), a.byAdmin ? h('span', { class: 'muted small' }, ` · by admin ${a.byAdmin}`) : null),
           a.detail ? h('div', { class: 'muted small' }, a.detail) : null),
-        h('td', { class: 'r muted small' }, fmtWhen(a.at), a.ip ? h('div', {}, a.ip) : null))))) : h('p', { class: 'muted' }, 'Nothing yet.')),
+        h('td', { class: 'r muted small' }, fmtWhen(a.at), a.ip ? h('div', {}, a.ip) : null))))) : h('p', { class: 'muted' }, 'Nothing yet.'))),
 
     h('div', { class: 'row' }, h('button', { onclick: async () => {
       try { const r = await api('/auth/logout', { method: 'POST' }); location.href = r.redirect || '/'; } catch (e) { showError(msg, e); }

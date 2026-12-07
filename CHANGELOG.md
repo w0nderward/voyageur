@@ -5,6 +5,24 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.4.10] - 2026-12-07
+
+### Added
+- Profile pictures. Choose one on your Profile page; you and your friends can see it (on your profile and on
+  workout cards). Pictures are made square and small, with camera details dropped.
+- A Save plan button in Plan setup.
+
+### Changed
+- Small touch details: buttons and tabs answer a press, colors ease between states, and dialogs fade in. All of it is off for people who ask for reduced motion.
+- The Friends tab is gone from the main menu. Friends' workouts are in Activities, with Manage friends and
+  Challenges links there.
+- Overview, Activities, Progress and Records share one layout, with your week, goals and plan at the sides.
+- Signed-in devices and recent account activity are tucked away under Advanced on the Profile page.
+
+### Fixed
+- In the evening, the server counted tomorrow as today, so a new week and a plan's build date came a day early. Pages now use your own date.
+- A plan now starts on the start date you chose. For a race more than 24 weeks away it used to begin later than the date shown; plans now cover up to 52 weeks.
+
 ## [0.4.9] - 2026-12-07
 
 ### Added

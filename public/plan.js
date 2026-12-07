@@ -69,12 +69,12 @@ export async function viewPlan(c) {
   c.shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Training plan')), body));
   const load = async () => {
     let d;
-    try { d = await c.api('/api/progress'); } catch (e) { return c.showError(body, e); }
+    try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
     draw(d.races);
   };
   const msg = h('div', { role: 'alert' });
   const send = async (url, method, payload) => { try { await c.api(url, { method, body: payload }); await load(); } catch (e) { c.showError(msg, e); } };
-  const edit = (race, set) => send('/api/races/plan', 'POST', { n: race.n, set });
+  const edit = (race, set) => send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set });
 
   function draw(races) {
     const upcoming = races.filter((r) => r.daysLeft >= 0 && r.plan);
@@ -189,7 +189,8 @@ export async function viewPlan(c) {
     let longDay = plan.long_day;
     const monday = nextMonday();
     const maxStart = addDays(race.date, -7);
-    const start = h('input', { type: 'date', min: earliest, max: maxStart, value: monday <= maxStart ? monday : earliest });
+    let touched = false;
+    const start = h('input', { type: 'date', min: earliest, max: maxStart, value: monday <= maxStart ? monday : earliest, onchange: () => { touched = true; } });
     const level = h('select', { 'aria-label': 'Level' }, [['auto', 'Automatic'], ...Object.entries(LEVEL)].map(([v, l]) => h('option', { value: v, selected: v === (race.level || 'auto') }, l)));
     const longSel = h('select', { 'aria-label': 'Long run day', onchange: () => { longDay = Number(longSel.value); } });
     const chips = h('div', { class: 'row wrap', role: 'group', 'aria-label': 'Days to run' });
@@ -211,12 +212,22 @@ export async function viewPlan(c) {
       if (!start.value) { c.showError(result, new Error('Choose a start date')); return false; }
       return true;
     };
+    // Saves the setup straight away. Moves and edits are saved as they are made, so this is only for the setup.
+    const save = () => {
+      if (!check()) return;
+      const now = choices();
+      const same = !touched && now.level === (race.level || 'auto') && now.long_day === plan.long_day && now.run_days.join() === plan.run_days.join();
+      if (same) return c.fill(result, h('p', { class: 'small' }, 'Nothing to save. Your moves and changes to single workouts are saved as you make them.'));
+      const changed = Object.keys(race.moves || {}).length || (race.skips || []).length || Object.keys(race.edits || {}).length;
+      if (changed && !confirm('Saving rebuilds the plan from the start date. Your moves, skips and changed distances from then on are cleared. Past weeks stay. Continue?')) return;
+      send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set: now, rebuild: 'future' });
+    };
     const summary = (s) => `${s.weeks} weeks · ${s.runs_per_week} runs a week · busiest week ${c.fmtDist(s.peak_week_m, 0)} · longest run ${c.fmtDist(s.peak_long_m, 0)} · starts ${c.fmtDate(s.start)}`;
     const preview = async (rebuild) => {
       if (!check()) return;
       let r;
-      try { r = await c.api('/api/races/plan', { method: 'POST', body: { n: race.n, set: choices(), rebuild, preview: true } }); } catch (e) { return c.showError(result, e); }
-      const apply = (mode) => send('/api/races/plan', 'POST', { n: race.n, set: choices(), rebuild: mode });
+      try { r = await c.api(`/api/races/plan?today=${todayIso()}`, { method: 'POST', body: { n: race.n, set: choices(), rebuild, preview: true } }); } catch (e) { return c.showError(result, e); }
+      const apply = (mode) => send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set: choices(), rebuild: mode });
       c.fill(result, h('div', { class: 'preview stack' }, h('strong', {}, 'Before'), h('div', { class: 'small' }, summary(r.before)), h('strong', {}, 'After'), h('div', { class: 'small' }, summary(r.after)),
         h('p', { class: 'small muted' }, 'Weeks and workouts before the start date stay as they are, with your results. Moves, skips and changed distances from the start date on are cleared.'),
         h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'primary', onclick: () => apply('future') }, 'Rebuild the plan'),
@@ -225,15 +236,15 @@ export async function viewPlan(c) {
     };
     return h('div', { class: 'card stack' }, h('h2', {}, 'Plan setup'),
       h('p', { class: 'small muted' }, `Plan started ${c.fmtDate(plan.start)}. Change anything here, then check what it does before it is saved.`),
-      h('div', { class: 'row wrap' }, field(h, 'Start date', start), h('button', { type: 'button', onclick: () => { start.value = earliest; } }, 'Today'), h('button', { type: 'button', onclick: () => { start.value = monday <= maxStart ? monday : earliest; } }, 'Next Monday')),
+      h('div', { class: 'row wrap' }, field(h, 'Start date', start), h('button', { type: 'button', onclick: () => { start.value = earliest; touched = true; } }, 'Today'), h('button', { type: 'button', onclick: () => { start.value = monday <= maxStart ? monday : earliest; touched = true; } }, 'Next Monday')),
       field(h, 'Level', level), h('div', { class: 'field' }, h('span', {}, 'Days to run (3 to 6)'), chips), field(h, 'Long run day', longSel),
-      h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'primary', onclick: () => preview(undefined) }, 'Preview changes'), h('button', { type: 'button', onclick: () => preview('future') }, 'Regenerate plan')),
+      h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'primary', onclick: save }, 'Save plan'), h('button', { type: 'button', onclick: () => preview(undefined) }, 'Preview changes'), h('button', { type: 'button', onclick: () => preview('future') }, 'Regenerate plan')),
       result);
   }
 
   function calendar(race) {
     return h('div', { class: 'card stack' }, h('h2', {}, 'Calendar'),
-      h('div', { class: 'row' }, h('a', { class: 'btn', href: `/api/races/calendar.ics?race=${race.n}`, download: 'voyageur-training-plan.ics' }, '📅 Add to calendar')),
+      h('div', { class: 'row' }, h('a', { class: 'btn', href: `/api/races/calendar.ics?race=${race.n}&today=${todayIso()}`, download: 'voyageur-training-plan.ics' }, '📅 Add to calendar')),
       h('details', {}, h('summary', { class: 'small' }, 'How to add it on iPhone or Android'),
         h('p', { class: 'small' }, h('strong', {}, 'iPhone: '), 'tap Add to calendar in Safari, open the file, then choose Add All.'),
         h('p', { class: 'small' }, h('strong', {}, 'Android (Google Calendar): '), 'download the file, then on calendar.google.com open Settings, Import & export, and import it.'),

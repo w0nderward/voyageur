@@ -168,9 +168,9 @@ function timeOffCard(c, list, reload) {
 export async function viewProgress(c) {
   const { h } = c;
   const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
-  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), body));
+  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), c.sides(body)));
   let d;
-  try { d = await c.api('/api/progress'); } catch (e) { return c.showError(body, e); }
+  try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
   const reload = () => viewProgress(c);
   const l = d.load;
   const [cls, title, line] = LOAD[l.state];
@@ -203,7 +203,7 @@ export async function viewProgress(c) {
 export async function viewRecords(c) {
   const { h, nav } = c;
   const body = h('div', { class: 'stack page-stack cards' }, h('p', { class: 'muted' }, 'Loading…'));
-  c.shell(h('div', {}, h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), homeTabs(c, '/records'), body));
+  c.shell(h('div', {}, h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), homeTabs(c, '/records'), c.sides(body)));
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
   const r = d.records;
