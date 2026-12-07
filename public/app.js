@@ -17,7 +17,7 @@ function applyTheme(t) {
   }
 }
 applyTheme(savedTheme());
-import { viewMonth } from './month.js';
+import { viewPeriod, periodPicker, PERIODS } from './range.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
@@ -399,7 +399,14 @@ async function viewDashboard() {
   const reload = () => viewDashboard();
   const now = state.year === new Date().getFullYear();
   const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), yearPicker(reload)), homeTabs(activityContext(), '/'), sides(body)));
+  const params = new URLSearchParams(location.search);
+  const period = PERIODS.some(([k]) => k === params.get('period')) ? params.get('period') : 'year';
+  const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : undefined);
+  const custom = { from: day(params.get('from')), to: day(params.get('to')) };
+  const picker = periodPicker(activityContext(), period, custom);
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, period === 'year' ? eyebrow : new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
+    picker, homeTabs(activityContext(), '/'), sides(body)));
+  if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
   let d;
   try { d = await api(`/api/dashboard?year=${state.year}&today=${localDate()}`); } catch (e) { return showError(body, e); }
 
@@ -1504,7 +1511,7 @@ function render() {
   if (state.route === '/challenges') return viewChallenges(activityContext());
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
-  if (state.route === '/month') return viewMonth(activityContext());
+  if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }
   if (state.route === '/history') return viewHistory(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/heatmap') return viewHeatmap(activityContext());

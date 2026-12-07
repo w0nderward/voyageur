@@ -169,6 +169,9 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const csv = await b.fetch('/api/export/activities.csv');
   assert.match(await csv.text(), /race day,pr/);
   assert.match(csv.headers.get('content-type'), /csv/);
+  const rg = await (await b.fetch('/api/range?from=2026-01-01&to=2026-12-03&today=2026-12-03')).json();
+  assert.ok(rg.hasData && rg.totals.sessions >= 3 && rg.buckets.length > 0);
+  assert.equal((await b.fetch('/api/range?from=2026-12-03&to=2026-01-01')).status, 400);
   const sh = await (await b.fetch('/api/sync-health?today=2026-12-03')).json();
   assert.ok(sh.metrics.find((m) => m.metric === 'steps').last);
   assert.ok((await b.fetch('/api/recap?today=2026-12-03')).ok && (await b.fetch('/api/predict')).ok && (await b.fetch('/api/trends')).ok);

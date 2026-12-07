@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.7] - 2026-12-07
+
+### Changed
+- The Month tab is gone. The Summary page has a time frame picker instead: this year, this week, last 7 days, this month, last month, last 30 or 90 days, last 12 months, all time, or your own dates. Every period shows totals against the stretch just before it, a sport dropdown (with kinds such as trail and treadmill), a chart by day, week or month, the weeks table, a sports breakdown and highlights. Old Month links open this month.
+
 ## [0.7.6] - 2026-12-07
 
 ### Added

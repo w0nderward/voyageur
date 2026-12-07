@@ -19,7 +19,7 @@ import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeart
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
-import { monthReview, validMonth } from './month.js';
+import { rangeReview, parseRange } from './range.js';
 import { metricHistory, HISTORY_METRICS } from './history.js';
 import { predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth } from './analysis.js';
 import { csvOf, gpxOf } from './exporting.js';
@@ -442,12 +442,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, sport, ...src.flatMap((x) => [x, x]), tag, tag, limit, offset) });
     }
 
-    if (p === '/api/month' && m === 'GET') {
+    if (p === '/api/range' && m === 'GET') {
       const s = requireSession(req);
       const today = localToday(url);
-      const ym = url.searchParams.get('ym') || today.slice(0, 7);
-      if (!validMonth(ym, today)) throw new HttpError(400, 'Choose a month up to this one');
-      return send(res, 200, monthReview(q.allActivities.all(s.userId), ym, today));
+      const all = q.allActivities.all(s.userId);
+      const first = all.reduce((x, a) => (!x || a.local_date < x ? a.local_date : x), null);
+      const r = parseRange(url.searchParams.get('from'), url.searchParams.get('to'), today, first);
+      if (r.error) throw new HttpError(400, r.error);
+      return send(res, 200, { ...rangeReview(all, r.from, r.to, today), trimmed: r.trimmed });
     }
 
     if (p === '/api/history' && m === 'GET') {
