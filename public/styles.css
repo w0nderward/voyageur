@@ -773,3 +773,9 @@ header.top { border-image: linear-gradient(90deg, var(--lake), var(--accent), va
 details.advanced > summary { cursor: pointer; }
 details.advanced[open] > summary { margin-bottom: .75rem; }
 details.advanced .card { border: 0; padding: 0; background: transparent; }
+
+.avatar { overflow: hidden; }
+.pic-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.profile-head .avatar { width: 72px; height: 72px; font-size: 1.6rem; }
+.picture-row { gap: .5rem; margin-top: .4rem; }
+.picture-row .btn { cursor: pointer; }

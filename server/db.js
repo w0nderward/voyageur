@@ -320,6 +320,14 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, external_id)
   );
   `,
+  // v: a profile picture, kept small, shown only to the person and their friends.
+  `
+  CREATE TABLE avatars (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    data BLOB NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export function openDb(dataDir) {

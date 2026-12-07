@@ -19,7 +19,7 @@ import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, maxHeart
 import { createSocial } from './social.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { createPlaces } from './places.js';
-import { createLog } from './log.js';
+import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
@@ -107,6 +107,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const q = {
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     saveSettings: db.prepare('UPDATE users SET settings = ? WHERE id = ?'),
+    getAvatar: db.prepare('SELECT data FROM avatars WHERE user_id = ?'),
+    setAvatar: db.prepare('INSERT INTO avatars (user_id, data, updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at'),
+    delAvatar: db.prepare('DELETE FROM avatars WHERE user_id = ?'),
     runsBefore: db.prepare(`SELECT a.id, local_date, start_utc, sport, duration_s, distance_m, edits, t.efforts, t.gps, t.track_m, a.sources, ${INDOOR_SQL} FROM activities a
       LEFT JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
@@ -276,7 +279,6 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (!Number.isInteger(y) || y < 1990 || y > 2100) throw new HttpError(400, 'Invalid year');
     return y;
   };
-  const isoToday = () => new Date().toISOString().slice(0, 10);
 
   const diary = createLog(db);
   const places = createPlaces({ db, ...weatherOptions });
@@ -308,7 +310,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/me' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, {
-        user: { name: s.name, email: s.email, isAdmin: s.isAdmin, mustChangePassword: s.mustChangePassword },
+        user: { id: s.userId, name: s.name, email: s.email, isAdmin: s.isAdmin, mustChangePassword: s.mustChangePassword },
         csrf: s.csrf,
         build,
         settings: {
@@ -401,7 +403,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const weekly = weekStreak(everything, weeklyGoal, today, timeOff);
       const ready = readiness(everything, history, today);
       const memories = onThisDay(everything, history, today);
-      return send(res, 200, { ...buildDashboard({ year, today: isoToday(), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
+      return send(res, 200, { ...buildDashboard({ year, today: localToday(url), activities, prevActivities, daily }), steps, sleep, weekly, goals: (s.settings.goals || []).map((g) => goalProgress(g, everything, today)), weight: weightTrend(history, s.settings.weightGoalKg, today), readiness: ready, onThisDay: memories, review: reviewWindow(year, today) });
     }
 
     if (p === '/api/wrapped' && m === 'GET') {
@@ -412,7 +414,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
       const earlierRuns = q.runsBefore.all(s.userId, `${year}-01-01`, RACE_MIN_M);
-      const w = buildWrapped({ year, today: isoToday(), activities, prevActivities, earlierRuns, daily });
+      const w = buildWrapped({ year, today: localToday(url), activities, prevActivities, earlierRuns, daily });
       if (s.settings.storyBody === false && w.body) w.body = {};
       if (w.races && s.settings.records?.length) w.races = withOwnRaces(w.races, matchRecords(s.settings.records, activities, diary.sessions(s.userId)), year);
       return send(res, 200, { name: s.settings.nickname || s.name, ...w });
@@ -429,7 +431,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/progress' && m === 'GET') {
       const s = requireSession(req);
-      const today = isoToday();
+      const today = localToday(url);
       const activities = q.allActivities.all(s.userId);
       const from = new Date(Date.now() - 100 * 86400_000).toISOString().slice(0, 10);
       const stamped = stampRaces(s.settings.races || [], today);
@@ -455,7 +457,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, goals = [] } = s.settings;
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, goals: goals.map((g) => goalProgress(g, activities, isoToday())) });
+      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
     }
     if (p === '/api/own-records' && m === 'GET') {
       const s = requireSession(req);
@@ -535,10 +537,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/races/plan' && m === 'POST') {
       const s = mutating(req);
       const b = await readJson(req, 65536);
-      const races = stampRaces(s.settings.races || [], isoToday()).races;
+      const races = stampRaces(s.settings.races || [], localToday(url)).races;
       const n = Number(b.n);
       if (!Number.isInteger(n) || !races[n]) throw new HttpError(404, 'Race not found');
-      const today = isoToday();
+      const today = localToday(url);
       const out = editPlan(races[n], b, { activities: q.allActivities.all(s.userId), today, units: s.settings.units });
       if (!b.preview) q.saveSettings.run(JSON.stringify({ ...s.settings, races: races.map((r, i) => (i === n ? out.race : r)) }), s.userId);
       return send(res, 200, { before: out.before, after: out.after, rebuilt: out.rebuilt, saved: !b.preview });
@@ -546,9 +548,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/races/calendar.ics' && m === 'GET') {
       const s = requireSession(req);
       const n = Number(url.searchParams.get('race'));
-      const race = stampRaces(s.settings.races || [], isoToday()).races[n];
+      const race = stampRaces(s.settings.races || [], localToday(url)).races[n];
       if (!race) throw new HttpError(404, 'Race not found');
-      const today = isoToday();
+      const today = localToday(url);
       const plan = trainingPlan(race, q.allActivities.all(s.userId), today, { units: s.settings.units });
       return send(res, 200, calendarFeed(planEvents(s.userId, race, plan, today), `${today.replaceAll('-', '')}T000000Z`), { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'attachment; filename="voyageur-training-plan.ics"' });
     }
@@ -589,6 +591,24 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const lift = p.match(/^\/api\/strength\/(\d{1,12})$/);
     if (lift && m === 'PUT') { const s = mutating(req); diary.editSession(s.userId, Number(lift[1]), await readJson(req, 32 * 1024)); return send(res, 200, { ok: true }); }
     if (lift && m === 'DELETE') { diary.removeSession(mutating(req).userId, Number(lift[1])); return send(res, 200, { ok: true }); }
+    // A profile picture: your own and your friends' only.
+    if (p === '/api/avatar' && m === 'PUT') {
+      const s = mutating(req);
+      const b = await readJson(req, 300_000);
+      const data = stripJpeg(Buffer.from(String(b.jpeg || ''), 'base64'));
+      if (data.length > 150_000) throw new HttpError(400, 'That picture is too large');
+      q.setAvatar.run(s.userId, data, Math.floor(Date.now() / 1000));
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/avatar' && m === 'DELETE') { q.delAvatar.run(mutating(req).userId); return send(res, 200, { ok: true }); }
+    const avatar = p.match(/^\/api\/avatar\/(\d{1,12})$/);
+    if (avatar && m === 'GET') {
+      const s = requireSession(req);
+      const id = Number(avatar[1]);
+      const row = id === s.userId || friends.areFriends(s.userId, id) ? q.getAvatar.get(id) : null;
+      if (!row) return send(res, 204, '');
+      return send(res, 200, Buffer.from(row.data), { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=300' });
+    }
     const upload = p.match(/^\/api\/activities\/(\d{1,12})\/photos$/);
     if (upload && m === 'POST') { const s = mutating(req); const b = await readJson(req, 1_300_000); return send(res, 201, { token: diary.addPhoto(s.userId, Number(upload[1]), b.jpeg) }); }
     const photo = p.match(/^\/api\/photos\/([0-9a-f-]{36})$/);
@@ -785,7 +805,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       const u = q.userRow.get(s.userId);
       return send(res, 200, {
-        user: { name: u.name, email: u.email, createdAt: u.created_at, lastLoginAt: u.last_login_at, isAdmin: s.isAdmin, adminVia: s.adminVia },
+        user: { id: s.userId, name: u.name, email: u.email, createdAt: u.created_at, lastLoginAt: u.last_login_at, isAdmin: s.isAdmin, adminVia: s.adminVia },
         identityProvider: cfg.oidc.enabled ? new URL(cfg.oidc.issuer).origin : null,
         signIn: {
           localLogin: cfg.localLogin,
