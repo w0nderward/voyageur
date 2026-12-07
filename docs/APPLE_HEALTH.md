@@ -42,7 +42,10 @@ How duplicates are avoided:
 1. In Voyageur: **Sync → Automatic Apple Health sync → Create token**. Copy the token.
 2. In the Shortcuts app create a new shortcut:
    1. **Find Health Samples** where *Type* is *Steps*, *Start Date* is *in the last 3 days*,
-      *Group by* *Day*. (Shortcuts sums each day.)
+      *Group by* *Day*. Add a filter *Source* is *your Apple Watch* (or your iPhone), not both:
+      the iPhone and the Watch each record the same steps, and adding both doubles the day.
+      After the first run, compare one day with the number in the Health app. If Voyageur shows
+      about double, the Source filter is missing. A day sent again is overwritten, so it fixes itself.
    2. **Repeat with Each** item:
       - **Format Date**: *Start Date* of Repeat Item, Date Format *Custom*, `yyyy-MM-dd`.
       - **Dictionary** with `type` = `steps`, `date` = *Formatted Date*,
@@ -72,3 +75,6 @@ Metric types: `steps`, `resting_hr`, `hrv` (SDNN, ms), `sleep_s` / `sleep_minute
 as written is used. A day sent twice is overwritten, not added.
 
 Tokens can only write Apple Health data for your own account. Revoke them on the Sync page.
+
+GPS routes are not sent by a Shortcut. They come only from the export file import (Sync → Apple Health),
+which reads them on your phone and uploads thinned-out points for workouts it already knows.

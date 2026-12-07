@@ -813,3 +813,10 @@ dialog.modal::backdrop { transition: opacity 200ms ease; }
 .settings .profile-head { align-items: flex-start; }
 @media (max-width: 560px) { .settings .icon-picks { gap: .5rem; } .settings .icon-pick img { width: 52px; height: 52px; border-radius: 12px; } }
 main.page nav.subtabs[aria-label="Profile sections"] { margin-inline: auto; } 
+
+.shoe + .shoe { border-top: 1px solid var(--line); padding-top: .75rem; }
+.shoe { display: grid; gap: .35rem; }
+.shoe.retired { opacity: .65; }
+.shoe-bar.warn .bar-fill { background: #d9892f; }
+.shoe-bar.err .bar-fill { background: #d65a4a; }
+input.search { flex: 1 1 11rem; min-width: 0; }

@@ -144,6 +144,18 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const items = (await (await b.fetch('/api/activities?year=2026')).json()).items;
   assert.equal(items.length, 3, 'run (merged), ride, yoga');
   const run = items.find((a) => a.sport === 'run');
+  // A route uploaded for the Apple workout attaches to the merged run; an unknown workout is not attached.
+  const track = { points: [[0, 44.5, -93.2, 0, 250, 120], [60, 44.501, -93.2, 150, 251, 130], [120, 44.502, -93.2, 300, 252, 135]] };
+  const routed = await (await b.fetch('/api/apple/route', { method: 'POST', json: { workout: { type: 'HKWorkoutActivityTypeRunning', start: '2026-12-01 17:00:00 -0600', end: '2026-12-01 17:30:00 -0600', distance_m: 4989, source_name: 'Connect' }, track } })).json();
+  assert.equal(routed.attached, true);
+  const nowhere = await (await b.fetch('/api/apple/route', { method: 'POST', json: { workout: { type: 'HKWorkoutActivityTypeRunning', start: '2026-12-09 17:00:00 -0600', end: '2026-12-09 17:30:00 -0600' }, track } })).json();
+  assert.equal(nowhere.attached, false);
+  const found = (await (await b.fetch('/api/search?q=run')).json()).items;
+  assert.ok(found.some((a) => a.id === run.id), 'search finds the run by sport');
+  const gear = await (await b.fetch('/api/shoes', { method: 'PUT', json: { shoes: [{ name: 'Test pair', sport: 'run', from: '2026-11-01', limit_m: 800000 }] } })).json();
+  assert.equal(gear.shoes[0].used_m, run.distance_m, 'the run goes to the pair');
+  assert.equal((await b.fetch('/api/shoes', { method: 'PUT', json: { shoes: [{ name: '', sport: 'run', from: '2026-11-01' }] } })).status, 400);
+  assert.equal((await (await b.fetch('/api/shoes')).json()).shoes.length, 1);
   assert.equal(run.sources, 'garmin,apple');
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 

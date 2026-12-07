@@ -5,6 +5,18 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-07
+
+### Added
+- Search on Activities: find workouts by title, sport, month or date.
+- Shoes and gear on Profile → Goals: mileage per pair, a bar towards the replace-after limit, retire and remove.
+- Race-day pacing on the Plan: an even pace and an easy-start version, with split times, from your goal or your predicted time.
+- The plan warns on a hard day (tempo, intervals, long run) when today's readiness is low.
+
+### Changed
+- Apple Health Shortcut recipe: choose one device as the step source, so steps are not counted twice, and a note that routes come only from the export import.
+- Tests now cover uploading a route for an imported Apple workout.
+
 ## [0.4.12] - 2026-12-07
 
 ### Changed
