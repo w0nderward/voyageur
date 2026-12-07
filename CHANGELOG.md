@@ -5,10 +5,13 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+### Added
+- **Every time chart can show a shorter date range.** Line charts (weight, blood pressure, labs, pace, baselines, history and the new body age chart) and the weekly bar charts (sessions per week, weekly training time, recovery) have 1M, 3M, 6M, 1Y and All chips. A chip appears only when it would cut something, your last choice is remembered for the next chart, and a range with fewer than two points is greyed out. Charts that are not over time (day of week, by month, the plan) are unchanged.
+
 ## [0.8.11] - 2026-12-07
 
 ### Added
-- **Tap the Body age tile to see how it is worked out.** A popup lists each reading (resting heart rate, VO2 max, sleep, activity, steps and weight), how many years each adds or takes off, a goal and a tip for each, the best body age you can reach with the readings counted today, and which readings are not counted yet and what they need.
+- **Tap the Body age tile to see how it is worked out.** A popup lists each reading (resting heart rate, VO2 max, sleep, activity, steps and weight), how many years each adds or takes off, a goal and a tip for each, the best body age you can reach with the readings counted today, and which readings are not counted yet and what they need. It also draws body age at the end of each week for the last year, so you can see the trend.
 
 ## [0.8.10] - 2026-12-07
 

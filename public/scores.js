@@ -1,4 +1,5 @@
 // The score rings at the top of the Overview: recovery, strain and sleep, then energy, stress and body age.
+import { skeleton } from './skeleton.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -57,7 +58,7 @@ export function scoresCard(c, sc) {
     bt.setAttribute('role', 'button');
     bt.setAttribute('tabindex', '0');
     bt.setAttribute('aria-label', 'Body age: how it is worked out and how to improve it');
-    const open = () => bodyAgeDialog(h, sc.bioAge);
+    const open = () => bodyAgeDialog(c, sc.bioAge);
     bt.addEventListener('click', open);
     bt.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
     tiles.push(bt);
@@ -84,7 +85,9 @@ const AGE_FACTORS = {
   bmi: { label: 'Weight (BMI)', show: (v) => `BMI ${Math.round(v * 10) / 10}`, goal: () => 'BMI 18.5 to 25', tip: 'A blunt measure, since muscle weighs more than fat, so it pulls only a little.', need: 'Needs your height (Profile) and a weight reading in the last 90 days.' },
 };
 
-function bodyAgeDialog(h, b) {
+function bodyAgeDialog(c, b) {
+  const { h } = c;
+  const trend = h('div', { class: 'stack' }, skeleton(h, 'lines'));
   const yrs = (y) => (y === 0 ? 'no change' : `${Math.abs(y)} yr ${y < 0 ? 'younger' : 'older'}`);
   const rows = b.parts.map((p) => {
     const f = AGE_FACTORS[p.key];
@@ -106,8 +109,15 @@ function bodyAgeDialog(h, b) {
         h('div', { class: 'tiny muted' }, 'Best you can reach with what is counted today'),
         h('div', { class: 'score-value' }, `${b.best}`),
         h('div', { class: 'tiny muted' }, b.best >= b.bioAge ? 'You are already at the best level.' : `${Math.round((b.bioAge - b.best) * 10) / 10} yr below where you are now, if every reading above reached its goal.`)),
+      h('div', { class: 'stack' }, h('div', { class: 'small muted' }, 'Body age over the last year (end of each week)'), trend),
       missing.length ? h('div', {}, h('div', { class: 'small muted' }, 'Not counted yet'), h('ul', { class: 'small' }, missing.map((k) => h('li', {}, `${AGE_FACTORS[k].label}: ${AGE_FACTORS[k].need}`)))) : null,
       h('p', { class: 'tiny muted' }, 'A rough guide from rules of thumb, not a medical measure.')));
   document.body.append(popup);
   popup.showModal();
+  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  c.api(`/api/body-age/history?today=${today}`).then(({ points }) => {
+    c.fill(trend, points.length > 1
+      ? c.lineChart(points.map((x) => [x.date, x.bioAge]), { height: 120, y: 'Body age (years)', x: 'Week ending', fmt: (v) => v.toFixed(1) })
+      : h('p', { class: 'muted small' }, 'Not enough history yet. The chart fills in as readings build up.'));
+  }).catch(() => c.fill(trend, h('p', { class: 'muted small' }, 'Could not load the history.')));
 }

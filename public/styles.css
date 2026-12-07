@@ -961,3 +961,7 @@ dialog.modal.wide { width: min(640px, calc(100% - 1.5rem)); }
 .card.inset { background: var(--surface-2); border: 0; padding: .8rem 1rem; display: flex; flex-direction: column; gap: .25rem; }
 .modal .table-wrap { overflow-x: auto; }
 .nowrap { white-space: nowrap; }
+
+/* Date range chips above a chart. */
+.range-chips { display: flex; gap: .35rem; flex-wrap: wrap; margin-bottom: .35rem; }
+.range-chips button.chip:disabled { opacity: .4; }

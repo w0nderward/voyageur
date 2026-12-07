@@ -277,6 +277,9 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const me3 = (await (await b.fetch('/api/me')).json()).settings;
   assert.equal(me3.sex, 'female');
   assert.equal(me3.heightCm, 170.2);
+  const baHist = await (await b.fetch('/api/body-age/history')).json();
+  assert.ok(Array.isArray(baHist.points));
+  for (const pt of baHist.points) assert.ok(pt.bioAge > 0 && /^\d{4}-\d{2}-\d{2}$/.test(pt.date));
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { sex: null, heightCm: null } })).status, 200);
   assert.equal((await (await b.fetch('/api/me')).json()).settings.sex, null);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { cycleTracking: 'yes' } })).status, 400);

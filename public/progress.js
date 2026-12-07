@@ -206,12 +206,12 @@ export async function viewProgress(c) {
     h('div', { class: 'card stack' }, h('h2', {}, 'Training load', h('span', { class: `badge ${cls}` }, title)),
       h('p', {}, `${(l.recent_s / 3600).toFixed(1)} h in the last 7 days. Your recent average is ${(l.usual_s / 3600).toFixed(1)} h a week.`),
       h('p', { class: 'muted small' }, line),
-      c.barChart(l.weeks.map((w) => w.duration_s / 3600), { labels: l.weeks.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 110, highlightLast: true, y: 'Training time (hours)', x: 'Week starting' }),
+      c.barChart(l.weeks.map((w) => w.duration_s / 3600), { dates: l.weeks.map((w) => w.start), labels: l.weeks.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 110, highlightLast: true, y: 'Training time (hours)', x: 'Week starting' }),
       h('p', { class: 'muted small' }, 'Hours per week. A simple guide based on time only, not medical advice.')),
     h('div', { class: 'card stack' }, h('h2', {}, 'Recovery trends'),
       rows.length ? [h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'Latest week'), h('th', { class: 'r' }, '12-week average'))), h('tbody', {}, rows)),
         ...[['sleep_s', 'Sleep (hours)', 3600], ['resting_hr', 'Resting heart rate (bpm)', 1], ['hrv', 'HRV (ms)', 1]].filter(([k]) => d.recovery.filter((w) => w[k] != null).length > 1)
-          .map(([k, label, scale]) => h('div', {}, c.barChart(d.recovery.map((w) => (w[k] || 0) / scale), { labels: d.recovery.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 90, highlightLast: true, y: label, x: 'Week starting' })))]
+          .map(([k, label, scale]) => h('div', {}, c.barChart(d.recovery.map((w) => (w[k] || 0) / scale), { dates: d.recovery.map((w) => w.start), labels: d.recovery.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 90, highlightLast: true, y: label, x: 'Week starting' })))]
         : h('p', { class: 'muted' }, 'Sync sleep, resting heart rate or HRV to compare them with your training.'),
       h('p', { class: 'muted small' }, 'Only you can see these.')));
 }
