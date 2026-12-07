@@ -271,6 +271,14 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(me2.birthday, '1990-06-15');
   assert.equal(me2.birthYear, 1990);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { birthYear: 1990 } })).status, 200);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { sex: 'other' } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { heightCm: 20 } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { sex: 'female', heightCm: 170.2 } })).status, 200);
+  const me3 = (await (await b.fetch('/api/me')).json()).settings;
+  assert.equal(me3.sex, 'female');
+  assert.equal(me3.heightCm, 170.2);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { sex: null, heightCm: null } })).status, 200);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.sex, null);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { cycleTracking: 'yes' } })).status, 400);
   assert.equal((await (await b.fetch('/api/me')).json()).settings.birthYear, 1990);
   assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 } }, csrf: false })).status, 403);

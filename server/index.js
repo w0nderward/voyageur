@@ -389,6 +389,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           notify: notifyOf(s.settings),
           birthYear: Number.isInteger(s.settings.birthYear) ? s.settings.birthYear : null,
           birthday: /^\d{4}-\d{2}-\d{2}$/.test(s.settings.birthday || '') ? s.settings.birthday : null,
+          sex: ['male', 'female'].includes(s.settings.sex) ? s.settings.sex : null,
+          heightCm: Number.isFinite(s.settings.heightCm) ? s.settings.heightCm : null,
           cycleTracking: s.settings.cycleTracking === true,
           homeWeather: s.settings.homeWeather === true,
         },
@@ -417,6 +419,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.birthYear !== null && !(Number.isInteger(b.birthYear) && b.birthYear >= 1900 && b.birthYear <= new Date().getUTCFullYear() - 13)) throw new HttpError(400, 'Birth year must be a year between 1900 and 13 years ago');
         delete next.birthday;
         if (b.birthYear === null) delete next.birthYear; else next.birthYear = b.birthYear;
+      }
+      if (b.sex !== undefined) {
+        if (b.sex !== null && !['male', 'female'].includes(b.sex)) throw new HttpError(400, 'sex must be male, female or empty');
+        if (b.sex === null) delete next.sex; else next.sex = b.sex;
+      }
+      if (b.heightCm !== undefined) {
+        if (b.heightCm !== null && !(typeof b.heightCm === 'number' && b.heightCm >= 100 && b.heightCm <= 250)) throw new HttpError(400, 'Height must be between 100 and 250 cm');
+        if (b.heightCm === null) delete next.heightCm; else next.heightCm = Math.round(b.heightCm * 10) / 10;
       }
       if (b.homeWeather !== undefined) {
         if (typeof b.homeWeather !== 'boolean') throw new HttpError(400, 'homeWeather must be true or false');

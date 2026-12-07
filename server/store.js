@@ -22,7 +22,6 @@ export const METRICS = {
   weight_kg: { min: 20, max: 400 },
   vo2max: { min: 10, max: 100 },
   stress: { min: 0, max: 100 },
-  fitness_age: { min: 10, max: 100 }, // Garmin's own fitness age, shown beside the body age
 };
 const FIELDS = ['name', 'duration_s', 'distance_m', 'elevation_m', 'avg_hr', 'kcal'];
 const MATCH_WINDOW = 120; // seconds between start times that always counts as the same session

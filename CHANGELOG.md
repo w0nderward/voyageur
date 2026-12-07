@@ -5,6 +5,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.10] - 2026-12-07
+
+### Added
+- **Sex and height for body age (both optional, in Profile).** With your sex saved, resting heart rate and VO2 max are judged against norms for women or men. With your height saved, your latest weight adds a small BMI factor. Leave them empty and the body age works as before.
+
+### Removed
+- **The Garmin fitness age lookup.** Garmin's Personal API does not offer it, so the "Garmin says N" note on the Body age tile could never appear. Syncs no longer ask for it.
+
 ## [0.8.9] - 2026-12-07
 
 ### Changed
