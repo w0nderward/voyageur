@@ -8,7 +8,9 @@ const dayOf = (date) => (new Date(`${date}T12:00:00`).getDay() + 6) % 7; // Mond
 const nextMonday = () => { const t = todayIso(); return addDays(t, 7 - dayOf(t)); };
 const RACE = [['5K', 5000], ['10K', 10000], ['Half marathon', 21097.5], ['Marathon', 42195]];
 const PHASE = { build: 'Build', easier: 'Easier week', taper: 'Taper', race: 'Race week', earlier: 'Earlier' };
-const LEVEL = { beginner: 'Beginner', intermediate: 'Intermediate', advanced: 'Advanced' };
+const LEVEL = { novice1: 'Novice 1', novice2: 'Novice 2', intermediate1: 'Intermediate 1', intermediate2: 'Intermediate 2', advanced1: 'Advanced 1', advanced2: 'Advanced 2' };
+const LEVEL_HELP = { novice1: 'first race, gentle build', novice2: 'raced before, a bit more', intermediate1: 'endurance based', intermediate2: 'a little more mileage', advanced1: 'one day of speedwork', advanced2: 'two days of speedwork' };
+const LEGACY = { beginner: 'novice1', intermediate: 'intermediate1', advanced: 'advanced1' };
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const LONG_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const SESSION = { rest: '😴', easy: '🏃', long: '🛣️', tempo: '⏱️', intervals: '⚡', race: '🏁' };
@@ -204,7 +206,7 @@ export async function viewPlan(c) {
     const maxStart = addDays(race.date, -7);
     let touched = false;
     const start = h('input', { type: 'date', min: earliest, max: maxStart, value: monday <= maxStart ? monday : earliest, onchange: () => { touched = true; } });
-    const level = h('select', { 'aria-label': 'Level' }, [['auto', 'Automatic'], ...Object.entries(LEVEL)].map(([v, l]) => h('option', { value: v, selected: v === (race.level || 'auto') }, l)));
+    const level = h('select', { 'aria-label': 'Level' }, [['auto', 'Automatic'], ...Object.entries(LEVEL).map(([v, l]) => [v, `${l} (${LEVEL_HELP[v]})`])].map(([v, l]) => h('option', { value: v, selected: v === (LEGACY[race.level] || race.level || 'auto') }, l)));
     const longSel = h('select', { 'aria-label': 'Long run day', onchange: () => { longDay = Number(longSel.value); } });
     const chips = h('div', { class: 'row wrap', role: 'group', 'aria-label': 'Days to run' });
     const result = h('div', { class: 'stack' });
@@ -229,10 +231,10 @@ export async function viewPlan(c) {
     const save = () => {
       if (!check()) return;
       const now = choices();
-      const same = !touched && now.level === (race.level || 'auto') && now.long_day === plan.long_day && now.run_days.join() === plan.run_days.join();
+      const same = !touched && now.level === (LEGACY[race.level] || race.level || 'auto') && now.long_day === plan.long_day && now.run_days.join() === plan.run_days.join();
       if (same) return c.fill(result, h('p', { class: 'small' }, 'Nothing to save. Your moves and changes to single workouts are saved as you make them.'));
       const changed = Object.keys(race.moves || {}).length || (race.skips || []).length || Object.keys(race.edits || {}).length;
-      if (changed && !confirm('Saving rebuilds the plan from the start date. Your moves, skips and changed distances from then on are cleared. Past weeks stay. Continue?')) return;
+      if (!confirm(changed ? 'Saving rebuilds the plan from the start date. Your moves, skips and changed distances from then on are cleared. Past weeks stay. Rebuild it?' : 'Saving rebuilds the saved plan from the start date. Past weeks stay. Rebuild it?')) return;
       send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set: now, rebuild: 'future' });
     };
     const summary = (s) => `${s.weeks} weeks · ${s.runs_per_week} runs a week · busiest week ${c.fmtDist(s.peak_week_m, 0)} · longest run ${c.fmtDist(s.peak_long_m, 0)} · starts ${c.fmtDate(s.start)}`;
@@ -243,7 +245,7 @@ export async function viewPlan(c) {
       const apply = (mode) => send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set: choices(), rebuild: mode });
       c.fill(result, h('div', { class: 'preview stack' }, h('strong', {}, 'Before'), h('div', { class: 'small' }, summary(r.before)), h('strong', {}, 'After'), h('div', { class: 'small' }, summary(r.after)),
         h('p', { class: 'small muted' }, 'Weeks and workouts before the start date stay as they are, with your results. Moves, skips and changed distances from the start date on are cleared.'),
-        h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'primary', onclick: () => apply('future') }, 'Rebuild the plan'),
+        h('div', { class: 'row wrap' }, h('button', { type: 'button', class: 'primary', onclick: () => { if (confirm('Rebuild the saved plan from the start date? Your moves, skips and changed distances from then on are cleared. Past weeks stay.')) apply('future'); } }, 'Rebuild the plan'),
           h('button', { type: 'button', onclick: () => { if (confirm('Start over from the start date? Everything planned before it is removed too.')) apply('all'); } }, 'Start over from the start date'),
           h('button', { type: 'button', class: 'quiet', onclick: () => result.replaceChildren() }, 'Cancel'))));
     };

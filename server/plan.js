@@ -10,11 +10,19 @@ const SHAPES = [
   { upTo: 30000, base: 25, peak: 48, long: 19, step: 1.5, taper: [0.65] },
   { upTo: Infinity, base: 32, peak: 65, long: 32, step: 2.5, taper: [0.75, 0.55] },
 ];
+// Levels follow Hal Higdon's names. Novice 1 is for a first race, Novice 2 for someone who has raced before,
+// Intermediate 1 builds endurance and Intermediate 2 adds a little mileage, Advanced 1 adds one day of speedwork
+// and Advanced 2 two. These are our own schedules at those levels, not Hal Higdon's published plans.
 export const LEVELS = {
-  beginner: { volume: 0.75, long: 0.9, grow: 1.06, step: 0.8, days: 3, quality: 0 },
-  intermediate: { volume: 1, long: 1, grow: 1.08, step: 1, days: 4, quality: 1 },
-  advanced: { volume: 1.2, long: 1, grow: 1.1, step: 1.1, days: 5, quality: 2 },
+  novice1: { volume: 0.75, long: 0.9, grow: 1.06, step: 0.8, days: 3, quality: 0 },
+  novice2: { volume: 0.88, long: 0.95, grow: 1.07, step: 0.9, days: 4, quality: 0 },
+  intermediate1: { volume: 1, long: 1, grow: 1.08, step: 1, days: 4, quality: 1 },
+  intermediate2: { volume: 1.1, long: 1, grow: 1.09, step: 1.05, days: 5, quality: 1 },
+  advanced1: { volume: 1.2, long: 1, grow: 1.1, step: 1.1, days: 5, quality: 1 },
+  advanced2: { volume: 1.3, long: 1, grow: 1.1, step: 1.15, days: 6, quality: 2 },
 };
+// Plans saved before these names existed.
+export const LEGACY_LEVELS = { beginner: 'novice1', intermediate: 'intermediate1', advanced: 'advanced1' };
 // Training days counted back from the long run day, used when no weekdays were chosen.
 const PATTERNS = { 3: [-5, -3, 0], 4: [-5, -3, -1, 0], 5: [-5, -4, -3, -1, 0], 6: [-6, -5, -4, -3, -1, 0] };
 const MILE = 1609.344;
@@ -39,7 +47,7 @@ export function assess(race, activities, today) {
   const shape = SHAPES.find((s) => race.distance_m <= s.upTo);
   const ratio = weekly_km / shape.base;
   const perWeek = recent.length / 4;
-  const suggested = ratio >= 1.2 && perWeek >= 4 ? 'advanced' : ratio < 0.6 || perWeek < 2 ? 'beginner' : 'intermediate';
+  const suggested = ratio >= 1.5 && perWeek >= 5 ? 'advanced2' : ratio >= 1.2 && perWeek >= 4 ? 'advanced1' : ratio < 0.45 || perWeek < 2 ? 'novice1' : ratio < 0.6 ? 'novice2' : ratio >= 1 && perWeek >= 4 ? 'intermediate2' : 'intermediate1';
   let goal = null;
   if (race.goal_s && from) goal = race.goal_s >= from.predicted_s ? 'within reach' : (from.predicted_s - race.goal_s) / from.predicted_s <= 0.05 ? 'a stretch' : 'very ambitious';
   return { weekly_km, runs_per_week: perWeek, longest_km, based_on: from, older: !!from && !lately.length, suggested, goal };
@@ -66,7 +74,7 @@ function wording(units) {
 
 function describe(day, p, level, w, raceName) {
   const easy = p ? `at ${w.range(p.easy)}` : 'at a pace you could chat at';
-  const walk = level === 'beginner' ? ' Walk breaks are fine.' : '';
+  const walk = level === 'novice1' ? ' Walk breaks are fine.' : '';
   const part = (m) => w.dist(Math.max(1000, Math.round(m / 500) * 500));
   switch (day.type) {
     case 'rest': return ['Rest', 'Rest, or gentle cross-training.', []];
@@ -200,8 +208,9 @@ export function trainingPlan(race, activities, today, { units = 'mi' } = {}) {
   // Everything is worked out as of the day the plan was built, so it does not drift as new runs arrive.
   const known = activities.filter((a) => a.local_date <= saved.built);
   const found = assess(race, known, saved.built);
-  const auto = !LEVELS[race.level];
-  const level = auto ? found.suggested : race.level;
+  const chosen = LEGACY_LEVELS[race.level] ?? race.level;
+  const auto = !LEVELS[chosen];
+  const level = auto ? found.suggested : chosen;
   const set = LEVELS[level];
   const longDay = Number.isInteger(race.long_day) ? race.long_day : 6;
   const slots = runSlots(race, set, longDay);

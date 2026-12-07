@@ -9,6 +9,19 @@ import { isNewer } from '../server/updates.js';
 let n = 0;
 const act = (date, over = {}) => ({ id: ++n, local_date: date, start_utc: Date.parse(`${date}T12:00:00Z`) / 1000, sport: 'run', name: 'R', duration_s: 3600, distance_m: 10000, elevation_m: 100, gps: 1, ...over });
 
+test('goals say what is still needed', () => {
+  const runs = ['2026-01-05', '2026-01-06', '2026-01-07'].map((d) => act(d, { distance_m: 8000 }));
+  const g = goalProgress({ metric: 'distance', period: 'week', sport: 'run', target: 40000 }, runs, '2026-01-08'); // Thursday
+  assert.equal(Math.round(g.need.remaining), 16000);
+  assert.equal(g.need.days, 4); // Thursday to Sunday
+  assert.equal(Math.round(g.need.perDay), 4000);
+  assert.equal(g.need.perWeek, null);
+  assert.equal(g.need.sessions, 2); // two usual 8 km runs
+  assert.equal(goalProgress({ metric: 'distance', period: 'week', sport: 'run', target: 20000 }, runs, '2026-01-08').need, null);
+  const year = goalProgress({ metric: 'distance', period: 'year', sport: '', target: 2_000_000 }, runs, '2026-01-08');
+  assert.ok(year.need.perWeek > 38000 && year.need.perWeek < 39000);
+});
+
 test('goals know whether you are on pace', () => {
   const goal = { metric: 'distance', period: 'year', sport: 'run', target: 365000 };
   const done = [act('2026-01-02', { distance_m: 20000 }), act('2025-12-31'), act('2026-01-03', { sport: 'ride' })];

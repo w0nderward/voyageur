@@ -1,6 +1,6 @@
 // Goals, race plans, training load, recovery trends, all-time records and achievements.
 // Everything is worked out from the canonical activities when asked; only goals and races are stored.
-import { LEVELS } from './plan.js';
+import { LEVELS, LEGACY_LEVELS } from './plan.js';
 import { HttpError } from './security.js';
 import { SPORTS } from './sports.js';
 import { raceMilestones, RACE_DISTANCES, countsForRecords } from './wrapped.js';
@@ -48,7 +48,7 @@ export function parseRaces(list) {
     if (!validDate(String(r.date))) bad('Enter the race date');
     if (!inRange(r.distance_m, 100, 1_000_000)) bad('Enter the race distance');
     if (r.goal_s != null && !inRange(r.goal_s, 60, 7 * 86400)) bad('Goal time is out of range');
-    const level = r.level ?? 'auto';
+    const level = LEGACY_LEVELS[r.level] ?? r.level ?? 'auto';
     if (level !== 'auto' && !LEVELS[level]) bad('Choose a plan level');
     if (r.days != null && !(Number.isInteger(r.days) && r.days >= 3 && r.days <= 6)) bad('Training days are 3 to 6 a week');
     if (r.long_day != null && !(Number.isInteger(r.long_day) && r.long_day >= 0 && r.long_day <= 6)) bad('Choose a day for the long run');
@@ -102,10 +102,28 @@ function periodBounds(period, today) {
 export function goalProgress(goal, activities, today) {
   const [from, to] = periodBounds(goal.period, today);
   const [a, b] = [iso(from), iso(to)];
-  const done = sum(activities.filter((x) => x.local_date >= a && x.local_date <= b && (!goal.sport || x.sport === goal.sport)), GOAL_METRICS[goal.metric]);
+  const mine = activities.filter((x) => !goal.sport || x.sport === goal.sport);
+  const done = sum(mine.filter((x) => x.local_date >= a && x.local_date <= b), GOAL_METRICS[goal.metric]);
   const elapsed = (dayNum(today) - from + 1) / (to - from + 1);
   const expected = goal.target * elapsed;
-  return { ...goal, done, expected, daysLeft: to - dayNum(today), state: done >= goal.target ? 'done' : done >= expected ? 'ahead' : 'behind' };
+  return { ...goal, done, expected, daysLeft: to - dayNum(today), state: done >= goal.target ? 'done' : done >= expected ? 'ahead' : 'behind', need: goalNeed(goal, mine, done, to - dayNum(today), today) };
+}
+
+// What it takes to still reach a goal: what is left, a daily and weekly share, and about how many usual sessions that is.
+function goalNeed(goal, mine, done, daysLeft, today) {
+  const remaining = Math.max(0, goal.target - done);
+  if (!remaining) return null;
+  const days = daysLeft + 1; // today still counts
+  const t = dayNum(today);
+  const recent = mine.filter((x) => { const n = dayNum(x.local_date); return n > t - 57 && n <= t && GOAL_METRICS[goal.metric](x) > 0; });
+  const avg = goal.metric === 'sessions' || !recent.length ? null : sum(recent, GOAL_METRICS[goal.metric]) / recent.length;
+  return {
+    remaining, days,
+    perDay: remaining / days,
+    perWeek: days > 7 ? remaining / (days / 7) : null,
+    avgSession: avg,
+    sessions: avg ? Math.ceil(remaining / avg) : null,
+  };
 }
 
 function weekly(activities, today, count) {

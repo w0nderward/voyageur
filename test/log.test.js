@@ -45,11 +45,11 @@ test('plans follow the level, give every day of the week and export to a calenda
   const runs = Array.from({ length: 12 }, (_, i) => ({ sport: 'run', local_date: iso(dayNum(today) - 1 - i * 2), distance_m: 7000, duration_s: 2310, indoor: 0 }));
   const race = { name: 'City 10K', date: '2026-05-03', distance_m: 10000, goal_s: 3300 };
   const auto = trainingPlan(race, runs, today);
-  assert.deepEqual([auto.auto, auto.level, auto.assessment.goal], [true, 'intermediate', 'a stretch']);
-  assert.equal(trainingPlan(race, [], today).level, 'beginner');
+  assert.deepEqual([auto.auto, auto.level, auto.assessment.goal], [true, 'intermediate1', 'a stretch']);
+  assert.equal(trainingPlan(race, [], today).level, 'novice1');
   const count = (p) => p.weeks[1].days.filter((d) => d.type !== 'rest').length;
-  const easy = trainingPlan({ ...race, level: 'beginner' }, runs, today);
-  const hard = trainingPlan({ ...race, level: 'advanced', days: 6, long_day: 5 }, runs, today);
+  const easy = trainingPlan({ ...race, level: 'novice1' }, runs, today);
+  const hard = trainingPlan({ ...race, level: 'advanced2', days: 6, long_day: 5 }, runs, today);
   assert.deepEqual([count(easy), count(auto), count(hard)], [3, 4, 6]);
   assert.ok(!easy.weeks.flatMap((w) => w.days).some((d) => d.type === 'tempo' || d.type === 'intervals'));
   assert.equal(hard.weeks[1].days[5].type, 'long');
