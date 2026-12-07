@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.7.5] - 2026-12-07
+
+### Added
+- The year overview and the Month page have an activity type dropdown above the totals. Pick "All activities" or one type (running, cycling, walking and so on) to see its sessions, distance, time and climbing. Only types that add to your distance are listed.
+
 ## [0.7.4] - 2026-12-07
 
 ### Added

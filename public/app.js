@@ -15,7 +15,7 @@ import { onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
-import { todaySection, totalsPanel, section } from './home.js';
+import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 
 applyIcon();
@@ -407,19 +407,30 @@ async function viewDashboard() {
   const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
   const records = Object.entries(recLabel).filter(([k]) => d.records[k]);
 
+  // The totals are for every activity at first. The dropdown narrows them to one activity type.
+  const totalsBox = h('div');
+  const filter = sportFilter(c, d.bySport, SPORT_LABEL, () => paintTotals());
+  const totalsMount = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, totalsBox);
+  const paintTotals = () => {
+    const one = filter.key();
+    const x = one ? d.bySport[one] : t;
+    const cmp = !one; // last year's totals are for all activities only
+    totalsBox.replaceChildren(totalsPanel(c, `${isCurrentYear ? d.year : `All of ${d.year}`}${one ? ` · ${filter.label()}` : ''}`, [
+      ['Sessions', x.sessions.toLocaleString(), cmp ? vsLast(t.sessions, ytd.sessions, (n) => n) : null],
+      ['Distance', fmtDist(x.distance_m, 0), cmp ? vsLast(t.distance_m, ytd.distance_m, (n) => fmtDist(n, 0)) : null],
+      ['Time', fmtHours(x.duration_s), cmp ? vsLast(t.duration_s, ytd.duration_s, fmtHours) : null],
+      ['Climbing', fmtElev(x.elevation_m)],
+      ...(one ? [] : [['Active days', t.active_days.toLocaleString()], ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`]]),
+    ], !one && t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null));
+  };
+  paintTotals();
+
   fill(body,
     d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
       h('span', { style: 'font-size:2rem' }, '🎬'),
       h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
       h('span', { class: 'play' }, 'Play ▶')) : null,
-    totalsPanel(c, isCurrentYear ? d.year : `All of ${d.year}`, [
-      ['Sessions', t.sessions.toLocaleString(), vsLast(t.sessions, ytd.sessions, (x) => x)],
-      ['Distance', fmtDist(t.distance_m, 0), vsLast(t.distance_m, ytd.distance_m, (x) => fmtDist(x, 0))],
-      ['Time', fmtHours(t.duration_s), vsLast(t.duration_s, ytd.duration_s, fmtHours)],
-      ['Climbing', fmtElev(t.elevation_m)],
-      ['Active days', t.active_days.toLocaleString()],
-      ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`],
-    ], t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null),
+    totalsMount,
     isCurrentYear ? todaySection(c, d, reload) : null,
     h('div', { class: 'grid cols-2' },
       h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
