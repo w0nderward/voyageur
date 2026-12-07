@@ -80,3 +80,25 @@ test('first and fastest race distances', () => {
   assert.equal(ten.fastest.bestOnRecord, false);
   assert.equal(half.first.time_s, 7800);
 });
+
+test('the distance story: farthest month and week, pace inputs and the running total', () => {
+  const activities = [
+    act('2025-03-01', 'run', 30, 5, 20),
+    act('2025-03-02', 'run', 45, 8, 50),
+    act('2025-03-03', 'run', 40, 7, 30),
+    act('2025-03-04', 'ride', 120, 50, 400, '18:00'),
+    act('2025-06-10', 'hike', 300, 15, 1100, '09:00'),
+    act('2025-06-11', 'yoga', 20, 0, 0, '21:30'),
+  ];
+  const w = buildWrapped({ year: 2025, today: '2026-01-05', activities, prevActivities: [], daily: {} });
+  const d = w.distance;
+  assert.equal(d.total_m, 85000);
+  assert.equal(d.bestMonth.index, 2, 'March: 70 km beats June: 15 km');
+  assert.deepEqual([d.bestWeek.start, d.bestWeek.distance_m], ['2025-03-03', 57000]);
+  assert.deepEqual([d.run.sessions, d.run.distance_m, d.run.longest_m], [3, 20000, 8000]);
+  assert.equal(d.ride.longest_m, 50000);
+  assert.equal(d.cumulative.at(-1)[1], 85000);
+  assert.deepEqual(d.cumulative[0], ['2025-03-01', 5000]);
+  assert.equal(d.cumulative.length, 5, 'the yoga day adds no distance');
+  assert.equal(buildWrapped({ year: 2025, today: '2026-01-05', activities: [act('2025-03-01', 'yoga', 20, 0, 0)], prevActivities: [], daily: {} }).distance, null);
+});

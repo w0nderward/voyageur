@@ -5,6 +5,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-07
+
+### Added
+- Year in review has a distance side: your farthest month by distance, average pace and speed, your biggest distance week, and the days your running total passed round numbers (100, 250, 500, 1,000 and so on, in your units).
+
+### Changed
+- The year in review now shows distance before time, compares with last year by distance first, and the share image charts distance by month, with a labelled caption.
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
