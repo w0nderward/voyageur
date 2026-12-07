@@ -43,3 +43,12 @@ test('an empty month and the month check', () => {
   assert.equal(validMonth('2026-13', '2026-12-06'), false);
   assert.equal(validMonth('nope', '2026-12-06'), false);
 });
+
+test('each sport in a month carries its own climbing, for the activity type dropdown', () => {
+  const acts = [
+    { id: 1, local_date: '2026-11-03', start_utc: 1, sport: 'run', distance_m: 5000, duration_s: 1500, elevation_m: 40 },
+    { id: 2, local_date: '2026-11-04', start_utc: 2, sport: 'ride', distance_m: 20000, duration_s: 3600, elevation_m: 200 },
+  ];
+  const m = monthReview(acts, '2026-11', '2026-11-30');
+  assert.deepEqual(m.sports.map((s) => [s.sport, s.elevation_m]).sort(), [['ride', 200], ['run', 40]]);
+});

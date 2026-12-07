@@ -1,5 +1,6 @@
 // Month in review: one month at a glance, against the month before.
 import { homeTabs } from './progress.js';
+import { sportFilter } from './home.js';
 
 const monthName = (ym) => new Date(`${ym}-01T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 const shift = (ym, by) => { const d = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + by, 1)); return d.toISOString().slice(0, 7); };
@@ -28,12 +29,22 @@ export async function viewMonth(c) {
   const pct = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
   const delta = (a, b) => { const x = pct(a, b); return x === null ? '' : `${x > 0 ? '▲' : x < 0 ? '▼' : '='} ${Math.abs(x)}% vs ${p.sameSpan ? 'the same days of ' : ''}${monthName(p.month).split(' ')[0]}`; };
   const tile = (label, value, d) => h('div', { class: 'card tile' }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), d ? h('div', { class: 'small muted' }, d) : null);
-  const tiles = h('div', { class: 'grid tiles' },
-    tile('Sessions', String(t.sessions), delta(t.sessions, p.sessions)),
-    tile('Distance', c.fmtDist(t.distance_m, 1), delta(t.distance_m, p.distance_m)),
-    tile('Time', c.fmtDuration(t.duration_s), delta(t.duration_s, p.duration_s)),
-    t.elevation_m > 0 ? tile('Climbing', c.fmtElev(t.elevation_m), delta(t.elevation_m, p.elevation_m)) : null,
-    tile('Active days', `${t.active_days} of ${m.elapsed}`, m.streak > 1 ? `Longest streak ${m.streak} days` : null));
+  // All activities first. The dropdown narrows the tiles to one activity type.
+  const grid = h('div', {});
+  const by = Object.fromEntries(m.sports.map((x) => [x.sport, x]));
+  const filter = sportFilter(c, by, c.sports, () => paintTiles());
+  const tiles = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, grid);
+  const paintTiles = () => {
+    const one = filter.key();
+    const x = one ? by[one] : t;
+    grid.replaceChildren(h('div', { class: 'grid tiles' },
+      tile('Sessions', String(x.sessions), one ? null : delta(t.sessions, p.sessions)),
+      tile('Distance', c.fmtDist(x.distance_m, 1), one ? null : delta(t.distance_m, p.distance_m)),
+      tile('Time', c.fmtDuration(x.duration_s), one ? null : delta(t.duration_s, p.duration_s)),
+      x.elevation_m > 0 ? tile('Climbing', c.fmtElev(x.elevation_m), one ? null : delta(t.elevation_m, p.elevation_m)) : null,
+      one ? null : tile('Active days', `${t.active_days} of ${m.elapsed}`, m.streak > 1 ? `Longest streak ${m.streak} days` : null)));
+  };
+  paintTiles();
 
   const unit = c.mi() ? 1609.344 : 1000;
   const u = c.mi() ? 'mi' : 'km';

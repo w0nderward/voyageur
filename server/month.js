@@ -33,8 +33,8 @@ export function monthReview(activities, ym, today) {
   }
   const bySport = {};
   for (const a of acts) {
-    const s = (bySport[a.sport] ||= { sport: a.sport, sessions: 0, distance_m: 0, duration_s: 0 });
-    s.sessions += 1; s.distance_m += a.distance_m || 0; s.duration_s += a.duration_s || 0;
+    const s = (bySport[a.sport] ||= { sport: a.sport, sessions: 0, distance_m: 0, duration_s: 0, elevation_m: 0 });
+    s.sessions += 1; s.distance_m += a.distance_m || 0; s.duration_s += a.duration_s || 0; s.elevation_m += a.elevation_m || 0;
   }
   const dates = [...new Set(acts.map((a) => dayNum(a.local_date)))].sort((a, b) => a - b);
   let streak = 0;

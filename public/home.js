@@ -136,4 +136,15 @@ export function totalsPanel(c, year, stats, note) {
     note ? h('p', { class: 'tiny muted dash-note' }, note) : null));
 }
 
+// A dropdown for "All activities" or one activity type, listing only the types that add to the distance.
+// `by` maps a sport to its totals. `paint` runs when the choice changes.
+export function sportFilter(c, by, labels, paint) {
+  const { h } = c;
+  const sports = Object.entries(by).filter(([, v]) => v.distance_m > 0).sort((a, b) => b[1].distance_m - a[1].distance_m).map(([k]) => k);
+  let current = '';
+  const select = h('select', { class: 'sport-filter', 'aria-label': 'Activity type', onchange: (e) => { current = e.target.value; paint(); } },
+    h('option', { value: '' }, 'All activities'), sports.map((k) => h('option', { value: k }, labels[k] || k)));
+  return { key: () => current, label: () => (current ? labels[current] || current : 'All activities'), select: sports.length > 1 ? select : null };
+}
+
 export const section = (c, title, extra, ...kids) => c.h('section', {}, heading(c.h, title, extra), ...kids);
