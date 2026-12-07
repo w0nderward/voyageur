@@ -223,3 +223,9 @@ test('routes keep each person’s entries apart and check ownership', async () =
   assert.equal((await call(2, 'GET', '/api/cycle')).data.last, null);
   await assert.rejects(() => call(1, 'PUT', '/api/cycle', { add: ['nope'] }));
 });
+
+test('strain is a number even when the heart rate maximum is not a plain number', () => {
+  const acts = [{ local_date: '2026-12-07', duration_s: 3600, avg_hr: 150 }];
+  assert.ok(Number.isFinite(strainOn(acts, '2026-12-07', { value: 190 }).value), 'an object is ignored, not turned into NaN');
+  assert.ok(strainOn(acts, '2026-12-07', 190).value > 0);
+});

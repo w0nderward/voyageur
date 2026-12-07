@@ -228,6 +228,11 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.ok(core.totals && !core.scores);
   assert.ok(extras.scores && !extras.totals);
   assert.deepEqual({ ...core, ...extras }, dash);
+  // A saved heart rate maximum must not break today's strain figure.
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { maxHr: 190 } })).status, 200);
+  const withMax = await (await b.fetch('/api/dashboard?year=2026&part=extras')).json();
+  assert.ok(Number.isFinite(withMax.scores.strain.value), 'strain is a number');
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { maxHr: null } })).status, 200);
   // Results are kept between visits but never out of date: adding an activity shows up at once.
   const before = (await (await b.fetch('/api/dashboard?year=2026&part=core')).json()).totals.sessions;
   assert.equal((await b.fetch('/api/dashboard?year=2026&part=core')).status, 200);
