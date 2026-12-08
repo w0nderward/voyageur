@@ -20,6 +20,7 @@ import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist } from './insights.js';
 import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
+import { createShare } from './share.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
@@ -116,6 +117,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
+  const share = createShare({ db });
   const notifications = createNotifications({
     db, friends, social,
     // Only what an admin's own "check for updates" found; the server never asks GitHub by itself.
@@ -544,6 +546,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
       return send(res, 200, { enabled: true, weather: await places.currentWeather(s.userId) });
     }
+    if (p === '/api/weather/week' && m === 'GET') {
+      const s = requireSession(req);
+      if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
+      return send(res, 200, { enabled: true, days: await places.weekAhead(s.userId) });
+    }
     if (p === '/api/strength/muscles' && m === 'GET') {
       const s = requireSession(req);
       const today = localToday(url);
@@ -963,6 +970,20 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!steps) throw new HttpError(404, 'There is no run planned that day');
       const file = encodeWorkout(day.title.replace(/[^A-Za-z0-9 ]/g, '').trim() || 'Run', steps);
       return send(res, 200, file, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="voyageur-${day.date}.fit"` });
+    }
+    const sharedPage = p.match(/^\/s\/([A-Za-z0-9_-]{32})$/);
+    if (sharedPage && m === 'GET') {
+      if (!limits.ingest.take(`share${ip}`)) throw new HttpError(429, 'Too many requests');
+      const page = share.html(sharedPage[1]);
+      if (!page) throw new HttpError(404, 'Not found');
+      return send(res, 200, page, { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' });
+    }
+    const shareApi = p.match(/^\/api\/activities\/(\d{1,12})\/share$/);
+    if (shareApi) {
+      const id = Number(shareApi[1]);
+      if (m === 'GET') { const s = requireSession(req); return send(res, 200, { path: share.path(s.userId, id) }); }
+      if (m === 'POST') { const s = mutating(req); let path; try { path = share.create(s.userId, id); } catch { throw new HttpError(404, 'Activity not found'); } return send(res, 200, { path }); }
+      if (m === 'DELETE') { const s = mutating(req); share.revoke(s.userId, id); return send(res, 200, { path: null }); }
     }
     const subscribed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
     if (subscribed && m === 'GET') {
@@ -1528,10 +1549,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         return p === '/auth/login' ? await auth.login(req, res) : await auth.callback(req, res, url);
       }
 
-      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') {
+      if (p.startsWith('/api/') || p.startsWith('/feed/') || p.startsWith('/s/') || p === '/auth/logout') {
         // Slow requests are logged (path only, no query or token) so a sluggish page can be traced.
         const began = performance.now();
-        res.on('close', () => { const ms = Math.round(performance.now() - began); if (ms >= 1000) log.warn(`slow request ${req.method} ${p.replace(/^\/feed\/.*/, '/feed/…')} ${ms} ms`); });
+        res.on('close', () => { const ms = Math.round(performance.now() - began); if (ms >= 1000) log.warn(`slow request ${req.method} ${p.replace(/^\/(feed|s)\/.*/, '/$1/…')} ${ms} ms`); });
         return await api(req, res, url, ip);
       }
 

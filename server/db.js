@@ -457,6 +457,11 @@ const MIGRATIONS = [
   `
   ALTER TABLE activities ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
   `,
+  // A secret address for one workout.
+  `
+  CREATE TABLE activity_shares (token TEXT PRIMARY KEY, activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
+  CREATE UNIQUE INDEX activity_shares_activity ON activity_shares(activity_id);
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

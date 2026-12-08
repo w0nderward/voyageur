@@ -59,3 +59,41 @@ test('gear parts count from the day they were fitted', async () => {
   assert.equal(out.parts[0].used_m, 60_000);
   assert.throws(() => parseShoes([{ name: 'x', type: 'ride', from: '2026-01-01', parts: [{ name: 'Chain', limit_m: 5 }] }]), /limit/);
 });
+
+test('the week ahead keeps the high, rain chance and wind per day', async () => {
+  const { createPlaces } = await import('../server/places.js');
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','a',0)").run();
+  const pts = JSON.stringify([[0, 45, -93, 0, 0, 0]]);
+  db.prepare("INSERT INTO activities (user_id, start_utc, end_utc, local_date, local_time, sport, duration_s, distance_m, updated_at) VALUES (1, ?, ?, '2026-12-01', '07:00', 'run', 1800, 5000, 0)").run(Math.floor(Date.now() / 1000) - 86400, Math.floor(Date.now() / 1000) - 80000);
+  const id = db.prepare('SELECT id FROM activities').get().id;
+  db.prepare("INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at, gps, track_m) VALUES (?,1,?,'{}',0,1,5000)").run(id, pts);
+  let asked;
+  const places = createPlaces({ db, fetchImpl: async (u) => { asked = String(u); return { ok: true, json: async () => ({ daily: { time: ['2026-12-08'], temperature_2m_max: [31], precipitation_probability_max: [70], wind_speed_10m_max: [12], weather_code: [61] } }) }; } });
+  const days = await places.weekAhead(1);
+  assert.deepEqual(days, [{ date: '2026-12-08', high_c: 31, rain_pct: 70, wind_kmh: 12, code: 61 }]);
+  assert.match(asked, /latitude=45\.0/);
+});
+
+test('a shared workout page shows totals and a trimmed route, and stops when revoked', async () => {
+  const { createShare } = await import('../server/share.js');
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','a',0), (2,'i','b',0)").run();
+  db.prepare("INSERT INTO activities (user_id, start_utc, end_utc, local_date, local_time, sport, name, duration_s, distance_m, updated_at) VALUES (1, 1, 2, '2026-12-01', '07:00', 'run', '<b>Loop</b>', 1830, 8046.72, 0)").run();
+  const id = db.prepare('SELECT id FROM activities').get().id;
+  const pts = Array.from({ length: 80 }, (_, i) => [i, 45 + i * 0.00045, -93, i * 50, 0, 150]);
+  db.prepare("INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at, gps, track_m) VALUES (?,1,?,'{}',0,1,4000)").run(id, JSON.stringify(pts));
+  const share = createShare({ db });
+  assert.throws(() => share.create(2, id), /not found/i, 'only the owner can share');
+  const path = share.create(1, id);
+  assert.equal(share.create(1, id), path, 'one address per workout');
+  const html = share.html(path.slice(3));
+  assert.match(html, /5\.00 mi/);
+  assert.match(html, /30:30/);
+  assert.match(html, /&lt;b&gt;Loop/, 'the name is escaped');
+  assert.match(html, /<polyline/);
+  assert.doesNotMatch(html, /heart|bpm/i, 'no heart rate');
+  assert.equal(share.html('x'.repeat(32)), null);
+  share.revoke(1, id);
+  assert.equal(share.html(path.slice(3)), null);
+});

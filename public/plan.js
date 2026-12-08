@@ -58,6 +58,32 @@ function askChoice(c, { title, text, options }) {
 }
 
 // Planned and actual distance for each week, side by side. Weeks still to come show only the plan.
+// Runs planned in the next week where the forecast looks rough. Only when weather is turned on in Profile.
+function weatherHeadsUp(c, plan, today) {
+  if (!c.settings().homeWeather) return null;
+  const { h } = c;
+  const card = h('div', { class: 'card stack', hidden: true });
+  c.api('/api/weather/week').then((r) => {
+    if (!r.enabled || !r.days) return;
+    const planned = new Map(plan.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest' && d.date >= today && d.status !== 'skipped').map((d) => [d.date, d]));
+    const temp = (x) => (c.mi() ? `${Math.round(x * 1.8 + 32)} °F` : `${Math.round(x)} °C`);
+    const notes = r.days.filter((w) => planned.has(w.date)).flatMap((w) => {
+      const why = [];
+      if (w.rain_pct >= 60 || (w.code != null && w.code >= 95)) why.push(w.code >= 95 ? 'thunderstorms' : `${w.rain_pct}% chance of rain`);
+      if (w.high_c != null && w.high_c >= 29) why.push(`hot, ${temp(w.high_c)}`);
+      if (w.high_c != null && w.high_c <= -5) why.push(`very cold, ${temp(w.high_c)}`);
+      if (w.wind_kmh >= 40) why.push(`windy, ${c.mi() ? Math.round(w.wind_kmh / 1.609) + ' mph' : Math.round(w.wind_kmh) + ' km/h'}`);
+      return why.length ? [{ d: planned.get(w.date), why }] : [];
+    });
+    if (!notes.length) return;
+    card.hidden = false;
+    c.fill(card, h('h2', {}, '🌦️ Weather heads-up'),
+      notes.map(({ d, why }) => h('p', { class: 'small' }, h('strong', {}, `${weekday(d.date)}: ${d.title}`), ` · ${why.join(', ')}`)),
+      h('p', { class: 'tiny muted' }, 'Near where you last recorded a route. You can move a run from the week below.'));
+  }).catch(() => {});
+  return card;
+}
+
 function planVsActual(c, weeks, unit, today) {
   const { h } = c;
   const NS = 'http://www.w3.org/2000/svg';
@@ -331,7 +357,7 @@ export async function viewPlan(c) {
       return h('details', { class: 'plan-more', ontoggle: (e) => { if (e.target.open && !inside.firstChild) inside.append(weekList(w)); } }, h('summary', {}, `${c.fmtDate(w.start)} · ${w.label || PHASE[w.phase]} · ${total(w)}`), inside);
     }));
 
-    return h('div', { class: 'plan-grid' }, h('div', { class: 'stack' }, header, workout, catching, thisWeek, tune, raceDayCard, every), h('div', { class: 'stack' }, chart, versus, pacing(c, race, plan), whatIf, conditions, setup(race, plan, earliest), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), calendar(race)));
+    return h('div', { class: 'plan-grid' }, h('div', { class: 'stack' }, header, workout, weatherHeadsUp(c, plan, today), catching, thisWeek, tune, raceDayCard, every), h('div', { class: 'stack' }, chart, versus, pacing(c, race, plan), whatIf, conditions, setup(race, plan, earliest), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), calendar(race)));
   }
 
   function setup(race, plan, earliest) {

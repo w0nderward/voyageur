@@ -197,7 +197,19 @@ function privacyCard(c, a) {
     const on = e.target.checked;
     try { await c.api(`/api/activities/${a.id}/privacy`, { method: 'POST', body: { private: on } }); a.private = on ? 1 : 0; } catch (x) { e.target.checked = !on; c.showError(msg, x); }
   } });
-  return h('div', { class: 'card stack' }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), msg);
+  // A secret read-only page for this one workout. Anyone with the address can open it until it is turned off.
+  const link = h('div', { class: 'stack' });
+  const showLink = (path) => {
+    const url = path ? `${location.origin}${path}` : null;
+    c.fill(link, path
+      ? h('div', { class: 'stack' }, h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Share link', onfocus: (e) => e.target.select() }),
+        h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: async () => { try { await navigator.clipboard.writeText(url); } catch { /* the field is selectable */ } } }, 'Copy link'),
+          h('button', { class: 'quiet', onclick: async () => { try { await c.api(`/api/activities/${a.id}/share`, { method: 'DELETE' }); showLink(null); } catch (x) { c.showError(msg, x); } } }, 'Turn off link')),
+        h('p', { class: 'tiny muted' }, 'Anyone with this link can see the name, distance, time and a route that stops short of your start and finish. No heart rate, notes or photos.'))
+      : h('button', { class: 'quiet', onclick: async () => { try { showLink((await c.api(`/api/activities/${a.id}/share`, { method: 'POST', body: {} })).path); } catch (x) { c.showError(msg, x); } } }, '🔗 Share a read-only link'));
+  };
+  c.api(`/api/activities/${a.id}/share`).then((r) => showLink(r.path)).catch(() => showLink(null));
+  return h('div', { class: 'card stack' }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), link, msg);
 }
 
 function allData(c, d) {

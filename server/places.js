@@ -63,6 +63,7 @@ export function segmentTime(points, seg) {
 
 export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://archive-api.open-meteo.com', forecastBase = 'https://api.open-meteo.com' }) {
   const nowCache = new Map();
+  const weekCache = new Map();
   const q = {
     heat: db.prepare(`SELECT a.sport, t.thin FROM activities a JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND a.hidden = 0 AND t.thin IS NOT NULL ORDER BY a.start_utc DESC LIMIT 1000`),
@@ -143,6 +144,30 @@ export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://arc
       nowCache.set(userId, { at: today, weather });
       if (nowCache.size > 500) nowCache.delete(nowCache.keys().next().value);
       return weather;
+    },
+
+    // The coming week near where you last recorded a route: the high, the chance of rain and the wind per day.
+    async weekAhead(userId, today = Date.now()) {
+      const hit = weekCache.get(userId);
+      if (hit && today - hit.at < 3 * 3600_000) return hit.days;
+      const row = q.lastGps.get(userId, Math.floor(today / 1000) - 90 * 86400);
+      const at = row && placed(JSON.parse(row.points))[0];
+      if (!at) return null;
+      const url = new URL('/v1/forecast', forecastBase);
+      url.search = new URLSearchParams({ latitude: at[1].toFixed(1), longitude: at[2].toFixed(1), daily: 'temperature_2m_max,precipitation_probability_max,wind_speed_10m_max,weather_code', forecast_days: '7', timezone: 'auto' });
+      let data;
+      try {
+        const res = await fetchImpl(url, { signal: AbortSignal.timeout(10_000) });
+        if (!res.ok) throw new Error(String(res.status));
+        data = await res.json();
+      } catch { return null; }
+      const d = data?.daily;
+      if (!Array.isArray(d?.time)) return null;
+      const num = (v) => (typeof v === 'number' ? v : null);
+      const days = d.time.map((date, i) => ({ date, high_c: num(d.temperature_2m_max?.[i]), rain_pct: num(d.precipitation_probability_max?.[i]), wind_kmh: num(d.wind_speed_10m_max?.[i]), code: num(d.weather_code?.[i]) }));
+      weekCache.set(userId, { at: today, days });
+      if (weekCache.size > 500) weekCache.delete(weekCache.keys().next().value);
+      return days;
     },
 
     storedWeather: (userId, id) => { const w = q.track.get(id, userId)?.weather; return w ? JSON.parse(w) : null; },

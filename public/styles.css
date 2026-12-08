@@ -1148,3 +1148,9 @@ code { overflow-wrap: anywhere; word-break: break-word; }
 .row.check { align-items: flex-start; gap: .7rem; cursor: pointer; }
 .row.check input { margin-top: .25rem; width: 20px; height: 20px; flex: none; }
 .block { display: block; }
+.card[hidden]{display:none}
+body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
+.shared-card { max-width: 24rem; width: 100%; text-align: center; }
+.shared-card svg { width: 100%; height: auto; max-width: 300px; margin: 0 auto; }
+.shared-stats { font-size: 1.25rem; }
+.row.check { flex-wrap: nowrap; }
