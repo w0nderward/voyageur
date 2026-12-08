@@ -3,7 +3,7 @@ import { skeleton } from './skeleton.js';
 // History of one daily value: every day, what each source reported and which one the app used.
 const SHORT = { steps: 'Steps', sleep_s: 'Sleep', resting_hr: 'Resting HR', hrv_sdnn: 'HRV (Apple)', hrv_rmssd: 'HRV (Garmin)', weight_kg: 'Weight', vo2max: 'VO₂ max', stress: 'Stress' };
 const RANGES = [[7, '7 days'], [30, '30 days'], [90, '3 months'], [365, 'A year'], [3650, 'All']];
-const SOURCE = { garmin: 'Garmin', apple: 'Apple' };
+const SOURCE = { garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar' };
 
 export async function viewHistory(c) {
   const { h, nav } = c;

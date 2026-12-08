@@ -17,7 +17,7 @@ const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small',
 // ---------------------------------------------------------------- journal
 export async function viewJournal(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Journal'), healthTabs(c, '/journal'), body));
   const msg = h('div', { role: 'alert' });
   let d;
@@ -29,21 +29,51 @@ export async function viewJournal(c) {
   async function paint(entry) {
     const habits = { ...entry.habits };
     let mood = entry.mood;
-    const counts = d.habits.filter((x) => x.kind === 'count').map((x) => {
-      const input = h('input', { type: 'number', min: 0, max: x.max, step: 1, inputmode: 'numeric', value: String(habits[x.key] || 0), 'aria-label': `${x.label}, ${x.unit}`, onchange: (e) => { habits[x.key] = Math.max(0, Math.min(x.max, Math.trunc(Number(e.target.value) || 0))); e.target.value = String(habits[x.key]); } });
-      const step = (n) => () => { input.value = String(Math.max(0, Math.min(x.max, (Number(input.value) || 0) + n))); habits[x.key] = Number(input.value); };
-      return h('div', { class: 'journal-count' }, h('span', {}, `${x.label} `, h('span', { class: 'muted small' }, `(${x.unit})`)), h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': `One less ${x.label.toLowerCase()}`, onclick: step(-1) }, '−'), input, h('button', { type: 'button', 'aria-label': `One more ${x.label.toLowerCase()}`, onclick: step(1) }, '+')));
+    const auto = entry.auto || {};
+    const flagBoxes = {};
+    const tickFlag = (key) => { habits[key] = true; if (flagBoxes[key]) flagBoxes[key].checked = true; };
+    const flags = d.habits.filter((x) => x.kind === 'flag').map((x) => {
+      const box = h('input', { type: 'checkbox', checked: habits[x.key] === true, onchange: (e) => { if (e.target.checked) habits[x.key] = true; else delete habits[x.key]; } });
+      flagBoxes[x.key] = box;
+      return [x.group, h('label', { class: 'radio chip-check', title: auto[x.key] || null }, box, x.label, auto[x.key] ? h('span', { class: 'muted tiny' }, ` · ${auto[x.key]}`) : null)];
     });
-    const flags = d.habits.filter((x) => x.kind === 'flag').map((x) => h('label', { class: 'radio chip-check' }, h('input', { type: 'checkbox', checked: habits[x.key] === true, onchange: (e) => { if (e.target.checked) habits[x.key] = true; else delete habits[x.key]; } }), x.label));
+    // Adding a cup of caffeine on today's page after 2 pm ticks "Caffeine after 2 pm" by itself.
+    const noteCaffeine = (key, added) => { if (key === 'caffeine' && added > 0 && date === localDate() && new Date().getHours() >= 14) tickFlag('late_caffeine'); };
+    const counts = d.habits.filter((x) => x.kind === 'count').map((x) => {
+      const input = h('input', { type: 'number', min: 0, max: x.max, step: 1, inputmode: 'numeric', value: String(habits[x.key] || 0), 'aria-label': `${x.label}, ${x.unit}`, onchange: (e) => { const was = habits[x.key] || 0; habits[x.key] = Math.max(0, Math.min(x.max, Math.trunc(Number(e.target.value) || 0))); e.target.value = String(habits[x.key]); noteCaffeine(x.key, habits[x.key] - was); } });
+      const step = (n) => () => { const was = Number(input.value) || 0; input.value = String(Math.max(0, Math.min(x.max, was + n))); habits[x.key] = Number(input.value); noteCaffeine(x.key, habits[x.key] - was); };
+      return [x.group, h('div', { class: 'journal-count' }, h('span', {}, `${x.label} `, h('span', { class: 'muted small' }, `(${x.unit})`)), h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': `One less ${x.label.toLowerCase()}`, onclick: step(-1) }, '−'), input, h('button', { type: 'button', 'aria-label': `One more ${x.label.toLowerCase()}`, onclick: step(1) }, '+')))];
+    });
     const note = h('textarea', { rows: 3, maxlength: 500, 'aria-label': 'Note' }, entry.note || '');
     const moods = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Mood' }, MOOD.map((m, i) => h('label', {}, h('input', { type: 'radio', name: 'mood', value: i + 1, checked: mood === i + 1, onchange: () => { mood = i + 1; } }), m)));
-    const day = h('input', { type: 'date', value: date, max: localDate(), 'aria-label': 'Day', onchange: async (e) => { if (!e.target.value) return; date = e.target.value; try { paint(await c.api(`/api/journal/day?date=${date}`)); } catch (x) { c.showError(msg, x); } } });
-    c.fill(form, h('div', { class: 'dash-head' }, h('h2', {}, date === localDate() ? 'Today' : c.fmtDate(date)), day),
-      h('div', { class: 'stack' }, counts), h('div', { class: 'chips' }, flags),
+    const go = async (to) => { if (!to || to > localDate()) return; date = to; try { paint(await c.api(`/api/journal/day?date=${date}`)); } catch (x) { c.showError(msg, x); } };
+    const day = h('input', { type: 'date', value: date, max: localDate(), 'aria-label': 'Any day', onchange: (e) => go(e.target.value) });
+    // The week around the day you are on, with a tick on the days you logged.
+    const logged = new Set([...d.recent.map((e) => e.date), ...(Object.keys(habits).length || mood || entry.note ? [date] : [])]);
+    const dow = new Date(`${date}T12:00:00`).getDay();
+    const lead = c.weekStart() === 'sun' ? dow : (dow + 6) % 7;
+    const start = shift(date, -lead);
+    const strip = h('div', { class: 'day-strip', role: 'group', 'aria-label': 'Week' },
+      h('button', { type: 'button', class: 'quiet', 'aria-label': 'Earlier week', onclick: () => go(shift(date, -7)) }, '‹'),
+      ...Array.from({ length: 7 }, (_, n) => {
+        const dt = shift(start, n);
+        const future = dt > localDate();
+        return h('button', { type: 'button', class: `day-pick${dt === date ? ' on' : ''}`, disabled: future, 'aria-current': dt === date ? 'date' : null, 'aria-label': c.fmtDate(dt), onclick: () => go(dt) },
+          h('span', { class: 'tiny muted' }, new Date(`${dt}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('strong', {}, String(Number(dt.slice(8)))), h('span', { class: `dot${logged.has(dt) ? ' on' : ''}`, 'aria-hidden': 'true' }));
+      }),
+      h('button', { type: 'button', class: 'quiet', 'aria-label': 'Later week', disabled: shift(start, 7) > localDate(), onclick: () => go(shift(date, 7)) }, '›'));
+    const groupSection = ([key, label]) => {
+      const cs = counts.filter(([g]) => g === key).map(([, el]) => el);
+      const fs = flags.filter(([g]) => g === key).map(([, el]) => el);
+      return h('section', { class: 'stack journal-group' }, h('h3', {}, label), cs.length ? h('div', { class: 'stack' }, cs) : null, fs.length ? h('div', { class: 'chips' }, fs) : null);
+    };
+    c.fill(form, h('div', { class: 'dash-head' }, h('h2', {}, date === localDate() ? 'Today' : c.fmtDate(date)), day), strip,
+      h('div', { class: 'journal-grid' }, d.groups.map(groupSection)),
       h('div', {}, h('div', { class: 'small muted' }, 'Mood'), moods), field(h, 'Note', note),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
-        try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
-      } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.')), msg);
+        try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value, off: Object.keys(auto).filter((k) => habits[k] !== true) } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
+      } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.')),
+      Object.keys(auto).length ? h('p', { class: 'muted tiny' }, 'Habits with a reason beside them were ticked from your own data. Untick any that are wrong.') : null, msg);
   }
   paint(d.today);
 
@@ -57,11 +87,20 @@ export async function viewJournal(c) {
         h('td', { class: 'r' }, x.hrv ? `${x.hrv.diff < 0 ? '−' : '+'}${Math.abs(x.hrv.diff).toFixed(0)} ms` : '–')))))
       : h('p', { class: 'muted' }, `Log for a few weeks and this fills in. It needs at least 4 days with and without a habit. You have ${d.days} days logged so far.`),
     h('p', { class: 'tiny muted' }, 'The next morning on days you did it, against the next morning on days you did not. A pattern, not a cause.'));
+  const on = c.settings().journalScores !== false;
+  const scoresBox = h('input', { type: 'checkbox', id: 'journal-scores', checked: on, onchange: async (e) => {
+    const next = e.target.checked;
+    try { await c.api('/api/settings', { method: 'PUT', body: { journalScores: next } }); c.settings().journalScores = next; flash(c, scoresMsg, next ? 'Your Journal now adjusts your scores.' : 'Your scores ignore the Journal.'); } catch (x) { e.target.checked = !next; c.showError(scoresMsg, x); }
+  } });
+  const scoresMsg = h('div', { role: 'status' });
+  const scoresCard = h('div', { class: 'card stack' }, h('h2', {}, 'In your scores'),
+    h('p', { class: 'small' }, 'What you log here nudges your scores a little. Habits from today count toward tomorrow morning’s Recovery and Sleep (alcohol, nicotine, caffeine after 2 pm, a late meal, screens before bed, being ill, high soreness, a hot or noisy room, stress, travel, daylight, stretching, meditation, water). A stressful day or travel adds a little to that day’s Strain. Energy follows from those. Each score shows the nudge on its own line, and the most it can move is 6 points for Recovery, 10 for Sleep and 1 for Strain. These are rules of thumb, not measurements of you.'),
+    h('label', { class: 'radio small', for: 'journal-scores' }, scoresBox, 'Let my Journal adjust my scores'), scoresMsg);
   const recent = h('div', { class: 'card stack' }, h('h2', {}, 'Recent days'),
     d.recent.length ? h('ul', { class: 'plain' }, d.recent.map((e) => h('li', {}, h('strong', {}, c.fmtDate(e.date)), ' ',
       h('span', { class: 'muted small' }, [e.mood ? `Mood ${MOOD[e.mood - 1].toLowerCase()}` : null, ...Object.entries(e.habits).map(([k, v]) => { const x = d.habits.find((y) => y.key === k); return x ? (v === true ? x.label : `${x.label} ${v}`) : null; })].filter(Boolean).join(' · ')),
       e.note ? h('div', { class: 'small' }, e.note) : null))) : h('p', { class: 'muted' }, 'Nothing logged yet.'));
-  body.append(effects, recent);
+  body.append(scoresCard, effects, recent);
   body.prepend(form);
   body.querySelector(':scope > .skeleton')?.remove();
 }
@@ -72,7 +111,7 @@ const BODY_TABS = [['pressure', 'Blood pressure'], ['labs', 'Lab results'], ['cy
 export async function viewBody(c) {
   const { h, nav } = c;
   const tab = BODY_TABS.some(([k]) => k === new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'pressure';
-  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Body'), healthTabs(c, '/body'),
     h('nav', { class: 'subtabs small-tabs', 'aria-label': 'Body log' }, BODY_TABS.map(([k, label]) => h('a', { href: `/body?tab=${k}`, onclick: nav, 'aria-current': k === tab ? 'page' : null }, label))), body));
   try { await ({ pressure, labs, cycle }[tab])(c, body); } catch (e) { c.showError(body, e); }
@@ -183,7 +222,7 @@ export async function viewTimeline(c) {
   const { h, nav } = c;
   const params = new URLSearchParams(location.search);
   const want = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : localDate();
-  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   const go = (date) => (e) => { e.preventDefault(); history.pushState({}, '', `/timeline?date=${date}`); c.render(); };
   c.shell(h('div', {}, h('h1', {}, 'Day'), healthTabs(c, '/timeline'), body));
   let d;

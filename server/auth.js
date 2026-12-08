@@ -207,8 +207,10 @@ export function createAuth(cfg, db, log, audit) {
     async login(req, res, { linkUser = null } = {}) {
       if (!cfg.devAuth && !cfg.oidc.enabled) throw new HttpError(404, 'Authentik sign-in is not set up on this server');
       if (cfg.devAuth) {
-        const u = upsertUser('dev', 'dev-user', 'dev@localhost', 'Dev User', false);
-        bootstrapAdmin(u.id, clientIp(req, cfg.trustProxy));
+        // Preview only: /auth/login?as=member signs in as a plain member with no data, to see what they see.
+        const member = new URL(req.url, 'http://x').searchParams.get('as') === 'member';
+        const u = member ? upsertUser('dev', 'dev-member', 'member@localhost', 'Sam Member', false) : upsertUser('dev', 'dev-user', 'dev@localhost', 'Dev User', false);
+        if (!member) bootstrapAdmin(u.id, clientIp(req, cfg.trustProxy));
         audit.log('login', { user: u.id, detail: 'dev login', ip: clientIp(req, cfg.trustProxy) });
         startSession(req, res, u.id, null);
         res.writeHead(302, { Location: '/' }).end();

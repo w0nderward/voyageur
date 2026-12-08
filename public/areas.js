@@ -5,14 +5,15 @@ export const AREAS = {
   activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, progress, records', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']] },
   health: { label: 'Health', icon: 'heart', home: '/journal', hint: 'Journal, body, nutrition, your day', views: [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition'], ['/timeline', 'Day']] },
   friends: { label: 'Friends', icon: 'friends', home: '/friends', hint: 'Friends, challenges, compare', views: [['/friends', 'Friends'], ['/challenges', 'Challenges'], ['/compare', 'Compare'], ['/friends/people', 'Find people']] },
+  journey: { label: 'Journey', icon: 'trophy', home: '/journey', hint: 'Levels, badges, weekly quests and the friends league', views: [] },
   plan: { label: 'Plan', icon: 'plan', home: '/plan', hint: 'Goals, races and the training week', views: [] },
-  sync: { label: 'Sync', icon: 'sync', home: '/sync', hint: 'Garmin, Apple Health, Shortcut tokens', views: [] },
+  sync: { label: 'Sync', icon: 'sync', home: '/sync', hint: 'Last synced, resync, data health', views: [] },
   profile: { label: 'Profile', icon: 'profile', home: '/profile', hint: 'Account, preferences, goals, data', views: [] },
 };
 export const NAV_KEYS = Object.keys(AREAS);
 export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
 
-const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more' };
+const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more', '/about': 'more', '/whats-new': 'profile', '/guides': 'profile' };
 export function areaOf(route) {
   if (route === '/') return 'today';
   if (route.startsWith('/activities/')) return 'activity';

@@ -118,7 +118,7 @@ function activityForm(c, a, { adding }) {
 }
 
 // Every figure we hold about an activity: what was used, what each source reported, and what the route adds.
-const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
+const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', manual: 'By hand', file: 'File' };
 
 // "Combined" is what Voyageur shows everywhere; each source can also be looked at alone, with only its own numbers and route.
 function sourcePicker(c, d, focus, combined, charts) {
@@ -239,7 +239,7 @@ function allData(c, d) {
     ['Indoors', (x) => (x.indoor ? 'Yes' : '')],
   ];
   const sources = d.sources;
-  const names = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
+  const names = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', manual: 'By hand', file: 'File' };
   const table = h('table', { class: 'list data-table' },
     h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'Shown'), sources.length ? sources.map((s) => h('th', { class: 'r' }, names[s.source] || s.source)) : null)),
     h('tbody', {}, rows.map(([label, f]) => {
@@ -277,7 +277,7 @@ function allData(c, d) {
         if (!confirm(`Make the ${names[s.source] || s.source} recording its own activity? Later syncs keep them apart.`)) return;
         try { const r = await c.api(`/api/activities/${a.id}/recordings/${s.id}/split`, { method: 'POST', body: {} }); c.go(`/activities/${r.id}`); } catch (e) { c.showError(table, e); }
       } }, `Split off ${names[s.source] || s.source}`)))) : null,
-    d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, on the Sync page.'));
+    d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, in Profile → Connections.'));
 }
 
 export async function viewActivity(c, id) {

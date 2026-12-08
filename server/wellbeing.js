@@ -11,18 +11,38 @@ const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const validDate = (d) => DATE_RE.test(d) && Number.isFinite(Date.parse(`${d}T00:00:00Z`)) && d >= '1990-01-01' && d <= '2100-12-31';
 
 // What can go in the journal. A count is a number of the unit shown, a flag is yes or no.
+// Each habit sits in a group on the Journal page. Only some of them nudge your scores (see journal-scores.js):
+// the rest are there so the patterns on "What your nights say" can pick them up.
+export const GROUPS = [['daytime', 'Daytime'], ['body', 'How your body feels'], ['recovery', 'Recovery'], ['evening', 'Evening'], ['life', 'Life']];
 export const HABITS = [
-  { key: 'water', label: 'Water', kind: 'count', unit: 'cups', max: 40, on: 8 },
-  { key: 'alcohol', label: 'Alcohol', kind: 'count', unit: 'drinks', max: 30, on: 1 },
-  { key: 'caffeine', label: 'Caffeine', kind: 'count', unit: 'cups', max: 20, on: 1 },
-  { key: 'late_caffeine', label: 'Caffeine after 2 pm', kind: 'flag' },
-  { key: 'late_meal', label: 'Late meal', kind: 'flag' },
-  { key: 'screens_late', label: 'Screens before bed', kind: 'flag' },
-  { key: 'sunlight', label: 'Morning daylight', kind: 'flag' },
-  { key: 'stretching', label: 'Stretching or mobility', kind: 'flag' },
-  { key: 'meditation', label: 'Meditation', kind: 'flag' },
-  { key: 'travel', label: 'Travel', kind: 'flag' },
-  { key: 'stressful_day', label: 'Stressful day', kind: 'flag' },
+  { key: 'water', label: 'Water', group: 'daytime', kind: 'count', unit: 'cups', max: 40, on: 8 },
+  { key: 'alcohol', label: 'Alcohol', group: 'daytime', kind: 'count', unit: 'drinks', max: 30, on: 1 },
+  { key: 'caffeine', label: 'Caffeine', group: 'daytime', kind: 'count', unit: 'cups', max: 20, on: 1 },
+  { key: 'nicotine', label: 'Nicotine', group: 'daytime', kind: 'flag' },
+  { key: 'added_sugar', label: 'Added sugar', group: 'daytime', kind: 'flag' },
+  { key: 'long_fast', label: 'Fasting window over 14 h', group: 'daytime', kind: 'flag' },
+  { key: 'ill', label: 'Feeling ill', group: 'body', kind: 'flag' },
+  { key: 'soreness', label: 'Muscle soreness', group: 'body', kind: 'count', unit: '0 to 5', max: 5, on: 1 },
+  { key: 'injury', label: 'Injury or pain', group: 'body', kind: 'flag' },
+  { key: 'headache', label: 'Headache', group: 'body', kind: 'flag' },
+  { key: 'poor_appetite', label: 'Poor appetite', group: 'body', kind: 'flag' },
+  { key: 'heavy_legs', label: 'Heavy legs', group: 'body', kind: 'flag' },
+  { key: 'stretching', label: 'Stretching or mobility', group: 'recovery', kind: 'flag' },
+  { key: 'meditation', label: 'Meditation', group: 'recovery', kind: 'flag' },
+  { key: 'nap', label: 'Nap', group: 'recovery', kind: 'flag' },
+  { key: 'sauna', label: 'Sauna', group: 'recovery', kind: 'flag' },
+  { key: 'cold_plunge', label: 'Cold plunge', group: 'recovery', kind: 'flag' },
+  { key: 'massage', label: 'Massage or foam rolling', group: 'recovery', kind: 'flag' },
+  { key: 'late_caffeine', label: 'Caffeine after 2 pm', group: 'evening', kind: 'flag' },
+  { key: 'late_meal', label: 'Late meal', group: 'evening', kind: 'flag' },
+  { key: 'screens_late', label: 'Screens before bed', group: 'evening', kind: 'flag' },
+  { key: 'sleep_aid', label: 'Sleep aid or medication', group: 'evening', kind: 'flag' },
+  { key: 'room_disturbed', label: 'Room too warm or noisy', group: 'evening', kind: 'flag' },
+  { key: 'travel', label: 'Travel', group: 'life', kind: 'flag' },
+  { key: 'stressful_day', label: 'Stressful day', group: 'life', kind: 'flag' },
+  { key: 'long_day_on_feet', label: 'Long day on your feet', group: 'life', kind: 'flag' },
+  { key: 'sunlight', label: 'Morning daylight', group: 'life', kind: 'flag' },
+  { key: 'supplements', label: 'Supplements taken', group: 'life', kind: 'flag' },
 ];
 const HABIT = new Map(HABITS.map((h) => [h.key, h]));
 
@@ -39,7 +59,25 @@ export function parseJournal(b) {
   }
   const mood = b.mood == null ? null : b.mood;
   if (mood !== null && !(Number.isInteger(mood) && mood >= 1 && mood <= 5)) bad('Mood is 1 to 5');
-  return { date: b.date, habits, mood, note: clean(b.note, 500) };
+  // Habits the app suggested from your data that you unticked, so they stay off.
+  const off = [...new Set(Array.isArray(b.off) ? b.off : [])].filter((k) => HABIT.get(k)?.kind === 'flag' && AUTO_KEYS.includes(k));
+  return { date: b.date, habits, mood, note: clean(b.note, 500), off };
+}
+
+// Habits the app can work out from what it already has, so they come ticked: yoga or stretching logged that
+// day, an outdoor workout early in the morning, a high all-day stress reading from the watch.
+// Caffeine after 2 pm is worked out in the page from the time you add a cup.
+export const AUTO_KEYS = ['stretching', 'sunlight', 'stressful_day'];
+const OUTDOOR = new Set(['run', 'ride', 'walk', 'hike', 'ski']);
+const INDOOR = /indoor|treadmill|virtual|trainer|stationary|spin|gym|elliptical/i;
+export function detectHabits(acts, stress) {
+  const out = {};
+  const yoga = acts.find((a) => a.sport === 'yoga');
+  if (yoga) out.stretching = `${yoga.name || 'Yoga'}${yoga.duration_s ? `, ${Math.max(1, Math.round(yoga.duration_s / 60))} min` : ''}`;
+  const early = acts.find((a) => OUTDOOR.has(a.sport) && a.local_time && a.local_time < '10:00' && !INDOOR.test(`${a.sport_raw || ''} ${a.name || ''}`));
+  if (early) out.sunlight = `Outdoor ${early.sport} at ${early.local_time}`;
+  if (stress != null && stress >= 51) out.stressful_day = `Watch stress averaged ${Math.round(stress)}`;
+  return out;
 }
 
 // The nights after days with a habit, against the nights after days without it. A pattern, not a cause.
@@ -140,6 +178,7 @@ export function createWellbeing({ db }) {
     rangeJournal: db.prepare('SELECT date, data FROM journal WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date'),
     putJournal: db.prepare('INSERT INTO journal (user_id, date, data, updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id, date) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at'),
     delJournal: db.prepare('DELETE FROM journal WHERE user_id = ? AND date = ?'),
+    acts: db.prepare('SELECT local_date, local_time, sport, sport_raw, name, duration_s FROM activities WHERE user_id = ? AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     activity: db.prepare('SELECT id FROM activities WHERE id = ? AND user_id = ?'),
     getRefl: db.prepare('SELECT feel, note FROM reflections WHERE user_id = ? AND activity_id = ?'),
     rangeRefl: db.prepare('SELECT r.activity_id, r.feel, r.note FROM reflections r JOIN activities a ON a.id = r.activity_id WHERE r.user_id = ? AND a.local_date = ?'),
@@ -163,6 +202,26 @@ export function createWellbeing({ db }) {
 
   const journalDay = (userId, date) => { const r = q.getJournal.get(userId, date); return r ? entry(r) : null; };
   const journalRange = (userId, from, to) => q.rangeJournal.all(userId, from, to).map(entry);
+
+  // An entry with the suggested habits ticked (unless you unticked them), and where each came from.
+  function withAuto(userId, from, to, dailyMap) {
+    const byDate = new Map();
+    for (const a of q.acts.all(userId, from, to)) { if (!byDate.has(a.local_date)) byDate.set(a.local_date, []); byDate.get(a.local_date).push(a); }
+    const merge = (date, e) => {
+      const auto = detectHabits(byDate.get(date) || [], dailyMap?.[date]?.stress?.value ?? null);
+      const off = e.off || [];
+      const habits = { ...e.habits };
+      for (const k of Object.keys(auto)) { if (off.includes(k)) delete auto[k]; else habits[k] = true; }
+      return { ...e, habits, auto };
+    };
+    return { merge };
+  }
+
+  // Date to habits for every day with a saved entry (the suggested ones included), for the scores.
+  function habitMap(userId, from, to, dailyMap) {
+    const { merge } = withAuto(userId, from, to, dailyMap);
+    return Object.fromEntries(journalRange(userId, from, to).map((e) => [e.date, merge(e.date, e).habits]));
+  }
 
   function addBpMany(userId, list) {
     let added = 0;
@@ -209,15 +268,23 @@ export function createWellbeing({ db }) {
     if (p === '/api/journal' && m === 'GET') {
       const s = requireSession(req);
       const today = todayOf(url);
-      const entries = journalRange(s.userId, iso(dayNum(today) - 120), today);
-      return ok({ habits: HABITS, today: journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }, recent: entries.slice(-14).reverse(), effects: habitEffects(entries, daily(s.userId, today)), days: entries.length });
+      const from = iso(dayNum(today) - 120);
+      const dm = daily(s.userId, today);
+      const { merge } = withAuto(s.userId, from, today, dm);
+      const entries = journalRange(s.userId, from, today).map((e) => merge(e.date, e));
+      return ok({ habits: HABITS, groups: GROUPS, today: merge(today, journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }), recent: entries.slice(-14).reverse(), effects: habitEffects(entries, dm), days: entries.length });
     }
-    if (p === '/api/journal/day' && m === 'GET') { const s = requireSession(req); const d = dateParam(); return ok(journalDay(s.userId, d) || { date: d, habits: {}, mood: null, note: '' }); }
+    if (p === '/api/journal/day' && m === 'GET') {
+      const s = requireSession(req);
+      const d = dateParam();
+      const { merge } = withAuto(s.userId, d, d, daily(s.userId, d));
+      return ok(merge(d, journalDay(s.userId, d) || { date: d, habits: {}, mood: null, note: '' }));
+    }
     if (p === '/api/journal' && m === 'PUT') {
       const s = mutating(req);
       const e = parseJournal(await readJson(req, 4096));
-      if (!Object.keys(e.habits).length && e.mood === null && !e.note) q.delJournal.run(s.userId, e.date);
-      else q.putJournal.run(s.userId, e.date, JSON.stringify({ habits: e.habits, mood: e.mood, note: e.note }), now());
+      if (!Object.keys(e.habits).length && e.mood === null && !e.note && !e.off.length) q.delJournal.run(s.userId, e.date);
+      else q.putJournal.run(s.userId, e.date, JSON.stringify({ habits: e.habits, mood: e.mood, note: e.note, ...(e.off.length ? { off: e.off } : {}) }), now());
       return ok();
     }
 
@@ -282,5 +349,5 @@ export function createWellbeing({ db }) {
     return false;
   }
 
-  return { route, journalDay, journalRange, bpDay: (u, d) => q.bpDay.all(u, d), reflectionsOn: (u, d) => q.rangeRefl.all(u, d), addBpMany, bpSummary, labGroups, habitEffects };
+  return { route, journalDay, journalRange, habitMap, bpDay: (u, d) => q.bpDay.all(u, d), reflectionsOn: (u, d) => q.rangeRefl.all(u, d), addBpMany, bpSummary, labGroups, habitEffects };
 }

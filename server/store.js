@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { now, tx } from './db.js';
 import { sportsCompatible, KINDS, kindOf, normalizeSport } from './sports.js';
 
-export const SOURCES = ['garmin', 'apple'];
+export const SOURCES = ['garmin', 'apple', 'strava', 'google_health', 'oura', 'polar'];
 export const METRICS = {
   steps: { min: 0, max: 200000 },
   resting_hr: { min: 20, max: 150 },

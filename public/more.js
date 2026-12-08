@@ -13,10 +13,11 @@ export function viewMore(c) {
   const msg = h('div', { role: 'status' });
 
   function drawLinks() {
-    const rest = Object.keys(AREAS).filter((k) => !pinned().includes(k));
+    const rest = Object.keys(AREAS).filter((k) => !pinned().includes(k) && (k !== 'journey' || c.settings().game !== false));
     c.fill(links,
       rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
       row('/wrapped', 'gift', 'Year in review', 'Your Wrapped'),
+      row('/about', 'list', 'About this server', 'Who runs it, what friends see, report a problem'),
       admin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null);
   }
 

@@ -230,7 +230,23 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: 'javascript:alert(1)' } })).status, 400);
   assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}` } })).status, 200);
   assert.equal((await (await b.fetch('/api/shortcut-link')).json()).url, `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}`);
-  assert.equal((await (await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: '' } })).json()).url, null);
+  assert.match((await (await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: '' } })).json()).url, /^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}$/, 'removing the custom link falls back to the built-in one');
+  // Strava: each person adds their own app (never the admin for them), then gets a sign-in link.
+  assert.equal((await b.fetch('/api/providers/strava/connect', { method: 'POST', json: {} })).status, 400, 'not set up yet');
+  assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: 'only-an-id' } })).status, 400, 'both id and secret are needed');
+  assert.equal((await b.fetch('/api/admin/oauth/strava', { method: 'PUT', json: { clientId: 'abc123', clientSecret: 'shh456' } })).status, 400, 'an admin cannot set a per-person app');
+  assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: 'abc123', clientSecret: 'shh456' } })).status, 200);
+  assert.equal((await b.fetch('/api/providers/google_health/app', { method: 'PUT', json: { clientId: 'abc123', clientSecret: 'shh456' } })).status, 400, 'Google Health is the admin\'s');
+  const stravaSources = await (await b.fetch('/api/sources')).json();
+  assert.equal(stravaSources.providers.find((x) => x.key === 'strava').configured, true);
+  assert.equal(JSON.stringify(stravaSources).includes('shh456'), false, 'the secret is never sent back');
+  const stravaLink = await (await b.fetch('/api/providers/strava/connect', { method: 'POST', json: {} })).json();
+  assert.match(stravaLink.url, /^https:\/\/www\.strava\.com\/oauth\/authorize\?/);
+  const bad = await b.fetch('/api/oauth/strava/callback?code=x&state=nope', { redirect: 'manual' });
+  assert.equal(bad.status, 302);
+  assert.match(bad.headers.get('location'), /oauth=failed/);
+  assert.equal((await b.fetch('/api/providers/nothing/connect', { method: 'POST', json: {} })).status, 404);
+  assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: '', clientSecret: '' } })).status, 200);
   assert.equal(run.sources, 'garmin,apple');
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 
@@ -317,6 +333,18 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await (await b.fetch('/api/me')).json()).settings.birthYear, 1990);
   assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 } }, csrf: false })).status, 403);
   assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 }, mood: 3 } })).status, 200);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.journalScores, true, 'the Journal adjusts scores by default');
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: 'no' } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: false } })).status, 200);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.journalScores, false);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: true } })).status, 200);
+  // The accent color is kept on the account, and only listed names are accepted.
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.accent, '', 'green is the default');
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { accent: 'neon' } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { accent: 'terracotta' } })).status, 200);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.accent, 'terracotta');
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { accent: '' } })).status, 200);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.accent, '');
   assert.equal((await b.fetch('/api/bp', { method: 'POST', json: { date: '2026-12-01', systolic: 121, diastolic: 79 } })).status, 201);
   assert.equal((await b.fetch('/api/labs', { method: 'POST', json: { date: '2026-12-01', name: 'LDL', value: 90 } })).status, 201);
   const day = await (await b.fetch('/api/timeline?date=2026-12-01')).json();

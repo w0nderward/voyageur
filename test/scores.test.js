@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { ageOn, strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores, scoreHistory } from '../server/scores.js';
 import { muscleLoad, exerciseGroups, plateCalc, EXERCISES } from '../server/muscles.js';
-import { createWellbeing, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
+import { recoveryNudge, sleepNudge, strainNudge } from '../server/journal-scores.js';
+import { loadCards, statusFor } from '../server/load-cards.js';
+import { readiness } from '../server/insights.js';
+import { createWellbeing, detectHabits, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
 import { openDb } from '../server/db.js';
 import { iso, dayNum } from '../server/streaks.js';
 
@@ -164,7 +167,7 @@ test('cycle days become starts, a usual length and a forecast', () => {
 });
 
 // ---- the routes, with the user's own data only ----
-function setup() {
+function setup(dailyFn = () => ({})) {
   const db = openDb(':memory:');
   for (const id of [1, 2]) db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (?, 't', ?, 0)").run(id, `u${id}`);
   db.prepare("INSERT INTO activities (id, user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (10, 1, 1, 2, '2026-12-06', 'run', 0), (20, 2, 1, 2, '2026-12-06', 'run', 0)").run();
@@ -175,7 +178,7 @@ function setup() {
     let out = null;
     const send = (res, status, data) => { out = { status, data }; };
     const session = { userId: user };
-    const handled = await w.route(req, {}, url, { send, requireSession: () => session, mutating: () => session, todayOf: () => TODAY, daily: () => ({}) });
+    const handled = await w.route(req, {}, url, { send, requireSession: () => session, mutating: () => session, todayOf: () => TODAY, daily: dailyFn });
     return handled ? out : null;
   };
   return { db, w, call };
@@ -278,4 +281,77 @@ test('score history gives one entry per day, from what was known that day', () =
   assert.equal(out[9].strain, 0);
   const recovery = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings: {} }).recovery;
   assert.ok(Array.isArray(recovery.parts) && recovery.parts.length >= 3);
+});
+
+test('the journal ticks habits it can see in your data, and remembers when you untick one', async () => {
+  assert.deepEqual(detectHabits([{ sport: 'yoga', name: 'Evening flow', duration_s: 1500 }, { sport: 'run', local_time: '07:10', sport_raw: 'running' }], 62),
+    { stretching: 'Evening flow, 25 min', sunlight: 'Outdoor run at 07:10', stressful_day: 'Watch stress averaged 62' });
+  assert.deepEqual(detectHabits([{ sport: 'run', local_time: '07:10', sport_raw: 'treadmill_running' }, { sport: 'ride', local_time: '17:30' }], 40), {}, 'indoor, late or calm days tick nothing');
+  const { db, call } = setup(() => ({ [TODAY]: { stress: { value: 58 } } }));
+  db.prepare("INSERT INTO activities (id, user_id, start_utc, end_utc, local_date, local_time, sport, name, duration_s, updated_at) VALUES (30, 1, 3, 4, ?, '06:45', 'run', 'Morning run', 1800, 0), (31, 1, 5, 6, ?, '19:00', 'yoga', 'Yoga', 1200, 0)").run(TODAY, TODAY);
+  const first = (await call(1, 'GET', '/api/journal')).data.today;
+  assert.deepEqual(Object.keys(first.auto).sort(), ['stressful_day', 'stretching', 'sunlight']);
+  assert.equal(first.habits.stretching, true);
+  assert.equal((await call(2, 'GET', '/api/journal')).data.today.auto.stretching, undefined, 'only your own data is used');
+  // Unticking one and saving keeps it off; the other two stay ticked.
+  assert.equal((await call(1, 'PUT', '/api/journal', { date: TODAY, habits: { sunlight: true, stretching: true }, mood: null, note: '', off: ['stressful_day', 'alcohol'] })).status, 200);
+  const after = (await call(1, 'GET', '/api/journal')).data.today;
+  assert.deepEqual(Object.keys(after.auto).sort(), ['stretching', 'sunlight']);
+  assert.equal(after.habits.stressful_day, undefined);
+  assert.deepEqual((await call(1, 'GET', `/api/journal/day?date=${TODAY}`)).data.habits, { sunlight: true, stretching: true });
+});
+
+test('logged habits nudge Recovery, Sleep and Strain a little, each on its own line and with a cap', () => {
+  assert.equal(recoveryNudge({}), null);
+  assert.equal(recoveryNudge({ water: 3 }), null, 'a few cups of water counts for nothing');
+  // Being ill, nicotine and high soreness pull Recovery down; a hot or noisy room pulls Sleep down; the rest only feed the patterns.
+  assert.equal(recoveryNudge({ ill: true }).points, -3);
+  assert.equal(sleepNudge({ ill: true, room_disturbed: true }).points, -5);
+  assert.equal(recoveryNudge({ soreness: 3 }), null, 'mild soreness counts for nothing');
+  assert.equal(recoveryNudge({ soreness: 4 }).points, -1);
+  assert.equal(recoveryNudge({ nap: true, sauna: true, headache: true, supplements: true }), null, 'habits with no evidence-backed nudge stay out of the scores');
+  assert.deepEqual(recoveryNudge({ alcohol: 2, late_caffeine: true, sunlight: true }).points, -3.5);
+  assert.equal(recoveryNudge({ alcohol: 9, late_caffeine: true, late_meal: true, screens_late: true, stressful_day: true, travel: true }).points, -6, 'capped at 6');
+  assert.equal(sleepNudge({ alcohol: 5, late_caffeine: true, screens_late: true }).points, -10, 'capped at 10');
+  assert.equal(strainNudge({ stressful_day: true, travel: true }).points, 0.8);
+  // Recovery: same readings, the evening before changes only the Journal line.
+  const daily = {};
+  for (let i = 0; i <= 30; i++) daily[day(i)] = { sleep_s: dv(7 * 3600), resting_hr: dv(55), hrv_rmssd: dv(60) };
+  const plain = readiness([], daily, TODAY);
+  const drank = readiness([], daily, TODAY, { alcohol: 2 });
+  assert.equal(plain.parts.some((p) => p.key === 'journal'), false);
+  assert.equal(drank.score, plain.score - 3);
+  assert.deepEqual(drank.parts.find((p) => p.key === 'journal').notes, [{ key: 'alcohol', label: 'Alcohol 2', points: -3 }]);
+  // Sleep and Strain, and the day-before rule in dailyScores / scoreHistory.
+  const settings = { sleepGoalH: 7 };
+  const base = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings });
+  const withJournal = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings, journal: { [day(1)]: { alcohol: 1, stressful_day: true }, [TODAY]: { stressful_day: true } } });
+  assert.equal(withJournal.sleep.score, base.sleep.score - 5, 'yesterday’s alcohol and stress cost sleep points');
+  assert.equal(withJournal.recovery.score, Math.round(base.recovery.score - 3.5));
+  assert.equal(withJournal.strain.value, 0.5, 'a stressful day today adds to strain');
+  assert.equal(base.strain.value, 0);
+  assert.equal(withJournal.sleep.journal.notes.length, 2);
+  const noToday = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings, journal: { [TODAY]: { alcohol: 3 } } });
+  assert.equal(noToday.sleep.score, base.sleep.score, 'habits logged today only count tomorrow morning');
+  assert.equal(noToday.recovery.score, base.recovery.score);
+  const hist = scoreHistory({ activities: [], daily, today: TODAY, days: 3, journal: { [day(2)]: { alcohol: 2 } } });
+  assert.equal(hist[1].sleep, scoreHistory({ activities: [], daily, today: TODAY, days: 3 })[1].sleep - 6, 'the morning after is the one that moves');
+});
+
+test('load cards compare this week with the four before it', () => {
+  assert.equal(statusFor(10, 10), 'Maintaining');
+  assert.equal(statusFor(5, 10), 'Detraining');
+  assert.equal(statusFor(8, 10), 'Easing off');
+  assert.equal(statusFor(13, 10), 'Building');
+  assert.equal(statusFor(20, 10), 'Overreaching');
+  assert.equal(statusFor(5, 0), null);
+  const day = (n) => new Date(Date.UTC(2026, 11, 8) - n * 86400000).toISOString().slice(0, 10);
+  const acts = [0, 1, 8, 9, 15, 16, 22, 23, 29, 30].map((n) => ({ local_date: day(n), duration_s: 3600 }));
+  const c = loadCards(acts, [], '2026-12-08');
+  assert.equal(c.cardio.value, 2, 'two hours in the last 7 days');
+  assert.equal(c.cardio.usual, 2);
+  assert.equal(c.cardio.status, 'Maintaining');
+  assert.equal(c.cardio.low, 2);
+  assert.equal(loadCards(acts.slice(0, 4), [], '2026-12-08').cardio.status, null, 'not enough history for a usual week');
+  assert.equal(c.muscular.status, null, 'no strength sessions, no muscular card');
 });

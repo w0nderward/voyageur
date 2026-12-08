@@ -11,6 +11,7 @@ import { openDb, now, fillTrackStats } from './db.js';
 import { createAuth, escapeHtml } from './auth.js';
 import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
+import { createProviders, PROVIDERS } from './providers.js';
 import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
@@ -21,6 +22,11 @@ import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFro
 import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
 import { createShare } from './share.js';
+import { createJourney } from './journey.js';
+import { createReset } from './reset.js';
+import { loadChangelog, unseen } from './changelog.js';
+import { ACCENTS } from './accents.js';
+import { mondayOf } from './game.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
@@ -36,7 +42,9 @@ import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { dailyScores, ageOn, biologicalAge, scoreHistory } from './scores.js';
 import { nutritionDays, fueling } from './nutrition.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
+import { NUDGING } from './journal-scores.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
+import { loadCards } from './load-cards.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { editPlan } from './plan-edit.js';
@@ -53,16 +61,21 @@ import {
   HttpError, RateLimiter, clientIp, readJson, securityHeaders, makeSealer, randomToken, sha256,
 } from './security.js';
 
+// The ready-made Apple Health Shortcut. It asks for nothing when installed: each person types their server address and token into it once. An admin can point this at their own copy.
+const DEFAULT_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/62e3162ca6214ade9b7118ab59b58ce7';
+const BP_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/3b892136ddcf4171ab2bde0e6419303e'; // blood pressure readings, set up the same way
+const NUTRITION_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/d3810f8856474cef91950c87de2ed42d'; // calories and macros, set up the same way
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
-export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'plan', 'sync', 'profile'];
+export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'journey', 'plan', 'sync', 'profile'];
 export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
 const navOf = (settings) => (Array.isArray(settings?.nav) && settings.nav.length && settings.nav.every((k) => NAV_KEYS.includes(k)) ? settings.nav : NAV_DEFAULT);
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
@@ -118,6 +131,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
   const share = createShare({ db });
+  const journey = createJourney({ db, friends });
+  const changelog = loadChangelog(join(ROOT, 'CHANGELOG.md'));
+  const reset = createReset({ cfg, db, auth, mailer, audit, log });
   const notifications = createNotifications({
     db, friends, social,
     // Only what an admin's own "check for updates" found; the server never asks GitHub by itself.
@@ -230,6 +246,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const fillStats = () => { try { if (fillTrackStats(db)) setTimeout(fillStats, 20).unref(); } catch (e) { log?.error?.('track stats', e); } };
   setTimeout(fillStats, 200).unref();
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
+  const providers = createProviders({ cfg, db, store, sealer, log, priorityFor });
   const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor, ...pushOptions });
 
   const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
@@ -335,6 +352,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
   const diary = createLog(db);
   const wellbeing = createWellbeing({ db });
+  // What you logged in the Journal, for the scores. Null when the person switched that off.
+  const journalFor = (s, today, days, dm) => (s.settings.journalScores === false ? null : wellbeing.habitMap(s.userId, iso(dayNum(today) - days), today, dm));
 
   // Every run still to come in the plans for upcoming races, with the race itself.
   const plannedDays = (s, today) => plansFor(s.userId, s.settings, today).flatMap(({ race, plan }) => (race.date < today ? [] : (plan?.weeks || []).flatMap((w) => w.days)
@@ -405,6 +424,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           priority: priorityOf(s.settings),
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
+          journalScores: s.settings.journalScores !== false,
+          accent: ACCENTS.includes(s.settings.accent) ? s.settings.accent : '',
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           nav: navOf(s.settings),
           share: sharingOf(s.settings),
@@ -466,6 +487,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
         next.stepGoal = b.stepGoal;
       }
+      if (b.journalScores !== undefined) {
+        if (typeof b.journalScores !== 'boolean') throw new HttpError(400, 'Journal scores is on or off');
+        if (b.journalScores) delete next.journalScores; else next.journalScores = false;
+      }
+      if (b.accent !== undefined) {
+        if (b.accent !== '' && !ACCENTS.includes(b.accent)) throw new HttpError(400, 'Pick one of the listed colors');
+        if (b.accent) next.accent = b.accent; else delete next.accent;
+      }
       if (b.sleepGoalH !== undefined) {
         if (b.sleepGoalH !== null && !(typeof b.sleepGoalH === 'number' && b.sleepGoalH >= 3 && b.sleepGoalH <= 14)) throw new HttpError(400, 'A sleep goal is between 3 and 14 hours');
         next.sleepGoalH = b.sleepGoalH;
@@ -477,6 +506,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.weightGoalKg !== undefined) {
         if (b.weightGoalKg !== null && !(typeof b.weightGoalKg === 'number' && b.weightGoalKg >= 20 && b.weightGoalKg <= 400)) throw new HttpError(400, 'Enter a goal weight');
         next.weightGoalKg = b.weightGoalKg;
+      }
+      if (b.startedDismissed !== undefined) {
+        if (typeof b.startedDismissed !== 'boolean') throw new HttpError(400, 'startedDismissed must be true or false');
+        next.startedDismissed = b.startedDismissed;
+      }
+      if (b.seenVersion !== undefined) {
+        if (typeof b.seenVersion !== 'string' || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(b.seenVersion)) throw new HttpError(400, 'seenVersion must look like 1.2.3');
+        next.seenVersion = b.seenVersion;
+      }
+      if (b.game !== undefined) {
+        if (typeof b.game !== 'boolean') throw new HttpError(400, 'game must be true or false');
+        next.game = b.game;
       }
       if (b.maxHr !== undefined) {
         if (b.maxHr !== null && !(Number.isInteger(b.maxHr) && b.maxHr >= 100 && b.maxHr <= 240)) throw new HttpError(400, 'Maximum heart rate is a whole number from 100 to 240');
@@ -504,11 +545,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }
       let reprioritise = false;
       if (b.priority !== undefined) {
-        if (!Array.isArray(b.priority) || b.priority.length !== SOURCES.length || !SOURCES.every((x) => b.priority.includes(x))) {
-          throw new HttpError(400, `priority must list ${SOURCES.join(' and ')}`);
+        if (!Array.isArray(b.priority) || !b.priority.length || b.priority.length > SOURCES.length || new Set(b.priority).size !== b.priority.length || !b.priority.every((x) => SOURCES.includes(x))) {
+          throw new HttpError(400, `priority must list some of ${SOURCES.join(', ')}`);
         }
-        reprioritise = JSON.stringify(b.priority) !== JSON.stringify(priorityOf(s.settings));
-        next.priority = b.priority;
+        const ordered = priorityOf({ priority: b.priority }); // sources left out go last
+        reprioritise = JSON.stringify(ordered) !== JSON.stringify(priorityOf(s.settings));
+        next.priority = ordered;
       }
       q.saveSettings.run(JSON.stringify(next), s.userId);
       audit.log('settings.changed', { user: s.userId, detail: Object.keys(b).join(', '), ip });
@@ -530,7 +572,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const planned = plannedDays(s, today).filter((d) => d.date === date);
       return send(res, 200, {
         date, today,
-        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings }),
+        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history) }),
         body: Object.fromEntries(['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn', 'steps', 'weight_kg', 'stress'].filter((k) => day[k]).map((k) => [k, day[k].value])),
         activities: acts,
         strength: diary.sessions(s.userId).filter((x) => x.date === date).map((x) => ({ id: x.id, sets: x.sets?.length ?? null })),
@@ -546,10 +588,62 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
       return send(res, 200, { enabled: true, weather: await places.currentWeather(s.userId) });
     }
+    // What changed since this person last looked. Someone who just joined starts up to date.
+    if (p === '/api/whats-new' && m === 'GET') {
+      const s = requireSession(req);
+      if (url.searchParams.get('all') === '1') return send(res, 200, { version: VERSION, entries: changelog.slice(0, 8) });
+      const seen = s.settings.seenVersion;
+      const joined = db.prepare('SELECT created_at FROM users WHERE id = ?').get(s.userId)?.created_at || 0;
+      if (!seen && joined > Math.floor(Date.now() / 1000) - 86400) return send(res, 200, { version: VERSION, entries: [] });
+      return send(res, 200, { version: VERSION, entries: unseen(changelog, seen || '0.0.0', seen ? 2 : 1) });
+    }
+    // Who runs this server and how to reach them: written by an admin, shown to everyone who signs in.
+    if (p === '/api/about' && m === 'GET') {
+      const s = requireSession(req);
+      const get = (k) => db.prepare('SELECT v FROM meta WHERE k = ?').get(k)?.v || '';
+      const admins = db.prepare('SELECT name, settings FROM users WHERE is_admin = 1 AND disabled = 0 ORDER BY id').all().map((u) => { let n = null; try { n = JSON.parse(u.settings || '{}').nickname; } catch { /* none */ } return String(n || u.name || '').slice(0, 60); }).filter(Boolean);
+      return send(res, 200, { version: VERSION, contact: get('about_contact'), note: get('about_note'), admins, canEdit: s.isAdmin });
+    }
+    if (p === '/api/admin/about' && m === 'PUT') {
+      const s = requireAdmin(req); mutating(req);
+      const b = await readJson(req, 4096);
+      const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+      const set = db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
+      set.run('about_contact', clean(b.contact, 200)); set.run('about_note', clean(b.note, 1500));
+      audit.log('admin.about', { actor: s.userId, detail: 'Updated the About page', ip });
+      return send(res, 200, { ok: true });
+    }
+    // The "Get started" checklist on Today: what a new person has done, so the card can tick it off and then go away.
+    if (p === '/api/getting-started' && m === 'GET') {
+      const s = requireSession(req);
+      const st = s.settings;
+      const row = db.prepare('SELECT handle FROM users WHERE id = ?').get(s.userId);
+      const steps = [
+        { id: 'username', done: !!row?.handle, title: 'Choose a username', hint: 'Friends find you with it.', href: '/profile' },
+        { id: 'source', done: !!db.prepare('SELECT 1 FROM activities WHERE user_id = ? LIMIT 1').get(s.userId), title: 'Bring in your workouts', hint: 'Connect Garmin or import from Apple Health.', href: '/profile?tab=connections' },
+        { id: 'heart', done: !!(st.birthday || st.maxHr), title: 'Add your birthday or maximum heart rate', hint: 'Heart rate zones, XP and your body age use it.', href: '/profile' },
+        { id: 'friend', done: friends.league(s.userId).length > 0, title: 'Add a friend', hint: 'Scan their QR code or enter their username.', href: '/friends/people' },
+      ];
+      return send(res, 200, { dismissed: st.startedDismissed === true, steps });
+    }
+    // Levels, badges, this week's quests and the friends league. Off for anyone who turned the game layer off.
+    if (p === '/api/game' && m === 'GET') {
+      const s = requireSession(req);
+      if (s.settings.game === false) return send(res, 200, { enabled: false });
+      const today = localToday(url);
+      // Sessions the training plan has this week, including days already done.
+      const week = mondayOf(today);
+      const planned = plansFor(s.userId, s.settings, today).reduce((n, { race, plan }) => n + (race.date < week ? 0 : (plan?.weeks || []).flatMap((w) => w.days).filter((d) => d.type !== 'rest' && !d.skipped && mondayOf(d.date) === week).length), 0);
+      return send(res, 200, { enabled: true, ...journey.own(s.userId, { today, planned }), league: journey.league(s.userId, today) });
+    }
     if (p === '/api/weather/week' && m === 'GET') {
       const s = requireSession(req);
       if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
       return send(res, 200, { enabled: true, days: await places.weekAhead(s.userId) });
+    }
+    if (p === '/api/load-cards' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, loadCards(q.allActivities.all(s.userId), diary.sessions(s.userId), localToday(url)));
     }
     if (p === '/api/strength/muscles' && m === 'GET') {
       const s = requireSession(req);
@@ -592,14 +686,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const from = windowFrom < `${today.slice(0, 4)}-01-01` ? windowFrom : `${today.slice(0, 4)}-01-01`;
           const recent = q.activitiesRange.all(s.userId, from, today);
           const recentDaily = Object.fromEntries(Object.entries(history).filter(([d]) => d >= windowFrom));
+          const journal = journalFor(s, today, 9, history);
           Object.assign(out, {
             steps: stepStreak(history, stepGoal, today, timeOff),
             sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
             weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
-            readiness: readiness(recent, recentDaily, today),
-            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings }),
+            readiness: readiness(recent, recentDaily, today, journal?.[iso(dayNum(today) - 1)] || null),
+            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal }),
             onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
             review: reviewWindow(year, today),
           });
@@ -672,7 +767,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const first = iso(dayNum(today) - 90 - 40);
         const daily = store.daily(s.userId, first, today, priorityOf(s.settings));
         const activities = q.activitiesRange.all(s.userId, first, today);
-        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90 }) };
+        const journal = journalFor(s, today, 135, daily);
+        // The evening before a morning's score: what was logged then, to show on the charts.
+        const labelOf = new Map(HABITS.map((x) => [x.key, x.label]));
+        const marks = {};
+        for (const [date, habits] of Object.entries(journal || {})) {
+          const names = Object.entries(habits).filter(([k, v]) => v && labelOf.has(k) && NUDGING.includes(k) && !(typeof v === 'number' && k === 'water' && v < 8)).map(([k, v]) => (v === true ? labelOf.get(k) : `${labelOf.get(k)} ${v}`));
+          if (names.length) marks[iso(dayNum(date) + 1)] = names;
+        }
+        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90, journal }), marks: journal ? marks : {} };
       }));
     }
 
@@ -814,7 +917,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
         races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stamped.races, shoes: s.settings.shoes || [], wellness: wellnessFor(s.userId, today) }) })),
         load: trainingLoad(activities, today),
-        ready: (() => { const r = readiness(activities, store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), today); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
+        ready: (() => { const dm = store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)); const jn = journalFor(s, today, 2, dm); const r = readiness(activities, dm, today, jn?.[iso(dayNum(today) - 1)] || null); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
         fitness: fitnessSeries(activities, today, maxHrOf(s)?.value),
@@ -1088,7 +1191,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/shortcut-link' && m === 'GET') {
       requireSession(req);
-      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || null });
+      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || DEFAULT_SHORTCUT_URL, bpUrl: BP_SHORTCUT_URL, nutritionUrl: NUTRITION_SHORTCUT_URL });
     }
 
     if (p === '/api/admin/shortcut-link' && m === 'PUT') {
@@ -1098,7 +1201,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (url && !/^https:\/\/(www\.)?icloud\.com\/shortcuts\/[0-9a-f]{32}\/?$/i.test(url)) throw new HttpError(400, 'Paste the shared link from the Shortcuts app. It looks like https://www.icloud.com/shortcuts/…');
       if (url) q.metaSet.run('shortcut_url', url); else db.prepare("DELETE FROM meta WHERE k = 'shortcut_url'").run();
       audit.log('admin.shortcut_link', { actor: s.userId, detail: url ? 'set' : 'removed', ip });
-      return send(res, 200, { url: url || null });
+      return send(res, 200, { url: url || DEFAULT_SHORTCUT_URL });
     }
 
     if (p === '/api/data-health' && m === 'GET') {
@@ -1111,11 +1214,69 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const acct = q.garminAcct.get(s.userId);
       return send(res, 200, {
         garmin: acct ? { connected: true, ...acct, running: sync.isRunning(s.userId) } : { connected: false },
+        providers: providers.listFor(s.userId),
         activityRecords: Object.fromEntries(q.sourceCounts.all(s.userId).map((r) => [r.source, r.n])),
         dailyRecords: Object.fromEntries(q.dailyCounts.all(s.userId).map((r) => [r.source, { n: r.n, latest: r.latest }])),
         merged: q.mergedCount.get(s.userId).n,
         log: q.syncLog.all(s.userId),
       });
+    }
+
+    // Google Health: the admin adds one app for everyone. Strava, Oura and Polar: each person adds their own app. Then each person signs in to their own account.
+    const oauthMatch = /^\/api\/(?:providers|oauth|admin\/oauth)\/([a-z_]+)(?:\/(callback|connect|sync|app))?$/.exec(p);
+    if (oauthMatch && PROVIDERS[oauthMatch[1]]) {
+      const [, key, action] = oauthMatch;
+      const readApp = async () => {
+        const b = await readJson(req, 2048);
+        const clientId = typeof b.clientId === 'string' ? b.clientId.trim() : '';
+        const clientSecret = typeof b.clientSecret === 'string' ? b.clientSecret.trim() : '';
+        if ((clientId || clientSecret) && (!clientId || !clientSecret || clientId.length > 300 || clientSecret.length > 300 || /\s/.test(clientId + clientSecret))) throw new HttpError(400, 'Enter both the client ID and the client secret');
+        return { clientId, clientSecret };
+      };
+      if (p.startsWith('/api/admin/oauth/') && m === 'PUT') {
+        const s = requireAdmin(req, { mutate: true });
+        if (!PROVIDERS[key].shared) throw new HttpError(400, `${PROVIDERS[key].label} uses each person's own app`);
+        const { clientId, clientSecret } = await readApp();
+        const set = providers.setApp(key, clientId, clientSecret);
+        audit.log('admin.oauth_app', { actor: s.userId, detail: `${key} ${set ? 'set' : 'removed'}`, ip });
+        return send(res, 200, { ok: true, configured: set });
+      }
+      if (p.startsWith('/api/providers/') && action === 'app' && m === 'PUT') {
+        const s = mutating(req);
+        if (PROVIDERS[key].shared) throw new HttpError(400, `${PROVIDERS[key].label} is set up by an admin`);
+        const { clientId, clientSecret } = await readApp();
+        let set;
+        try { set = providers.setApp(key, clientId, clientSecret, s.userId); } catch (e) { throw new HttpError(e.status || 400, e.message); }
+        audit.log('provider.app', { user: s.userId, detail: `${key} ${set ? 'set' : 'removed'}`, ip });
+        return send(res, 200, { ok: true, configured: set });
+      }
+      if (p.startsWith('/api/oauth/') && action === 'callback' && m === 'GET') {
+        const s = requireSession(req);
+        const back = (note) => res.writeHead(302, { Location: `/profile?tab=connections&c=${key}${note}`, 'Cache-Control': 'no-store' }).end();
+        if (url.searchParams.get('error')) return back('&oauth=denied');
+        try { await providers.finishAuth(s.userId, key, url.searchParams.get('state'), url.searchParams.get('code')); } catch (e) { log.warn(`${key} sign-in failed: ${e.message}`); return back(`&oauth=failed`); }
+        audit.log('provider.connected', { user: s.userId, detail: key, ip });
+        return back('&oauth=ok');
+      }
+      if (p.startsWith('/api/providers/') && action === 'connect' && m === 'POST') {
+        const s = mutating(req);
+        try { return send(res, 200, { url: providers.startAuth(s.userId, key) }); } catch (e) { throw new HttpError(e.status || 400, e.message); }
+      }
+      if (p.startsWith('/api/providers/') && action === 'sync' && m === 'POST') {
+        const s = mutating(req);
+        if (!providers.listFor(s.userId).find((x) => x.key === key)?.connected) throw new HttpError(400, `${PROVIDERS[key].label} is not connected`);
+        if (!limits.manualSync.take(`u${s.userId}`)) throw new HttpError(429, 'Too many manual syncs. Try again later.');
+        const b = await readJson(req, 1024).catch(() => ({}));
+        providers.syncUser(s.userId, key, { full: b.full === true });
+        return send(res, 202, { ok: true });
+      }
+      if (p.startsWith('/api/providers/') && !action && m === 'DELETE') {
+        const s = mutating(req);
+        const purge = url.searchParams.get('purge') === '1';
+        providers.disconnect(s.userId, key, { purge });
+        audit.log('provider.disconnected', { user: s.userId, detail: `${key}${purge ? ' and deleted its data' : ''}`, ip });
+        return send(res, 200, { ok: true });
+      }
     }
 
     if (p === '/api/garmin' && m === 'PUT') {
@@ -1531,6 +1692,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const p = url.pathname;
       if (p === '/healthz') return send(res, 200, { ok: true });
 
+      if ((p === '/api/auth/forgot' || p === '/api/auth/reset') && req.method === 'POST') {
+        auth.checkOrigin(req);
+        const b = await readJson(req, 2048);
+        return send(res, 200, p === '/api/auth/forgot' ? await reset.request(b.email, ip) : await reset.complete(b.token, b.password, ip));
+      }
       if (p === '/auth/local') {
         if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
         if (!limits.auth.take(ip)) throw new HttpError(429, 'Too many sign-in attempts');
@@ -1582,7 +1748,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   }
 
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
-  return { server, db, sync, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
+  return { server, db, sync, providers, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -1595,6 +1761,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const app = createApp(cfg);
   app.sync.startScheduler();
+  app.providers.startScheduler();
   app.notifier.start();
   app.phone.start();
   app.startBackups();

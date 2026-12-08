@@ -96,7 +96,7 @@ const AGE_FACTORS = {
   bmi: { label: 'Weight (BMI)', show: (v) => `BMI ${Math.round(v * 10) / 10}`, goal: () => 'BMI 18.5 to 25', tip: 'A blunt measure, since muscle weighs more than fat, so it pulls only a little.', need: 'Needs your height (Profile) and a weight reading in the last 90 days.' },
 };
 
-function openModal(c, id, title, ...kids) {
+export function openModal(c, id, title, ...kids) {
   const { h } = c;
   const popup = h('dialog', { class: 'modal wide', 'aria-labelledby': id, onclick: (e) => { if (e.target === popup) popup.close(); }, onclose: () => popup.remove() },
     h('div', { class: 'stack' },
@@ -142,15 +142,17 @@ function bodyAgeDialog(c, b) {
 
 // The other scores: what goes into each, how to move it, the most it can reach, and the last 90 days.
 const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '0');
-const PART_LABEL = { sleep: 'Sleep', resting_hr: 'Resting heart rate', hrv: 'HRV', load: 'Training, last 7 days' };
+const PART_LABEL = { sleep: 'Sleep', resting_hr: 'Resting heart rate', hrv: 'HRV', load: 'Training, last 7 days', journal: 'Journal, the evening before' };
 const PART_TIP = {
   sleep: 'Sleep a little longer than your usual, at a steady time.',
   resting_hr: 'A resting heart rate below your usual adds points. Easy running, sleep and less late alcohol lower it.',
   hrv: 'Higher than your usual adds points. Rest, sleep and easy days raise it.',
   load: 'A sudden jump in training takes points off. A lighter week than usual adds a few.',
+  journal: 'Habits you logged yesterday. Alcohol, late caffeine, a late meal and screens take a little off; daylight, stretching and meditation add a little. Turn this off on the Journal page.',
 };
-const partValue = (p) => (p.key === 'sleep' || p.key === 'load' ? hm(p.value) : p.key === 'resting_hr' ? `${Math.round(p.value)} bpm` : `${Math.round(p.value)} ms`);
-const partUsual = (p) => (p.key === 'sleep' || p.key === 'load' ? hm(p.usual) : p.key === 'resting_hr' ? `${Math.round(p.usual)} bpm` : `${Math.round(p.usual)} ms`);
+const noteList = (j) => j.notes.map((n) => `${n.label} ${sign(n.points)}`).join(', ');
+const partValue = (p) => (p.key === 'journal' ? noteList(p) : p.key === 'sleep' || p.key === 'load' ? hm(p.value) : p.key === 'resting_hr' ? `${Math.round(p.value)} bpm` : `${Math.round(p.value)} ms`);
+const partUsual = (p) => (p.key === 'journal' ? '' : p.key === 'sleep' || p.key === 'load' ? hm(p.usual) : p.key === 'resting_hr' ? `${Math.round(p.usual)} bpm` : `${Math.round(p.usual)} ms`);
 
 function scoreSpec(c, kind, sc) {
   const { h } = c;
@@ -159,8 +161,8 @@ function scoreSpec(c, kind, sc) {
     const r = sc.recovery;
     return {
       title: `Recovery ${r.score}`, key: 'recovery', y: 'Recovery (score)', max: 100, best: '100',
-      intro: 'Recovery starts at 70. Your sleep, resting heart rate and HRV today are each compared with your average for the 30 days before, and your last 7 days of training with your usual week. Each can add or take off up to 15 points.',
-      rows: (r.parts || []).map((p) => row(PART_LABEL[p.key], `${partValue(p)} (usual ${partUsual(p)})`, `${sign(p.points)} points`, PART_TIP[p.key], p.points > 0 ? 'ok-text' : p.points < 0 ? 'bad-text' : '')),
+      intro: 'Recovery starts at 70. Your sleep, resting heart rate and HRV today are each compared with your average for the 30 days before, and your last 7 days of training with your usual week. Each can add or take off up to 15 points. Habits you logged in the Journal the evening before add or take off a few more, up to 6.',
+      rows: (r.parts || []).map((p) => row(PART_LABEL[p.key], p.key === 'journal' ? partValue(p) : `${partValue(p)} (usual ${partUsual(p)})`, `${sign(p.points)} points`, PART_TIP[p.key], p.points > 0 ? 'ok-text' : p.points < 0 ? 'bad-text' : '')),
       maxNote: 'The most it can show is 100. Sleep, resting heart rate and HRV all beating your usual by a good margin, with a lighter training week, reaches it.',
       note: 'Needs at least 7 days of earlier readings to compare with.',
     };
@@ -170,7 +172,8 @@ function scoreSpec(c, kind, sc) {
     return {
       title: `Strain ${st.value.toFixed(1)}`, key: 'strain', y: 'Strain (0 to 10)', max: 10,
       intro: 'Strain is how much effort you put in today, from 0 to 10. Each workout counts its minutes, weighted up when your average heart rate shows a harder effort. The scale bends, so each extra hour adds less. About an hour of steady running is around 5.',
-      rows: [row('Workload today', `${st.load} effort minutes`, st.level, 'Light is under 3.5, moderate under 6.5, high under 8.5, and all out above that.', '')],
+      rows: [row('Workload today', `${st.load} effort minutes`, st.level, 'Light is under 3.5, moderate under 6.5, high under 8.5, and all out above that.', ''),
+        ...(st.journal ? [row('Journal today', noteList(st.journal), `${sign(st.journal.points)} strain`, 'A stressful day or travel adds a little, up to 1. Turn this off on the Journal page.', 'bad-text')] : [])],
       maxNote: 'The most is 10, and it is only approached with several hours of hard effort. Higher is not better: match it to your recovery.',
       note: 'Rest days score 0. That is a good thing when you are tired.',
       tips: ['When recovery is low, keep strain light.', 'When recovery is high, a harder session is a good day for it.'],
@@ -186,6 +189,7 @@ function scoreSpec(c, kind, sc) {
         row('Last night', `${hm(sl.seconds)} of ${sl.goalH} h`, `${Math.round(Math.min(100, (sl.seconds / (sl.goalH * 3600)) * 100))} of 100 before adjusting`, 'Closer to your goal is better. Change the goal in Profile.', ''),
         row('Steadiness', sl.steadyH == null ? 'Needs 4 nights' : `${sl.steadyH} h variation`, sl.steadyH == null ? 'Not counted yet' : `${sign(-Math.round(Math.min(10, sl.steadyH * 5)))} points`, 'A steady bedtime and wake time keeps this at zero.', sl.steadyH > 1 ? 'bad-text' : 'ok-text'),
         row('Too long', long ? 'Over the goal by 2 h or more' : 'Within range', long ? '−10 points' : '0', 'Sleeping much longer than your goal costs a little.', long ? 'bad-text' : 'ok-text'),
+        ...(sl.journal ? [row('Journal, the evening before', noteList(sl.journal), `${sign(sl.journal.points)} points`, 'Alcohol, caffeine after 2 pm, a late meal and screens before bed cost points; daylight, stretching and meditation add a few. Up to 10 either way.', sl.journal.points < 0 ? 'bad-text' : 'ok-text')] : []),
       ],
       maxNote: `The most is 100: sleep ${sl.goalH} hours or more, at the same time each night.`,
       note: 'Sleep counts on the morning you wake up.',
@@ -211,7 +215,7 @@ function scoreSpec(c, kind, sc) {
   const w = [['Recovery', 40, sc.recovery?.score ?? null], ['Sleep', 25, sc.sleep?.score ?? null], ['Stress (low is good)', 15, sc.stress ? 100 - sc.stress.value : null], ['Strain today (low is good)', 20, sc.recovery?.score != null || sc.sleep ? 100 - sc.strain.value * 10 : null]];
   return {
     title: `Energy Bank ${e.value}`, key: 'energy', y: 'Energy (0 to 100)', max: 100, best: '100',
-    intro: 'Energy Bank blends how much is left in the tank from four readings. Each is turned into a score out of 100 and weighted. Anything missing today is left out and the rest share its weight.',
+    intro: 'Energy Bank blends how much is left in the tank from four readings. Each is turned into a score out of 100 and weighted. Anything missing today is left out and the rest share its weight. Your Journal habits reach it through Recovery, Sleep and Strain.',
     rows: w.map(([label, pct, v]) => row(label, v == null ? 'Not counted today' : `${Math.round(v)} of 100`, `${pct}% of the total`, label.startsWith('Recovery') ? 'Sleep, resting heart rate and HRV against your usual.' : label.startsWith('Sleep') ? 'Sleep at your goal, steadily.' : label.startsWith('Stress') ? 'Calmer days leave more in the bank.' : 'A hard day spends energy. A rest day keeps it.', '')),
     maxNote: 'The most is 100: full recovery and sleep, low stress and a light day.',
     note: 'Needs recovery or sleep to show.',
@@ -224,6 +228,13 @@ function scoreHistoryFor(c, today) {
   return historyAsk.ask;
 }
 
+// Where to read more. Mayo Clinic pages, only for the scores where one covers the same ground.
+const LEARN = {
+  sleep: ['https://www.mayoclinic.org/healthy-lifestyle/adult-health/in-depth/sleep/art-20048379', 'Sleep tips: 6 steps to better sleep'],
+  stress: ['https://www.mayoclinic.org/healthy-lifestyle/stress-management/basics/stress-basics/hlv-20049495', 'Stress basics'],
+  recovery: ['https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-signs-of-overtraining/', 'Signs of overtraining'],
+  strain: ['https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-signs-of-overtraining/', 'Signs of overtraining'],
+};
 export function scoreDialog(c, kind, sc) {
   const { h } = c;
   const spec = scoreSpec(c, kind, sc);
@@ -245,12 +256,14 @@ export function scoreDialog(c, kind, sc) {
       h('div', { class: 'tiny muted' }, spec.maxNote)),
     spec.tips ? h('ul', { class: 'small' }, spec.tips.map((t) => h('li', {}, t))) : null,
     h('div', { class: 'stack' }, h('div', { class: 'small muted' }, 'Your last 90 days'), trend),
-    h('p', { class: 'tiny muted' }, `${spec.note} A rough guide from rules of thumb, not a medical measure.`));
+    h('p', { class: 'tiny muted' }, `${spec.note} A rough guide from rules of thumb, not a medical measure.`),
+    LEARN[kind] ? h('p', { class: 'small' }, 'Learn more: ', h('a', { href: LEARN[kind][0], target: '_blank', rel: 'noopener noreferrer' }, `${LEARN[kind][1]} (Mayo Clinic)`)) : h('p', { class: 'tiny muted' }, 'This score is Voyageur’s own calculation.'));
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  scoreHistoryFor(c, today).then(({ days }) => {
+  scoreHistoryFor(c, today).then(({ days, marks }) => {
     const pts = days.filter((d) => d[spec.key] != null).map((d) => [d.date, d[spec.key]]);
     c.fill(trend, pts.length > 1
-      ? c.lineChart(pts, { height: 120, y: spec.y, x: 'Day', fmt: (v) => (kind === 'strain' ? v.toFixed(1) : String(Math.round(v))) })
+      ? h('div', { class: 'stack' }, c.lineChart(pts, { height: 120, y: spec.y, x: 'Day', fmt: (v) => (kind === 'strain' ? v.toFixed(1) : String(Math.round(v))), marks: ['recovery', 'sleep', 'energy'].includes(kind) ? marks : null }),
+        ['recovery', 'sleep', 'energy'].includes(kind) && marks && Object.keys(marks).length ? h('p', { class: 'tiny muted' }, h('span', { class: 'mark-key' }, 'Days after an evening with a logged habit. Hover one to see which.')) : null)
       : h('p', { class: 'muted small' }, 'Not enough history yet. The chart fills in as readings build up.'));
   }).catch(() => c.fill(trend, h('p', { class: 'muted small' }, 'Could not load the history.')));
 }

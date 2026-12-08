@@ -1,7 +1,15 @@
 // The Home dashboard: today at a glance, goals, then the year.
 import { kindLabel } from './kinds.js';
 import { scoresCard, scoreDialog, tappable } from './scores.js';
+import { explain } from './explain.js';
 const NS = 'http://www.w3.org/2000/svg';
+// Explainers for the goal cards. Links are Mayo Clinic pages on the same topic.
+const GOAL_INFO = {
+  steps: { title: 'Steps', what: 'Steps counted by your watch or phone today, and how many days in a row you have reached your goal.', how: ['Your goal is set in Profile, under Goals.', 'Research links more daily steps with a lower risk of early death, with much of the gain between about 4,000 and 8,000 a day.'], tips: ['Find your usual day first, then add about 2,000 steps a day each week.', 'Walk after meals, take stairs, or park a little farther away.'], learn: ['https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-qa-health-benefits-of-counting-steps/', 'Health benefits of counting steps'] },
+  sleep: { title: 'Sleep', what: 'Time asleep last night, and how many days in a row you have reached your sleep goal.', how: ['Your goal is set in Profile, under Goals.', 'Most healthy adults need at least seven hours.'], tips: ['Keep the same bed and wake times, even on weekends.', 'Keep the room cool, dark and quiet, and put screens away an hour before bed.'], learn: ['https://www.mayoclinic.org/healthy-lifestyle/adult-health/in-depth/sleep/art-20048379', 'Sleep tips: 6 steps to better sleep'] },
+  weight: { title: 'Weight', what: 'Your latest reading against your goal weight, with a rough date based on your recent trend.', how: ['The date is a straight-line guess from your last readings, so it moves as they do.'], tips: ['Small changes to eating and moving that you can keep up work better than crash plans.', 'Weigh at the same time of day for comparable readings.'], learn: ['https://www.mayoclinic.org/healthy-lifestyle/weight-loss/basics/weightloss-basics/hlv-20049483', 'Weight-loss basics'] },
+};
+const explained = (c, el, key) => (el ? tappable(el, GOAL_INFO[key].title, (e) => { if (e?.target?.closest?.('a, button, input, select')) return; explain(c, GOAL_INFO[key]); }, 'what it means and how to improve it') : el);
 const pad = (n) => String(n).padStart(2, '0');
 const num = (v) => v.toLocaleString('en-US');
 const plural = (v, word) => `${num(v)} ${word}${v === 1 ? '' : 's'}`;
@@ -10,7 +18,7 @@ const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)
 const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
 const LEVEL = { good: 'Ready', fair: 'Fair', low: 'Take it easy' };
 const PART = {
-  sleep: ['Sleep', hm], resting_hr: ['Resting HR', (v) => `${Math.round(v)} bpm`], hrv: ['HRV', (v) => `${Math.round(v)} ms`], load: ['Training, 7 days', hm],
+  sleep: ['Sleep', hm], resting_hr: ['Resting HR', (v) => `${Math.round(v)} bpm`], hrv: ['HRV', (v) => `${Math.round(v)} ms`], load: ['Training, 7 days', hm], journal: ['Journal', () => ''],
 };
 const PERIOD = { week: 'this week', month: 'this month', year: 'this year' };
 const MEASURE = { distance: 'distance', sessions: 'sessions', time: 'hours' };
@@ -42,7 +50,7 @@ function readiness(c, r) {
   }
   return h('div', { class: 'card dash-today' }, ring(h, r.score / 100, String(r.score), { large: true, tone: r.level, label: `Readiness ${r.score} out of 100` }),
     h('div', { class: 'grow' }, top, h('div', { class: 'dash-big' }, LEVEL[r.level]),
-      h('dl', { class: 'dash-parts' }, r.parts.map((p) => h('div', { title: `Usual ${PART[p.key][1](p.usual)}` }, h('dt', {}, PART[p.key][0]),
+      h('dl', { class: 'dash-parts' }, r.parts.map((p) => h('div', { title: p.key === 'journal' ? `Last evening: ${p.notes.map((n) => n.label).join(', ')}` : `Usual ${PART[p.key][1](p.usual)}` }, h('dt', {}, PART[p.key][0]),
         h('dd', {}, PART[p.key][1](p.value), h('span', { class: p.points > 0 ? 'up' : p.points < 0 ? 'down' : 'muted', 'aria-label': `${p.points} points` }, p.points > 0 ? '▲' : p.points < 0 ? '▼' : '•'))))),
       h('div', { class: 'muted tiny' }, 'Against your last 30 days. Not medical advice.')));
 }
@@ -116,17 +124,17 @@ function goals(c, d, reload) {
   const kg = (v) => `${(lb ? v * 2.20462 : v).toFixed(1)} ${lb ? 'lb' : 'kg'}`;
   const amount = (m, v) => (m === 'distance' ? c.fmtDist(v, 0) : m === 'time' ? `${Math.round(v / 360) / 10} h` : `${Math.round(v * 10) / 10}`);
   const cards = [
-    streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload),
-    streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload),
+    explained(c, streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload), 'steps'),
+    explained(c, streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload), 'sleep'),
     !w.goal ? (w.best ? goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
       'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]) : null) : goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${w.thisWeek}/${w.goal}`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
       'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]),
     d.goals.map((g) => goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${Math.floor(Math.min(1, g.done / g.target) * 100)}%`, { tone: g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low' }),
       `${g.sport ? c.sports[g.sport] : 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`, amount(g.metric, g.done),
       [`of ${amount(g.metric, g.target)}`, `${g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(g.metric, g.expected - g.done)} behind pace`} · ${plural(g.daysLeft, 'day')} left`])),
-    !d.weight.goal ? null : goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
+    !d.weight.goal ? null : explained(c, goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
       [d.weight.reached ? 'You are at your goal' : d.weight.latest ? `${kg(Math.abs(d.weight.goal - d.weight.latest))} to your goal of ${kg(d.weight.goal)}` : `Goal ${kg(d.weight.goal)}`,
-        d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]),
+        d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]), 'weight'),
   ].flat().filter(Boolean);
   return h('section', {}, heading(h, 'Goals', h('a', { class: 'small', href: '/profile', onclick: nav }, cards.length ? 'Edit in Profile' : null)),
     cards.length ? h('div', { class: 'dash-goals' }, cards)
