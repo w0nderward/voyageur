@@ -11,7 +11,7 @@ Anything those apps send to Strava comes through here, so this is the way in for
 offer personal API access of their own.
 1. Strava → Settings → My API Application. Create an app; Authorization Callback Domain is your Voyageur address.
 2. Paste the Client ID and Client Secret into Voyageur. Then press Connect Strava.
-Note: a new Strava app can connect one athlete until Strava approves it.
+Note: a new Strava app starts with room for one athlete (you). After setting it up, upgrade it to 10 athletes from your Strava API settings page (no review needed). More than 10 needs Strava's approval, which is at their discretion and can be slow.
 
 ## Google Health (Fitbit, Pixel Watch)
 1. Google Cloud Console: create a project, enable the Google Health API, make an OAuth client of type Web application, and add the redirect address.
