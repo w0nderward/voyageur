@@ -94,8 +94,8 @@ function s(tag, attrs = {}, ...children) {
 }
 
 // ---------- API ----------
-async function api(path, { method = 'GET', body } = {}) {
-  const headers = { Accept: 'application/json' };
+async function api(path, { method = 'GET', body, headers: extra } = {}) {
+  const headers = { Accept: 'application/json', ...extra };
   if (method !== 'GET') {
     headers['X-CSRF-Token'] = state.me?.csrf || '';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -779,12 +779,44 @@ async function drawDataHealth(card) {
   let r;
   try { r = await api('/api/data-health'); } catch (e) { return card.remove(); }
   const when = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
+  let imports = [];
+  try { imports = (await api('/api/imports')).items; } catch { /* the rest still shows */ }
+  const undoMsg = h('div', { role: 'status' });
+  const kinds = { files: 'Activity files', apple: 'Apple Health export' };
   fill(card, h('h2', {}, 'Data health'),
     r.sources.length ? h('ul', { class: 'plain source-health' }, r.sources.map((x) => h('li', {},
       h('strong', {}, x.name),
       h('span', { class: 'muted small' }, `${x.recent_activities} workout${x.recent_activities === 1 ? '' : 's'} and ${x.days_with_data} day${x.days_with_data === 1 ? '' : 's'} of readings in the last 14 days`),
       h('span', { class: 'muted small' }, `Last received ${when(x.last_received)}`)))) : h('p', { class: 'muted' }, 'Nothing has come in yet.'),
-    r.issues.length ? h('ul', { class: 'plain health-issues' }, r.issues.map((i) => h('li', { class: i.level }, h('span', { 'aria-hidden': 'true' }, i.level === 'warn' ? '⚠️' : 'ℹ️'), h('span', {}, i.text)))) : h('p', { class: 'muted small' }, 'Everything that should be arriving is arriving.'));
+    r.issues.length ? h('ul', { class: 'plain health-issues' }, r.issues.map((i) => h('li', { class: i.level }, h('span', { 'aria-hidden': 'true' }, i.level === 'warn' ? '⚠️' : 'ℹ️'), h('span', {}, i.text)))) : h('p', { class: 'muted small' }, 'Everything that should be arriving is arriving.'),
+    imports.length ? h('div', { class: 'stack' }, h('h3', {}, 'Recent imports'), h('ul', { class: 'plain source-health' }, imports.map((x) => h('li', {},
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', {}, kinds[x.kind] || x.kind), h('div', { class: 'muted small' }, `${when(x.at)} · ${x.n} recording${x.n === 1 ? '' : 's'} added`)),
+        h('button', { class: 'danger', onclick: async () => {
+          if (!confirm(`Take back the ${x.n} recording${x.n === 1 ? '' : 's'} this import added? Workouts that other sources also recorded stay. Daily readings from an Apple Health export are not removed.`)) return;
+          try { const r = await api(`/api/imports/${x.id}/undo`, { method: 'POST' }); toast(`Removed ${r.removed} recording${r.removed === 1 ? '' : 's'}`); drawDataHealth(card); } catch (e) { showError(undoMsg, e); }
+        } }, 'Undo'))))), undoMsg) : null);
+}
+
+// Workouts that look like one session recorded twice. Nothing is merged until the person says so.
+async function drawDuplicates(card) {
+  let r;
+  try { r = await api('/api/duplicates'); } catch { return card.replaceChildren(); }
+  if (!r.items.length) return card.replaceChildren();
+  const msg = h('div', { role: 'status' });
+  const brief = (x) => `${fmtDate(x.local_date)}${x.local_time ? ` at ${x.local_time}` : ''} · ${x.name || SPORT_LABEL[x.sport] || x.sport}${x.distance_m ? ` · ${fmtDist(x.distance_m, 1)}` : ''}${x.duration_s ? ` · ${Math.round(x.duration_s / 60)} min` : ''}`;
+  const names = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
+  const row = ({ a, b }) => h('div', { class: 'card stack dup' },
+    h('p', { class: 'small' }, 'These two look like one session that was recorded twice.'),
+    [a, b].map((x) => h('div', {}, h('a', { href: `/activities/${x.id}`, onclick: nav }, brief(x)), h('div', { class: 'muted small' }, `${String(x.sources || '').split(',').filter(Boolean).map((s) => names[s] || s).join(', ') || 'Unknown source'}${x.route ? ' · has a route' : ''}`))),
+    h('div', { class: 'row' },
+      a.route && b.route ? h('a', { class: 'btn', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare routes') : h('a', { class: 'btn', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare'),
+      h('button', { class: 'primary', onclick: async () => {
+        try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'merge', ids: [a.id, b.id] } }); toast('Put together'); drawDuplicates(card); } catch (e) { showError(msg, e); }
+      } }, 'Put together'),
+      h('button', { onclick: async () => {
+        try { await api('/api/duplicates/dismiss', { method: 'POST', body: { a: a.id, b: b.id } }); drawDuplicates(card); } catch (e) { showError(msg, e); }
+      } }, 'Not the same')));
+  fill(card, h('h2', {}, `Possible duplicates (${r.items.length})`), r.items.map(row), msg);
 }
 
 async function viewSync() {
@@ -803,11 +835,13 @@ async function viewSync() {
       h('li', {}, 'Add a second automation for Workouts, with the same URL and header. Turn on Include Route Data to get each workout\'s map, and set the period to the previous 7 days.')),
     h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
   const healthCard = h('div', { class: 'card stack' }, h('h2', {}, 'Data health'), skeleton(h, 'lines'));
+  const dupCard = h('div', { class: 'stack' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
-    healthCard,
+    healthCard, dupCard,
     h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, haeCard, logCard)));
   drawDataHealth(healthCard);
+  drawDuplicates(dupCard);
 
   let src;
   try { src = await api('/api/sources'); } catch (e) { return showError(garminCard, e); }
@@ -917,12 +951,13 @@ function renderApple(card, src) {
     msg.replaceChildren(h('p', { class: 'muted small' }, `Found ${result.workouts.length} workouts and ${result.daily.length} days. Uploading…`));
     try {
       const totals = { created: 0, merged: 0, updated: 0, daily: 0 };
+      const batch = crypto.randomUUID();
       const W = 1000;
       const D = 4000;
       const batches = Math.max(Math.ceil(result.workouts.length / W), Math.ceil(result.daily.length / D), 1);
       for (let i = 0; i < batches; i++) {
         const last = i === batches - 1;
-        const r = await api('/api/apple/import', { method: 'POST', body: {
+        const r = await api('/api/apple/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: {
           workouts: result.workouts.slice(i * W, (i + 1) * W).map(({ route, ...w }) => w),
           daily: result.daily.slice(i * D, (i + 1) * D),
           ...(i === 0 && result.bp?.length ? { bp: result.bp.slice(-2000) } : {}),
@@ -989,15 +1024,16 @@ function renderFiles(card, src) {
     state.importing = true;
     const n = { created: 0, merged: 0, updated: 0 };
     const failed = [];
+    const batch = crypto.randomUUID();
     try {
       for await (const r of readActivityFiles([...input.files])) {
         if (r.error) { failed.push(`${r.name}: ${r.error}`); continue; }
         try {
           let res;
-          try { res = await api('/api/files/import', { method: 'POST', body: r.activity }); } catch (e) {
+          try { res = await api('/api/files/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: r.activity }); } catch (e) {
             if (!/Too many requests/.test(e.message)) throw e;
             await new Promise((ok) => setTimeout(ok, 61_000));
-            res = await api('/api/files/import', { method: 'POST', body: r.activity });
+            res = await api('/api/files/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: r.activity });
           }
           n[res.action] += 1;
         } catch (e) { failed.push(`${r.name}: ${e.message}`); }

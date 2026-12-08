@@ -69,7 +69,17 @@ export function createStore(db) {
     findLink: db.prepare('SELECT id, activity_id FROM activity_sources WHERE user_id = ? AND source = ? AND external_id = ?'),
     linkData: db.prepare('SELECT data FROM activity_sources WHERE id = ?'),
     updateLink: db.prepare('UPDATE activity_sources SET data = ?, updated_at = ? WHERE id = ?'),
-    insertLink: db.prepare('INSERT INTO activity_sources (user_id, activity_id, source, external_id, data, updated_at) VALUES (?,?,?,?,?,?)'),
+    insertLink: db.prepare('INSERT INTO activity_sources (user_id, activity_id, source, external_id, data, updated_at, batch) VALUES (?,?,?,?,?,?,?)'),
+    addBatch: db.prepare('INSERT OR IGNORE INTO import_batches (id, user_id, kind, at) VALUES (?,?,?,?)'),
+    batches: db.prepare(`SELECT b.id, b.kind, b.at, (SELECT COUNT(*) FROM activity_sources s WHERE s.user_id = b.user_id AND s.batch = b.id) AS n
+      FROM import_batches b WHERE b.user_id = ? AND b.at >= ? ORDER BY b.at DESC LIMIT 10`),
+    batchLinks: db.prepare('SELECT id, activity_id, source FROM activity_sources WHERE user_id = ? AND batch = ?'),
+    linkCount: db.prepare('SELECT COUNT(*) AS n FROM activity_sources WHERE activity_id = ?'),
+    deleteLink: db.prepare('DELETE FROM activity_sources WHERE id = ?'),
+    deleteActivity: db.prepare('DELETE FROM activities WHERE id = ? AND user_id = ?'),
+    dropSrcTrack: db.prepare('DELETE FROM source_tracks WHERE activity_id = ? AND source = ?'),
+    dropMainTrack: db.prepare('DELETE FROM activity_tracks WHERE activity_id = ? AND source = ?'),
+    dropBatch: db.prepare('DELETE FROM import_batches WHERE user_id = ? AND id = ?'),
     candidates: db.prepare(`SELECT a.id, a.start_utc, a.end_utc, COALESCE(a.auto_sport, a.sport) AS sport,
         (SELECT group_concat(source) FROM activity_sources s WHERE s.activity_id = a.id) AS srcs
       FROM activities a WHERE a.user_id = ? AND a.start_utc < ? AND a.end_utc > ?`),
@@ -139,7 +149,7 @@ export function createStore(db) {
   }
 
   // rec: { start_utc, end_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal }
-  function upsertActivity(userId, source, externalId, rec, priority) {
+  function upsertActivity(userId, source, externalId, rec, priority, batch = null) {
     const data = JSON.stringify(rec);
     const link = q.findLink.get(userId, source, externalId);
     if (link) {
@@ -169,7 +179,7 @@ export function createStore(db) {
       activityId = q.insertActivity.get(userId, rec.start_utc, rec.end_utc, rec.local_date, rec.sport, now()).id;
       action = 'created';
     }
-    q.insertLink.run(userId, activityId, source, externalId, data, now());
+    q.insertLink.run(userId, activityId, source, externalId, data, now(), batch);
     recompute(activityId, priority);
     return { activityId, action };
   }
@@ -262,7 +272,7 @@ export function createStore(db) {
     addManual(userId, rec, { notes = null, effort = null } = {}, priority) {
       return tx(db, () => {
         const id = q.insertActivity.get(userId, rec.start_utc, rec.end_utc, rec.local_date, rec.sport, now()).id;
-        q.insertLink.run(userId, id, 'manual', `m_${randomUUID()}`, JSON.stringify(rec), now());
+        q.insertLink.run(userId, id, 'manual', `m_${randomUUID()}`, JSON.stringify(rec), now(), null);
         recompute(id, priority);
         q.setEdits.run(null, notes, effort, now(), id);
         return id;
@@ -296,9 +306,10 @@ export function createStore(db) {
     },
 
     // An imported file: matched against synced sessions like any other source, then given its track.
-    addFile(userId, { external_id, rec, track }, priority) {
+    addFile(userId, { external_id, rec, track }, priority, batch = null) {
       return tx(db, () => {
-        const r = upsertActivity(userId, 'file', external_id, rec, priority);
+        if (batch) q.addBatch.run(batch, userId, 'files', now());
+        const r = upsertActivity(userId, 'file', external_id, rec, priority, batch);
         q.setTrack.run(r.activityId, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
         q.setSrcTrack.run(r.activityId, userId, 'file', JSON.stringify(track.points), JSON.stringify(track.efforts), now());
         return r;
@@ -307,6 +318,27 @@ export function createStore(db) {
 
     addAppleRoute,
 
+    // Imports from the last 30 days that can still be undone.
+    importBatches: (userId) => q.batches.all(userId, now() - 30 * 86400).filter((b) => b.n > 0),
+
+    // Takes back what one import added. A workout another source also recorded stays, without this recording.
+    undoBatch(userId, batchId, priority) {
+      return tx(db, () => {
+        const links = q.batchLinks.all(userId, batchId);
+        let removed = 0;
+        for (const l of links) {
+          const others = q.linkCount.get(l.activity_id).n - 1;
+          q.dropSrcTrack.run(l.activity_id, l.source);
+          q.dropMainTrack.run(l.activity_id, l.source);
+          q.deleteLink.run(l.id);
+          if (others <= 0) q.deleteActivity.run(l.activity_id, userId); else recompute(l.activity_id, priority);
+          removed += 1;
+        }
+        q.dropBatch.run(userId, batchId);
+        return removed;
+      });
+    },
+
     // The route one source recorded, kept apart from the others. False when the activity is not this person's.
     addSourceTrack(userId, activityId, source, track) {
       if (!q.own.get(activityId, userId)) return false;
@@ -314,10 +346,11 @@ export function createStore(db) {
       return true;
     },
 
-    ingest(userId, source, priority, { activities = [], daily = [], tracks = [] }) {
+    ingest(userId, source, priority, { activities = [], daily = [], tracks = [] }, batch = null) {
       const counts = { created: 0, merged: 0, updated: 0, daily: 0 };
       tx(db, () => {
-        for (const a of activities) counts[upsertActivity(userId, source, a.external_id, a.rec, priority).action] += 1;
+        if (batch) q.addBatch.run(batch, userId, 'apple', now());
+        for (const a of activities) counts[upsertActivity(userId, source, a.external_id, a.rec, priority, batch).action] += 1;
         for (const x of tracks) if (source === 'apple') addAppleRoute(userId, x.external_id, x.track);
         const t = now();
         for (const d of daily) {

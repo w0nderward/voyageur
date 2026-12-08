@@ -1142,3 +1142,6 @@ code { overflow-wrap: anywhere; word-break: break-word; }
 .health-issues .warn { font-weight: 600; }
 .source-health li { display: flex; flex-direction: column; gap: .1rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
 .source-health li:last-child { border-bottom: 0; }
+.route-key { gap: 1rem; flex-wrap: wrap; }
+.route-key .route-swatch { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
+.route-key .route-swatch i { width: 1.2rem; height: .3rem; border-radius: 2px; display: inline-block; }

@@ -1,5 +1,6 @@
 // Voyageur HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
 import { dataHealth } from './data-health.js';
+import { findDuplicates } from './duplicates.js';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -96,6 +97,7 @@ function loadStatic(dir) {
 }
 
 // The date where the person is, as their device reports it. Anything more than a day from UTC is ignored.
+const batchOf = (req) => { const v = String(req.headers['x-import-batch'] || ''); return /^[A-Za-z0-9-]{8,40}$/.test(v) ? v : null; };
 const tagParam = (url) => String(url.searchParams.get('tag') || '').toLowerCase().replace(/[^a-z0-9 -]/g, '').slice(0, 24);
 function localToday(url) {
   const utc = new Date().toISOString().slice(0, 10);
@@ -1128,7 +1130,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       const body = await readJson(req, 8 * 1024 * 1024);
       const norm = normalizeApplePayload(body);
-      const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm);
+      const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm, batchOf(req));
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(s.userId, norm.bp);
       if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
@@ -1138,8 +1140,34 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/files/import' && m === 'POST') {
       const s = mutating(req);
-      const r = store.addFile(s.userId, parseFileActivity(await readJson(req, 256 * 1024)), priorityOf(s.settings));
+      const r = store.addFile(s.userId, parseFileActivity(await readJson(req, 256 * 1024)), priorityOf(s.settings), batchOf(req));
       return send(res, 200, { ok: true, activityId: r.activityId, action: r.action });
+    }
+    if (p === '/api/duplicates' && m === 'GET') {
+      const s = requireSession(req);
+      const gone = new Set(db.prepare('SELECT a_id, b_id FROM duplicate_dismissed WHERE user_id = ?').all(s.userId).map((r) => `${r.a_id}:${r.b_id}`));
+      const withTrack = new Set(db.prepare('SELECT activity_id FROM activity_tracks WHERE user_id = ?').all(s.userId).map((r) => r.activity_id));
+      const brief = (a) => ({ id: a.id, name: a.name, sport: a.sport, local_date: a.local_date, local_time: a.local_time, duration_s: a.duration_s, distance_m: a.distance_m, sources: a.sources, route: withTrack.has(a.id) });
+      return send(res, 200, { items: findDuplicates(q.allActivities.all(s.userId), gone).map(([a, b]) => ({ a: brief(a), b: brief(b) })) });
+    }
+    if (p === '/api/duplicates/dismiss' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 512);
+      const [x, y] = [Number(b?.a), Number(b?.b)];
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x === y || !db.prepare('SELECT 1 FROM activities WHERE id = ? AND user_id = ?').get(x, s.userId) || !db.prepare('SELECT 1 FROM activities WHERE id = ? AND user_id = ?').get(y, s.userId)) throw new HttpError(400, 'Choose two of your own activities');
+      db.prepare('INSERT OR IGNORE INTO duplicate_dismissed (user_id, a_id, b_id) VALUES (?,?,?)').run(s.userId, Math.min(x, y), Math.max(x, y));
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/imports' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, { items: store.importBatches(s.userId) });
+    }
+    const undoMatch = p.match(/^\/api\/imports\/([A-Za-z0-9-]{8,40})\/undo$/);
+    if (undoMatch && m === 'POST') {
+      const s = mutating(req);
+      const removed = store.undoBatch(s.userId, undoMatch[1], priorityOf(s.settings));
+      audit.log('import.undone', { user: s.userId, detail: `${removed} recordings`, ip });
+      return send(res, 200, { ok: true, removed });
     }
     if (p === '/api/files' && m === 'DELETE') {
       const s = mutating(req);

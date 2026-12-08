@@ -84,7 +84,7 @@ export async function viewCompare(c) {
   const head = (x) => h('th', { class: 'r' }, h('a', { href: `/activities/${x.id}`, onclick: nav }, c.fmtDate(x.local_date)));
   c.fill(body, h('div', { class: 'card' }, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, ''), head(a), head(b))),
     h('tbody', {}, rows.map(([label, f]) => h('tr', {}, h('td', {}, label), h('td', { class: 'r' }, f(a)), h('td', { class: 'r' }, f(b))))))),
-  pair.every((x) => x.track) ? mapCard(h, pair.map((x) => x.track.points), 'Both routes') : null);
+  pair.every((x) => x.track) ? mapCard(h, pair.map((x) => x.track.points), 'Both routes', '', [a, b].map((x) => `${c.fmtDate(x.local_date)}${x.local_time ? ` ${x.local_time}` : ''}`)) : null);
 }
 
 // Repeats of the same route, comparing, and saving a segment, shown under an activity.

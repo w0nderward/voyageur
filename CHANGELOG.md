@@ -10,6 +10,10 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ### Added
 - **Data health on the Sync page.** Each source with what it sent in the last 14 days and when it last arrived, plus warnings when a source or a reading (sleep, steps, weight...) has gone quiet, and notes about workouts filed under Other, test recordings of two minutes or less, and workouts found in more than one source.
 
+- **Undo an import.** File imports and Apple Health export imports are remembered for 30 days under Data health. Undo takes back the workouts that import added; a workout another source also recorded stays, without that recording. Daily readings from an export are not removed.
+- **Possible duplicates.** Workouts that look like one session recorded twice but were not matched on their own are listed on the Sync page. Compare them (with both routes when they have them), put them together, or say they are not the same.
+- **Compare routes.** On an activity with routes from more than one source, one map draws each in its own colour with a key, so you can see where they agree. The Compare page uses the same colours.
+
 ### Changed
 - **Search follows your filters.** The sport, source and tag filters now apply to search results as well as the list.
 - **The Nutrition empty state points to Health Auto Export first** and to the Sync page for the Shortcut, instead of the old long prompt.

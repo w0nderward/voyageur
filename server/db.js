@@ -428,6 +428,27 @@ const MIGRATIONS = [
   );
   CREATE INDEX source_tracks_user ON source_tracks(user_id);
   `,
+  // Which import brought a recording in, so an import can be undone.
+  `
+  ALTER TABLE activity_sources ADD COLUMN batch TEXT;
+  CREATE INDEX activity_sources_batch ON activity_sources(user_id, batch);
+  CREATE TABLE import_batches (
+    id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  );
+  `,
+  // Pairs of workouts the person said are not the same session.
+  `
+  CREATE TABLE duplicate_dismissed (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    a_id INTEGER NOT NULL,
+    b_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, a_id, b_id)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

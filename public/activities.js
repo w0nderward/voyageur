@@ -124,10 +124,17 @@ const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand
 function sourcePicker(c, d, focus, combined, charts) {
   const { h } = c;
   if (!d.sources.length) return null;
-  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), SOURCE_NAMES[s.source] || s.source])];
+  const withRoute = d.sources.filter((s) => d.tracks?.[s.source]);
+  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), SOURCE_NAMES[s.source] || s.source]), ...(withRoute.length > 1 ? [['overlay', 'Compare routes']] : [])];
   const bar = h('div', { class: 'row', role: 'group', 'aria-label': 'Show this activity from' });
   const pick = (key) => {
     bar.replaceChildren(...choices.map(([k, label]) => h('button', { type: 'button', class: `chip${k === key ? ' on' : ''}`, 'aria-pressed': String(k === key), onclick: () => pick(k) }, label)));
+    if (key === 'overlay') {
+      focus.replaceChildren(...[h('p', { class: 'muted small' }, 'Every route that came in, drawn on one map so you can see where they agree.'),
+        mapCard(h, withRoute.map((s) => d.tracks[s.source].points), '', '', withRoute.map((s) => SOURCE_NAMES[s.source] || s.source))].filter(Boolean));
+      charts.replaceChildren();
+      return;
+    }
     const src = key === 'all' ? null : d.sources[Number(key)];
     focus.replaceChildren(...(src ? sourceView(c, d, src) : combined()).filter(Boolean));
     const t = src ? d.tracks?.[src.source] : d.track;
