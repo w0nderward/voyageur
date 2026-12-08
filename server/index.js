@@ -60,6 +60,7 @@ import {
 // The ready-made Apple Health Shortcut. It asks for nothing when installed: each person types their server address and token into it once. An admin can point this at their own copy.
 const DEFAULT_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/62e3162ca6214ade9b7118ab59b58ce7';
 const BP_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/3b892136ddcf4171ab2bde0e6419303e'; // blood pressure readings, set up the same way
+const NUTRITION_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/d3810f8856474cef91950c87de2ed42d'; // calories and macros, set up the same way
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = {
@@ -1158,7 +1159,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/shortcut-link' && m === 'GET') {
       requireSession(req);
-      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || DEFAULT_SHORTCUT_URL, bpUrl: BP_SHORTCUT_URL });
+      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || DEFAULT_SHORTCUT_URL, bpUrl: BP_SHORTCUT_URL, nutritionUrl: NUTRITION_SHORTCUT_URL });
     }
 
     if (p === '/api/admin/shortcut-link' && m === 'PUT') {
