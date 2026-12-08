@@ -7,7 +7,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.8.17] - 2026-12-08
 
+### Added
+- **A bell with your notifications.** It sits in the top corner of every page with a red count of what is new. Tap it to see friend requests (with Accept and Deny right there), kudos and comments on your workouts, friends joining your challenges, challenge invitations (with Join) and how you placed when a challenge ends. Admins also see sync failures, accounts that need to reconnect Garmin, new members and a newer release if you have pressed Check for updates. Opening the list clears the count. Nothing new is stored per notification: they are worked out from kudos, comments, requests and challenges that already exist.
+- **Customize your tab bar.** In More, pick up to 4 pages to pin and put them in the order you like. More is always the last tab and holds everything else. Tabs remember the view you last used in each area.
+- **Find people.** The invite and friend tools that lived inside Profile now have their own page in the Friends row.
+- **On a wide screen, a sidebar** lists every page in groups, always in view.
+
 ### Changed
+- **The tab bar is now Today, Activity, Health, Friends and More.** Each area keeps its views in one row at the top: Activity holds List, Calendar, Progress, Records, Heatmap, Segments and Strength; Health holds Journal, Body, Nutrition and Day; Friends holds Friends, Challenges, Compare and Find people. Plan, Sync, Profile, Year in review and Admin are under More. Compare now shows the Friends row.
 - **The Shortcut's reply now shows how many days of food arrived** (`counts.nutrition`), so you can tell whether the nutrition steps worked.
 
 ## [0.8.16] - 2026-12-07

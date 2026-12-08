@@ -233,6 +233,17 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const withMax = await (await b.fetch('/api/dashboard?year=2026&part=extras')).json();
   assert.ok(Number.isFinite(withMax.scores.strain.value), 'strain is a number');
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { maxHr: null } })).status, 200);
+  // The tab bar can be rearranged: 1 to 4 known pages, no repeats. Notifications answer for a person with nothing new.
+  assert.deepEqual((await (await b.fetch('/api/me')).json()).settings.nav, ['today', 'activity', 'health', 'friends']);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: ['plan', 'today'] } })).status, 200);
+  assert.deepEqual((await (await b.fetch('/api/me')).json()).settings.nav, ['plan', 'today']);
+  for (const bad of [[], ['today', 'today'], ['nope'], ['today', 'activity', 'health', 'friends', 'plan']]) assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: bad } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: ['today', 'activity', 'health', 'friends'] } })).status, 200);
+  const bell = await (await b.fetch('/api/notifications')).json();
+  assert.ok(Array.isArray(bell.items) && Number.isInteger(bell.unread));
+  assert.deepEqual(await (await b.fetch('/api/notifications?count=1')).json(), { unread: bell.unread });
+  assert.equal((await b.fetch('/api/notifications/read', { method: 'POST', json: {} })).status, 200);
+  assert.equal((await b.fetch('/api/notifications/read', { method: 'POST', json: {}, csrf: false })).status, 403);
   // Results are kept between visits but never out of date: adding an activity shows up at once.
   const before = (await (await b.fetch('/api/dashboard?year=2026&part=core')).json()).totals.sessions;
   assert.equal((await b.fetch('/api/dashboard?year=2026&part=core')).status, 200);

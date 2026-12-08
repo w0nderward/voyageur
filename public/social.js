@@ -1,9 +1,9 @@
+import { areaTabs } from './areas.js';
 import { skeleton } from './skeleton.js';
 // Kudos, comments and monthly challenges.
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Time', steps: 'Steps' };
 
-export const friendTabs = ({ h, nav }, current) => h('nav', { class: 'subtabs', 'aria-label': 'Friend views' },
-  [['/friends', 'Friends'], ['/challenges', 'Challenges']].map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label)));
+export const friendTabs = (c, current) => areaTabs(c, current);
 
 // Kudos button and comments under one workout. `own` is true on your own activity page.
 export function reactionBar(c, activityId, start, { own = false, open: startOpen = own } = {}) {

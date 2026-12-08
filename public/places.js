@@ -3,6 +3,7 @@ import { mapCard, mapNote } from './route.js';
 import { routeMap } from './map.js';
 import { activityTabs } from './activities.js';
 import { skeleton } from './skeleton.js';
+import { areaTabs } from './areas.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
@@ -68,7 +69,7 @@ export async function viewSegments(c) {
 export async function viewCompare(c) {
   const { h, nav } = c;
   const body = loading(h);
-  c.shell(h('div', {}, h('h1', {}, 'Compare'), body));
+  c.shell(h('div', {}, h('h1', {}, 'Compare'), areaTabs(c, '/compare'), body));
   const params = new URLSearchParams(location.search);
   let pair;
   try { pair = await Promise.all(['a', 'b'].map((k) => c.api(`/api/activities/${Number(params.get(k))}`))); } catch (e) { return c.showError(body, e); }

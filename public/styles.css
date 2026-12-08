@@ -1045,3 +1045,73 @@ details.hist-more > .card { padding: 0; background: none; border: 0; box-shadow:
   .score-tiles:has(> :nth-child(5)) { grid-template-columns: repeat(2, 1fr); }
   .score-tiles:has(> :nth-child(5)) > :last-child { grid-column: 1 / -1; }
 }
+
+/* ---------- navigation: five tabs, the view row, the bell and the desktop sidebar ---------- */
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+header.top .brand { margin-right: auto; }
+header.top nav.tabs, header.top button.refresh { margin-left: 0; }
+.bell { position: relative; flex: none; width: 40px; min-height: 40px; padding: 0; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--text); display: grid; place-items: center; }
+.bell .ico { width: 21px; height: 21px; }
+.bell .count { position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; background: var(--danger); color: #fff; font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center; }
+.bell .count[hidden] { display: none; }
+:root[data-theme="dark"] .bell .count { color: #1a0a09; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bell .count { color: #1a0a09; } }
+
+/* A row of pills for the views inside an area. It scrolls sideways when it does not fit. */
+nav.subtabs.seg { display: flex; flex-wrap: nowrap; gap: .25rem; overflow-x: auto; scrollbar-width: none; margin: .25rem 0 1rem; padding: .25rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); width: fit-content; max-width: 100%; box-sizing: border-box; }
+nav.subtabs.seg::-webkit-scrollbar { display: none; }
+nav.subtabs.seg a { flex: none; padding: .45rem .9rem; margin: 0; border: 0; border-radius: 999px; color: var(--muted); font-weight: 600; font-size: .9rem; white-space: nowrap; }
+nav.subtabs.seg a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); border: 0; }
+
+/* Notifications: a popover on wide screens, a sheet from the bottom on phones. */
+dialog.modal.notif { width: min(400px, calc(100% - 1.5rem)); padding: 1rem 1.1rem 1.2rem; }
+dialog.modal.notif .modal-head { margin-bottom: .25rem; }
+.notif-group { display: flex; flex-direction: column; }
+.notif-group .eyebrow { margin: .9rem 0 .15rem; }
+.notif { display: flex; flex-direction: column; gap: .5rem; padding: .7rem 0; border-bottom: 1px solid var(--line); }
+.notif:last-child { border-bottom: 0; }
+.notif-main { display: flex; gap: .75rem; align-items: flex-start; color: var(--text); text-decoration: none; }
+.notif.unread .notif-main::before { content: ""; width: 8px; height: 8px; margin-top: .55rem; border-radius: 50%; background: var(--accent); flex: none; order: -1; }
+.notif-text { display: block; font-size: .95rem; line-height: 1.4; overflow-wrap: anywhere; }
+.n-av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 700; background: var(--accent-soft); color: var(--accent); }
+.n-av.warn { background: color-mix(in srgb, var(--sun) 22%, var(--surface)); color: var(--sun); }
+.notif-actions { display: flex; gap: .5rem; padding-left: calc(38px + .75rem + 8px + .75rem); }
+@media (min-width: 641px) {
+  dialog.modal.notif { margin: 0; position: fixed; top: 4rem; right: 1.25rem; left: auto; bottom: auto; max-height: calc(100% - 5.5rem); }
+  dialog.modal.notif::backdrop { background: transparent; }
+}
+@media (max-width: 640px) {
+  dialog.modal.notif { width: 100%; max-width: none; margin: auto 0 0; max-height: 85%; border-radius: var(--radius) var(--radius) 0 0; padding-bottom: calc(1.2rem + env(safe-area-inset-bottom)); }
+  .notif-actions { padding-left: calc(38px + .75rem); }
+}
+
+/* More: pages that are not pinned, and the tab bar editor. */
+.more-list { padding: .25rem 1rem; }
+.more-row { display: flex; align-items: center; gap: .9rem; padding: .85rem 0; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); }
+.more-row:last-child { border-bottom: 0; }
+.more-row .ico { width: 38px; height: 38px; padding: 9px; box-sizing: border-box; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
+.more-label { display: block; font-weight: 600; }
+.more-row .tiny { display: block; }
+.tabs-editor > summary { font-weight: 600; cursor: pointer; }
+.pin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.pin-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.pin-list li:last-child { border-bottom: 0; }
+.pin-list li:not(.on) { color: var(--muted); }
+.pin-pick { display: flex; align-items: center; gap: .7rem; min-height: 44px; flex: 1; cursor: pointer; }
+.pin-pick input { width: 20px; height: 20px; }
+.pin-move { display: flex; gap: .25rem; }
+.pin-move button { min-width: 44px; }
+
+/* The desktop sidebar lists every page. The tab bar and the rows of views are for smaller screens. */
+.side { display: none; }
+@media (min-width: 960px) {
+  header.top nav.tabs { display: none; }
+  nav.subtabs.view-row { display: none; }
+  .side { display: flex; flex-direction: column; gap: .75rem; position: fixed; z-index: 4; top: var(--head-h, 3.9rem); left: 0; bottom: 0; width: 15rem; box-sizing: border-box; padding: 1rem .75rem 2rem; overflow-y: auto; border-right: 1px solid var(--line); background: var(--bg); }
+  .side-title { margin: .4rem .75rem .2rem; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .side a { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border-radius: 12px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: .95rem; }
+  .side a:hover { background: var(--surface-2); color: var(--text); }
+  .side a[aria-current="page"] { background: var(--accent-soft); color: var(--text); }
+  .side a[aria-current="page"] .ico { color: var(--accent); }
+  main.page { margin-left: 15rem; }
+}

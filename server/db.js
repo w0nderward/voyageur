@@ -410,6 +410,11 @@ const MIGRATIONS = [
     UPDATE activity_tracks SET ${trackStatsSql('NEW.points')} WHERE activity_id = NEW.activity_id;
   END;
   `,
+  // When each person last opened their notifications. Everyone starts caught up.
+  `
+  ALTER TABLE users ADD COLUMN notif_seen INTEGER NOT NULL DEFAULT 0;
+  UPDATE users SET notif_seen = CAST(strftime('%s', 'now') AS INTEGER);
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

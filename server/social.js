@@ -28,6 +28,12 @@ export function createSocial({ db, friends, stepsOf }) {
     join: db.prepare('INSERT OR IGNORE INTO challenge_members (challenge_id, user_id, joined_at) VALUES (?,?,?)'),
     leave: db.prepare('DELETE FROM challenge_members WHERE challenge_id = ? AND user_id = ?'),
     members: db.prepare('SELECT user_id FROM challenge_members WHERE challenge_id = ?'),
+    kudosOn: db.prepare(`SELECT k.activity_id, k.user_id, k.created_at, a.name, a.sport FROM kudos k JOIN activities a ON a.id = k.activity_id
+      WHERE a.user_id = ?1 AND k.user_id != ?1 AND k.created_at > ?2 ORDER BY k.created_at DESC LIMIT 50`),
+    commentsOn: db.prepare(`SELECT c.id, c.activity_id, c.user_id, c.text, c.created_at, a.name, a.sport FROM comments c JOIN activities a ON a.id = c.activity_id
+      WHERE a.user_id = ?1 AND c.user_id != ?1 AND c.created_at > ?2 ORDER BY c.created_at DESC LIMIT 50`),
+    joinedMine: db.prepare(`SELECT cm.challenge_id, cm.user_id, cm.joined_at, c.title FROM challenge_members cm JOIN challenges c ON c.id = cm.challenge_id
+      WHERE c.creator_id = ?1 AND cm.user_id != ?1 AND cm.joined_at > ?2 ORDER BY cm.joined_at DESC LIMIT 50`),
     range: db.prepare('SELECT sport, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ?'),
   };
   const limits = { comment: new RateLimiter(60, 3600_000) };
@@ -64,6 +70,35 @@ export function createSocial({ db, friends, stepsOf }) {
       id: c.id, title: c.title, metric: c.metric, sport: c.sport, month: c.month, creator: friends.nameOf(c.creator_id), mine: c.creator_id === viewer, joined, members: members.length,
       board: joined ? members.map((u) => ({ name: friends.nameOf(u), me: u === viewer, value: score(u) })).sort((a, b) => b.value - a.value) : null,
     };
+  }
+
+  // What happened to this person since `from` (unix seconds): reactions to their workouts and challenge news.
+  function news(viewer, from) {
+    const out = [];
+    const cur = new Date().toISOString().slice(0, 7);
+    const name = (u) => friends.nameOf(u);
+    for (const k of q.kudosOn.all(viewer, from)) {
+      if (current(viewer, k.user_id) && name(k.user_id)) out.push({ type: 'kudos', key: `k${k.activity_id}-${k.user_id}`, who: name(k.user_id), activityId: k.activity_id, activity: k.name || k.sport, at: k.created_at });
+    }
+    for (const c of q.commentsOn.all(viewer, from)) {
+      if (current(viewer, c.user_id) && name(c.user_id)) out.push({ type: 'comment', key: `c${c.id}`, who: name(c.user_id), activityId: c.activity_id, activity: c.name || c.sport, text: c.text.slice(0, 120), at: c.created_at });
+    }
+    for (const j of q.joinedMine.all(viewer, from)) {
+      if (current(viewer, j.user_id) && name(j.user_id)) out.push({ type: 'challenge_join', key: `j${j.challenge_id}-${j.user_id}`, who: name(j.user_id), challengeId: j.challenge_id, title: j.title, at: j.joined_at });
+    }
+    const since = new Date(Date.now() - 45 * 86400_000).toISOString().slice(0, 7);
+    for (const c of q.challenges.all(since)) {
+      if (!canSee(viewer, c)) continue;
+      const d = describe(c, viewer);
+      if (!d.joined && c.month >= cur && c.creator_id !== viewer && c.created_at > from) {
+        out.push({ type: 'challenge_invite', key: `i${c.id}`, challengeId: c.id, title: c.title, who: d.creator, at: c.created_at });
+      } else if (d.joined && c.month < cur && d.board) {
+        const [y, mo] = c.month.split('-').map(Number);
+        const ended = Date.UTC(y, mo, 1) / 1000;
+        if (ended > from) out.push({ type: 'challenge_end', key: `e${c.id}`, challengeId: c.id, title: c.title, place: d.board.findIndex((r) => r.me) + 1, of: d.board.length, at: ended });
+      }
+    }
+    return out;
   }
 
   async function route(req, res, url, { send, requireSession, mutating }) {
@@ -137,5 +172,5 @@ export function createSocial({ db, friends, stepsOf }) {
     return false;
   }
 
-  return { route, reactions };
+  return { route, reactions, news };
 }
