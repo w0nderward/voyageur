@@ -1219,3 +1219,12 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .src-row:first-of-type { border-top: 0; }
 @media (min-width: 720px) { .src-row { grid-template-columns: 9rem 1fr auto; align-items: center; gap: 1rem; } }
 .src-row .row button, .src-row .btn.small { padding: .35rem .75rem; min-height: 0; font-size: .85rem; }
+
+.conn-group { font-size: 1.05rem; margin: .4rem 0 0; }
+.conn-list { padding: .25rem 1rem; }
+.conn-row { display: grid; grid-template-columns: auto 1fr auto; gap: .9rem; align-items: center; padding: .8rem 0; border-top: 1px solid var(--line); }
+.conn-row:first-child { border-top: 0; }
+.conn-tile { width: 2.5rem; height: 2.5rem; border-radius: .7rem; display: grid; place-items: center; font-size: 1.3rem; background: var(--surface-2, rgba(128,128,128,.15)); }
+.conn-name { font-weight: 600; }
+.conn-row .btn.small { padding: .4rem .9rem; min-height: 0; font-size: .9rem; border-radius: 999px; }
+a.back { display: inline-block; padding: .3rem 0; font-weight: 600; }

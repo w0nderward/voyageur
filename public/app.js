@@ -1375,21 +1375,32 @@ async function viewProfile() {
     ],
     goals: () => [goalSettings(activityContext()), shoesCard(activityContext())],
     connections: () => {
-      const garminCard = h('div', { class: 'card stack' });
-      const appleCard = h('div', { class: 'card stack' });
-      const filesCard = h('div', { class: 'card stack' });
-      const shortcutCard = h('div', { class: 'card stack' });
-      const keysCard = h('div', { class: 'card stack' });
-      renderGarmin(garminCard, src);
-      renderApple(appleCard, src);
-      renderFiles(filesCard, src);
-      renderShortcut(shortcutCard);
-      renderApiKeys(keysCard);
+      const ap = src.log.find((l) => l.source === 'apple');
+      const applePresent = src.activityRecords.apple || src.dailyRecords.apple;
+      const gStatus = g.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Key rejected') : g.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null;
+      const items = [
+        { k: 'garmin', group: 'Wearables and apps', icon: '⌚', name: 'Garmin Connect', sub: g.connected ? `Synced ${fmtWhen(g.last_sync_at)}` : 'Not connected', connected: !!g.connected, badge: gStatus, render: renderGarmin },
+        { k: 'shortcuts', group: 'Wearables and apps', icon: '⚡', name: 'Apple Health Shortcuts', sub: ap ? `Last data received ${fmtWhen(ap.at)}` : 'Not set up', connected: !!ap, render: (c) => renderShortcut(c) },
+        { k: 'hae', group: 'Wearables and apps', icon: '📲', name: 'Health Auto Export', sub: 'An app that sends Health data in the background', render: (c) => c.replaceWith(haeCard()) },
+        { k: 'apple', group: 'Import', icon: '❤️', name: 'Apple Health history', sub: applePresent ? `${src.activityRecords.apple || 0} workouts, ${src.dailyRecords.apple?.n || 0} daily values` : 'Bring in your past data, once', connected: !!applePresent, render: renderApple },
+        { k: 'files', group: 'Import', icon: '📁', name: 'Activity files', sub: 'GPX, TCX, FIT or a Strava ZIP', render: renderFiles },
+        { k: 'tokens', group: 'Access', icon: '🔑', name: 'API tokens', sub: 'Tokens that let Shortcuts and apps send data', render: (c) => renderApiKeys(c) },
+      ];
+      const pick = items.find((x) => x.k === new URLSearchParams(location.search).get('c'));
+      if (pick) {
+        const card = h('div', { class: 'card stack' });
+        pick.render(card, src);
+        return [h('a', { class: 'back', href: '/profile?tab=connections', onclick: nav }, '‹ Connections'), card];
+      }
+      const groups = [...new Set(items.map((x) => x.group))];
       return [
-        h('p', { class: 'muted small' }, 'Set up where your data comes from. Last synced times and resync buttons are on the ', h('a', { href: '/sync', onclick: nav }, 'Sync'), ' page.'),
-        h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard),
-        h('div', { class: 'grid cols-2' }, shortcutCard, haeCard(), keysCard),
-      phoneCard(activityContext()),
+        h('p', { class: 'muted small' }, 'Where your data comes from. Last synced times and resync buttons are on the ', h('a', { href: '/sync', onclick: nav }, 'Sync'), ' page.'),
+        groups.map((gr) => h('div', { class: 'stack tight' }, h('h2', { class: 'conn-group' }, gr),
+          h('div', { class: 'card conn-list' }, items.filter((x) => x.group === gr).map((x) => h('div', { class: 'conn-row' },
+            h('span', { class: 'conn-tile', 'aria-hidden': 'true' }, x.icon),
+            h('div', { class: 'conn-text' }, h('div', { class: 'conn-name' }, x.name, ' ', x.badge || null), h('div', { class: 'muted small' }, x.sub)),
+            h('a', { class: 'btn small', href: `/profile?tab=connections&c=${x.k}`, onclick: nav }, x.connected === false ? 'Connect' : 'Manage')))))),
+        phoneCard(activityContext()),
       ];
     },
     data: () => [
