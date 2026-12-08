@@ -36,6 +36,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
   - **Friends league:** this week's XP among you and friends who share it. Workouts you keep from friends are left out, and Journey can be hidden under Preferences or by friends from "What your friends can see".
 
 ### Fixed
+- Possible duplicates shows the real number instead of stopping at 10, and only offers two workouts that started within 20 minutes of each other and overlap.
 - The Activities filters are tidier: search and one Filters button, with sport, source, tag, year and saved filters folded underneath.
 - The "year in review" banner follows your color theme, and the Journal sits in two columns on wide screens.
 - On phones the floating tab bar sits on a solid band, so the page no longer shows through around it.

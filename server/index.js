@@ -1337,7 +1337,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const gone = new Set(db.prepare('SELECT a_id, b_id FROM duplicate_dismissed WHERE user_id = ?').all(s.userId).map((r) => `${r.a_id}:${r.b_id}`));
       const withTrack = new Set(db.prepare('SELECT activity_id FROM activity_tracks WHERE user_id = ?').all(s.userId).map((r) => r.activity_id));
       const brief = (a) => ({ id: a.id, name: a.name, sport: a.sport, local_date: a.local_date, local_time: a.local_time, duration_s: a.duration_s, distance_m: a.distance_m, sources: a.sources, route: withTrack.has(a.id) });
-      return send(res, 200, { items: findDuplicates(q.allActivities.all(s.userId), gone).map(([a, b]) => ({ a: brief(a), b: brief(b) })) });
+      const pairs = findDuplicates(q.allActivities.all(s.userId), gone);
+      return send(res, 200, { total: pairs.length, items: pairs.slice(0, 50).map(([a, b]) => ({ a: brief(a), b: brief(b) })) });
     }
     if (p === '/api/duplicates/dismiss' && m === 'POST') {
       const s = mutating(req);
