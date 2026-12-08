@@ -1,3 +1,5 @@
+import { qrSvg } from './qr.js';
+import { canScan, scanFriendCode } from './scan.js';
 import { loginBackdrop } from './photos.js';
 // Friends: the Friends page, the card on Profile, invitation pages and the admin Email tab.
 // Everything shared with app.js is passed in, so this file has no state of its own.
@@ -102,7 +104,7 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
   shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), wrap));
   let d;
   try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
-  const manage = h('a', { class: 'btn', href: '/friends/people', onclick: nav }, 'Invite & manage friends');
+  const manage = h('a', { class: 'btn', href: '/friends/people', onclick: nav }, 'Add a friend or invite');
   const waiting = d.requests.length ? h('div', { class: 'notice' }, `${d.requests.length} friend request${d.requests.length === 1 ? '' : 's'} waiting. Open the bell to answer.`) : null;
   if (!d.friends.length) {
     return fill(wrap, waiting, h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link.'), manage));
@@ -128,6 +130,7 @@ export function viewFindPeople({ h, api, shell, fill, showError, nav, flash }) {
 export function friendsCard({ h, api, fill, showError, flash }) {
   const card = h('div', { class: 'card stack', id: 'friends' }, h('h2', {}, 'Friends'), skeleton(h, 'lines'));
   const msg = h('div', { role: 'status' });
+  let stopScan = null; // the camera, while scanning
   let link = null; // shown once: the server keeps only a hash of it
 
   const copy = async (text) => {
@@ -141,6 +144,7 @@ export function friendsCard({ h, api, fill, showError, flash }) {
     let d;
     try { d = await api('/api/friends'); } catch (e) { return showError(card, e); }
     const email = h('input', { type: 'email', id: 'inv-to', placeholder: 'friend@example.com', required: true, autocomplete: 'off', autocapitalize: 'none' });
+    const scanArea = h('div', { class: 'stack scan-area' });
     const find = h('input', { type: 'text', id: 'find', placeholder: 'username or email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: 120 });
     const handle = h('input', { type: 'text', id: 'handle', maxlength: 30, value: d.handle || '', placeholder: 'your-name', autocapitalize: 'none', spellcheck: 'false' });
     const row = (title, sub, ...buttons) => h('tr', {}, h('td', {}, h('div', {}, title), sub ? h('div', { class: 'muted small' }, sub) : null), h('td', { class: 'r' }, h('div', { class: 'row end' }, buttons)));
@@ -163,7 +167,17 @@ export function friendsCard({ h, api, fill, showError, flash }) {
           await run(() => api('/api/friends/requests', { method: 'POST', body: { query: term } }), 'If that username or email belongs to someone here, a request is on its way. They choose whether to accept.')();
           if (button) button.disabled = false;
         } }, h('label', { class: 'grow', for: 'find' }, h('span', { class: 'sr-only' }, 'Username or email'), find), h('button', { class: 'primary', type: 'submit' }, 'Send request')),
-        h('p', { class: 'muted small' }, 'Search by exact username or email address. Names are not searched, so nobody can browse the member list.')),
+        h('p', { class: 'muted small' }, 'Search by exact username or email address. Names are not searched, so nobody can browse the member list.'),
+        scanArea,
+        canScan()
+          ? h('div', {}, h('button', { type: 'button', onclick: () => {
+            stopScan?.();
+            stopScan = scanFriendCode({ h, mount: scanArea, onError: (t) => flash(msg, t), onUsername: async (name) => {
+              if (!confirm(`Send a friend request to @${name}?`)) return;
+              await run(() => api('/api/friends/requests', { method: 'POST', body: { handle: name } }), `If @${name} is on this server, a request is on its way. They choose whether to accept.`)();
+            } });
+          } }, '📷 Scan a QR code'))
+          : h('p', { class: 'muted small' }, 'To scan a friend’s code, open your phone’s camera app and point it at their QR code. It opens their address here.')),
 
       h('div', { class: 'stack' }, h('h3', {}, 'Invite a friend'),
         d.emailReady ? h('form', { class: 'row', onsubmit: async (e) => {
@@ -186,7 +200,8 @@ export function friendsCard({ h, api, fill, showError, flash }) {
         h('p', { class: 'muted small' }, 'Friends add you by this. It must be unique on this server. It also makes your personal link, which you can put anywhere. People who open it can only ask; you approve each one.'),
         h('div', { class: 'row' }, h('span', { class: 'muted small' }, `${location.origin}/friend/`), h('label', { class: 'grow', for: 'handle' }, h('span', { class: 'sr-only' }, 'Username'), handle),
           h('button', { onclick: run(() => api('/api/friends/handle', { method: 'PUT', body: { handle: handle.value } }), 'Saved.') }, 'Save')),
-        d.personalUrl ? h('div', { class: 'row' }, h('div', { class: 'secret grow' }, d.personalUrl), h('button', { onclick: () => copy(d.personalUrl) }, 'Copy')) : null),
+        d.personalUrl ? h('div', { class: 'row' }, h('div', { class: 'secret grow' }, d.personalUrl), h('button', { onclick: () => copy(d.personalUrl) }, 'Copy')) : null,
+        d.personalUrl ? h('div', { class: 'stack qr-box' }, qrSvg(d.personalUrl, { label: `QR code for ${d.personalUrl}` }), h('p', { class: 'muted small' }, 'Show this to a friend. They scan it with their camera and send you a request.')) : null),
 
       h('div', { class: 'stack' }, h('h3', {}, `Your friends (${d.friends.length})`),
         d.friends.length ? table(d.friends.map((f) => row(f.name, f.username ? `@${f.username}` : null, h('button', { class: 'danger', onclick: async () => {

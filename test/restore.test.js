@@ -97,3 +97,15 @@ test('a shared workout page shows totals and a trimmed route, and stops when rev
   share.revoke(1, id);
   assert.equal(share.html(path.slice(3)), null);
 });
+
+test('the QR writer makes a well formed code', async () => {
+  const { qrMatrix } = await import('../public/qr.js');
+  const { size, dark } = qrMatrix('http://127.0.0.1:3919/friend/sam');
+  assert.equal(size, 29, 'a short address fits version 3');
+  // Three finder squares, the fixed dark module and alternating timing patterns.
+  for (const [x, y] of [[0, 0], [size - 7, 0], [0, size - 7]]) assert.ok(dark(x, y) && dark(x + 6, y + 6) && !dark(x + 1, y + 1) && dark(x + 3, y + 3));
+  assert.ok(dark(8, size - 8));
+  assert.deepEqual([8, 9, 10, 11].map((i) => dark(i, 6)), [true, false, true, false]);
+  assert.equal(qrMatrix('x'.repeat(213)).size, 57);
+  assert.throws(() => qrMatrix('x'.repeat(214)), /too long/);
+});
