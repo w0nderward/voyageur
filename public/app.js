@@ -1124,8 +1124,11 @@ async function renderShortcut(card) {
       h('div', { class: 'row' },
         h('button', { type: 'button', onclick: () => copy(`${location.origin}/api/ingest/apple`, 'Server address copied.') }, 'Copy server address'),
         h('a', { class: 'btn primary', href: link, rel: 'noopener' }, 'Add the Shortcut')),
-      bpLink ? h('p', { class: 'small muted' }, 'Blood pressure readings from Health use a second Shortcut. Set it up the same way: ', h('a', { href: bpLink, rel: 'noopener' }, 'Add the blood pressure Shortcut'), '.') : null,
-      nutritionLink ? h('p', { class: 'small muted' }, 'Calories and macros from Health use a third Shortcut, set up the same way: ', h('a', { href: nutritionLink, rel: 'noopener' }, 'Add the nutrition Shortcut'), '.') : null)
+      bpLink || nutritionLink ? h('div', { class: 'stack' },
+        bpLink ? h('div', {}, h('p', { class: 'small muted' }, 'Blood pressure readings from Health use a second Shortcut. Set it up the same way.'),
+          h('div', { class: 'row' }, h('a', { class: 'btn primary', href: bpLink, rel: 'noopener' }, 'Add the blood pressure Shortcut'))) : null,
+        nutritionLink ? h('div', {}, h('p', { class: 'small muted' }, 'Calories and macros from Health use a third Shortcut, set up the same way.'),
+          h('div', { class: 'row' }, h('a', { class: 'btn primary', href: nutritionLink, rel: 'noopener' }, 'Add the nutrition Shortcut'))) : null) : null)
       : h('p', { class: 'small' }, 'A Shortcut on your iPhone can send your Health data here every morning. Make a token below, then follow the steps. An admin can also add a ready-made Shortcut link so this is one tap.'),
     shortcutGuide(activityContext(), { open: !link }),
     h('p', { class: 'small' }, 'Endpoint: ', h('code', {}, `${location.origin}/api/ingest/apple`)),
