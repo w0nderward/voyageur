@@ -87,7 +87,7 @@ Use the action **Find Health Samples** (not *Log Health Sample*, which writes to
 Health app → your picture (top right) → **Privacy → Apps → Shortcuts** (on some versions:
 Settings → Health → Data Access & Devices → Shortcuts) and turn on **Steps**, plus any other types you
 add (Resting Heart Rate, Heart Rate Variability, Sleep, Weight). If Shortcuts is not listed, run the action
-once and tap **Allow** when asked, then check again.
+once and tap **Always Allow** when asked, then check again.
 
 Accepted body (all parts optional):
 

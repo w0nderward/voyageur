@@ -1118,7 +1118,7 @@ async function renderShortcut(card) {
         h('li', {}, 'Tap ', h('strong', {}, 'Copy server address'), ' here. In Shortcuts, open the new Shortcut for editing (tap ⋯ on it) and scroll to the last action, ', h('strong', {}, 'Get contents of URL'), '. Tap ', h('strong', {}, 'Ask Each Time'), ' in the URL box, clear it, and paste the address.'),
         h('li', {}, 'Come back and tap ', h('strong', {}, 'Create token and copy'), ' below. In the same action, tap ', h('strong', {}, 'Ask Each Time'), ' after ', h('code', {}, 'Bearer'), ', clear it, and paste the token. Keep the space after ', h('code', {}, 'Bearer'), '.'),
         h('li', {}, 'In the steps section, set the ', h('strong', {}, 'Source'), ' filter to your Apple Watch or iPhone (not both), or remove it.'),
-        h('li', {}, 'Tap ▶ to run it once and tap ', h('strong', {}, 'Allow'), ' when asked about Health access. A checkmark means it worked, and the token below shows “last used just now”.'),
+        h('li', {}, 'Tap ▶ to run it once and tap ', h('strong', {}, 'Always Allow'), ' each time it asks about Health or the server, so it never asks again. A checkmark means it worked, and the token below shows “last used just now”.'),
         h('li', {}, 'In Shortcuts, open Automation → Time of Day → run the Shortcut, and turn off Ask Before Running.')),
       h('p', { class: 'muted tiny' }, 'Your copy of the Shortcut now holds your token, so do not share it.'),
       h('div', { class: 'row' },

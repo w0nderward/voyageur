@@ -55,7 +55,7 @@ export function shortcutGuide(c, { open = false } = {}) {
 
     part(6, 'Run it once', 'A quick test shows if everything is wired up.',
       sub(
-        ['Tap the ▶ button. When iOS asks for access to Steps, tap ', b('Allow'), '.'],
+        ['Tap the ▶ button. When iOS asks for access to Steps, tap ', b('Always Allow'), ' each time, so it never asks again.'],
         ['Add ', code('Show Result'), ' at the end if you want to see the reply. A good one says ', code('"ok": true'), '.'],
         ['Come back to this page. Your token now shows ', b('last used just now'), '. Your steps appear on Today after a refresh. 🎉'])),
 
@@ -70,7 +70,7 @@ export function shortcutGuide(c, { open = false } = {}) {
     h('h3', {}, 'If something goes wrong'),
     h('dl', { class: 'guide-faq small' },
       h('dt', {}, '“Health access to Steps is off”'),
-      h('dd', {}, 'Open the Health app, tap your picture, then ', b('Privacy'), ' → ', b('Apps'), ' → ', b('Shortcuts'), ' and turn on Steps. If Shortcuts is not listed, run the action once and tap Allow.'),
+      h('dd', {}, 'Open the Health app, tap your picture, then ', b('Privacy'), ' → ', b('Apps'), ' → ', b('Shortcuts'), ' and turn on Steps. If Shortcuts is not listed, run the action once and tap Always Allow.'),
       h('dt', {}, 'Steps look doubled'),
       h('dd', {}, 'The Source filter is missing in step 3. Add it and run again. A day sent twice is overwritten, so it fixes itself.'),
       h('dt', {}, '“Invalid token” or 401'),
