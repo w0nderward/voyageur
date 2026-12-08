@@ -284,9 +284,9 @@ const ICONS = {
 // A plain icon for use anywhere. The tab bar's own icons only show on phones.
 const icon = (name) => s('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
-// Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/activities', '/friends', '/sync'];
-const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
+// Every page refreshes, except where a refresh would wipe what is being typed.
+const typing = () => [...document.querySelectorAll('main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), main textarea')].some((el) => el.value !== el.defaultValue);
+const canRefresh = () => !!state.me && state.route !== '/activities/new' && !state.importing && !typing() && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 // Pages with no tab of their own light up the tab of the area they belong to, or More.
@@ -313,7 +313,7 @@ function shell(content) {
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
       h('nav', { class: 'tabs', 'aria-label': 'Main' }, pinned.map(tab),
         h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: nav }, tabIcon('more'), h('span', {}, 'More'))),
-      REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
+      state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state)),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       SIDE.map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),

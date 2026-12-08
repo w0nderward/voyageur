@@ -13,6 +13,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - **Page titles start at the same height** on every page, with or without a button beside them.
 - **"How did it feel?" fits five choices on one row**, notes boxes fill their card, and the training plan form no longer cuts off its fields.
 - **Compare with nothing chosen** explains what to do instead of showing "Activity not found".
+- **Pull down to refresh works on every page**, not just the main ones, and reloads the page along with checking Garmin. It holds off only while you have something typed in that would be lost.
 - **Long addresses wrap.** The Health Auto Export URL on the Sync page no longer runs past the edge of its card, and the card now mentions Include Route Data.
 - **Heart rate labels** no longer wrap to three lines on an activity, and the profile picture placeholder is readable.
 
