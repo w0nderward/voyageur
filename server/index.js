@@ -162,11 +162,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     sourceCounts: db.prepare('SELECT source, COUNT(*) AS n FROM activity_sources WHERE user_id = ? GROUP BY source'),
     dailyCounts: db.prepare('SELECT source, COUNT(*) AS n, MAX(date) AS latest FROM daily_values WHERE user_id = ? GROUP BY source'),
     mergedCount: db.prepare("SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND hidden = 0 AND sources LIKE '%apple%' AND sources LIKE '%garmin%'"),
-    tokens: db.prepare('SELECT id, label, prefix, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'),
+    tokens: db.prepare('SELECT id, label, prefix, created_at, last_used_at, scope FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'),
     tokenCount: db.prepare('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?'),
-    addToken: db.prepare('INSERT INTO api_tokens (user_id, token_hash, label, prefix, created_at) VALUES (?,?,?,?,?) RETURNING id'),
+    addToken: db.prepare('INSERT INTO api_tokens (user_id, token_hash, label, prefix, created_at, scope) VALUES (?,?,?,?,?,?) RETURNING id'),
     delToken: db.prepare('DELETE FROM api_tokens WHERE id = ? AND user_id = ?'),
-    tokenLookup: db.prepare('SELECT id, user_id FROM api_tokens WHERE token_hash = ?'),
+    tokenLookup: db.prepare('SELECT id, user_id, scope FROM api_tokens WHERE token_hash = ?'),
     tokenUsed: db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?'),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     exportActivities: db.prepare('SELECT * FROM activities WHERE user_id = ? ORDER BY start_utc'),
@@ -1198,6 +1198,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
       const row = tok && tok.length < 200 ? q.tokenLookup.get(sha256(tok)) : null;
       if (!row) throw new HttpError(401, 'Invalid token');
+      if (row.scope !== 'ingest') throw new HttpError(403, 'This key can only read. Create a token that sends data.');
       q.tokenUsed.run(now(), row.id);
       const norm = normalizeApplePayload(await readJson(req, 32 * 1024 * 1024));
       const counts = store.ingest(row.user_id, 'apple', priorityFor(row.user_id), norm);
@@ -1207,6 +1208,26 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }
 
+    // Read-only access for other apps: a key made for reading, sent as a Bearer token.
+    const v1 = p.match(/^\/api\/v1\/(me|activities|daily)$/);
+    if (v1 && m === 'GET') {
+      const h = String(req.headers.authorization || '');
+      const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+      if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
+      const row = tok && tok.length < 200 ? q.tokenLookup.get(sha256(tok)) : null;
+      if (!row) throw new HttpError(401, 'Invalid key');
+      if (row.scope !== 'read') throw new HttpError(403, 'This token sends data. Create a read key to read it.');
+      q.tokenUsed.run(now(), row.id);
+      const day = (k, d) => { const v = url.searchParams.get(k) || ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : d; };
+      const from = day('from', '0000-01-01');
+      const to = day('to', '9999-12-31');
+      if (v1[1] === 'me') return send(res, 200, { version: VERSION, units: 'metric' });
+      if (v1[1] === 'daily') return send(res, 200, { days: store.daily(row.user_id, from, to, priorityFor(row.user_id)) });
+      const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+      const items = q.allActivities.all(row.user_id).filter((a) => a.local_date >= from && a.local_date <= to).reverse().slice(0, limit)
+        .map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, local_time: a.local_time, sport: a.sport, kind: a.kind, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, tags: a.tags ? String(a.tags).split(',') : [] }));
+      return send(res, 200, { items });
+    }
     if (p === '/api/tokens' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, { items: q.tokens.all(s.userId) });
@@ -1217,7 +1238,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const label = (typeof b.label === 'string' ? b.label : '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) || 'iOS Shortcut';
       if (q.tokenCount.get(s.userId).n >= 10) throw new HttpError(400, 'You already have 10 tokens. Revoke one first.');
       const token = `vy_${randomToken(32)}`;
-      const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now()).id;
+      const scope = b.scope === 'read' ? 'read' : 'ingest';
+      const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now(), scope).id;
       audit.log('token.created', { user: s.userId, detail: label, ip });
       return send(res, 201, { id, token, label });
     }

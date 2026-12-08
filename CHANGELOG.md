@@ -14,6 +14,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - **Possible duplicates.** Workouts that look like one session recorded twice but were not matched on their own are listed on the Sync page. Compare them (with both routes when they have them), put them together, or say they are not the same.
 - **Compare routes.** On an activity with routes from more than one source, one map draws each in its own colour with a key, so you can see where they agree. The Compare page uses the same colours.
 
+- **Read-only API keys.** On the Sync page, create a key that lets another app or script read your workouts (`/api/v1/activities`) and daily readings (`/api/v1/daily`). A read key can never send or change anything, and a token that sends data can't read through the API.
+
 ### Changed
 - **Search follows your filters.** The sport, source and tag filters now apply to search results as well as the list.
 - **The Nutrition empty state points to Health Auto Export first** and to the Sync page for the Shortcut, instead of the old long prompt.

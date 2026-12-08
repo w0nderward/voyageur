@@ -449,6 +449,10 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, a_id, b_id)
   ) WITHOUT ROWID;
   `,
+  // A token either sends data in (Shortcuts, Health Auto Export) or only reads it (other apps).
+  `
+  ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'ingest';
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

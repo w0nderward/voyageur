@@ -836,6 +836,7 @@ async function viewSync() {
     h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
   const healthCard = h('div', { class: 'card stack' }, h('h2', {}, 'Data health'), skeleton(h, 'lines'));
   const dupCard = h('div', { class: 'stack' });
+  const keysCard = h('div', { class: 'card stack' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
     healthCard, dupCard,
@@ -849,6 +850,7 @@ async function viewSync() {
   renderApple(appleCard, src);
   renderFiles(filesCard, src);
   renderShortcut(shortcutCard);
+  renderApiKeys(keysCard);
   const drawLog = (src) => fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
     h('td', {}, h('span', { class: `badge ${l.source}` }, l.source === 'garmin' ? 'Garmin' : 'Apple')),
     h('td', { class: 'small' }, h('div', {}, l.summary || ''), h('div', { class: 'muted' }, fmtWhen(l.at))),
@@ -1053,6 +1055,35 @@ function renderFiles(card, src) {
       } }, 'Delete imported files')) : null);
 }
 
+// Keys that only read: for other apps and scripts that want your workouts and daily readings.
+async function renderApiKeys(card) {
+  const msg = h('div', { role: 'status' });
+  const label = h('input', { type: 'text', placeholder: 'What will use it, e.g. “Home dashboard”', maxlength: 60, 'aria-label': 'Name for the key' });
+  let keys = [];
+  try { keys = (await api('/api/tokens')).items.filter((t) => t.scope === 'read'); } catch (e) { return showError(card, e); }
+  fill(card, h('h2', {}, 'Read-only API keys'),
+    h('p', { class: 'small' }, 'Let another app or script read your workouts and daily readings. A read key can never send or change anything.'),
+    h('div', { class: 'row' }, label, h('button', { onclick: async () => {
+      try {
+        const r = await api('/api/tokens', { method: 'POST', body: { label: label.value || 'Read key', scope: 'read' } });
+        let copied = false;
+        try { await navigator.clipboard.writeText(r.token); copied = true; } catch { /* shown below */ }
+        await renderApiKeys(card);
+        card.append(h('div', { class: 'notice stack' }, h('strong', {}, copied ? 'Key copied. It will not be shown again.' : 'Copy this key now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
+      } catch (e) { showError(msg, e); }
+    } }, 'Create read key')), msg,
+    keys.length ? h('table', { class: 'list' }, h('tbody', {}, keys.map((t) => h('tr', {},
+      h('td', {}, h('div', {}, t.label), h('div', { class: 'muted small' }, `${t.prefix}… · last used ${fmtWhen(t.last_used_at)}`)),
+      h('td', { class: 'r' }, h('button', { class: 'danger', onclick: async () => {
+        if (!confirm(`Revoke “${t.label}”? Anything using it will stop working.`)) return;
+        await api(`/api/tokens/${t.id}`, { method: 'DELETE' });
+        renderApiKeys(card);
+      } }, 'Revoke')))))) : null,
+    h('details', {}, h('summary', { class: 'small muted' }, 'How to use a key'),
+      h('p', { class: 'small' }, 'Send it as a Bearer token. Add from and to (YYYY-MM-DD) to limit the dates.'),
+      h('pre', { class: 'small code-block' }, `curl -H "Authorization: Bearer YOUR_KEY" \\\n  "${location.origin}/api/v1/activities?limit=10"\n\ncurl -H "Authorization: Bearer YOUR_KEY" \\\n  "${location.origin}/api/v1/daily?from=2026-12-01"`)));
+}
+
 async function renderShortcut(card) {
   const msg = h('div');
   const label = h('input', { type: 'text', placeholder: 'Name, e.g. “Jane’s iPhone”', maxlength: 60 });
@@ -1090,7 +1121,7 @@ async function renderShortcut(card) {
       } catch (e) { showError(msg, e); }
     } }, link ? 'Create token and copy' : 'Create token')), msg);
   try {
-    const { items } = await api('/api/tokens');
+    const items = (await api('/api/tokens')).items.filter((t) => t.scope !== 'read');
     if (items.length) {
       card.append(h('table', { class: 'list' }, h('tbody', {}, items.map((t) => h('tr', {},
         h('td', {}, h('div', {}, t.label), h('div', { class: 'muted small' }, `${t.prefix}… · last used ${fmtWhen(t.last_used_at)}`)),
