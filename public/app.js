@@ -719,17 +719,27 @@ async function viewActivities() {
   const drawSaved = () => saved.replaceChildren(...filters.map((f) => h('span', { class: 'chip-group' },
     h('button', { type: 'button', class: 'quiet small', onclick: () => { state.sport = f.sport; state.from = f.source; state.tag = f.tag; sportSel.value = f.sport; sourceSel.value = f.source; tagSel.value = f.tag; load(true); } }, f.name),
     h('button', { type: 'button', class: 'quiet small', 'aria-label': `Delete the filter ${f.name}`, onclick: () => saveFilters(filters.filter((x) => x.id !== f.id)) }, '×'))),
-    h('button', { type: 'button', class: 'quiet small', onclick: () => { const name = prompt('Name this filter'); if (name) saveFilters([...filters, { name, sport: state.sport, source: state.from, tag: state.tag }]); } }, '＋ Save this filter'));
+    h('button', { type: 'button', class: 'quiet small', onclick: () => { const name = prompt('Name this filter'); if (name) saveFilters([...filters, { name, sport: state.sport, source: state.from, tag: state.tag }]); } }, '＋ Save'));
   const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
   const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
     h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
+  const yearSel = mine ? yearPicker(() => load(true)) : null;
+  const panel = h('div', { class: 'filter-panel', hidden: true }, h('div', { class: 'filter-grid' }, sportSel, sourceSel, tagSel, yearSel), saved);
+  const filterBtn = h('button', { type: 'button', class: 'filter-btn', 'aria-expanded': 'false', onclick: () => { panel.hidden = !panel.hidden; filterBtn.setAttribute('aria-expanded', String(!panel.hidden)); } }, 'Filters');
+  const countFilters = () => { const n = [state.sport, state.from, state.tag].filter(Boolean).length; filterBtn.replaceChildren('Filters', n ? h('span', { class: 'filter-count' }, String(n)) : ''); };
+  countFilters();
+  if (mine && (state.sport || state.from || state.tag)) { panel.hidden = false; filterBtn.setAttribute('aria-expanded', 'true'); }
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }), weekStrip(ctx), loadCards(ctx),
-    sides(h('div', {}, mine ? saved : null, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? tagSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
+    sides(h('div', {},
+      mine ? h('div', { class: 'filter-top' }, search, filterBtn) : null,
+      mine ? panel : null,
+      h('div', { class: 'row filter-bar' }, who, mine ? null : sportSel, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) { removedList(ctx, removed); api('/api/filters').then((r) => { filters = r.filters; drawSaved(); }).catch(() => { /* optional */ }); }
 
   async function load(reset) {
     if (reset) { offset = 0; tbody.replaceChildren(); }
+    countFilters();
     const view = activityView();
     for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
     if (!mine) return list.replaceChildren(friendCards(ctx, { sport: state.sport, compact: view === 'compact' }));

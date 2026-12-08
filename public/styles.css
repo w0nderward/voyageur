@@ -1356,3 +1356,22 @@ a.set-head { color: var(--text); text-decoration: none; align-items: center; }
 @media (min-width: 900px) { .journal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2rem; } }
 .swatch { height: auto; min-height: 76px; justify-content: flex-start; }
 .swatch { width: 100%; }
+
+/* Activities filters: search and one Filters button; the rest folds away */
+.filter-top { display: flex; gap: .5rem; margin-bottom: .6rem; }
+.filter-top input.search { flex: 1 1 auto; }
+.filter-btn { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; }
+.filter-btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+.filter-count { min-width: 1.2rem; height: 1.2rem; padding: 0 .3rem; border-radius: 999px; background: var(--accent); color: var(--bg); font-size: .72rem; display: inline-grid; place-items: center; }
+.filter-panel { padding: .75rem; margin-bottom: .75rem; border-radius: 16px; background: var(--surface-2); }
+.filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.filter-grid select { width: 100%; min-width: 0; }
+.filter-bar { margin-bottom: .75rem; align-items: center; gap: .5rem; }
+.filter-bar .switch button { padding: 0 .6rem; }
+@media (min-width: 700px) { .filter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.filter-panel .tags { margin-top: .6rem; }
+.filter-bar { flex-wrap: nowrap; justify-content: space-between; }
+.filter-bar .spacer { display: none; }
+.filter-bar > button { min-height: 34px; padding: 0 .8rem; font-size: .82rem; }
+.filter-bar .switch button { padding: 0 .5rem; font-size: .78rem; }
+.filter-grid { column-gap: .5rem; }
