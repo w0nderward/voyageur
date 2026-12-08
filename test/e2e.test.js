@@ -230,7 +230,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: 'javascript:alert(1)' } })).status, 400);
   assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}` } })).status, 200);
   assert.equal((await (await b.fetch('/api/shortcut-link')).json()).url, `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}`);
-  assert.equal((await (await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: '' } })).json()).url, null);
+  assert.match((await (await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: '' } })).json()).url, /^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}$/, 'removing the custom link falls back to the built-in one');
   assert.equal(run.sources, 'garmin,apple');
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 

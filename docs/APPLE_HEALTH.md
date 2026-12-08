@@ -39,21 +39,22 @@ How duplicates are avoided:
 
 ## Automatic sync with a Shortcut
 
-### One-tap install (admins set it up once)
+### Install the ready-made Shortcut
 
-iPhones only import Shortcuts that Apple has signed, and a self-hosted server cannot sign them. So a
-Shortcut file cannot be handed straight to the Shortcuts app from Voyageur. The way around it is one
-shared link that everyone on the server uses:
+Voyageur ships with a ready-made Shortcut, and the Sync page links to it (**Add the Shortcut**).
+Open the Sync page on your iPhone and follow the numbered steps there:
 
-1. Build the Shortcut once on your iPhone with the recipe below. For the address and the
-   `Bearer …` header value, use **Text** actions (not typed-in values).
-2. In the Shortcut's settings (the ⓘ button) choose **Add Import Question** for those two Text actions:
-   one asking for the *server address* (the Endpoint shown on the Sync page) and one asking for the *token*.
-3. Share → **Copy iCloud Link**.
-4. In Voyageur: **Sync → Automatic Apple Health sync → Add a shared Shortcut link (admin)**, paste, Save.
+1. Tap **Add the Shortcut**, then **Add Shortcut**.
+2. Open the Shortcut for editing and go to the last action, **Get contents of URL**. Tap
+   **Ask Each Time** in the URL box, clear it, and paste your server address (**Copy server address**).
+3. In the same action, tap **Ask Each Time** after `Bearer`, clear it, and paste your token
+   (**Create token and copy**). Keep the space after `Bearer`.
+4. In the steps section set the **Source** filter to your Apple Watch or iPhone (not both).
+5. Run it once and allow Health access, then make the daily automation (below).
 
-After that, every member sees **Add the Shortcut** on their Sync page, with **Copy server address** and
-**Create token and copy** buttons to answer the two questions. Anyone can still follow the manual recipe.
+Your copy holds your token, so do not share it. iPhones only import Shortcuts that Apple has signed, and
+a self-hosted server cannot sign them, which is why the Shortcut is an iCloud link and not a file.
+Admins who want their own version can paste its iCloud link under **Use a different Shortcut link**.
 
 ### Build it by hand
 

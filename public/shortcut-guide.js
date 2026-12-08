@@ -1,6 +1,6 @@
 // Step-by-step guide for building the Apple Health Shortcut by hand. Every value you have to type has a Copy button.
 
-export function shortcutGuide(c, { open = false, admin = false } = {}) {
+export function shortcutGuide(c, { open = false } = {}) {
   const { h } = c;
   const address = `${location.origin}/api/ingest/apple`;
   const note = h('span', { class: 'muted tiny', role: 'status' });
@@ -51,7 +51,7 @@ export function shortcutGuide(c, { open = false, admin = false } = {}) {
         ['Add ', code('Get Contents of URL'), '. In the URL box paste the address from step 1.'],
         ['Tap ', b('Show More'), '. Set ', b('Method'), ' to ', b('POST'), '.'],
         ['Tap ', b('Add new header'), '. Name: ', code('Authorization'), ' ', btn('Copy', 'Authorization', 'Header name'), ' Value: type ', code('Bearer'), ' then a space, then paste your token.'],
-        ['Set ', b('Request Body'), ' to ', b('JSON'), '. Tap ', b('Add new field'), ', choose ', b('Array'), ', name it ', code('metrics'), ', and for its value choose the variable ', b('metrics'), '.'])),
+        ['Set ', b('Request Body'), ' to ', b('JSON'), '. Tap ', b('Add new field'), ', choose ', b('Array'), ', name it ', code('metrics'), ', and for its value tap the field and pick the variable ', b('metrics'), ' from the bar above the keyboard. It must show as a coloured pill, not typed text.'])),
 
     part(6, 'Run it once', 'A quick test shows if everything is wired up.',
       sub(
@@ -64,13 +64,7 @@ export function shortcutGuide(c, { open = false, admin = false } = {}) {
         ['In Shortcuts open the ', b('Automation'), ' tab and tap ', b('+'), ', then ', b('Time of Day'), '.'],
         ['Pick a time (7:00 AM is good), set it to ', b('Daily'), ', tap ', b('Next'), '.'],
         ['Choose ', b('Run Shortcut'), ' and pick ', code('Voyageur sync'), '. Tap ', b('Next'), '.'],
-        ['Turn ', b('Ask Before Running'), ' off and tap ', b('Done'), '.'])),
-
-    admin ? part(8, 'Share it with everyone on this server (admin)', 'Do this once and every member gets a one-tap Add button.',
-      sub(
-        ['Open your Shortcut, tap the ⓘ button, then ', b('Add Import Question'), ' for the two places where you pasted the address and the token. Use ', code('Text'), ' actions for both so they can be asked.'],
-        ['Tap ', b('Share'), ' then ', b('Copy iCloud Link'), '.'],
-        ['Paste the link into ', b('Add a shared Shortcut link'), ' below and save.'])) : null);
+        ['Turn ', b('Ask Before Running'), ' off and tap ', b('Done'), '.'])));
 
   const fixes = h('div', { class: 'stack' },
     h('h3', {}, 'If something goes wrong'),
@@ -85,7 +79,7 @@ export function shortcutGuide(c, { open = false, admin = false } = {}) {
       h('dd', {}, 'Copy steps 3 and 4 and change the Health type and the ', code('type'), ' text: ', code('resting_hr'), ', ', code('hrv'), ', ', code('weight_kg'), ' or ', code('sleep_hours'), '.')));
 
   const d = h('details', { class: 'guide-box', open: open || undefined },
-    h('summary', {}, 'Build the Shortcut yourself, step by step'),
+    h('summary', {}, 'Or build the Shortcut yourself, step by step'),
     h('div', { class: 'stack guide-body' },
       h('p', { class: 'small' }, 'About 10 minutes, once. It takes the last 3 days of steps from Apple Health and sends them here every morning.'),
       steps, h('div', { class: 'row' }, note), fixes));

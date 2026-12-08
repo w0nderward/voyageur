@@ -57,6 +57,9 @@ import {
   HttpError, RateLimiter, clientIp, readJson, securityHeaders, makeSealer, randomToken, sha256,
 } from './security.js';
 
+// The ready-made Apple Health Shortcut. It asks for nothing when installed: each person types their server address and token into it once. An admin can point this at their own copy.
+const DEFAULT_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/62e3162ca6214ade9b7118ab59b58ce7';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -1154,7 +1157,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/shortcut-link' && m === 'GET') {
       requireSession(req);
-      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || null });
+      return send(res, 200, { url: q.metaGet.get('shortcut_url')?.v || DEFAULT_SHORTCUT_URL });
     }
 
     if (p === '/api/admin/shortcut-link' && m === 'PUT') {
@@ -1164,7 +1167,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (url && !/^https:\/\/(www\.)?icloud\.com\/shortcuts\/[0-9a-f]{32}\/?$/i.test(url)) throw new HttpError(400, 'Paste the shared link from the Shortcuts app. It looks like https://www.icloud.com/shortcuts/…');
       if (url) q.metaSet.run('shortcut_url', url); else db.prepare("DELETE FROM meta WHERE k = 'shortcut_url'").run();
       audit.log('admin.shortcut_link', { actor: s.userId, detail: url ? 'set' : 'removed', ip });
-      return send(res, 200, { url: url || null });
+      return send(res, 200, { url: url || DEFAULT_SHORTCUT_URL });
     }
 
     if (p === '/api/data-health' && m === 'GET') {
