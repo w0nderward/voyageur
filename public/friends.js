@@ -76,17 +76,19 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
   if (inv.canSignUp) {
     const name = field('inv-name', 'Your name', { type: 'text', maxlength: 80, autocomplete: 'name' });
     const email = field('inv-email', 'Email', { type: 'email', autocomplete: 'username', autocapitalize: 'none', value: inv.email || '', readonly: !!inv.email });
+    const username = field('inv-user', 'Username (friends find you by this; you can change it later)', { type: 'text', maxlength: 30, minlength: 3, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', pattern: '[A-Za-z0-9\\-]{3,30}', placeholder: 'your-name' });
+    name.input.addEventListener('blur', () => { if (!username.input.value) username.input.value = name.input.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); });
     const pw = field('inv-pw', 'Choose a password (12 or more characters)', { type: 'password', autocomplete: 'new-password', minlength: 12 });
     const submit = h('button', { class: 'primary', type: 'submit' }, 'Create account');
     form = h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault();
       submit.disabled = true;
       try {
-        await publicPost('/api/invites/signup', { token: pending.token, name: name.input.value, email: email.input.value, password: pw.input.value });
+        await publicPost('/api/invites/signup', { token: pending.token, name: name.input.value, username: username.input.value, email: email.input.value, password: pw.input.value });
         forget();
         location.assign('/friends');
       } catch (x) { showError(msg, x); submit.disabled = false; }
-    } }, name.el, email.el, pw.el, msg, submit);
+    } }, name.el, username.el, email.el, pw.el, msg, submit);
   }
   show(`${inv.from} invited you`,
     h('p', { class: 'muted' }, inv.canSignUp ? 'Create your account to become friends.' : 'Sign in to accept. If you don’t have an account here yet, ask the server admin for one first.'),
@@ -139,15 +141,29 @@ export function friendsCard({ h, api, fill, showError, flash }) {
     let d;
     try { d = await api('/api/friends'); } catch (e) { return showError(card, e); }
     const email = h('input', { type: 'email', id: 'inv-to', placeholder: 'friend@example.com', required: true, autocomplete: 'off', autocapitalize: 'none' });
+    const find = h('input', { type: 'text', id: 'find', placeholder: 'username or email', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', maxlength: 120 });
     const handle = h('input', { type: 'text', id: 'handle', maxlength: 30, value: d.handle || '', placeholder: 'your-name', autocapitalize: 'none', spellcheck: 'false' });
     const row = (title, sub, ...buttons) => h('tr', {}, h('td', {}, h('div', {}, title), sub ? h('div', { class: 'muted small' }, sub) : null), h('td', { class: 'r' }, h('div', { class: 'row end' }, buttons)));
     const table = (rows) => h('table', { class: 'list' }, h('tbody', {}, rows));
     fill(card,
       h('h2', {}, 'Friends'),
       msg,
-      d.requests.length ? h('div', { class: 'stack' }, h('h3', {}, 'Friend requests'), table(d.requests.map((r) => row(r.name, r.email,
+      d.requests.length ? h('div', { class: 'stack' }, h('h3', {}, 'Friend requests'), table(d.requests.map((r) => row(r.name, [r.username ? `@${r.username}` : null, r.email].filter(Boolean).join(' · '),
         h('button', { class: 'primary', onclick: run(() => api(`/api/friends/requests/${r.id}`, { method: 'POST' }), 'You are now friends.') }, 'Accept'),
         h('button', { onclick: run(() => api(`/api/friends/requests/${r.id}`, { method: 'DELETE' })) }, 'Decline'))))) : null,
+
+      h('div', { class: 'stack' }, h('h3', {}, 'Add a friend'),
+        d.handle ? null : h('p', { class: 'notice' }, 'Pick a username below so friends can find you.'),
+        h('form', { class: 'row', onsubmit: async (e) => {
+          e.preventDefault();
+          const button = e.submitter; const term = find.value.trim();
+          if (!term) return;
+          if (button) button.disabled = true;
+          // The answer is the same whether or not someone matches, so nobody can list who is on this server.
+          await run(() => api('/api/friends/requests', { method: 'POST', body: { query: term } }), 'If that username or email belongs to someone here, a request is on its way. They choose whether to accept.')();
+          if (button) button.disabled = false;
+        } }, h('label', { class: 'grow', for: 'find' }, h('span', { class: 'sr-only' }, 'Username or email'), find), h('button', { class: 'primary', type: 'submit' }, 'Send request')),
+        h('p', { class: 'muted small' }, 'Search by exact username or email address. Names are not searched, so nobody can browse the member list.')),
 
       h('div', { class: 'stack' }, h('h3', {}, 'Invite a friend'),
         d.emailReady ? h('form', { class: 'row', onsubmit: async (e) => {
@@ -166,14 +182,14 @@ export function friendsCard({ h, api, fill, showError, flash }) {
       d.invites.length ? h('div', { class: 'stack' }, h('h3', {}, 'Open invitations'), table(d.invites.map((i) => row(i.email || 'One-time link', `Expires ${new Date(i.expires_at * 1000).toLocaleDateString()}`,
         h('button', { class: 'danger', onclick: run(() => api(`/api/invites/${i.id}`, { method: 'DELETE' }), 'Invitation cancelled.') }, 'Cancel'))))) : null,
 
-      h('div', { class: 'stack' }, h('h3', {}, 'Your personal link'),
-        h('p', { class: 'muted small' }, 'Pick a custom address you can put anywhere. People who open it can only ask; you approve each one.'),
-        h('div', { class: 'row' }, h('span', { class: 'muted small' }, `${location.origin}/friend/`), h('label', { class: 'grow', for: 'handle' }, h('span', { class: 'sr-only' }, 'Custom address'), handle),
+      h('div', { class: 'stack' }, h('h3', {}, 'Your username'),
+        h('p', { class: 'muted small' }, 'Friends add you by this. It must be unique on this server. It also makes your personal link, which you can put anywhere. People who open it can only ask; you approve each one.'),
+        h('div', { class: 'row' }, h('span', { class: 'muted small' }, `${location.origin}/friend/`), h('label', { class: 'grow', for: 'handle' }, h('span', { class: 'sr-only' }, 'Username'), handle),
           h('button', { onclick: run(() => api('/api/friends/handle', { method: 'PUT', body: { handle: handle.value } }), 'Saved.') }, 'Save')),
         d.personalUrl ? h('div', { class: 'row' }, h('div', { class: 'secret grow' }, d.personalUrl), h('button', { onclick: () => copy(d.personalUrl) }, 'Copy')) : null),
 
       h('div', { class: 'stack' }, h('h3', {}, `Your friends (${d.friends.length})`),
-        d.friends.length ? table(d.friends.map((f) => row(f.name, null, h('button', { class: 'danger', onclick: async () => {
+        d.friends.length ? table(d.friends.map((f) => row(f.name, f.username ? `@${f.username}` : null, h('button', { class: 'danger', onclick: async () => {
           if (confirm(`Remove ${f.name}? You will stop seeing each other’s training.`)) await run(() => api(`/api/friends/${f.id}`, { method: 'DELETE' }), 'Removed.')();
         } }, 'Remove')))) : h('p', { class: 'muted small' }, 'None yet.'),
       ),

@@ -5,29 +5,31 @@ import { now, tx } from './db.js';
 import { HttpError, RateLimiter, randomToken, sha256, readJson } from './security.js';
 import { normalizeEmail, validEmail, passwordProblem } from './passwords.js';
 import { buildDashboard } from './stats.js';
+import { normalizeUsername, usernameProblem } from './username.js';
 
 export const INVITE_DAYS = 7;
 const MAX_PENDING = 20;
 // What each person can switch on or off for their friends. All on until they change it.
 export const SHARE_KEYS = ['week', 'streak', 'sessions', 'distance', 'time', 'recent', 'name', 'map', 'photos'];
 export const sharingOf = (settings) => Object.fromEntries(SHARE_KEYS.map((k) => [k, settings?.share?.[k] !== false]));
-const HANDLE = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
 
 export function createFriends({ cfg, db, auth, audit, mailer, log }) {
   const q = {
     user: db.prepare('SELECT id, email, name, handle, settings, disabled, is_admin, admin_local FROM users WHERE id = ?'),
     byHandle: db.prepare('SELECT id FROM users WHERE handle = ? AND disabled = 0'),
+    byEmail: db.prepare('SELECT id FROM users WHERE lower(email) = ? AND disabled = 0 LIMIT 1'),
+    handleOwner: db.prepare('SELECT id FROM users WHERE handle = ?'),
     setHandle: db.prepare('UPDATE users SET handle = ? WHERE id = ?'),
     isFriend: db.prepare('SELECT 1 FROM friendships WHERE user_a = ? AND user_b = ?'),
     addFriend: db.prepare('INSERT OR IGNORE INTO friendships (user_a, user_b, created_at) VALUES (?,?,?)'),
     delFriend: db.prepare('DELETE FROM friendships WHERE user_a = ? AND user_b = ?'),
-    friends: db.prepare(`SELECT u.id, u.name, u.settings, f.created_at AS since FROM friendships f
+    friends: db.prepare(`SELECT u.id, u.name, u.handle, u.settings, f.created_at AS since FROM friendships f
       JOIN users u ON u.id = CASE WHEN f.user_a = ?1 THEN f.user_b ELSE f.user_a END
       WHERE (f.user_a = ?1 OR f.user_b = ?1) AND u.disabled = 0 ORDER BY f.created_at`),
     addRequest: db.prepare('INSERT OR IGNORE INTO friend_requests (from_id, to_id, created_at) VALUES (?,?,?)'),
     getRequest: db.prepare('SELECT 1 FROM friend_requests WHERE from_id = ? AND to_id = ?'),
     delRequest: db.prepare('DELETE FROM friend_requests WHERE from_id = ? AND to_id = ?'),
-    incoming: db.prepare(`SELECT u.id, u.name, u.email, u.settings, r.created_at FROM friend_requests r JOIN users u ON u.id = r.from_id
+    incoming: db.prepare(`SELECT u.id, u.name, u.handle, u.email, u.settings, r.created_at FROM friend_requests r JOIN users u ON u.id = r.from_id
       WHERE r.to_id = ? AND u.disabled = 0 ORDER BY r.created_at`),
     addInvite: db.prepare('INSERT INTO invites (user_id, token_hash, email, created_at, expires_at) VALUES (?,?,?,?,?) RETURNING id'),
     pending: db.prepare('SELECT id, email, created_at, expires_at FROM invites WHERE user_id = ? AND used_at IS NULL AND expires_at > ? ORDER BY id DESC'),
@@ -91,6 +93,7 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     return {
       id: u.id,
       name: displayName(u),
+      username: u.handle || null,
       since,
       year,
       thisWeek: only('week', d.onTrack.thisWeek),
@@ -122,7 +125,7 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
       return ok({
         friends: q.friends.all(s.userId).map((f) => summary(f, f.since, s.userId)),
         // The person deciding on a request sees the email, so they know who is really asking.
-        requests: q.incoming.all(s.userId).map((r) => ({ id: r.id, name: displayName(r), email: r.email, at: r.created_at })),
+        requests: q.incoming.all(s.userId).map((r) => ({ id: r.id, name: displayName(r), username: r.handle, email: r.email, at: r.created_at })),
         invites: q.pending.all(s.userId, now()),
         handle: me.handle,
         personalUrl: me.handle ? `${cfg.appUrl}/friend/${me.handle}` : null,
@@ -208,6 +211,10 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
       if (!name) throw new HttpError(400, 'Enter your name');
       const problem = passwordProblem(b.password, { email, name });
       if (problem) throw new HttpError(400, problem);
+      const username = normalizeUsername(b.username);
+      const userProblem = usernameProblem(username);
+      if (userProblem) throw new HttpError(400, userProblem);
+      if (q.handleOwner.get(username)) throw new HttpError(409, 'That username is taken. Try another.');
       // Claim first, so one invitation can never create two accounts.
       if (!q.claim.run(now(), inv.id).changes) throw new HttpError(404, 'This invitation has already been used.');
       let id;
@@ -218,6 +225,8 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
         if (e.status === 409) throw new HttpError(409, 'Could not create that account. If you already have one, sign in and then accept the invitation.');
         throw e;
       }
+      // Someone may have taken the name in the last moment; the account still exists and can pick another in Profile.
+      try { q.setHandle.run(username, id); } catch { /* chosen later */ }
       q.usedBy.run(id, inv.id);
       befriend(id, inviter.id);
       audit.log('friend.added', { user: inviter.id, actor: id, detail: `${email} joined from an invitation`, ip });
@@ -228,13 +237,14 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     if (p === '/api/friends/handle' && m === 'PUT') {
       const s = mutating(req);
       const b = await readJson(req, 1024);
-      const handle = String(b.handle ?? '').trim().toLowerCase();
-      if (handle && !HANDLE.test(handle)) throw new HttpError(400, 'Use 3 to 30 letters, numbers or dashes (not starting or ending with a dash)');
+      const handle = normalizeUsername(b.handle);
+      const problem = handle && usernameProblem(handle);
+      if (problem) throw new HttpError(400, problem);
       if (!limits.handle.take(s.userId)) throw new HttpError(429, 'Too many changes. Try again later.');
       try {
         q.setHandle.run(handle || null, s.userId);
       } catch (e) {
-        if (/UNIQUE/.test(e.message)) throw new HttpError(409, 'That address is taken. Try another.');
+        if (/UNIQUE/.test(e.message)) throw new HttpError(409, 'That username is taken. Try another.');
         throw e;
       }
       audit.log('friend.handle', { user: s.userId, detail: handle || 'removed', ip });
@@ -247,7 +257,10 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
       const s = mutating(req);
       if (!limits.request.take(s.userId)) throw new HttpError(429, 'Too many requests. Try again later.');
       const b = await readJson(req, 1024);
-      const target = q.byHandle.get(String(b.handle ?? '').toLowerCase().slice(0, 40));
+      // A username, or an exact email address. Names are not unique and partial matches would let anyone list the
+      // server's members, so neither is searched. The answer is the same whether or not someone matches.
+      const term = String(b.handle ?? b.query ?? '').trim().slice(0, 120);
+      const target = term.includes('@') && !term.startsWith('@') ? q.byEmail.get(normalizeEmail(term)) : q.byHandle.get(normalizeUsername(term));
       if (target && target.id !== s.userId && !areFriends(s.userId, target.id)) {
         // If they had already asked you, asking them back accepts it.
         if (q.getRequest.get(target.id, s.userId)) befriend(s.userId, target.id);

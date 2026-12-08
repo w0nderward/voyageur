@@ -5,6 +5,12 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-08
+
+### Added
+- **Usernames.** Signing up from an invitation now asks for a username (suggested from your name). It is unique on the server regardless of capital letters, 3 to 30 letters, numbers or dashes, and a few look-alike names such as admin are reserved. Change it any time under Friends in Profile; a taken name is refused. Friend requests and friend lists show @username.
+- **Add a friend by username or email.** Type an exact username or email address to send a request. The reply is the same whether or not someone matches, and names are never searched, so nobody can browse the member list.
+
 ## [0.9.3] - 2026-12-08
 
 ### Fixed
