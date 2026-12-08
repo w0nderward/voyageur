@@ -1375,3 +1375,7 @@ a.set-head { color: var(--text); text-decoration: none; align-items: center; }
 .filter-bar > button { min-height: 34px; padding: 0 .8rem; font-size: .82rem; }
 .filter-bar .switch button { padding: 0 .5rem; font-size: .78rem; }
 .filter-grid { column-gap: .5rem; }
+.filter-bar { justify-content: flex-start; margin: 0 0 .75rem; }
+.filter-bar .spacer { display: block; flex: 1 1 0; }
+.filter-top { margin: .75rem 0; }
+.filter-panel { margin: 0 0 .75rem; }
