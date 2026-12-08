@@ -17,6 +17,16 @@ function applyTheme(t) {
   }
 }
 applyTheme(savedTheme());
+
+// The accent color: kept on the account so it follows a person to every device, and on this device so the
+// first paint is already the right color.
+const ACCENT_LIST = [['coral', 'Coral', '#ff8a78'], ['terracotta', 'Terracotta', '#e0916f'], ['amber', 'Amber', '#ffab5e'], ['gold', 'Gold', '#f0d25a'], ['', 'Green', '#5fd38d'], ['mint', 'Mint', '#9ae6c4'], ['teal', 'Teal', '#5fd3d0'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#8fb4ff'], ['indigo', 'Indigo', '#9a9cff'], ['violet', 'Violet', '#b79cff'], ['pink', 'Pink', '#ff8fd0'], ['rose', 'Rose', '#ff8fb0'], ['silver', 'Silver', '#d5dbe0'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#f1f4f2']];
+const savedAccent = () => { try { return localStorage.getItem('vy-accent') || ''; } catch { return ''; } };
+function applyAccent(a) {
+  if (a) document.documentElement.dataset.accent = a; else delete document.documentElement.dataset.accent;
+  try { if (a) localStorage.setItem('vy-accent', a); else localStorage.removeItem('vy-accent'); } catch { /* no storage */ }
+}
+applyAccent(savedAccent());
 import { viewPeriod, periodPicker, PERIODS } from './range.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
@@ -315,6 +325,7 @@ const SIDE = [
 ];
 let lastUnreadAt = 0;
 function shell(content) {
+  if ((state.me.settings.accent || '') !== savedAccent()) applyAccent(state.me.settings.accent || '');
   const area = areaOf(state.route);
   const gameOn = state.me.settings.game !== false;
   const pinned = cleanNav(state.me.settings.nav).filter((k) => gameOn || k !== 'journey');
@@ -331,7 +342,8 @@ function shell(content) {
       h('nav', { class: 'tabs', 'aria-label': 'Main' }, pinned.map(tab),
         h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: nav }, tabIcon('more'), h('span', {}, 'More'))),
       state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
-      bell(activityContext(), state)),
+      bell(activityContext(), state),
+      h('a', { class: 'top-avatar', href: '/profile', 'aria-label': 'Profile', 'aria-current': state.route === '/profile' ? 'page' : null, onclick: nav }, pic(state.me.user.id, (state.me.user.name || state.me.user.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''), 'avatar'))),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       SIDE.filter(([, items]) => gameOn || items[0][0] !== 'journey').map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
       h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), side('/about', 'About this server', 'list'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
@@ -1384,7 +1396,15 @@ async function viewProfile() {
       h('div', { class: 'card stack' }, h('h2', {}, 'Appearance'),
         h('div', { role: 'radiogroup', 'aria-label': 'Appearance' }, THEMES.map(([v, l]) => h('label', { class: 'radio' },
           h('input', { type: 'radio', name: 'theme', value: v, checked: savedTheme() === v, onchange: () => applyTheme(v) }), l))),
-        h('p', { class: 'muted small' }, 'Applies to this device.')),
+        h('p', { class: 'muted small' }, 'Light or dark applies to this device.'),
+        h('h3', {}, 'Color theme'),
+        h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Color theme' }, ACCENT_LIST.map(([v, l, c]) => {
+          const on = (state.me.settings.accent || '') === v;
+          return h('button', { type: 'button', class: `swatch${on ? ' on' : ''}`, role: 'radio', 'aria-checked': String(on), 'aria-label': l, onclick: async () => {
+            try { await api('/api/settings', { method: 'PUT', body: { accent: v } }); state.me.settings.accent = v; applyAccent(v); viewProfile(); } catch (x) { showError(msg, x); }
+          } }, h('span', { class: 'dot', style: `background:${c}` }), h('span', {}, l));
+        })),
+        h('p', { class: 'muted small' }, 'The color theme follows you to every device. Good, fair and low score colors stay the same so they always mean the same thing.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'App icon'),
         h('div', { class: 'icon-picks' }, APP_ICONS.map((i) => h('label', { class: 'icon-pick' },
           h('input', { type: 'radio', name: 'app-icon', value: i.id, checked: currentIcon() === i.id, onchange: () => { chooseIcon(i.id); flash(msg, 'Icon changed.'); } }),

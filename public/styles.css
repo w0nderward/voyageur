@@ -1238,3 +1238,68 @@ a.back { display: inline-block; padding: .3rem 0; font-weight: 600; }
 .trendline .mark { fill: var(--surface); stroke: var(--warn, #e0874a); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .mark-key { display: inline-flex; align-items: center; gap: .35rem; }
 .mark-key::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; border: 2px solid var(--warn, #e0874a); }
+/* Accent colors. Light values are darker so text and buttons stay readable. */
+:root[data-accent="coral"] { --accent: #c2412d; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="terracotta"] { --accent: #a8502c; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="amber"] { --accent: #a85a00; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="gold"] { --accent: #856900; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="mint"] { --accent: #1c7a5c; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="teal"] { --accent: #0f7a77; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="sky"] { --accent: #1a6fa8; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="blue"] { --accent: #2a5bc4; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="indigo"] { --accent: #4b4fc9; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="violet"] { --accent: #6f45c9; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="pink"] { --accent: #b3288a; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="rose"] { --accent: #b8264f; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="silver"] { --accent: #5b6670; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="grey"] { --accent: #55606a; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+:root[data-accent="black"] { --accent: #1b1f1d; --accent-soft: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="coral"] { --accent: #ff8a78; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="terracotta"] { --accent: #e0916f; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="amber"] { --accent: #ffab5e; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="gold"] { --accent: #f0d25a; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="mint"] { --accent: #9ae6c4; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="teal"] { --accent: #5fd3d0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="sky"] { --accent: #7cc8ff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="blue"] { --accent: #8fb4ff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="indigo"] { --accent: #9a9cff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="violet"] { --accent: #b79cff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="pink"] { --accent: #ff8fd0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="rose"] { --accent: #ff8fb0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="silver"] { --accent: #d5dbe0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="grey"] { --accent: #a3adb3; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+  :root:not([data-theme="light"])[data-accent="black"] { --accent: #f1f4f2; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+}
+:root[data-theme="dark"][data-accent="coral"] { --accent: #ff8a78; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="terracotta"] { --accent: #e0916f; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="amber"] { --accent: #ffab5e; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="gold"] { --accent: #f0d25a; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="mint"] { --accent: #9ae6c4; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="teal"] { --accent: #5fd3d0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="sky"] { --accent: #7cc8ff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="blue"] { --accent: #8fb4ff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="indigo"] { --accent: #9a9cff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="violet"] { --accent: #b79cff; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="pink"] { --accent: #ff8fd0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="rose"] { --accent: #ff8fb0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="silver"] { --accent: #d5dbe0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="grey"] { --accent: #a3adb3; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+:root[data-theme="dark"][data-accent="black"] { --accent: #f1f4f2; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-accent="black"] button.primary, :root:not([data-theme="light"])[data-accent="black"] .btn.primary { color: #0d1f1a; } }
+
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem .3rem; }
+.swatch { display: flex; flex-direction: column; align-items: center; gap: .35rem; min-height: 44px; padding: .4rem 0; border: 0; background: transparent; color: var(--text); font-size: .78rem; font-weight: 600; cursor: pointer; }
+.swatch .dot { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); }
+.swatch.on .dot { box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--text); }
+@media (min-width: 700px) { .swatches { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+
+.top-avatar { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; text-decoration: none; }
+.top-avatar .avatar { width: 38px; height: 38px; font-size: 1rem; box-shadow: 0 0 0 2px var(--accent); }
+.top-avatar[aria-current="page"] .avatar { box-shadow: 0 0 0 3px var(--accent); }
+/* Phone: the tab bar floats as a pill over the page. */
+@media (max-width: 640px) {
+  nav.tabs { left: .75rem; right: .75rem; bottom: calc(.6rem + env(safe-area-inset-bottom)); padding: .25rem; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: 0 10px 30px rgb(0 0 0 / 28%); }
+  nav.tabs a { border-radius: 999px; }
+  .toast { bottom: calc(6.4rem + env(safe-area-inset-bottom)); }
+}

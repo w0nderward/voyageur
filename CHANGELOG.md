@@ -8,6 +8,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.1] - 2026-12-08
 
 ### Added
+- **Color themes.** Pick an accent color in Profile, Preferences: Green (the default), Coral, Terracotta, Amber, Gold, Mint, Teal, Sky, Blue, Indigo, Violet, Pink, Rose, Silver, Grey or Black. It is saved to your account, so it follows you to every device, and score colors for good, fair and low do not change.
+- **Your picture in the top bar.** It opens Profile from every page. On phones the tab bar now floats as a pill.
 - **The Journal ticks what it can see.** Stretching or mobility comes ticked when you logged yoga or stretching that day, Morning daylight when you had an outdoor workout before 10 am, and Stressful day when the watch's all-day stress averaged 51 or more. Caffeine after 2 pm ticks by itself when you add a cup after 2 pm. Each tick shows why, and unticking one keeps it off. The "What your nights say" table counts these too. Water, alcohol, late meals, screens and travel still need you, because Voyageur has no record of them.
 - **Your Journal now nudges your scores.** Habits logged on a day count toward the next morning's Recovery and Sleep (alcohol, caffeine after 2 pm, a late meal, screens before bed, stress, travel, and on the plus side daylight, stretching, meditation and water), and a stressful day or travel adds a little to that day's Strain. Energy follows from those. Each score shows the nudge on its own "Journal" line, capped at 6 points for Recovery, 10 for Sleep and 1 for Strain, and the 90 day charts ring the days after a logged habit. These are fixed rules of thumb, not measurements of you. A switch on the Journal page turns it off.
 - **Health pages use the full page width.**
