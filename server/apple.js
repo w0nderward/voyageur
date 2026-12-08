@@ -93,7 +93,7 @@ export function parseLoose(text) {
 
 export function normalizeApplePayload(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object');
-  const out = { activities: [], daily: [], bp: [], rejected: 0 };
+  const out = { activities: [], daily: [], bp: [], nutritionDays: 0, rejected: 0 };
   const list = (k) => {
     let v = body[k];
     if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return []; // a Shortcut variable with nothing in it arrives empty
@@ -178,6 +178,7 @@ export function normalizeApplePayload(body) {
     }
     if (!any) out.rejected++;
   }
+  out.nutritionDays = new Set([...eaten.keys()].map((k) => k.split('|')[0])).size;
   for (const [k, v] of eaten) { const [date, metric] = k.split('|'); out.daily.push({ date, metric, value: Math.round(v * 10) / 10 }); }
   // Blood pressure is kept as readings, not daily values, because several can be taken in a day.
   for (const r of list('bp')) {

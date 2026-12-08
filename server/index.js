@@ -1096,6 +1096,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const norm = normalizeApplePayload(body);
       const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm);
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(s.userId, norm.bp);
+      if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
       if (body.final === true) q.log.run(s.userId, 'apple', now(), 1, String(body.summary || 'Apple Health export imported').slice(0, 300));
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
@@ -1139,6 +1140,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const norm = normalizeApplePayload(await readJson(req, 8 * 1024 * 1024));
       const counts = store.ingest(row.user_id, 'apple', priorityFor(row.user_id), norm);
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(row.user_id, norm.bp);
+      if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       q.log.run(row.user_id, 'apple', now(), 1, `Shortcut: ${norm.activities.length} workouts, ${counts.daily} daily values`);
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }

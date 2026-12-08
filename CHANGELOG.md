@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.8.17] - 2026-12-08
+
+### Changed
+- **The Shortcut's reply now shows how many days of food arrived** (`counts.nutrition`), so you can tell whether the nutrition steps worked.
+
 ## [0.8.16] - 2026-12-07
 
 ### Changed
