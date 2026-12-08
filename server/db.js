@@ -462,6 +462,10 @@ const MIGRATIONS = [
   CREATE TABLE activity_shares (token TEXT PRIMARY KEY, activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
   CREATE UNIQUE INDEX activity_shares_activity ON activity_shares(activity_id);
   `,
+  // Weekly quests the person completed; each one earns bonus XP that stays once the week is over.
+  `
+  CREATE TABLE game_quests (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, week TEXT NOT NULL, quest TEXT NOT NULL, done_at INTEGER NOT NULL, PRIMARY KEY (user_id, week, quest));
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

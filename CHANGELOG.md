@@ -5,6 +5,16 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-08
+
+### Added
+- **Journey.** A new tab with levels, badges, weekly quests and a friends league, plus a small Journey card on Today.
+  - **XP** comes from your heart rate zones (harder minutes earn more). Workouts without enough heart rate use minutes times how hard that kind of workout usually is, or your own 1 to 10 effort rating. Very long sessions are capped at four hours.
+  - **Levels** start easy and take longer each time.
+  - **Badges** (17): first workouts, 5K, 10K, half and full marathon, century ride, climbing, early bird, big week, seven days in a row, 100-mile month, variety, four seasons and a comeback after two weeks away. Each shows the day you earned it, or how far along you are.
+  - **Weekly quests:** three goals set from what you have been doing lately (or from your training plan), worth 75 XP each. Rest days never count against you.
+  - **Friends league:** this week's XP among you and friends who share it. Workouts you keep from friends are left out, and Journey can be hidden under Preferences or by friends from "What your friends can see".
+
 ## [0.10.0] - 2026-12-08
 
 ### Added

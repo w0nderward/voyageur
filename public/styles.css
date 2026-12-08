@@ -1162,3 +1162,25 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .qr-box { align-items: center; text-align: center; }
 .qr-box svg { border-radius: 12px; max-width: 100%; height: auto; }
 .scan-video { width: 100%; max-width: 22rem; aspect-ratio: 1; object-fit: cover; border-radius: 12px; background: #000; }
+
+.level-ring { width: 88px; height: 88px; flex: none; }
+.level-track { stroke: var(--line, rgba(128,128,128,.25)); }
+.level-fill { stroke: var(--accent); }
+.level-num { fill: currentColor; font-size: 34px; font-weight: 700; }
+.journey-card { display: block; color: inherit; text-decoration: none; }
+.journey-card .level-ring { width: 56px; height: 56px; }
+.journey-card .level-num { font-size: 38px; }
+.journey-card .bar-track { margin-top: .5rem; }
+.journey-head .big { font-size: 1.6rem; font-weight: 700; margin: .1rem 0; }
+.quest { display: grid; gap: .35rem; }
+.quest.done .grow { text-decoration: line-through; opacity: .7; }
+.league { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.league li { display: flex; align-items: center; gap: .6rem; padding: .5rem .65rem; border-radius: 12px; }
+.league li.me { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.league .rank { width: 1.4rem; text-align: center; opacity: .7; }
+.trophies { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); gap: .6rem; }
+.trophy { border: 1px solid var(--line, rgba(128,128,128,.25)); border-radius: 14px; padding: .7rem; display: grid; gap: .2rem; text-align: center; opacity: .75; }
+.trophy.on { opacity: 1; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.trophy-ico { font-size: 1.8rem; }
+.trophy { min-width: 0; overflow-wrap: anywhere; }
+.trophy .bar-track { margin-top: .3rem; }

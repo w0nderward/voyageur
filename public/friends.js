@@ -8,7 +8,7 @@ import { friendTabs } from './social.js';
 import { skeleton } from './skeleton.js';
 
 const PENDING = 'vy-pending';
-const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (first and last 200 m hidden)'], ['photos', 'Workout photos']];
+const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (first and last 200 m hidden)'], ['photos', 'Workout photos'], ['game', 'Your Journey level and weekly XP (friends league)']];
 const store = {
   get() { try { return JSON.parse(sessionStorage.getItem(PENDING)); } catch { return null; } },
   set(v) { try { sessionStorage.setItem(PENDING, JSON.stringify(v)); } catch { /* private mode */ } },

@@ -23,6 +23,7 @@ import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
+import { viewJourney, journeyCard } from './journey.js';
 import { friendCards, ownCards } from './feed.js';
 import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
@@ -283,6 +284,7 @@ const ICONS = {
   grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8',
   cal: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4',
+  trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a2 2 0 0 0 3 4M16 6h3a2 2 0 0 1-3 4M12 13v4M8 20h8M10 17h4',
 };
 // A plain icon for use anywhere. The tab bar's own icons only show on phones.
 const icon = (name) => s('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
@@ -298,12 +300,14 @@ const SIDE = [
   ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
   ['Health', [['health', '/journal', 'Journal', 'list'], ['health', '/body', 'Body', 'heart'], ['health', '/nutrition', 'Nutrition', 'chart'], ['health', '/timeline', 'Day', 'cal']]],
   ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
+  ['Journey', [['journey', '/journey', 'Journey', 'trophy']]],
   ['Account', [['sync', '/sync', 'Sync', 'sync'], ['profile', '/profile', 'Profile', 'profile']]],
 ];
 let lastUnreadAt = 0;
 function shell(content) {
   const area = areaOf(state.route);
-  const pinned = cleanNav(state.me.settings.nav);
+  const gameOn = state.me.settings.game !== false;
+  const pinned = cleanNav(state.me.settings.nav).filter((k) => gameOn || k !== 'journey');
   const moreOn = area === 'more' || area === 'admin' || !pinned.includes(area);
   const tab = (key) => {
     const a = AREAS[key];
@@ -319,7 +323,7 @@ function shell(content) {
       state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state)),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
-      SIDE.map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
+      SIDE.filter(([, items]) => gameOn || items[0][0] !== 'journey').map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
       h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
     h('main', { class: 'page' }, content),
   );
@@ -563,6 +567,7 @@ async function viewDashboard() {
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
       isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
+      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
       totalsMount,
       isCurrentYear ? recap : null,
       h('div', { class: 'grid cols-2' },
@@ -1317,6 +1322,8 @@ async function viewProfile() {
       h('div', { class: 'card stack' }, h('h2', {}, 'Preferences'),
         h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'),
           h('div', { class: 'row' }, nick, h('button', { onclick: () => save({ nickname: nick.value }) }, 'Save'))),
+        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.game !== false, onchange: (e) => save({ game: e.target.checked }, 'Saved. Reload to see the change in the menu.') }),
+          'Show Journey: levels, badges, weekly quests and the friends league'),
         h('div', {}, h('div', { class: 'small muted' }, 'Units'),
           radio('units', 'mi', st.units !== 'km', 'Miles, feet, lb', () => save({ units: 'mi' })),
           radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' }))),
@@ -1765,6 +1772,7 @@ function render() {
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/plan') return viewPlan(activityContext());
   if (state.route === '/challenges') return viewChallenges(activityContext());
+  if (state.route === '/journey') return viewJourney(activityContext());
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }

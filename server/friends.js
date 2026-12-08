@@ -10,7 +10,7 @@ import { normalizeUsername, usernameProblem } from './username.js';
 export const INVITE_DAYS = 7;
 const MAX_PENDING = 20;
 // What each person can switch on or off for their friends. All on until they change it.
-export const SHARE_KEYS = ['week', 'streak', 'sessions', 'distance', 'time', 'recent', 'name', 'map', 'photos'];
+export const SHARE_KEYS = ['week', 'streak', 'sessions', 'distance', 'time', 'recent', 'name', 'map', 'photos', 'game'];
 export const sharingOf = (settings) => Object.fromEntries(SHARE_KEYS.map((k) => [k, settings?.share?.[k] !== false]));
 
 export function createFriends({ cfg, db, auth, audit, mailer, log }) {
@@ -334,6 +334,8 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
   return {
     route,
     areFriends,
+    // Friends with their name, username and what they let others see of their Journey.
+    league: (id) => q.friends.all(id).map((f) => ({ id: f.id, name: displayName(f), username: f.handle || null, settings: settings(f), game: sharingOf(settings(f)).game && settings(f).game !== false })),
     // Null for an account that no longer exists or is disabled.
     nameOf: (id) => { const u = q.user.get(id); return u && !u.disabled ? displayName(u) : null; },
     requests: (id) => q.incoming.all(id).map((r) => ({ id: r.id, name: displayName(r), at: r.created_at })),
