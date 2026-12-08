@@ -54,6 +54,13 @@ test('friends get only what is shared, and never heart rate', () => {
   assert.equal(feed.feed(bob, null, 'ride').items.length, 0, 'the sport filter applies');
   assert.equal(feed.feed(bob, null, 'run').items.length, 1);
 
+  // A private workout and its photo are gone for friends, and still there for its owner.
+  db.prepare('UPDATE activities SET private = 1 WHERE id = ?').run(id);
+  assert.equal(feed.feed(bob).items.length, 0, 'a private workout is not in a friend\'s feed');
+  assert.throws(() => feed.photo(bob, 'p1'), /not found/);
+  assert.ok(feed.photo(ann, 'p1'));
+  db.prepare('UPDATE activities SET private = 0 WHERE id = ?').run(id);
+
   const share = (s) => db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify({ share: s }), ann);
   share({ name: false, map: false, photos: false, distance: false });
   const [plain] = feed.feed(bob).items;

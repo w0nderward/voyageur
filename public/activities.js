@@ -189,6 +189,17 @@ function sourceView(c, d, src) {
   ];
 }
 
+// One workout can be kept from friends: their feed, their lists and the totals they see leave it out.
+function privacyCard(c, a) {
+  const { h } = c;
+  const msg = h('div', { role: 'alert' });
+  const box = h('input', { type: 'checkbox', checked: !!a.private, onchange: async (e) => {
+    const on = e.target.checked;
+    try { await c.api(`/api/activities/${a.id}/privacy`, { method: 'POST', body: { private: on } }); a.private = on ? 1 : 0; } catch (x) { e.target.checked = !on; c.showError(msg, x); }
+  } });
+  return h('div', { class: 'card stack' }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), msg);
+}
+
 function allData(c, d) {
   const { h } = c;
   const a = d.activity;
@@ -304,6 +315,7 @@ export async function viewActivity(c, id) {
     shareCard(c, d),
     d.zones ? h('div', { class: 'card stack' }, h('h2', {}, 'Heart rate zones'), zoneRows(c, d.zones.seconds), h('p', { class: 'muted small' }, `Based on a maximum of ${d.zones.max.value} bpm${d.zones.max.estimated ? ', your highest recorded' : ''}. Change it under Progress.`)) : null,
     given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
+    privacyCard(c, a),
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),
       activityForm(c, a, { adding: false }),
       Object.keys(d.edits).length ? h('p', {}, h('button', { onclick: async () => { try { await c.api(`/api/activities/${a.id}`, { method: 'PUT', body: { reset: true } }); c.render(); } catch (e) { c.showError(msg, e); } } }, 'Undo my corrections')) : null),

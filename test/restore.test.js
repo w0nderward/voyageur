@@ -36,3 +36,26 @@ test('an export restores into a fresh account, once, with corrections and routes
   assert.equal(b.db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1);
   assert.throws(() => b.store.restoreExport(1, { activity_sources: 'nope' }, P));
 });
+
+test('a private workout is kept from friends and still counts for its owner', async () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','a',0), (2,'i','b',0)").run();
+  const store = createStore(db);
+  const start = 1_800_000_000;
+  store.ingest(1, 'garmin', P, { activities: [{ external_id: 'g1', rec: { start_utc: start, end_utc: start + 1800, local_date: '2027-01-15', sport: 'run', duration_s: 1800, distance_m: 5000 } }] });
+  const id = db.prepare('SELECT id FROM activities').get().id;
+  assert.equal(store.setPrivate(2, id, true), false, 'only the owner can change it');
+  assert.equal(store.setPrivate(1, id, true), true);
+  assert.equal(db.prepare('SELECT private FROM activities WHERE id = ?').get(id).private, 1);
+  assert.equal(store.activity(1, id).activity.private, 1);
+});
+
+test('gear parts count from the day they were fitted', async () => {
+  const { parseShoes, shoeMileage } = await import('../server/shoes.js');
+  const [bike] = parseShoes([{ name: 'Road bike', category: 'bike', type: 'ride', from: '2026-01-01', parts: [{ name: 'Chain', from: '2026-03-01', limit_m: 3_000_000 }] }]);
+  const rides = [['2026-02-01', 40_000], ['2026-03-05', 50_000], ['2026-04-01', 10_000]].map(([local_date, distance_m]) => ({ sport: 'ride', local_date, distance_m }));
+  const [out] = shoeMileage([bike], rides);
+  assert.equal(out.used_m, 100_000);
+  assert.equal(out.parts[0].used_m, 60_000);
+  assert.throws(() => parseShoes([{ name: 'x', type: 'ride', from: '2026-01-01', parts: [{ name: 'Chain', limit_m: 5 }] }]), /limit/);
+});

@@ -12,7 +12,7 @@ const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' '
 
 export function createSocial({ db, friends, stepsOf }) {
   const q = {
-    activity: db.prepare('SELECT id, user_id, hidden, local_date FROM activities WHERE id = ?'),
+    activity: db.prepare('SELECT id, user_id, hidden, private, local_date FROM activities WHERE id = ?'),
     addKudos: db.prepare('INSERT OR IGNORE INTO kudos (activity_id, user_id, created_at) VALUES (?,?,?)'),
     delKudos: db.prepare('DELETE FROM kudos WHERE activity_id = ? AND user_id = ?'),
     kudos: db.prepare('SELECT user_id FROM kudos WHERE activity_id = ? ORDER BY created_at'),
@@ -53,7 +53,7 @@ export function createSocial({ db, friends, stepsOf }) {
   function visibleActivity(viewer, id) {
     const a = q.activity.get(id);
     const ok = a && !a.hidden && (a.user_id === viewer
-      || (friends.areFriends(viewer, a.user_id) && friends.sharesRecent(a.user_id) && a.local_date >= iso(Math.floor(Date.now() / 86400_000) - FEED_DAYS)));
+      || (!a.private && friends.areFriends(viewer, a.user_id) && friends.sharesRecent(a.user_id) && a.local_date >= iso(Math.floor(Date.now() / 86400_000) - FEED_DAYS)));
     if (!ok) throw new HttpError(404, 'Activity not found');
     return a;
   }

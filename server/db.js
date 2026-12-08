@@ -453,6 +453,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'ingest';
   `,
+  // A workout can be kept from friends.
+  `
+  ALTER TABLE activities ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

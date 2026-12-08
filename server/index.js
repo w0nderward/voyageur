@@ -883,6 +883,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.action !== 'remove' && b.action !== 'restore') throw new HttpError(400, 'Unknown action');
       return send(res, 200, { changed: store.setHiddenMany(s.userId, ids, b.action === 'remove') });
     }
+    const priv = p.match(/^\/api\/activities\/(\d{1,12})\/privacy$/);
+    if (priv && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 256);
+      if (!store.setPrivate(s.userId, Number(priv[1]), b?.private === true)) throw new HttpError(404, 'Activity not found');
+      return send(res, 200, { ok: true, private: b?.private === true });
+    }
     if (p === '/api/activities/removed' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, { items: q.removed.all(s.userId) });

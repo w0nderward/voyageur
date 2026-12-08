@@ -1145,3 +1145,6 @@ code { overflow-wrap: anywhere; word-break: break-word; }
 .route-key { gap: 1rem; flex-wrap: wrap; }
 .route-key .route-swatch { display: inline-flex; align-items: center; gap: .4rem; font-size: .9rem; }
 .route-key .route-swatch i { width: 1.2rem; height: .3rem; border-radius: 2px; display: inline-block; }
+.row.check { align-items: flex-start; gap: .7rem; cursor: pointer; }
+.row.check input { margin-top: .25rem; width: 20px; height: 20px; flex: none; }
+.block { display: block; }

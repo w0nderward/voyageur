@@ -37,8 +37,8 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     usedBy: db.prepare('UPDATE invites SET used_by = ? WHERE id = ?'),
     delInvite: db.prepare('DELETE FROM invites WHERE id = ? AND user_id = ?'),
     gcInvites: db.prepare('DELETE FROM invites WHERE expires_at < ?'),
-    recent: db.prepare('SELECT id, sport, local_date, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc DESC LIMIT 5'),
-    range: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
+    recent: db.prepare('SELECT id, sport, local_date, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND private = 0 ORDER BY start_utc DESC LIMIT 5'),
+    range: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND private = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     metaGet: db.prepare("SELECT v FROM meta WHERE k = 'invite_signup'"),
     metaSet: db.prepare("INSERT INTO meta (k, v) VALUES ('invite_signup', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v"),
   };

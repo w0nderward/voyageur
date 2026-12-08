@@ -104,6 +104,7 @@ export function createStore(db) {
     // A route from an imported file is never replaced by the one in the Apple export.
     setRoute: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at, source) VALUES (?,?,?,?,?,'apple')
       ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at WHERE activity_tracks.source = 'apple'`),
+    setPrivate: db.prepare('UPDATE activities SET private = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
     setHidden: db.prepare('UPDATE activities SET hidden = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
     upsertDaily: db.prepare(`INSERT INTO daily_values (user_id, date, metric, source, value, updated_at) VALUES (?,?,?,?,?,?)
       ON CONFLICT(user_id, date, metric, source) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
@@ -301,6 +302,9 @@ export function createStore(db) {
     // Removed activities are only hidden, so the next sync does not bring them back and they can be restored.
     setHiddenMany(userId, ids, hidden) {
       return tx(db, () => ids.reduce((n, id) => n + q.setHidden.run(hidden ? 1 : 0, now(), id, userId).changes, 0));
+    },
+    setPrivate(userId, id, on) {
+      return q.setPrivate.run(on ? 1 : 0, now(), id, userId).changes > 0;
     },
     setHidden(userId, id, hidden) {
       return q.setHidden.run(hidden ? 1 : 0, now(), id, userId).changes > 0;

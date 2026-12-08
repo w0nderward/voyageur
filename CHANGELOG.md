@@ -8,6 +8,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.9.2] - 2026-12-08
 
 ### Added
+- **Keep a workout from friends.** A switch on the activity page removes one workout from friends' feeds, lists, photos and totals. You still see it and it still counts for you.
+- **Parts on gear.** Add a chain, cassette or insoles to a bike or pair of shoes with its own replace-after distance; it counts from the day you fitted it, with a "Replaced today" reset.
 - **Data health on the Sync page.** Each source with what it sent in the last 14 days and when it last arrived, plus warnings when a source or a reading (sleep, steps, weight...) has gone quiet, and notes about workouts filed under Other, test recordings of two minutes or less, and workouts found in more than one source.
 
 - **Undo an import.** File imports and Apple Health export imports are remembered for 30 days under Data health. Undo takes back the workouts that import added; a workout another source also recorded stays, without that recording. Daily readings from an export are not removed.
