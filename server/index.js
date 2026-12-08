@@ -44,6 +44,7 @@ import { nutritionDays, fueling } from './nutrition.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { NUDGING } from './journal-scores.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
+import { loadCards } from './load-cards.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { editPlan } from './plan-edit.js';
@@ -639,6 +640,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
       return send(res, 200, { enabled: true, days: await places.weekAhead(s.userId) });
+    }
+    if (p === '/api/load-cards' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, loadCards(q.allActivities.all(s.userId), diary.sessions(s.userId), localToday(url)));
     }
     if (p === '/api/strength/muscles' && m === 'GET') {
       const s = requireSession(req);

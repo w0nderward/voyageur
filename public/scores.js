@@ -96,7 +96,7 @@ const AGE_FACTORS = {
   bmi: { label: 'Weight (BMI)', show: (v) => `BMI ${Math.round(v * 10) / 10}`, goal: () => 'BMI 18.5 to 25', tip: 'A blunt measure, since muscle weighs more than fat, so it pulls only a little.', need: 'Needs your height (Profile) and a weight reading in the last 90 days.' },
 };
 
-function openModal(c, id, title, ...kids) {
+export function openModal(c, id, title, ...kids) {
   const { h } = c;
   const popup = h('dialog', { class: 'modal wide', 'aria-labelledby': id, onclick: (e) => { if (e.target === popup) popup.close(); }, onclose: () => popup.remove() },
     h('div', { class: 'stack' },

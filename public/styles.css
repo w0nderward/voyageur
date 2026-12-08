@@ -1335,3 +1335,13 @@ a.set-head { color: var(--text); text-decoration: none; align-items: center; }
   body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; height: calc(4.9rem + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 78%, transparent); pointer-events: none; }
   main.page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) !important; }
 }
+
+.load-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: .75rem; }
+.load-card { display: flex; flex-direction: column; gap: .2rem; padding: .9rem 1rem; }
+.load-value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
+.chip-status { align-self: flex-start; padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--surface-2); }
+.chip-status.good { color: var(--accent); } .chip-status.fair { color: var(--warn); } .chip-status.low { color: var(--danger); }
+.explain-head { margin: 0; font-size: 1.2rem; font-weight: 700; }
+.range-bar { position: relative; height: 14px; border-radius: 999px; background: var(--surface-2); }
+.range-band { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--accent-soft); outline: 1px solid var(--accent); }
+.range-mark { position: absolute; top: -4px; width: 6px; height: 22px; margin-left: -3px; border-radius: 3px; background: var(--text); }

@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { ageOn, strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores, scoreHistory } from '../server/scores.js';
 import { muscleLoad, exerciseGroups, plateCalc, EXERCISES } from '../server/muscles.js';
 import { recoveryNudge, sleepNudge, strainNudge } from '../server/journal-scores.js';
+import { loadCards, statusFor } from '../server/load-cards.js';
 import { readiness } from '../server/insights.js';
 import { createWellbeing, detectHabits, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
 import { openDb } from '../server/db.js';
@@ -335,4 +336,22 @@ test('logged habits nudge Recovery, Sleep and Strain a little, each on its own l
   assert.equal(noToday.recovery.score, base.recovery.score);
   const hist = scoreHistory({ activities: [], daily, today: TODAY, days: 3, journal: { [day(2)]: { alcohol: 2 } } });
   assert.equal(hist[1].sleep, scoreHistory({ activities: [], daily, today: TODAY, days: 3 })[1].sleep - 6, 'the morning after is the one that moves');
+});
+
+test('load cards compare this week with the four before it', () => {
+  assert.equal(statusFor(10, 10), 'Maintaining');
+  assert.equal(statusFor(5, 10), 'Detraining');
+  assert.equal(statusFor(8, 10), 'Easing off');
+  assert.equal(statusFor(13, 10), 'Building');
+  assert.equal(statusFor(20, 10), 'Overreaching');
+  assert.equal(statusFor(5, 0), null);
+  const day = (n) => new Date(Date.UTC(2026, 11, 8) - n * 86400000).toISOString().slice(0, 10);
+  const acts = [0, 1, 8, 9, 15, 16, 22, 23, 29, 30].map((n) => ({ local_date: day(n), duration_s: 3600 }));
+  const c = loadCards(acts, [], '2026-12-08');
+  assert.equal(c.cardio.value, 2, 'two hours in the last 7 days');
+  assert.equal(c.cardio.usual, 2);
+  assert.equal(c.cardio.status, 'Maintaining');
+  assert.equal(c.cardio.low, 2);
+  assert.equal(loadCards(acts.slice(0, 4), [], '2026-12-08').cardio.status, null, 'not enough history for a usual week');
+  assert.equal(c.muscular.status, null, 'no strength sessions, no muscular card');
 });
