@@ -262,7 +262,7 @@ export const PROVIDERS = {
     authExtra: { approval_prompt: 'auto' },
     scopeSep: ',',
     setup: 'https://www.strava.com/settings/api',
-    help: 'In Strava, open Settings → My API Application and create an app. Set Authorization Callback Domain to the address you open Voyageur at (for example voyageur.example.com). A new Strava app starts with room for one athlete (yourself); after you set it up, open the Strava API settings page and upgrade it to 10 athletes, which needs no review. More than 10 needs Strava to approve it. Anything you sync from COROS, Suunto, Polar, Wahoo or Zwift to Strava comes through here too.',
+    help: 'Strava only lets people with a paid Strava subscription create an API app, so this needs an admin with a subscription. In Strava, open Settings → My API Application and create an app. Set Authorization Callback Domain to the address you open Voyageur at (for example voyageur.example.com). A new Strava app starts with room for one athlete (yourself); after you set it up, open the Strava API settings page and upgrade it to 10 athletes, which needs no review. More than 10 needs Strava to approve it. Anything you sync from COROS, Suunto, Polar, Wahoo or Zwift to Strava comes through here too.',
     pull: pullStrava,
   },
   google_health: {

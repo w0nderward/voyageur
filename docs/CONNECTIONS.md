@@ -9,6 +9,7 @@ register is shown on each card and looks like `https://your-address/api/oauth/st
 ## Strava (also covers COROS, Suunto, Polar, Wahoo, Zwift)
 Anything those apps send to Strava comes through here, so this is the way in for COROS and Suunto, which do not
 offer personal API access of their own.
+Strava requires a paid Strava subscription to create an API app. Without one, use Apple Health (many watch apps write to it) or the Activity files import with Strava's data export ZIP instead.
 1. Strava → Settings → My API Application. Create an app; Authorization Callback Domain is your Voyageur address.
 2. Paste the Client ID and Client Secret into Voyageur. Then press Connect Strava.
 Note: a new Strava app starts with room for one athlete (you). After setting it up, upgrade it to 10 athletes from your Strava API settings page (no review needed). More than 10 needs Strava's approval, which is at their discretion and can be slow.
