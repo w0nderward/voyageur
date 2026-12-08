@@ -107,7 +107,7 @@ function fuel(c, d) {
 
 export async function viewNutrition(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Nutrition'), healthTabs(c, '/nutrition'), body));
   let d;
   try { d = await c.api(`/api/nutrition?today=${localDate()}&days=365`); } catch (e) { return c.showError(body, e); }
