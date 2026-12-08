@@ -883,8 +883,9 @@ async function viewSync() {
   const healthCard = h('div', { class: 'card stack' }, h('h2', {}, 'Data health'), skeleton(h, 'lines'));
   const dupCard = h('div', { class: 'card stack' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
-    h('p', { class: 'muted' }, 'When each source last brought in data. When both record the same workout or day, Voyageur keeps it once.'),
-    sourcesCard, healthCard, dupCard, logCard));
+    h('div', { class: 'stack page-stack' },
+      h('p', { class: 'muted' }, 'When each source last brought in data. When both record the same workout or day, Voyageur keeps it once.'),
+      sourcesCard, healthCard, dupCard, logCard)));
   drawDataHealth(healthCard);
   drawDuplicates(dupCard);
 
