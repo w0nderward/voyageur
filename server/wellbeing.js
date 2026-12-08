@@ -197,6 +197,12 @@ export function createWellbeing({ db }) {
     return { merge };
   }
 
+  // Date to habits for every day with a saved entry (the suggested ones included), for the scores.
+  function habitMap(userId, from, to, dailyMap) {
+    const { merge } = withAuto(userId, from, to, dailyMap);
+    return Object.fromEntries(journalRange(userId, from, to).map((e) => [e.date, merge(e.date, e).habits]));
+  }
+
   function addBpMany(userId, list) {
     let added = 0;
     for (const r of list || []) {
@@ -323,5 +329,5 @@ export function createWellbeing({ db }) {
     return false;
   }
 
-  return { route, journalDay, journalRange, bpDay: (u, d) => q.bpDay.all(u, d), reflectionsOn: (u, d) => q.rangeRefl.all(u, d), addBpMany, bpSummary, labGroups, habitEffects };
+  return { route, journalDay, journalRange, habitMap, bpDay: (u, d) => q.bpDay.all(u, d), reflectionsOn: (u, d) => q.rangeRefl.all(u, d), addBpMany, bpSummary, labGroups, habitEffects };
 }

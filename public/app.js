@@ -211,7 +211,7 @@ function readable(svg, count, indexAt, describe) {
   return h('div', {}, out, svg);
 }
 
-function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy } = {}) {
+function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy, marks = null } = {}) {
   const w = 600;
   const pad = { l: 4, r: 4, t: 6, b: 6 };
   if (series.length < 2) return h('p', { class: 'muted small' }, 'Not enough data yet.');
@@ -233,6 +233,8 @@ function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fm
   if (series.length < 400) series.forEach(([d, v]) => dots.append(s('circle', { cx: X(Date.parse(d)), cy: Y(v), r: 1.6 })));
   svg.append(dots);
   svg.append(s('path', { class: 'line', d: smooth.map((v, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`).join('') }));
+  // Days with a logged habit get a ring on the line; hovering it says which.
+  if (marks) series.forEach(([d, v]) => { if (marks[d]) svg.append(s('circle', { class: 'mark', cx: X(Date.parse(d)), cy: Y(v), r: 3.6 }, s('title', {}, `${d}: ${marks[d].join(', ')}`))); });
   const long = x1 - x0 > 300 * 86400_000;
   const month = (t) => new Date(t).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short' });
   const day = (t) => (long ? `${month(t)} ’${String(new Date(t).getUTCFullYear()).slice(2)}` : `${month(t)} ${new Date(t).getUTCDate()}`);

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { ageOn, strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores, scoreHistory } from '../server/scores.js';
 import { muscleLoad, exerciseGroups, plateCalc, EXERCISES } from '../server/muscles.js';
+import { recoveryNudge, sleepNudge, strainNudge } from '../server/journal-scores.js';
+import { readiness } from '../server/insights.js';
 import { createWellbeing, detectHabits, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
 import { openDb } from '../server/db.js';
 import { iso, dayNum } from '../server/streaks.js';
@@ -296,4 +298,35 @@ test('the journal ticks habits it can see in your data, and remembers when you u
   assert.deepEqual(Object.keys(after.auto).sort(), ['stretching', 'sunlight']);
   assert.equal(after.habits.stressful_day, undefined);
   assert.deepEqual((await call(1, 'GET', `/api/journal/day?date=${TODAY}`)).data.habits, { sunlight: true, stretching: true });
+});
+
+test('logged habits nudge Recovery, Sleep and Strain a little, each on its own line and with a cap', () => {
+  assert.equal(recoveryNudge({}), null);
+  assert.equal(recoveryNudge({ water: 3 }), null, 'a few cups of water counts for nothing');
+  assert.deepEqual(recoveryNudge({ alcohol: 2, late_caffeine: true, sunlight: true }).points, -3.5);
+  assert.equal(recoveryNudge({ alcohol: 9, late_caffeine: true, late_meal: true, screens_late: true, stressful_day: true, travel: true }).points, -6, 'capped at 6');
+  assert.equal(sleepNudge({ alcohol: 5, late_caffeine: true, screens_late: true }).points, -10, 'capped at 10');
+  assert.equal(strainNudge({ stressful_day: true, travel: true }).points, 0.8);
+  // Recovery: same readings, the evening before changes only the Journal line.
+  const daily = {};
+  for (let i = 0; i <= 30; i++) daily[day(i)] = { sleep_s: dv(7 * 3600), resting_hr: dv(55), hrv_rmssd: dv(60) };
+  const plain = readiness([], daily, TODAY);
+  const drank = readiness([], daily, TODAY, { alcohol: 2 });
+  assert.equal(plain.parts.some((p) => p.key === 'journal'), false);
+  assert.equal(drank.score, plain.score - 3);
+  assert.deepEqual(drank.parts.find((p) => p.key === 'journal').notes, [{ key: 'alcohol', label: 'Alcohol 2', points: -3 }]);
+  // Sleep and Strain, and the day-before rule in dailyScores / scoreHistory.
+  const settings = { sleepGoalH: 7 };
+  const base = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings });
+  const withJournal = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings, journal: { [day(1)]: { alcohol: 1, stressful_day: true }, [TODAY]: { stressful_day: true } } });
+  assert.equal(withJournal.sleep.score, base.sleep.score - 5, 'yesterday’s alcohol and stress cost sleep points');
+  assert.equal(withJournal.recovery.score, Math.round(base.recovery.score - 3.5));
+  assert.equal(withJournal.strain.value, 0.5, 'a stressful day today adds to strain');
+  assert.equal(base.strain.value, 0);
+  assert.equal(withJournal.sleep.journal.notes.length, 2);
+  const noToday = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings, journal: { [TODAY]: { alcohol: 3 } } });
+  assert.equal(noToday.sleep.score, base.sleep.score, 'habits logged today only count tomorrow morning');
+  assert.equal(noToday.recovery.score, base.recovery.score);
+  const hist = scoreHistory({ activities: [], daily, today: TODAY, days: 3, journal: { [day(2)]: { alcohol: 2 } } });
+  assert.equal(hist[1].sleep, scoreHistory({ activities: [], daily, today: TODAY, days: 3 })[1].sleep - 6, 'the morning after is the one that moves');
 });

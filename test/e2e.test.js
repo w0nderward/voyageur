@@ -333,6 +333,11 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await (await b.fetch('/api/me')).json()).settings.birthYear, 1990);
   assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 } }, csrf: false })).status, 403);
   assert.equal((await b.fetch('/api/journal', { method: 'PUT', json: { date: '2026-12-01', habits: { alcohol: 2 }, mood: 3 } })).status, 200);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.journalScores, true, 'the Journal adjusts scores by default');
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: 'no' } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: false } })).status, 200);
+  assert.equal((await (await b.fetch('/api/me')).json()).settings.journalScores, false);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: true } })).status, 200);
   assert.equal((await b.fetch('/api/bp', { method: 'POST', json: { date: '2026-12-01', systolic: 121, diastolic: 79 } })).status, 201);
   assert.equal((await b.fetch('/api/labs', { method: 'POST', json: { date: '2026-12-01', name: 'LDL', value: 90 } })).status, 201);
   const day = await (await b.fetch('/api/timeline?date=2026-12-01')).json();

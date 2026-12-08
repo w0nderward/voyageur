@@ -10,7 +10,7 @@ const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)
 const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
 const LEVEL = { good: 'Ready', fair: 'Fair', low: 'Take it easy' };
 const PART = {
-  sleep: ['Sleep', hm], resting_hr: ['Resting HR', (v) => `${Math.round(v)} bpm`], hrv: ['HRV', (v) => `${Math.round(v)} ms`], load: ['Training, 7 days', hm],
+  sleep: ['Sleep', hm], resting_hr: ['Resting HR', (v) => `${Math.round(v)} bpm`], hrv: ['HRV', (v) => `${Math.round(v)} ms`], load: ['Training, 7 days', hm], journal: ['Journal', () => ''],
 };
 const PERIOD = { week: 'this week', month: 'this month', year: 'this year' };
 const MEASURE = { distance: 'distance', sessions: 'sessions', time: 'hours' };
@@ -42,7 +42,7 @@ function readiness(c, r) {
   }
   return h('div', { class: 'card dash-today' }, ring(h, r.score / 100, String(r.score), { large: true, tone: r.level, label: `Readiness ${r.score} out of 100` }),
     h('div', { class: 'grow' }, top, h('div', { class: 'dash-big' }, LEVEL[r.level]),
-      h('dl', { class: 'dash-parts' }, r.parts.map((p) => h('div', { title: `Usual ${PART[p.key][1](p.usual)}` }, h('dt', {}, PART[p.key][0]),
+      h('dl', { class: 'dash-parts' }, r.parts.map((p) => h('div', { title: p.key === 'journal' ? `Last evening: ${p.notes.map((n) => n.label).join(', ')}` : `Usual ${PART[p.key][1](p.usual)}` }, h('dt', {}, PART[p.key][0]),
         h('dd', {}, PART[p.key][1](p.value), h('span', { class: p.points > 0 ? 'up' : p.points < 0 ? 'down' : 'muted', 'aria-label': `${p.points} points` }, p.points > 0 ? '▲' : p.points < 0 ? '▼' : '•'))))),
       h('div', { class: 'muted tiny' }, 'Against your last 30 days. Not medical advice.')));
 }

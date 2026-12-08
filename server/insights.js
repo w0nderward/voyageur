@@ -1,3 +1,4 @@
+import { recoveryNudge } from './journal-scores.js';
 // Morning readiness, fitness and fatigue, weight goal, "on this day" and heart rate zones.
 // All simple, explainable estimates from the person's own history; none of it is medical advice.
 import { dayNum, iso } from './streaks.js';
@@ -6,7 +7,7 @@ import { trainingLoad } from './progress.js';
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const clip = (v, m) => Math.max(-m, Math.min(m, v));
 
-export function readiness(activities, daily, today) {
+export function readiness(activities, daily, today, habitsBefore = null) {
   const t = dayNum(today);
   const BODY = ['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn'];
   // Today's value (sleep is dated the morning you woke) against the average of the 30 days before it.
@@ -32,6 +33,9 @@ export function readiness(activities, daily, today) {
   }
   const load = trainingLoad(activities, today);
   if (load.ratio !== null) add('load', { value: load.recent_s, usual: load.usual_s }, load.ratio > 1.5 ? -12 : load.ratio < 0.8 ? 5 : 0);
+  // What you logged the day before (alcohol, a late meal and so on), as a small nudge shown on its own line.
+  const jn = recoveryNudge(habitsBefore);
+  if (jn) parts.push({ key: 'journal', value: null, usual: null, points: jn.points, notes: jn.notes });
   const score = Math.round(Math.max(1, Math.min(100, 70 + parts.reduce((s, p) => s + p.points, 0))));
   return { score, level: score >= 75 ? 'good' : score >= 55 ? 'fair' : 'low', parts };
 }

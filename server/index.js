@@ -41,6 +41,7 @@ import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { dailyScores, ageOn, biologicalAge, scoreHistory } from './scores.js';
 import { nutritionDays, fueling } from './nutrition.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
+import { NUDGING } from './journal-scores.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
@@ -349,6 +350,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
   const diary = createLog(db);
   const wellbeing = createWellbeing({ db });
+  // What you logged in the Journal, for the scores. Null when the person switched that off.
+  const journalFor = (s, today, days, dm) => (s.settings.journalScores === false ? null : wellbeing.habitMap(s.userId, iso(dayNum(today) - days), today, dm));
 
   // Every run still to come in the plans for upcoming races, with the race itself.
   const plannedDays = (s, today) => plansFor(s.userId, s.settings, today).flatMap(({ race, plan }) => (race.date < today ? [] : (plan?.weeks || []).flatMap((w) => w.days)
@@ -419,6 +422,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           priority: priorityOf(s.settings),
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
+          journalScores: s.settings.journalScores !== false,
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           nav: navOf(s.settings),
           share: sharingOf(s.settings),
@@ -479,6 +483,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.stepGoal !== undefined) {
         if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
         next.stepGoal = b.stepGoal;
+      }
+      if (b.journalScores !== undefined) {
+        if (typeof b.journalScores !== 'boolean') throw new HttpError(400, 'Journal scores is on or off');
+        if (b.journalScores) delete next.journalScores; else next.journalScores = false;
       }
       if (b.sleepGoalH !== undefined) {
         if (b.sleepGoalH !== null && !(typeof b.sleepGoalH === 'number' && b.sleepGoalH >= 3 && b.sleepGoalH <= 14)) throw new HttpError(400, 'A sleep goal is between 3 and 14 hours');
@@ -557,7 +565,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const planned = plannedDays(s, today).filter((d) => d.date === date);
       return send(res, 200, {
         date, today,
-        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings }),
+        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history) }),
         body: Object.fromEntries(['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn', 'steps', 'weight_kg', 'stress'].filter((k) => day[k]).map((k) => [k, day[k].value])),
         activities: acts,
         strength: diary.sessions(s.userId).filter((x) => x.date === date).map((x) => ({ id: x.id, sets: x.sets?.length ?? null })),
@@ -666,14 +674,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const from = windowFrom < `${today.slice(0, 4)}-01-01` ? windowFrom : `${today.slice(0, 4)}-01-01`;
           const recent = q.activitiesRange.all(s.userId, from, today);
           const recentDaily = Object.fromEntries(Object.entries(history).filter(([d]) => d >= windowFrom));
+          const journal = journalFor(s, today, 9, history);
           Object.assign(out, {
             steps: stepStreak(history, stepGoal, today, timeOff),
             sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
             weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
-            readiness: readiness(recent, recentDaily, today),
-            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings }),
+            readiness: readiness(recent, recentDaily, today, journal?.[iso(dayNum(today) - 1)] || null),
+            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal }),
             onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
             review: reviewWindow(year, today),
           });
@@ -746,7 +755,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const first = iso(dayNum(today) - 90 - 40);
         const daily = store.daily(s.userId, first, today, priorityOf(s.settings));
         const activities = q.activitiesRange.all(s.userId, first, today);
-        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90 }) };
+        const journal = journalFor(s, today, 135, daily);
+        // The evening before a morning's score: what was logged then, to show on the charts.
+        const labelOf = new Map(HABITS.map((x) => [x.key, x.label]));
+        const marks = {};
+        for (const [date, habits] of Object.entries(journal || {})) {
+          const names = Object.entries(habits).filter(([k, v]) => v && labelOf.has(k) && NUDGING.includes(k) && !(typeof v === 'number' && k === 'water' && v < 8)).map(([k, v]) => (v === true ? labelOf.get(k) : `${labelOf.get(k)} ${v}`));
+          if (names.length) marks[iso(dayNum(date) + 1)] = names;
+        }
+        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90, journal }), marks: journal ? marks : {} };
       }));
     }
 
@@ -888,7 +905,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
         races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stamped.races, shoes: s.settings.shoes || [], wellness: wellnessFor(s.userId, today) }) })),
         load: trainingLoad(activities, today),
-        ready: (() => { const r = readiness(activities, store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), today); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
+        ready: (() => { const dm = store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)); const jn = journalFor(s, today, 2, dm); const r = readiness(activities, dm, today, jn?.[iso(dayNum(today) - 1)] || null); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
         fitness: fitnessSeries(activities, today, maxHrOf(s)?.value),

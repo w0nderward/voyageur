@@ -1234,3 +1234,7 @@ a.back { display: inline-block; padding: .3rem 0; font-weight: 600; }
 .badge.google_health { color: var(--garmin); }
 .badge.oura { color: var(--apple); }
 .badge.polar { color: var(--apple); }
+
+.trendline .mark { fill: var(--surface); stroke: var(--warn, #e0874a); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.mark-key { display: inline-flex; align-items: center; gap: .35rem; }
+.mark-key::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; border: 2px solid var(--warn, #e0874a); }

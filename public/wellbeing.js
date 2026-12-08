@@ -67,11 +67,20 @@ export async function viewJournal(c) {
         h('td', { class: 'r' }, x.hrv ? `${x.hrv.diff < 0 ? '−' : '+'}${Math.abs(x.hrv.diff).toFixed(0)} ms` : '–')))))
       : h('p', { class: 'muted' }, `Log for a few weeks and this fills in. It needs at least 4 days with and without a habit. You have ${d.days} days logged so far.`),
     h('p', { class: 'tiny muted' }, 'The next morning on days you did it, against the next morning on days you did not. A pattern, not a cause.'));
+  const on = c.settings().journalScores !== false;
+  const scoresBox = h('input', { type: 'checkbox', id: 'journal-scores', checked: on, onchange: async (e) => {
+    const next = e.target.checked;
+    try { await c.api('/api/settings', { method: 'PUT', body: { journalScores: next } }); c.settings().journalScores = next; flash(c, scoresMsg, next ? 'Your Journal now adjusts your scores.' : 'Your scores ignore the Journal.'); } catch (x) { e.target.checked = !next; c.showError(scoresMsg, x); }
+  } });
+  const scoresMsg = h('div', { role: 'status' });
+  const scoresCard = h('div', { class: 'card stack' }, h('h2', {}, 'In your scores'),
+    h('p', { class: 'small' }, 'What you log here nudges your scores a little. Habits from today count toward tomorrow morning’s Recovery and Sleep (alcohol, caffeine after 2 pm, a late meal, screens before bed, stress, travel, daylight, stretching, meditation, water). A stressful day or travel adds a little to that day’s Strain. Energy follows from those. Each score shows the nudge on its own line, and the most it can move is 6 points for Recovery, 10 for Sleep and 1 for Strain. These are rules of thumb, not measurements of you.'),
+    h('label', { class: 'radio small', for: 'journal-scores' }, scoresBox, 'Let my Journal adjust my scores'), scoresMsg);
   const recent = h('div', { class: 'card stack' }, h('h2', {}, 'Recent days'),
     d.recent.length ? h('ul', { class: 'plain' }, d.recent.map((e) => h('li', {}, h('strong', {}, c.fmtDate(e.date)), ' ',
       h('span', { class: 'muted small' }, [e.mood ? `Mood ${MOOD[e.mood - 1].toLowerCase()}` : null, ...Object.entries(e.habits).map(([k, v]) => { const x = d.habits.find((y) => y.key === k); return x ? (v === true ? x.label : `${x.label} ${v}`) : null; })].filter(Boolean).join(' · ')),
       e.note ? h('div', { class: 'small' }, e.note) : null))) : h('p', { class: 'muted' }, 'Nothing logged yet.'));
-  body.append(effects, recent);
+  body.append(scoresCard, effects, recent);
   body.prepend(form);
   body.querySelector(':scope > .skeleton')?.remove();
 }
