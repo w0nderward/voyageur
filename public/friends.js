@@ -107,7 +107,7 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
   const manage = h('a', { class: 'btn', href: '/friends/people', onclick: nav }, 'Add a friend or invite');
   const waiting = d.requests.length ? h('div', { class: 'notice' }, `${d.requests.length} friend request${d.requests.length === 1 ? '' : 's'} waiting. Open the bell to answer.`) : null;
   if (!d.friends.length) {
-    return fill(wrap, waiting, h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link.'), manage));
+    return fill(wrap, waiting, h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, d.handle ? 'Share your link or QR code, or invite someone by email.' : 'Choose a username in Profile, then add or invite someone.'), manage, d.handle ? null : h('a', { class: 'btn', href: '/profile', onclick: nav }, 'Choose a username')));
   }
   // A null value means the friend chose not to share it.
   const stat = (value, label, fmt = (x) => x) => (value === null ? null : h('div', {}, h('div', { class: 'value num' }, fmt(value)), h('div', { class: 'muted small' }, label)));
@@ -123,11 +123,11 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
 // "Find people": invite someone, share your personal address and answer friend requests.
 export function viewFindPeople({ h, api, shell, fill, showError, nav, flash }) {
   const c = { h, api, fill, showError, nav };
-  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends/people'), h('div', { class: 'stack page-stack narrow' }, friendsCard({ h, api, fill, showError, flash }))));
+  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends/people'), h('div', { class: 'stack page-stack narrow' }, friendsCard({ h, api, fill, showError, flash, nav }))));
 }
 
-// The "Friends" card on the Profile page.
-export function friendsCard({ h, api, fill, showError, flash }) {
+// The Friends card on the Find people page.
+export function friendsCard({ h, api, fill, showError, flash, nav }) {
   const card = h('div', { class: 'card stack', id: 'friends' }, h('h2', {}, 'Friends'), skeleton(h, 'lines'));
   const msg = h('div', { role: 'status' });
   let stopScan = null; // the camera, while scanning
@@ -157,7 +157,7 @@ export function friendsCard({ h, api, fill, showError, flash }) {
         h('button', { onclick: run(() => api(`/api/friends/requests/${r.id}`, { method: 'DELETE' })) }, 'Decline'))))) : null,
 
       h('div', { class: 'stack' }, h('h3', {}, 'Add a friend'),
-        d.handle ? null : h('p', { class: 'notice' }, 'Pick a username below so friends can find you.'),
+        d.handle ? null : h('p', { class: 'notice' }, 'Choose a username in ', h('a', { href: '/profile', onclick: nav }, 'Profile'), ' so friends can find you.'),
         h('form', { class: 'row', onsubmit: async (e) => {
           e.preventDefault();
           const button = e.submitter; const term = find.value.trim();
@@ -196,12 +196,12 @@ export function friendsCard({ h, api, fill, showError, flash }) {
       d.invites.length ? h('div', { class: 'stack' }, h('h3', {}, 'Open invitations'), table(d.invites.map((i) => row(i.email || 'One-time link', `Expires ${new Date(i.expires_at * 1000).toLocaleDateString()}`,
         h('button', { class: 'danger', onclick: run(() => api(`/api/invites/${i.id}`, { method: 'DELETE' }), 'Invitation cancelled.') }, 'Cancel'))))) : null,
 
-      h('div', { class: 'stack' }, h('h3', {}, 'Your username'),
-        h('p', { class: 'muted small' }, 'Friends add you by this. It must be unique on this server. It also makes your personal link, which you can put anywhere. People who open it can only ask; you approve each one.'),
-        h('div', { class: 'row' }, h('span', { class: 'muted small' }, `${location.origin}/friend/`), h('label', { class: 'grow', for: 'handle' }, h('span', { class: 'sr-only' }, 'Username'), handle),
-          h('button', { onclick: run(() => api('/api/friends/handle', { method: 'PUT', body: { handle: handle.value } }), 'Saved.') }, 'Save')),
-        d.personalUrl ? h('div', { class: 'row' }, h('div', { class: 'secret grow' }, d.personalUrl), h('button', { onclick: () => copy(d.personalUrl) }, 'Copy')) : null,
-        d.personalUrl ? h('div', { class: 'stack qr-box' }, qrSvg(d.personalUrl, { label: `QR code for ${d.personalUrl}` }), h('p', { class: 'muted small' }, 'Show this to a friend. They scan it with their camera and send you a request.')) : null),
+      h('div', { class: 'stack' }, h('h3', {}, 'Your friend link'),
+        d.personalUrl ? [
+          h('p', { class: 'muted small' }, 'Friends add you with this link or code. People who open it can only ask; you approve each one. Your username is ', h('strong', {}, `@${d.handle}`), '. ', h('a', { href: '/profile', onclick: nav }, 'Change it in Profile'), '.'),
+          h('div', { class: 'row' }, h('div', { class: 'secret grow' }, d.personalUrl), h('button', { onclick: () => copy(d.personalUrl) }, 'Copy')),
+          h('div', { class: 'stack qr-box' }, qrSvg(d.personalUrl, { label: `QR code for ${d.personalUrl}` }), h('p', { class: 'muted small' }, 'Show this to a friend. They scan it with their camera and send you a request.'))]
+          : h('p', { class: 'notice' }, 'Choose a username to get your friend link and QR code. ', h('a', { href: '/profile', onclick: nav }, 'Open Profile'), '.')),
 
       h('div', { class: 'stack' }, h('h3', {}, `Your friends (${d.friends.length})`),
         d.friends.length ? table(d.friends.map((f) => row(f.name, f.username ? `@${f.username}` : null, h('button', { class: 'danger', onclick: async () => {
@@ -257,4 +257,26 @@ export async function adminEmail(body, msg, { h, api, fill, showError, flash, my
           h('p', { class: 'muted small' }, localLogin
             ? 'Admins’ invitations can always create a new password account. Turn this on to let everyone’s invitations do that. When off, other members can only befriend people who already have an account.'
             : 'Password accounts are turned off (LOCAL_LOGIN=0), so invitations only work for people who can already sign in.')))));
+}
+
+// The username, on the Profile page. The friend link and QR code that use it are on Friends → Find people.
+export function usernameCard({ h, api, fill, showError, flash, nav }) {
+  const card = h('div', { class: 'card stack', id: 'username' }, h('h2', {}, 'Username'), skeleton(h, 'lines'));
+  const msg = h('div', { role: 'status' });
+  async function load() {
+    let d;
+    try { d = await api('/api/friends'); } catch (e) { return showError(card, e); }
+    const handle = h('input', { type: 'text', id: 'handle', maxlength: 30, minlength: 3, value: d.handle || '', placeholder: 'your-name', autocapitalize: 'none', spellcheck: 'false', autocomplete: 'off' });
+    fill(card, h('h2', {}, 'Username'),
+      h('p', { class: 'muted small' }, 'Friends find you by this. It must be unique on this server, and you can change it any time.'),
+      d.handle ? null : h('p', { class: 'notice' }, 'Choose a username so friends can find you.'),
+      h('form', { class: 'row', onsubmit: async (e) => {
+        e.preventDefault();
+        try { await api('/api/friends/handle', { method: 'PUT', body: { handle: handle.value } }); flash(msg, 'Saved.'); await load(); } catch (x) { showError(msg, x); }
+      } }, h('label', { class: 'grow', for: 'handle' }, h('span', { class: 'sr-only' }, 'Username'), handle), h('button', { class: 'primary', type: 'submit' }, 'Save')),
+      msg,
+      d.personalUrl ? h('p', { class: 'muted small' }, 'Your friend link is ', h('code', {}, d.personalUrl), '. ', h('a', { href: '/friends/people', onclick: nav }, 'Open it with its QR code'), '.') : null);
+  }
+  load();
+  return card;
 }

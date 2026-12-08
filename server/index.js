@@ -595,7 +595,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const st = s.settings;
       const row = db.prepare('SELECT handle FROM users WHERE id = ?').get(s.userId);
       const steps = [
-        { id: 'username', done: !!row?.handle, title: 'Choose a username', hint: 'Friends find you with it.', href: '/friends/people' },
+        { id: 'username', done: !!row?.handle, title: 'Choose a username', hint: 'Friends find you with it.', href: '/profile' },
         { id: 'source', done: !!db.prepare('SELECT 1 FROM activities WHERE user_id = ? LIMIT 1').get(s.userId), title: 'Bring in your workouts', hint: 'Connect Garmin or import from Apple Health.', href: '/sync' },
         { id: 'heart', done: !!(st.birthday || st.maxHr), title: 'Add your birthday or maximum heart rate', hint: 'Heart rate zones, XP and your body age use it.', href: '/profile' },
         { id: 'friend', done: friends.league(s.userId).length > 0, title: 'Add a friend', hint: 'Scan their QR code or enter their username.', href: '/friends/people' },

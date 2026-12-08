@@ -37,7 +37,7 @@ import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
-import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, friendsCard, adminEmail } from './friends.js';
+import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
 import { AREAS, areaOf, areaHref, cleanNav } from './areas.js';
 import { bell, refreshUnread } from './notifications.js';
@@ -1320,7 +1320,7 @@ async function viewProfile() {
       p.identityProvider && p.signIn.linked.length ? h('a', { class: 'btn', href: `${p.identityProvider}/if/user/#/settings`, target: '_blank', rel: 'noopener' }, 'Authentik settings ↗') : null),
     p.identityProvider && p.signIn.linked.length ? h('p', { class: 'muted small' }, 'Your name, email and two-factor settings are managed in Authentik. They update here the next time you sign in with it.') : null,
       signInCard(p),
-      friendsCard({ h, api, fill, showError, flash }),
+      usernameCard({ h, api, fill, showError, flash, nav }),
       h('div', { class: 'row' }, signOut),
     ],
     preferences: () => [

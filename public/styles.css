@@ -1204,3 +1204,5 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .note-text { white-space: pre-wrap; }
 
 .guide button.small { display: inline; min-height: 0; padding: .05rem .5rem; margin: 0 .15rem; font-size: .75rem; border-radius: 8px; vertical-align: baseline; }
+.card.empty h2, .card.empty p { text-align: center; }
+.card.empty { display: grid; justify-items: center; gap: .6rem; }

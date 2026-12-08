@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.1] - 2026-12-08
 
 ### Added
+- **Your username lives on the Profile page.** The Friends section is gone from Profile. Once you have a username, Friends → Find people shows your friend link and QR code with it already filled in, instead of asking for it again. The empty Friends page and the Get started checklist point to Profile for choosing one.
 - **`npm run preview` tries Voyageur on your own computer** with made-up demo data and a sign-in-free login, so you can look at changes before merging. Open `/auth/login?as=member` to see what a plain member sees, or `/auth/login?as=admin` to switch back.
 - **A step-by-step guide to building the Apple Health Shortcut.** On the Sync page, "Build the Shortcut yourself" walks through seven short parts (get your values, make the Shortcut, read steps, turn them into data, send them, test, schedule), with Copy buttons for the address and the exact text to type, and fixes for the common errors. It opens by itself when your server has no ready-made Shortcut link.
 - **Forgot password.** The sign-in page has a "Forgot your password?" link that emails a link good for an hour and for one use. The answer is the same whether or not the address has an account, and choosing a new password signs every device out. Needs email set up (Admin, Email); accounts that use Authentik reset there.
