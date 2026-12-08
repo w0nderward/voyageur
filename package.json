@@ -12,6 +12,7 @@
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo-data.js",
+    "preview": "node scripts/preview.js",
     "release": "node scripts/release.js"
   },
   "dependencies": {}
