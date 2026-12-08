@@ -37,7 +37,7 @@ export function periodPicker(c, key, custom) {
   const select = h('select', { 'aria-label': 'Time frame', onchange: (e) => { if (e.target.value === 'custom') { custom = custom || {}; box.hidden = false; } else c.go(e.target.value === 'year' ? '/' : `/?period=${e.target.value}`); } },
     PERIODS.map(([k, l]) => h('option', { value: k, selected: k === key }, l)));
   const box = h('div', { class: 'row', hidden: key !== 'custom' }, h('label', { class: 'small' }, 'From ', from), h('label', { class: 'small' }, 'To ', to), h('button', { class: 'primary', onclick: apply }, 'Show'));
-  return h('div', { class: 'stack' }, select, box);
+  return h('div', { class: 'stack period-picker' }, select, box);
 }
 
 export async function viewPeriod(c, body, key, custom) {

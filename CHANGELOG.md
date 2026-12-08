@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-08
+
+### Fixed
+- **Tight gaps.** The time-frame dropdown on Summary no longer sits against the banner below it, and the date-range chips and controls on history pages have room before the cards under them.
+
 ## [0.9.2] - 2026-12-08
 
 ### Added
