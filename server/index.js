@@ -1,6 +1,7 @@
 // Voyageur HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
 import { dataHealth } from './data-health.js';
 import { findDuplicates } from './duplicates.js';
+import { workoutRecovery } from './recovery-time.js';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -572,7 +573,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const planned = plannedDays(s, today).filter((d) => d.date === date);
       return send(res, 200, {
         date, today,
-        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history) }),
+        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history), now: date === today ? Math.floor(Date.now() / 1000) : null }),
         body: Object.fromEntries(['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn', 'steps', 'weight_kg', 'stress'].filter((k) => day[k]).map((k) => [k, day[k].value])),
         activities: acts,
         strength: diary.sessions(s.userId).filter((x) => x.date === date).map((x) => ({ id: x.id, sets: x.sets?.length ?? null })),
@@ -694,7 +695,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
             readiness: readiness(recent, recentDaily, today, journal?.[iso(dayNum(today) - 1)] || null),
-            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal }),
+            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal, now: Math.floor(Date.now() / 1000) }),
             onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
             review: reviewWindow(year, today),
           });
@@ -1175,7 +1176,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        // Recovery is only worked out for the last couple of weeks, where the readings still say something.
+        const today = localToday(url);
+        let recovery = null;
+        if (found.activity.local_date >= iso(dayNum(today) - 14) && found.activity.local_date <= today) {
+          const history = store.daily(s.userId, iso(dayNum(found.activity.local_date) - 1), today, priorityOf(s.settings));
+          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8 });
+        }
+        return send(res, 200, { ...found, recovery, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);

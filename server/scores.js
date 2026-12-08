@@ -3,6 +3,7 @@
 import { dayNum, iso } from './streaks.js';
 import { readiness, sessionLoad } from './insights.js';
 import { sleepNudge, strainNudge } from './journal-scores.js';
+import { readyClock, strainTarget } from './recovery-time.js';
 
 const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
@@ -129,7 +130,7 @@ export function biologicalAge({ birthYear, birthday, sex, heightCm, daily, activ
 
 // Everything the home screen shows, in one place.
 // `journal` maps a date to the habits logged that day (or is null when the person turned that off).
-export function dailyScores({ activities, daily, today, maxHr, settings = {}, journal = null }) {
+export function dailyScores({ activities, daily, today, maxHr, settings = {}, journal = null, now = null }) {
   const before = journal?.[iso(dayNum(today) - 1)] || null;
   const rec = readiness(activities, daily, today, before);
   const recovery = rec && !rec.pending ? rec : null;
@@ -140,7 +141,9 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
   return {
     nutrition: daily[today]?.intake_kcal ? { kcal: daily[today].intake_kcal.value, protein_g: daily[today].protein_g?.value ?? null, carbs_g: daily[today].carbs_g?.value ?? null, fat_g: daily[today].fat_g?.value ?? null } : null,
     recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level, parts: recovery.parts } : { pending: true }) : null,
-    strain: { ...strain, week: strainDays(activities, today, maxHr, 7, journal) },
+    strain: { ...strain, week: strainDays(activities, today, maxHr, 7, journal), target: strainTarget(recovery?.score ?? null, strain.value) },
+    // When you are ready for another hard day. Only for today, since it depends on the time now.
+    ready: now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: settings.sleepGoalH || 8 }),
     sleep, stress, energy,
     bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, sex: settings.sex, heightCm: settings.heightCm, daily, activities, today }),
   };

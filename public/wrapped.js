@@ -218,8 +218,17 @@ export function buildSlides(w, f) {
     h('p', { class: 'w-kicker' }, 'Your biggest month'),
     h('h2', { class: 'w-title w-rise' }, MONTHS[bm.index]),
     h('p', { class: 'w-lead w-rise d2' }, `${bm.sessions} sessions · ${Math.round(bm.duration_s / 3600)} hours`),
-    bars(w.months.map((m) => m.duration_s), { labels: MONTHS.map((m) => m[0]), highlight: bm.index, x: 'Month', y: 'Training time', top: (v) => `${Math.round(v / 3600)} h` }),
-    w.biggestWeek ? h('p', { class: 'w-note w-rise d3' }, `Biggest week: ${shortDate(w.biggestWeek.start)}, with ${w.biggestWeek.sessions} sessions and ${Math.round(w.biggestWeek.duration_s / 3600)} hours.`) : null);
+    bars(w.months.map((m) => m.duration_s), { labels: MONTHS.map((m) => m[0]), highlight: bm.index, x: 'Month', y: 'Training time', top: (v) => `${Math.round(v / 3600)} h` }));
+
+  const bw = w.biggestWeek;
+  if (bw && bw.sessions >= 2) {
+    const hot = bw.days.indexOf(Math.max(...bw.days));
+    slide(8,
+      h('p', { class: 'w-kicker' }, 'Your biggest week'),
+      h('h2', { class: 'w-title w-rise' }, `Week of ${shortDate(bw.start)}`),
+      h('p', { class: 'w-lead w-rise d2' }, `${bw.sessions} sessions · ${Math.round(bw.duration_s / 3600)} hours${bw.distance_m > 0 ? ` · ${f.distText(bw.distance_m)}, all sports` : ''}`),
+      bars(bw.days, { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], highlight: hot, x: 'Day of the week', y: 'Training time', top: (v) => `${Math.round((v / 3600) * 10) / 10} h` }));
+  }
 
   const tod = w.timeOfDay && TIME_LABEL[w.timeOfDay.favorite];
   slide(8,

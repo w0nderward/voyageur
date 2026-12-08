@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { baseHours, workoutRecovery, readyClock, strainTarget } from '../server/recovery-time.js';
+
+const base = 1_800_000_000; // seconds
+const run = (minutes, date = '2026-12-05', extra = {}) => ({ id: 1, local_date: date, sport: 'run', start_utc: base, end_utc: base + minutes * 60, duration_s: minutes * 60, ...extra });
+const ctx = (over = {}) => ({ daily: {}, journal: null, today: '2026-12-06', now: base + 3600 * 3, maxHr: null, goalH: 8, ...over });
+
+test('a bigger workout needs longer, and the estimate levels off', () => {
+  assert.equal(baseHours(0), 0);
+  assert.ok(baseHours(30) < baseHours(60) && baseHours(60) < baseHours(240));
+  assert.ok(baseHours(5000) <= 62);
+  assert.equal(baseHours(60), 16);
+});
+
+test('sleep, a nap and rest shorten it, but never by more than a third', () => {
+  const a = run(60);
+  const plain = workoutRecovery(a, ctx());
+  const rested = workoutRecovery(a, ctx({
+    daily: { '2026-12-06': { sleep_s: { value: 8.5 * 3600 } } },
+    journal: { '2026-12-05': { nap: true, sauna: true, stretching: true } },
+  }));
+  assert.equal(plain.hours, 16);
+  assert.ok(rested.hours < plain.hours);
+  assert.ok(rested.hours >= Math.round(16 * 0.65), 'rest takes off at most about a third');
+  assert.deepEqual(rested.notes, ['sleep', 'a nap', 'rest']);
+  const poor = workoutRecovery(a, ctx({ daily: { '2026-12-06': { sleep_s: { value: 4 * 3600 } } } }));
+  assert.equal(poor.hours, plain.hours, 'a short night does not help');
+});
+
+test('being ill or very sore adds time, and a recovered workout says so', () => {
+  const a = run(60);
+  const ill = workoutRecovery(a, ctx({ journal: { '2026-12-05': { ill: true }, '2026-12-06': { soreness: 4 } } }));
+  assert.ok(ill.hours > 16 && ill.hours <= 24);
+  const later = workoutRecovery(a, ctx({ now: base + 40 * 3600, today: '2026-12-07' }));
+  assert.equal(later.done, true);
+  assert.equal(later.left, 0);
+});
+
+test('the ready clock is set by the hardest recent workout, with earlier ones adding a little', () => {
+  const hard = run(150, '2026-12-05');
+  const easy = run(30, '2026-12-05', { id: 2, start_utc: base - 3600, end_utc: base - 1800, duration_s: 1800 });
+  const one = readyClock([hard], ctx());
+  const two = readyClock([hard, easy], ctx());
+  assert.ok(one.hours > 0);
+  assert.ok(two.hours >= one.hours);
+  assert.equal(readyClock([], ctx()).hours, 0);
+});
+
+test('the strain target follows Recovery', () => {
+  assert.equal(strainTarget(null, 3), null);
+  assert.deepEqual(strainTarget(90, 2), { low: 7, high: 10, label: 'Go for it', state: 'below', left: 5 });
+  assert.equal(strainTarget(40, 4).state, 'in');
+  assert.equal(strainTarget(20, 6).state, 'above');
+  assert.equal(strainTarget(20, 6).label, 'Rest and recover');
+});

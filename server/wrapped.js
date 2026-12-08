@@ -205,7 +205,8 @@ export function buildWrapped({ year, today, activities, prevActivities, earlierR
   for (const a of acts) {
     const n = dayNum(a.local_date);
     const monday = n - weekdayOf(a.local_date);
-    const w = weeks.get(monday) || { start: iso(monday), sessions: 0, duration_s: 0, distance_m: 0 };
+    const w = weeks.get(monday) || { start: iso(monday), sessions: 0, duration_s: 0, distance_m: 0, days: Array(7).fill(0) };
+    w.days[weekdayOf(a.local_date)] += a.duration_s || 0;
     w.sessions += 1;
     w.duration_s += a.duration_s || 0;
     w.distance_m += a.distance_m || 0;

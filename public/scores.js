@@ -79,6 +79,7 @@ export function scoresCard(c, sc) {
       tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
       tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
       tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc))),
+    readyLines(c, sc),
     tiles.length ? h('div', { class: 'score-tiles' }, tiles) : null,
     h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps, activity and, with your height saved, weight.' : ' Add your birthday in Profile to see a body age.'),
     h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
@@ -95,6 +96,22 @@ const AGE_FACTORS = {
   steps: { label: 'Steps', show: (v) => `${Math.round(v).toLocaleString()} a day`, goal: () => '10,000 or more', tip: 'Daily walks count, including on rest days.', need: 'Needs 7 days of steps.' },
   bmi: { label: 'Weight (BMI)', show: (v) => `BMI ${Math.round(v * 10) / 10}`, goal: () => 'BMI 18.5 to 25', tip: 'A blunt measure, since muscle weighs more than fat, so it pulls only a little.', need: 'Needs your height (Profile) and a weight reading in the last 90 days.' },
 };
+
+// Two short lines under the rings: the effort that suits today's Recovery, and when you are ready for a hard day.
+const readyAtText = (t) => new Date(t * 1000).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' });
+function readyLines(c, sc) {
+  const { h } = c;
+  const tg = sc.strain.target;
+  const rd = sc.ready;
+  const lines = [];
+  if (tg) {
+    const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range ✅' : 'over, so rest up';
+    lines.push(`🎯 Strain target ${tg.low} to ${tg.high} · ${state}`);
+  }
+  if (rd) lines.push(rd.hours > 0 ? `🔋 Ready for a hard day in about ${rd.hours} h (${readyAtText(rd.readyAt)})` : '🔋 Recovered from your recent workouts');
+  if (!lines.length) return null;
+  return tappable(h('div', { class: 'ready-lines' }, lines.map((l) => h('div', {}, l))), 'Strain', () => scoreDialog(c, 'strain', sc));
+}
 
 export function openModal(c, id, title, ...kids) {
   const { h } = c;
@@ -173,6 +190,8 @@ function scoreSpec(c, kind, sc) {
       title: `Strain ${st.value.toFixed(1)}`, key: 'strain', y: 'Strain (0 to 10)', max: 10,
       intro: 'Strain is how much effort you put in today, from 0 to 10. Each workout counts its minutes, weighted up when your average heart rate shows a harder effort. The scale bends, so each extra hour adds less. About an hour of steady running is around 5.',
       rows: [row('Workload today', `${st.load} effort minutes`, st.level, 'Light is under 3.5, moderate under 6.5, high under 8.5, and all out above that.', ''),
+        ...(st.target ? [row('Target for today', `${st.target.low} to ${st.target.high} · ${st.target.label}`, st.target.state === 'below' ? `${st.target.left} to go` : st.target.state === 'in' ? 'in range' : 'over', 'Picked from today’s Recovery: the higher it is, the more effort your body is ready for.', st.target.state === 'above' ? 'bad-text' : st.target.state === 'in' ? 'ok-text' : '')] : []),
+        ...(sc.ready ? [row('Ready for a hard day', sc.ready.hours > 0 ? `in about ${sc.ready.hours} h` : 'now', sc.ready.hours > 0 ? readyAtText(sc.ready.readyAt) : 'recovered', 'The workout that needs longest sets the clock, and earlier ones from the last 3 days add a little. Sleep, naps, stretching, sauna, massage and the like shorten it. Feeling ill, sore or injured lengthens it.', '')] : []),
         ...(st.journal ? [row('Journal today', noteList(st.journal), `${sign(st.journal.points)} strain`, 'A stressful day or travel adds a little, up to 1. Turn this off on the Journal page.', 'bad-text')] : [])],
       maxNote: 'The most is 10, and it is only approached with several hours of hard effort. Higher is not better: match it to your recovery.',
       note: 'Rest days score 0. That is a good thing when you are tired.',

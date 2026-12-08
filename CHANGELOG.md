@@ -7,6 +7,12 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.10.2] - 2026-12-08
 
+### Added
+- **Recovery time for each workout.** A workout page now says how long that session needs, like "About 16 h, ready by Fri 11 PM". Sleep, naps and stretching, meditation, sauna, cold plunge or massage in the Journal shorten it (by up to a third), and feeling ill, sore or injured lengthens it.
+- **Ready for a hard day.** Overview shows when you will be recovered from your last few workouts.
+- **Strain target.** Overview shows the effort that suits today's Recovery, and how much is left to reach it. Tap it for how it is worked out.
+- **Your biggest week** is its own slide in Year in review, with a bar for each day.
+
 ### Fixed
 - Year in review: every slide now shows what it is about. The running and cycling cards show the biggest running and riding week instead of one week across all sports, the biggest week by time moved to the biggest month slide, and the milestones slide says it counts all sports.
 - Possible duplicates shows the real number instead of stopping at 10, and only offers two workouts that started within 20 minutes of each other and overlap.
