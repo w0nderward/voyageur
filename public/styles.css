@@ -1185,8 +1185,22 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .trophy { min-width: 0; overflow-wrap: anywhere; }
 .trophy .bar-track { margin-top: .3rem; }
 
-.steps li { display: flex; gap: .6rem; align-items: flex-start; padding: .3rem 0; }
+.plain.steps li { display: flex; gap: .6rem; align-items: flex-start; padding: .3rem 0; }
 .steps li.done { opacity: .65; }
 .steps li.done .grow { text-decoration: line-through; }
+
+.guide-box { border: 1px solid var(--line, rgba(128,128,128,.25)); border-radius: 14px; padding: .7rem .9rem; }
+.guide-body { margin-top: .7rem; }
+.guide { list-style: none; margin: 0; padding: 0; display: grid; gap: .9rem; counter-reset: none; }
+.guide-part h3 { margin: 0 0 .15rem; font-size: 1rem; }
+.guide-part p { margin: 0 0 .35rem; }
+.guide-sub { margin: 0; padding-left: 1.4rem; display: grid; gap: .45rem; }
+.guide-sub li { padding-left: .15rem; line-height: 1.45; overflow-wrap: anywhere; }
+.guide-sub .small { margin-left: .25rem; }
+.guide-keys { margin: .3rem 0 0; padding-left: 1.1rem; display: grid; gap: .25rem; }
+.guide-faq dt { font-weight: 600; margin-top: .6rem; }
+.guide-faq dd { margin: .1rem 0 0; }
 .bullets { margin: 0; padding-left: 1.2rem; display: grid; gap: .5rem; }
 .note-text { white-space: pre-wrap; }
+
+.guide button.small { display: inline; min-height: 0; padding: .05rem .5rem; margin: 0 .15rem; font-size: .75rem; border-radius: 8px; vertical-align: baseline; }

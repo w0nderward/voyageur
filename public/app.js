@@ -25,6 +25,7 @@ import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './
 import { viewChallenges } from './social.js';
 import { viewJourney, journeyCard, startedCard, whatsNewCard } from './journey.js';
 import { viewAbout } from './about.js';
+import { shortcutGuide } from './shortcut-guide.js';
 import { friendCards, ownCards } from './feed.js';
 import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
@@ -1119,7 +1120,8 @@ async function renderShortcut(card) {
       h('div', { class: 'row' },
         h('button', { type: 'button', onclick: () => copy(`${location.origin}/api/ingest/apple`, 'Server address copied.') }, 'Copy server address'),
         h('a', { class: 'btn primary', href: link, rel: 'noopener' }, 'Add the Shortcut')))
-      : h('p', { class: 'small' }, 'For daily automatic syncing, an iOS Shortcut can send recent Health data here with a personal token. See docs/APPLE_HEALTH.md for the recipe, or ask an admin to add a ready-made Shortcut link.'),
+      : h('p', { class: 'small' }, 'A Shortcut on your iPhone can send your Health data here every morning. Make a token below, then follow the steps. An admin can also add a ready-made Shortcut link so this is one tap.'),
+    shortcutGuide(activityContext(), { open: !link, admin: !!state.me.user.isAdmin }),
     h('p', { class: 'small' }, 'Endpoint: ', h('code', {}, `${location.origin}/api/ingest/apple`)),
     state.me.user.isAdmin ? h('details', {}, h('summary', { class: 'small muted' }, link ? 'Change the shared Shortcut link' : 'Add a shared Shortcut link (admin)'),
       h('div', { class: 'stack', style: 'margin-top:.5rem' }, h('p', { class: 'small muted' }, 'Share the Shortcut from the Shortcuts app (Share → Copy iCloud Link) and paste it here. Everyone on this server then gets an Add button. Leave it empty to remove it. See docs/APPLE_HEALTH.md.'),

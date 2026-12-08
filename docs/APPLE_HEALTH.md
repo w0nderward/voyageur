@@ -57,6 +57,8 @@ After that, every member sees **Add the Shortcut** on their Sync page, with **Co
 
 ### Build it by hand
 
+The Sync page has the same recipe as a numbered guide with Copy buttons (**Sync → Automatic Apple Health sync → Build the Shortcut yourself**).
+
 1. In Voyageur: **Sync → Automatic Apple Health sync → Create token**. Copy the token.
 2. In the Shortcuts app create a new shortcut:
    1. **Find Health Samples** where *Type* is *Steps*, *Start Date* is *in the last 3 days*,

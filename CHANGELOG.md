@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.1] - 2026-12-08
 
 ### Added
+- **A step-by-step guide to building the Apple Health Shortcut.** On the Sync page, "Build the Shortcut yourself" walks through seven short parts (get your values, make the Shortcut, read steps, turn them into data, send them, test, schedule), with Copy buttons for the address and the exact text to type, and fixes for the common errors. It opens by itself when your server has no ready-made Shortcut link.
 - **Forgot password.** The sign-in page has a "Forgot your password?" link that emails a link good for an hour and for one use. The answer is the same whether or not the address has an account, and choosing a new password signs every device out. Needs email set up (Admin, Email); accounts that use Authentik reset there.
 - **Get started checklist.** New people see a short card on Today: choose a username, bring in workouts, add a birthday or maximum heart rate, add a friend, and (on phones) add the app to the home screen. It ticks itself off and can be hidden.
 - **About this server.** A page for everyone signed in: who runs the server, a contact the admin sets (with a "Report a problem" email button), what friends can and cannot see, and how data is handled, including that the host can technically see what is stored. Admins edit the contact and a note on the page itself.
