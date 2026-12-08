@@ -113,7 +113,7 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
 
   // A member's invitation cannot create accounts unless an admin allows it.
   const bobLink = tokenIn((await call(bob, 'POST', '/api/invites', {})).body.url);
-  const join1 = { token: bobLink, name: 'Cat', email: 'cat@example.com', password: PW };
+  const join1 = { token: bobLink, name: 'Cat', username: 'cat-runs', email: 'cat@example.com', password: PW };
   assert.equal((await call(s.guest(), 'POST', '/api/invites/preview', { token: bobLink })).body.canSignUp, false);
   assert.equal((await call(s.guest(), 'POST', '/api/invites/signup', join1)).status, 403);
   assert.equal((await call(bob, 'PUT', '/api/admin/invites', { signup: true })).status, 403);
@@ -127,7 +127,7 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   assert.equal(mail.to, 'dee@example.com');
   const emailed = tokenIn(bodyOf(mail));
   const dee = s.guest();
-  const join2 = { token: emailed, name: 'Dee', email: 'someone-else@example.com', password: PW };
+  const join2 = { token: emailed, name: 'Dee', username: 'dee-runs', email: 'someone-else@example.com', password: PW };
   assert.equal((await call(dee, 'POST', '/api/invites/signup', { ...join2, password: 'short' })).status, 400);
   const both = await Promise.all([call(dee, 'POST', '/api/invites/signup', join2), call(s.guest(), 'POST', '/api/invites/signup', join2)]);
   assert.deepEqual(both.map((r) => r.status).sort(), [200, 404], 'one invitation, one account');
@@ -141,6 +141,9 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   // An invitation for an existing email is not used up by a failed sign-up.
   const again = tokenIn((await call(ada, 'POST', '/api/invites', {})).body.url);
   assert.equal((await call(s.guest(), 'POST', '/api/invites/signup', { ...join1, token: again, email: 'bob@example.com' })).status, 409);
+  // A username is needed to sign up, has to be well formed and not reserved, and cannot be one someone already holds.
+  for (const username of [undefined, 'a', 'admin', 'bad name', 'dou--ble']) assert.equal((await call(s.guest(), 'POST', '/api/invites/signup', { ...join1, token: again, email: 'eve@example.com', username })).status, 400, String(username));
+  assert.equal((await call(s.guest(), 'POST', '/api/invites/signup', { ...join1, token: again, email: 'eve@example.com', username: 'DEE-runs' })).status, 409, 'names are not case sensitive');
   assert.equal((await call(s.guest(), 'POST', '/api/invites/preview', { token: again })).status, 200);
 
   // Friends see summaries only.
@@ -179,6 +182,10 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   assert.equal((await call(ada, 'PUT', '/api/friends/handle', { handle: 'bob-runs' })).status, 409);
   assert.equal((await call(ada, 'PUT', '/api/friends/handle', { handle: '../x' })).status, 400);
   assert.equal((await s.guest().fetch('/friend/bob-runs')).status, 200);
+  // Add by exact username (with or without @) or exact email; the answer never says whether someone matched.
+  const byEmail = await call(ada, 'POST', '/api/friends/requests', { query: 'Bob@Example.com' });
+  const byAt = await call(ada, 'POST', '/api/friends/requests', { query: '@bob-runs' });
+  assert.deepEqual(byEmail.body, byAt.body);
   const real = await call(ada, 'POST', '/api/friends/requests', { handle: 'bob-runs' });
   const fake = await call(ada, 'POST', '/api/friends/requests', { handle: 'nobody-here' });
   assert.deepEqual(real, fake);

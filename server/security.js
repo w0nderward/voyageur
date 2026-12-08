@@ -157,7 +157,7 @@ export function securityHeaders(cfg) {
     'Referrer-Policy': 'no-referrer',
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Resource-Policy': 'same-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()',
+    'Permissions-Policy': 'camera=(self), microphone=(), geolocation=(self), payment=(), usb=(), interest-cohort=()',
   };
   if (cfg.secure) h['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
   return h;
