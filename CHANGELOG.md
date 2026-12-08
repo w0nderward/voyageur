@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-08
+
+### Fixed
+- **Fewer workouts land in "Other".** Health Auto Export writes workout names with spaces and capitals, such as Core Training, High Intensity Interval Training, Mixed Cardio, Stair Climbing and Mind and Body, and Voyageur did not recognise those, so they all became Other. They now go to Strength, Cardio, Yoga & mobility and so on. Barre, dance, boxing, kickboxing, martial arts, step training and water fitness are placed too. A workout the source itself calls Other still shows as Other, and a sport you changed by hand is kept.
+
 ## [0.9.0] - 2026-12-08
 
 ### Added

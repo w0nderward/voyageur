@@ -85,3 +85,9 @@ test('Health Auto Export payloads are read: units converted, days added up, food
   const w = n.activities[0].rec;
   assert.deepEqual([w.sport, w.duration_s, Math.round(w.distance_m), w.avg_hr, w.kcal, w.origin], ['run', 1800, 4828, 150, 300, 'Strava']);
 });
+
+test('workout names with spaces, as Health Auto Export writes them, land in the right sport', async () => {
+  const { normalizeSport } = await import('../server/sports.js');
+  const want = { 'Core Training': 'strength', 'High Intensity Interval Training': 'cardio', 'Mixed Cardio': 'cardio', 'Stair Climbing': 'cardio', 'Mind and Body': 'yoga', Barre: 'yoga', Kickboxing: 'cardio', 'Table Tennis': 'ball', 'Outdoor Run': 'run', Other: 'other' };
+  for (const [name, sport] of Object.entries(want)) assert.equal(normalizeSport(name), sport, name);
+});
