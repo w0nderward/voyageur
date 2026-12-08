@@ -786,7 +786,7 @@ async function viewSync() {
       h('li', {}, 'In the app, open Automations and add a new one of type REST API.'),
       h('li', {}, 'Set the URL to ', h('code', {}, haeUrl), ' and add the header ', h('code', {}, 'Authorization'), ' with the value ', h('code', {}, 'Bearer'), ' followed by a space and a token from the Shortcut card.'),
       h('li', {}, 'Choose JSON. For Health Metrics pick steps, resting heart rate, sleep, weight, HRV, blood pressure and the food items, with the period set to the previous 7 days and the data grouped by day.'),
-      h('li', {}, 'Add a second automation for Workouts, with the same URL and header.')),
+      h('li', {}, 'Add a second automation for Workouts, with the same URL and header. Turn on Include Route Data to get each workout\'s map, and set the period to the previous 7 days.')),
     h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),

@@ -1136,3 +1136,5 @@ nav.subtabs.fade-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100
 nav.subtabs.fade-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
 nav.subtabs.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .card textarea { width: 100%; box-sizing: border-box; }
+/* Long addresses and tokens wrap inside their card instead of running off the screen. */
+code { overflow-wrap: anywhere; word-break: break-word; }
