@@ -1,12 +1,12 @@
-// "Forgot password": an emailed link that works once for an hour. Only accounts that already have a password get one
+// "Forgot password": an emailed link that works once for 15 minutes. Only accounts that already have a password get one
 // (Authentik accounts reset it there). The reply to a request is always the same, so nobody can find out who has an
 // account here, and a new password signs every device out.
 import { now } from './db.js';
 import { HttpError, RateLimiter, randomToken, sha256, readJson } from './security.js';
 import { normalizeEmail, validEmail } from './passwords.js';
 
-export const RESET_MINUTES = 60;
-const SAME_ANSWER = { ok: true, message: 'If that address has an account here and email is set up, a reset link is on its way. It works for an hour.' };
+export const RESET_MINUTES = 15;
+const SAME_ANSWER = { ok: true, message: 'If that address has an account here and email is set up, a reset link is on its way. It works for 15 minutes.' };
 
 export function createReset({ cfg, db, auth, mailer, audit, log }) {
   const q = {
