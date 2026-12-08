@@ -70,6 +70,7 @@ export function createStore(db) {
     linkData: db.prepare('SELECT data FROM activity_sources WHERE id = ?'),
     updateLink: db.prepare('UPDATE activity_sources SET data = ?, updated_at = ? WHERE id = ?'),
     insertLink: db.prepare('INSERT INTO activity_sources (user_id, activity_id, source, external_id, data, updated_at, batch) VALUES (?,?,?,?,?,?,?)'),
+    addTrackIfNone: db.prepare('INSERT OR IGNORE INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)'),
     addBatch: db.prepare('INSERT OR IGNORE INTO import_batches (id, user_id, kind, at) VALUES (?,?,?,?)'),
     batches: db.prepare(`SELECT b.id, b.kind, b.at, (SELECT COUNT(*) FROM activity_sources s WHERE s.user_id = b.user_id AND s.batch = b.id) AS n
       FROM import_batches b WHERE b.user_id = ? AND b.at >= ? ORDER BY b.at DESC LIMIT 10`),
@@ -317,6 +318,51 @@ export function createStore(db) {
     },
 
     addAppleRoute,
+
+    // Puts a Voyageur export (from Export my data) back into this account. Recordings are matched like any
+    // other source, so importing twice or into an account that already has the data adds nothing twice.
+    // A person's own corrections on a workout are only restored where it has none yet.
+    restoreExport(userId, body, priority) {
+      const list = (k, max) => { const v = body?.[k]; if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) throw new Error(`${k} is not a valid list`); return v; };
+      const sources = list('activity_sources', 100000);
+      const acts = list('activities', 100000);
+      const tracks = list('activity_tracks', 100000);
+      const daily = list('daily_values', 1000000);
+      const counts = { workouts: 0, recordings: 0, tracks: 0, daily: 0 };
+      return tx(db, () => {
+        const map = new Map();
+        for (const r of sources) {
+          if (!r || !SOURCES.includes(r.source) || typeof r.external_id !== 'string' || !r.data || typeof r.data !== 'object') continue;
+          if (!Number.isFinite(r.data.start_utc) || !Number.isFinite(r.data.end_utc) || r.data.end_utc <= r.data.start_utc) continue;
+          const res = upsertActivity(userId, r.source, r.external_id, r.data, priority);
+          counts.recordings += 1;
+          if (!map.has(r.activity_id)) { map.set(r.activity_id, res.activityId); if (res.action === 'created') counts.workouts += 1; }
+        }
+        for (const a of acts) {
+          const id = map.get(a.id);
+          const cur = id && q.own.get(id, userId);
+          if (!cur) continue;
+          if (!cur.edits && !cur.notes && !cur.effort && !cur.tags) {
+            q.setEdits.run(typeof a.edits === 'string' ? a.edits.slice(0, 4000) : null, typeof a.notes === 'string' ? a.notes.slice(0, 4000) : null, Number.isInteger(a.effort) ? a.effort : null, now(), id);
+            if (typeof a.tags === 'string') q.setTags.run(a.tags.slice(0, 200), id);
+            recompute(id, priority);
+          }
+          if (a.hidden === 1 && !cur.hidden) q.setHidden.run(1, now(), id, userId);
+        }
+        for (const t of tracks) {
+          const id = map.get(t.activity_id);
+          if (!id || !Array.isArray(t.points) || t.points.length < 2 || t.points.length > 20000) continue;
+          counts.tracks += q.addTrackIfNone.run(id, userId, JSON.stringify(t.points), JSON.stringify(t.efforts && typeof t.efforts === 'object' ? t.efforts : {}), now()).changes;
+        }
+        for (const d of daily) {
+          const lim = METRICS[d?.metric];
+          if (!lim || !SOURCES.includes(d.source) || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) || !Number.isFinite(d.value) || d.value < lim.min || d.value > lim.max) continue;
+          q.upsertDaily.run(userId, d.date, d.metric, d.source, d.value, now());
+          counts.daily += 1;
+        }
+        return counts;
+      });
+    },
 
     // Imports from the last 30 days that can still be undone.
     importBatches: (userId) => q.batches.all(userId, now() - 30 * 86400).filter((b) => b.n > 0),

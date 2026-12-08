@@ -16,6 +16,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 - **Read-only API keys.** On the Sync page, create a key that lets another app or script read your workouts (`/api/v1/activities`) and daily readings (`/api/v1/daily`). A read key can never send or change anything, and a token that sends data can't read through the API.
 
+- **Import a Voyageur export.** Under Profile → Data, choose a file made by Export my data (from this server or another) and it is put back: workouts, routes and daily readings are matched, never added twice, and your own notes, tags and corrections return on workouts that have none yet. Strength sessions and photos are not part of an import.
+- **Copy a backup's restore command** from the admin backups list.
+
 ### Changed
 - **Search follows your filters.** The sport, source and tag filters now apply to search results as well as the list.
 - **The Nutrition empty state points to Health Auto Export first** and to the Sync page for the Shortcut, instead of the old long prompt.

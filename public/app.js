@@ -1248,6 +1248,7 @@ async function viewProfile() {
   const saveHeight = () => save({ heightCm: heightIn.value === '' ? null : Math.round(Number(heightIn.value) * (imperial ? 2.54 : 1) * 10) / 10 });
   const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
 
+  const importFile = h('input', { type: 'file', accept: 'application/json,.json', 'aria-label': 'Voyageur export file' });
   const sessionsCard = h('div', { class: 'card stack' });
   const renderSessions = (list) => fill(sessionsCard,
     h('div', { class: 'row' }, h('h2', {}, 'Signed-in devices'), h('span', { class: 'spacer' }),
@@ -1352,7 +1353,17 @@ async function viewProfile() {
     data: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Your data'),
         h('p', { class: 'small' }, 'Download everything stored about you as a JSON file.'),
-        h('a', { class: 'btn', href: '/api/export', download: 'voyageur-export.json' }, 'Export my data')),
+        h('a', { class: 'btn', href: '/api/export', download: 'voyageur-export.json' }, 'Export my data'),
+      h('details', {}, h('summary', { class: 'small muted' }, 'Import a Voyageur export'),
+        h('p', { class: 'small' }, 'Choose a file made by Export my data, from this server or another. Workouts and readings you already have are matched, not added twice. Your own notes and corrections come back only on workouts that have none yet. Strength sessions and photos are not part of an import.'),
+        h('div', { class: 'row' }, importFile, h('button', { onclick: async () => {
+          if (!importFile.files.length) return showError(msg, new Error('Choose an export file first.'));
+          try {
+            const body = JSON.parse(await importFile.files[0].text());
+            const r = await api('/api/import', { method: 'POST', body });
+            flash(msg, `Imported ${r.counts.workouts} new workouts (${r.counts.recordings} recordings), ${r.counts.tracks} routes and ${r.counts.daily} daily values.`);
+          } catch (e) { showError(msg, e instanceof SyntaxError ? new Error('That file is not valid JSON.') : e); }
+        } }, 'Import')))),
       sessionsCard,
     h('div', { class: 'card stack' }, h('h2', {}, 'Recent account activity'),
       p.activity.length ? h('table', { class: 'list' }, h('tbody', {}, p.activity.map((a) => h('tr', {},
@@ -1562,7 +1573,8 @@ async function adminJobs(body, msg) {
         job('vacuum', 'Compact the database', 'Reclaims space after deletions. Briefly blocks writes.', 'Compact the database now?')),
       h('div', { class: 'card stack' }, h('h2', {}, 'Backups'),
         o.backups.length ? h('table', { class: 'list small' }, h('tbody', {}, o.backups.map((b) => h('tr', {},
-          h('td', { class: 'nowrap' }, h('code', {}, b.file)), h('td', { class: 'r nowrap' }, fmtBytes(b.size)), h('td', { class: 'r muted nowrap' }, fmtAgo(b.at)))))) : h('p', { class: 'muted' }, 'No backups yet.'),
+          h('td', { class: 'nowrap' }, h('code', {}, b.file)), h('td', { class: 'r nowrap' }, fmtBytes(b.size)), h('td', { class: 'r muted nowrap' }, fmtAgo(b.at)),
+          h('td', { class: 'r' }, h('button', { type: 'button', onclick: async (e) => { try { await navigator.clipboard.writeText(`voyageur restore ${b.file}`); toast('Restore command copied'); } catch { toast('Copying was blocked', { error: true }); } } }, 'Copy restore command')))))) : h('p', { class: 'muted' }, 'No backups yet.'),
         h('p', { class: 'muted small' }, 'Stored inside the container in /var/lib/voyageur/backups. To restore, run ', h('code', {}, 'voyageur restore FILE'), ' in the container. Also add the container to a Proxmox backup job.'))),
     offsiteCard(),
     h('div', { class: 'card stack' }, h('h2', {}, 'Command line'),

@@ -1264,6 +1264,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, body, { 'Content-Disposition': 'attachment; filename="voyageur-export.json"' });
     }
 
+    if (p === '/api/import' && m === 'POST') {
+      const s = mutating(req);
+      let r;
+      try { r = store.restoreExport(s.userId, await readJson(req, 96 * 1024 * 1024), priorityOf(s.settings)); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, `That is not a Voyageur export: ${e.message}`); }
+      audit.log('data.imported', { user: s.userId, detail: `${r.recordings} recordings, ${r.daily} daily values`, ip });
+      return send(res, 200, { ok: true, counts: r });
+    }
+
     if (p === '/api/account' && m === 'DELETE') {
       const s = mutating(req);
       const b = await readJson(req, 1024).catch(() => ({}));
