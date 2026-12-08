@@ -466,6 +466,11 @@ const MIGRATIONS = [
   `
   CREATE TABLE game_quests (user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, week TEXT NOT NULL, quest TEXT NOT NULL, done_at INTEGER NOT NULL, PRIMARY KEY (user_id, week, quest));
   `,
+  // Emailed password reset links: stored as a hash, good once, for an hour.
+  `
+  CREATE TABLE password_resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
+  CREATE INDEX password_resets_user ON password_resets(user_id);
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

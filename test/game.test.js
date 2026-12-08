@@ -79,3 +79,27 @@ test('the league ranks this week by XP and leaves out what people keep from frie
   const again = j.own(1, { today: '2026-12-09' });
   assert.equal(again.level.xp, mine.level.xp);
 });
+
+test('what is new comes from the changelog, newest first, plain and short', async () => {
+  const { parseChangelog, unseen, cmp } = await import('../server/changelog.js');
+  const entries = parseChangelog(`# Changelog
+
+## [Unreleased]
+- **Not out yet.** Hidden.
+
+## [0.10.1] - 2026-12-09
+### Added
+- **Journey.** A new tab with [levels](x) and badges. More detail follows here.
+  - A nested point that is skipped.
+- **Forgot password.** An emailed link.
+
+## [0.10.0] - 2026-12-08
+- **Usernames.** Pick one.
+`);
+  assert.deepEqual(entries.map((e) => e.version), ['0.10.1', '0.10.0']);
+  assert.deepEqual(entries[0].items, ['Journey. A new tab with levels and badges.', 'Forgot password. An emailed link.']);
+  assert.equal(cmp('0.10.1', '0.9.3') > 0, true);
+  assert.deepEqual(unseen(entries, '0.10.0').map((e) => e.version), ['0.10.1']);
+  assert.deepEqual(unseen(entries, '0.0.0', 1).map((e) => e.version), ['0.10.1'], 'a first look shows only the latest');
+  assert.deepEqual(unseen(entries, '0.10.1'), []);
+});

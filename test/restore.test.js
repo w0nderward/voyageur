@@ -109,3 +109,34 @@ test('the QR writer makes a well formed code', async () => {
   assert.equal(qrMatrix('x'.repeat(213)).size, 57);
   assert.throws(() => qrMatrix('x'.repeat(214)), /too long/);
 });
+
+test('password reset links work once, expire, and never reveal who has an account', async () => {
+  const { createReset } = await import('../server/reset.js');
+  const { createAuth } = await import('../server/auth.js');
+  const db = openDb(':memory:');
+  const mails = [];
+  const audit = { log() {} }; const log = { warn() {}, error() {}, info() {} };
+  const cfg = { localLogin: true, appUrl: 'https://vy.example', secretKey: Buffer.alloc(32, 1), oidc: { enabled: false } };
+  const auth = { async changePassword(id, o) { if (o.next.length < 12) throw Object.assign(new Error('short'), { status: 400 }); changed.push([id, o.next]); } };
+  const changed = [];
+  db.prepare("INSERT INTO users (id, iss, sub, email, name, password_hash, created_at) VALUES (1,'local','a','ann@example.com','Ann','x',0), (2,'i','b','sso@example.com','Sso',NULL,0)").run();
+  const r = createReset({ cfg, db, auth, mailer: { configured: () => true, async send(m) { mails.push(m); } }, audit, log });
+  const same = await r.request('ann@example.com', '1.1.1.1');
+  assert.deepEqual(await r.request('nobody@example.com', '1.1.1.2'), same, 'same answer for an unknown address');
+  assert.deepEqual(await r.request('sso@example.com', '1.1.1.3'), same, 'and for an account with no password');
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].to, 'ann@example.com');
+  const token = mails[0].text.match(/#([A-Za-z0-9_-]+)/)[1];
+  await assert.rejects(r.complete(token, 'short', '2.2.2.2'), /short/);
+  assert.deepEqual(await r.complete(token, 'a-long-new-password', '2.2.2.2'), { ok: true });
+  assert.deepEqual(changed, [[1, 'a-long-new-password']]);
+  await assert.rejects(r.complete(token, 'another-long-password', '2.2.2.2'), /expired or was already used/);
+  // Asking again replaces the earlier link, and an expired link is refused.
+  await r.request('ann@example.com', '1.1.1.4');
+  const t2 = mails.at(-1).text.match(/#([A-Za-z0-9_-]+)/)[1];
+  db.prepare('UPDATE password_resets SET expires_at = 1').run();
+  await assert.rejects(r.complete(t2, 'a-long-new-password', '3.3.3.3'), /expired/);
+  // Without email, nothing is sent and the answer does not change.
+  const off = createReset({ cfg, db, auth, mailer: { configured: () => false, async send() { throw new Error('no'); } }, audit, log });
+  assert.deepEqual(await off.request('ann@example.com', '4.4.4.4'), same);
+});

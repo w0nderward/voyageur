@@ -17,6 +17,7 @@ export function viewMore(c) {
     c.fill(links,
       rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
       row('/wrapped', 'gift', 'Year in review', 'Your Wrapped'),
+      row('/about', 'list', 'About this server', 'Who runs it, what friends see, report a problem'),
       admin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null);
   }
 

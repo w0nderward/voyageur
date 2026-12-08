@@ -22,6 +22,8 @@ import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
 import { createShare } from './share.js';
 import { createJourney } from './journey.js';
+import { createReset } from './reset.js';
+import { loadChangelog, unseen } from './changelog.js';
 import { mondayOf } from './game.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
@@ -61,7 +63,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
 export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'journey', 'plan', 'sync', 'profile'];
@@ -121,6 +123,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
   const share = createShare({ db });
   const journey = createJourney({ db, friends });
+  const changelog = loadChangelog(join(ROOT, 'CHANGELOG.md'));
+  const reset = createReset({ cfg, db, auth, mailer, audit, log });
   const notifications = createNotifications({
     db, friends, social,
     // Only what an admin's own "check for updates" found; the server never asks GitHub by itself.
@@ -481,6 +485,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.weightGoalKg !== null && !(typeof b.weightGoalKg === 'number' && b.weightGoalKg >= 20 && b.weightGoalKg <= 400)) throw new HttpError(400, 'Enter a goal weight');
         next.weightGoalKg = b.weightGoalKg;
       }
+      if (b.startedDismissed !== undefined) {
+        if (typeof b.startedDismissed !== 'boolean') throw new HttpError(400, 'startedDismissed must be true or false');
+        next.startedDismissed = b.startedDismissed;
+      }
+      if (b.seenVersion !== undefined) {
+        if (typeof b.seenVersion !== 'string' || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(b.seenVersion)) throw new HttpError(400, 'seenVersion must look like 1.2.3');
+        next.seenVersion = b.seenVersion;
+      }
       if (b.game !== undefined) {
         if (typeof b.game !== 'boolean') throw new HttpError(400, 'game must be true or false');
         next.game = b.game;
@@ -552,6 +564,43 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
       return send(res, 200, { enabled: true, weather: await places.currentWeather(s.userId) });
+    }
+    // What changed since this person last looked. Someone who just joined starts up to date.
+    if (p === '/api/whats-new' && m === 'GET') {
+      const s = requireSession(req);
+      const seen = s.settings.seenVersion;
+      const joined = db.prepare('SELECT created_at FROM users WHERE id = ?').get(s.userId)?.created_at || 0;
+      if (!seen && joined > Math.floor(Date.now() / 1000) - 86400) return send(res, 200, { version: VERSION, entries: [] });
+      return send(res, 200, { version: VERSION, entries: unseen(changelog, seen || '0.0.0', seen ? 2 : 1) });
+    }
+    // Who runs this server and how to reach them: written by an admin, shown to everyone who signs in.
+    if (p === '/api/about' && m === 'GET') {
+      const s = requireSession(req);
+      const get = (k) => db.prepare('SELECT v FROM meta WHERE k = ?').get(k)?.v || '';
+      const admins = db.prepare('SELECT name, settings FROM users WHERE is_admin = 1 AND disabled = 0 ORDER BY id').all().map((u) => { let n = null; try { n = JSON.parse(u.settings || '{}').nickname; } catch { /* none */ } return String(n || u.name || '').slice(0, 60); }).filter(Boolean);
+      return send(res, 200, { version: VERSION, contact: get('about_contact'), note: get('about_note'), admins, canEdit: s.isAdmin });
+    }
+    if (p === '/api/admin/about' && m === 'PUT') {
+      const s = requireAdmin(req); mutating(req);
+      const b = await readJson(req, 4096);
+      const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+      const set = db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
+      set.run('about_contact', clean(b.contact, 200)); set.run('about_note', clean(b.note, 1500));
+      audit.log('admin.about', { actor: s.userId, detail: 'Updated the About page', ip });
+      return send(res, 200, { ok: true });
+    }
+    // The "Get started" checklist on Today: what a new person has done, so the card can tick it off and then go away.
+    if (p === '/api/getting-started' && m === 'GET') {
+      const s = requireSession(req);
+      const st = s.settings;
+      const row = db.prepare('SELECT handle FROM users WHERE id = ?').get(s.userId);
+      const steps = [
+        { id: 'username', done: !!row?.handle, title: 'Choose a username', hint: 'Friends find you with it.', href: '/friends/people' },
+        { id: 'source', done: !!db.prepare('SELECT 1 FROM activities WHERE user_id = ? LIMIT 1').get(s.userId), title: 'Bring in your workouts', hint: 'Connect Garmin or import from Apple Health.', href: '/sync' },
+        { id: 'heart', done: !!(st.birthday || st.maxHr), title: 'Add your birthday or maximum heart rate', hint: 'Heart rate zones, XP and your body age use it.', href: '/profile' },
+        { id: 'friend', done: friends.league(s.userId).length > 0, title: 'Add a friend', hint: 'Scan their QR code or enter their username.', href: '/friends/people' },
+      ];
+      return send(res, 200, { dismissed: st.startedDismissed === true, steps });
     }
     // Levels, badges, this week's quests and the friends league. Off for anyone who turned the game layer off.
     if (p === '/api/game' && m === 'GET') {
@@ -1548,6 +1597,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const p = url.pathname;
       if (p === '/healthz') return send(res, 200, { ok: true });
 
+      if ((p === '/api/auth/forgot' || p === '/api/auth/reset') && req.method === 'POST') {
+        auth.checkOrigin(req);
+        const b = await readJson(req, 2048);
+        return send(res, 200, p === '/api/auth/forgot' ? await reset.request(b.email, ip) : await reset.complete(b.token, b.password, ip));
+      }
       if (p === '/auth/local') {
         if (req.method !== 'POST') throw new HttpError(405, 'Method not allowed');
         if (!limits.auth.take(ip)) throw new HttpError(429, 'Too many sign-in attempts');

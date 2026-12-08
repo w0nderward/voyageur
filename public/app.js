@@ -23,7 +23,8 @@ import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
-import { viewJourney, journeyCard } from './journey.js';
+import { viewJourney, journeyCard, startedCard, whatsNewCard } from './journey.js';
+import { viewAbout } from './about.js';
 import { friendCards, ownCards } from './feed.js';
 import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
@@ -324,7 +325,7 @@ function shell(content) {
       bell(activityContext(), state)),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       SIDE.filter(([, items]) => gameOn || items[0][0] !== 'journey').map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
-      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
+      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), side('/about', 'About this server', 'list'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
     h('main', { class: 'page' }, content),
   );
   if (Date.now() - lastUnreadAt > 15_000) { lastUnreadAt = Date.now(); refreshUnread(activityContext(), state); }
@@ -564,6 +565,8 @@ async function viewDashboard() {
         h('span', { style: 'font-size:2rem' }, '🎬'),
         h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
         h('span', { class: 'play' }, 'Play ▶')) : null,
+      isCurrentYear ? whatsNewCard(c) : null,
+      isCurrentYear ? startedCard(c) : null,
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
       isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
@@ -1721,7 +1724,8 @@ async function viewLogin() {
   } },
   h('label', { class: 'field', for: 'login-email' }, h('span', {}, 'Email'), email),
   h('label', { class: 'field', for: 'login-password' }, h('span', {}, 'Password'), pw),
-  codeField, err, submit) : null;
+  codeField, err, submit,
+  h('p', { class: 'small' }, h('a', { href: '/reset', onclick: (e) => { e.preventDefault(); history.pushState({}, '', '/reset'); state.route = '/reset'; viewReset(); } }, 'Forgot your password?'))) : null;
   const sso = methods.oidc ? h('a', { class: methods.local ? 'btn' : 'btn primary', href: '/auth/login' }, 'Sign in with Authentik') : null;
   $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h),
     h('div', { class: 'login-card' },
@@ -1733,6 +1737,42 @@ async function viewLogin() {
       sso,
       !form && !sso ? h('p', { class: 'notice err' }, 'No sign-in method is set up on this server. The admin can fix this with: voyageur check') : null)));
   if (form) email.focus();
+}
+
+// Forgot password: ask for a link by email, then (with the link) choose a new password.
+function viewReset() {
+  const token = location.hash.slice(1);
+  const msg = h('div', { role: 'alert' });
+  const done = (text) => $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h), h('div', { class: 'login-card' }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), h('h1', {}, 'Voyageur'), text, h('a', { class: 'btn primary', href: '/', onclick: (e) => { e.preventDefault(); history.replaceState({}, '', '/'); state.route = '/'; viewLogin(); } }, 'Back to sign in'))));
+  let form;
+  if (token) {
+    const pw = h('input', { type: 'password', id: 'reset-pw', autocomplete: 'new-password', required: true, minlength: 12 });
+    const go2 = h('button', { class: 'primary', type: 'submit' }, 'Set new password');
+    form = h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault(); go2.disabled = true;
+      try {
+        await fetch('/api/auth/reset', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, password: pw.value }) })
+          .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`); });
+        history.replaceState({}, '', '/reset');
+        done(h('p', {}, 'Your password is changed and any other devices were signed out. Sign in with the new one.'));
+      } catch (x) { showError(msg, x); go2.disabled = false; }
+    } }, h('p', { class: 'muted' }, 'Choose a new password.'), h('label', { class: 'field', for: 'reset-pw' }, h('span', {}, 'New password (12 or more characters)'), pw), msg, go2);
+  } else {
+    const email = h('input', { type: 'email', id: 'reset-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
+    const send = h('button', { class: 'primary', type: 'submit' }, 'Email me a link');
+    form = h('form', { class: 'stack', onsubmit: async (e) => {
+      e.preventDefault(); send.disabled = true;
+      try {
+        const r = await fetch('/api/auth/forgot', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email.value }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || `Request failed (${r.status})`);
+        done(h('p', {}, d.message));
+      } catch (x) { showError(msg, x); send.disabled = false; }
+    } }, h('p', { class: 'muted' }, 'Enter the email address on your account and we will email you a link to choose a new password.'), h('label', { class: 'field', for: 'reset-email' }, h('span', {}, 'Email'), email), msg, send,
+      h('p', { class: 'small muted' }, 'No email on this server, or you sign in with Authentik? Ask the person who runs it to reset your password.'));
+  }
+  $app.replaceChildren(h('main', { class: 'login-page' }, loginBackdrop(h), h('div', { class: 'login-card' }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), h('h1', {}, 'Reset password'), form,
+    h('p', { class: 'small' }, h('a', { href: '/', onclick: (e) => { e.preventDefault(); history.replaceState({}, '', '/'); state.route = '/'; viewLogin(); } }, 'Back to sign in')))));
 }
 
 // Shown when an admin gave the account a temporary password.
@@ -1762,6 +1802,7 @@ const isInviteRoute = (r) => r === '/invite' || r.startsWith('/friend/');
 const showInvite = () => viewInvite({ h, api, showError, $app, signedIn: !!state.me, signIn: () => { history.pushState({}, '', '/'); state.route = '/'; viewLogin(); } });
 
 function render() {
+  if (state.route === '/reset' && !state.me) return viewReset();
   if (!state.me) return isInviteRoute(state.route) ? showInvite() : viewLogin();
   if (state.me.user.mustChangePassword) return viewMustChange();
   if (isInviteRoute(state.route)) return showInvite();
@@ -1773,6 +1814,7 @@ function render() {
   if (state.route === '/plan') return viewPlan(activityContext());
   if (state.route === '/challenges') return viewChallenges(activityContext());
   if (state.route === '/journey') return viewJourney(activityContext());
+  if (state.route === '/about') return viewAbout(activityContext());
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }

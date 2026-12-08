@@ -1184,3 +1184,9 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .trophy-ico { font-size: 1.8rem; }
 .trophy { min-width: 0; overflow-wrap: anywhere; }
 .trophy .bar-track { margin-top: .3rem; }
+
+.steps li { display: flex; gap: .6rem; align-items: flex-start; padding: .3rem 0; }
+.steps li.done { opacity: .65; }
+.steps li.done .grow { text-decoration: line-through; }
+.bullets { margin: 0; padding-left: 1.2rem; display: grid; gap: .5rem; }
+.note-text { white-space: pre-wrap; }

@@ -267,3 +267,48 @@ test('SMTP: STARTTLS encrypts before the password, and headers cannot be injecte
   assert.ok(!/^Bcc:/m.test(built));
   await assert.rejects(sendMail(cfg, { ...message, to: 'b@example.com>\r\nRCPT TO:<z@example.com' }), /Invalid email/);
 });
+
+test('forgot password by email, the About page and the new-person checklist', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const smtp = await fakeSmtp();
+  t.after(smtp.close);
+  const { call } = s;
+  const ada = await s.person('ada@example.com', 'Ada', true);
+  const bob = await s.person('bob@example.com', 'Bob');
+
+  // Without email nothing is sent, and the answer is the same for everyone.
+  const quiet1 = await call(s.guest(), 'POST', '/api/auth/forgot', { email: 'bob@example.com' });
+  const quiet2 = await call(s.guest(), 'POST', '/api/auth/forgot', { email: 'nobody@example.com' });
+  assert.equal(quiet1.status, 200); assert.deepEqual(quiet1.body, quiet2.body);
+  assert.equal(smtp.mails.length, 0);
+  const settings = { host: '127.0.0.1', port: smtp.port, security: 'none', username: 'mailer', password: 'smtp-secret', from: 'voyageur@example.com', fromName: 'Voyageur' };
+  assert.equal((await call(ada, 'PUT', '/api/admin/email', settings)).status, 200);
+
+  const g = s.guest();
+  assert.equal((await call(g, 'POST', '/api/auth/forgot', { email: 'Bob@Example.com' })).status, 200);
+  assert.equal(smtp.mails.length, 1);
+  const token = /reset#([A-Za-z0-9_-]+)/.exec(bodyOf(smtp.mails[0]))[1];
+  assert.equal((await call(g, 'POST', '/api/auth/reset', { token, password: 'short' })).status, 400);
+  assert.equal((await call(g, 'POST', '/api/auth/reset', { token, password: 'a brand new long password' })).status, 200);
+  assert.equal((await call(g, 'POST', '/api/auth/reset', { token, password: 'a brand new long password' })).status, 400, 'works once');
+  assert.equal((await call(s.guest(), 'POST', '/auth/local', { email: 'bob@example.com', password: PW })).status, 401, 'the old password is gone');
+  assert.equal((await call(s.guest(), 'POST', '/auth/local', { email: 'bob@example.com', password: 'a brand new long password' })).status, 200);
+  assert.equal((await call(bob, 'GET', '/api/me')).status, 401, 'other devices were signed out');
+
+  // About page: anyone signed in reads it, only an admin edits it.
+  const about = await call(ada, 'GET', '/api/about');
+  assert.equal(about.body.canEdit, true);
+  assert.equal((await call(ada, 'PUT', '/api/admin/about', { contact: ' me@example.com ', note: 'Be kind' })).status, 200);
+  assert.deepEqual([(await call(ada, 'GET', '/api/about')).body.contact, (await call(ada, 'GET', '/api/about')).body.note], ['me@example.com', 'Be kind']);
+  assert.equal((await call(s.guest(), 'GET', '/api/about')).status, 401);
+
+  // The checklist ticks off by itself and can be hidden.
+  const gs = (await call(ada, 'GET', '/api/getting-started')).body;
+  assert.deepEqual(gs.steps.map((x) => [x.id, x.done]), [['username', false], ['source', false], ['heart', false], ['friend', false]]);
+  assert.equal((await call(ada, 'PUT', '/api/friends/handle', { handle: 'ada-runs' })).status, 200);
+  assert.equal((await call(ada, 'PUT', '/api/settings', { startedDismissed: true, seenVersion: '0.10.1' })).status, 200);
+  const gs2 = (await call(ada, 'GET', '/api/getting-started')).body;
+  assert.equal(gs2.dismissed, true); assert.equal(gs2.steps[0].done, true);
+  assert.equal((await call(ada, 'PUT', '/api/settings', { seenVersion: 'latest' })).status, 400);
+});

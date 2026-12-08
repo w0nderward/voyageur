@@ -87,3 +87,39 @@ export function journeyCard(c) {
   }).catch(() => {});
   return card;
 }
+
+// A short checklist for new people on Today. It ticks itself off and goes away when everything is done or dismissed.
+export function startedCard(c) {
+  const { h, api, nav } = c;
+  const card = h('div', { class: 'card stack started-card', hidden: true });
+  api('/api/getting-started').then((d) => {
+    const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+    const touch = window.matchMedia?.('(pointer: coarse)').matches;
+    const steps = [...d.steps, ...(touch ? [{ id: 'app', done: standalone, title: 'Add Voyageur to your home screen', hint: 'iPhone: Share, then Add to Home Screen. Android: menu, then Install app.' }] : [])];
+    const left = steps.filter((s) => !s.done).length;
+    if (d.dismissed || !left) return;
+    card.hidden = false;
+    c.fill(card,
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Get started'), h('span', { class: 'muted small' }, `${steps.length - left} of ${steps.length}`),
+        h('button', { class: 'quiet small', 'aria-label': 'Hide this checklist', onclick: async () => { card.hidden = true; try { await api('/api/settings', { method: 'PUT', body: { startedDismissed: true } }); c.settings().startedDismissed = true; } catch { /* it stays hidden until the page reloads */ } } }, 'Hide')),
+      h('ul', { class: 'plain steps' }, steps.map((s) => h('li', { class: s.done ? 'done' : '' },
+        h('span', { 'aria-hidden': 'true' }, s.done ? '✅' : '⬜'),
+        h('span', { class: 'grow' }, s.done || !s.href ? h('span', {}, s.title) : h('a', { href: s.href, onclick: nav }, s.title), s.done ? null : h('div', { class: 'muted small' }, s.hint))))));
+  }).catch(() => {});
+  return card;
+}
+
+// "What's new": changes since the last version this person saw. Shown once, then marked as seen.
+export function whatsNewCard(c) {
+  const { h, api } = c;
+  const card = h('div', { class: 'card stack whats-new', hidden: true });
+  const seen = (v) => api('/api/settings', { method: 'PUT', body: { seenVersion: v } }).then(() => { c.settings().seenVersion = v; }).catch(() => {});
+  api('/api/whats-new').then((d) => {
+    if (!d.entries.length) { if (!c.settings().seenVersion) seen(d.version); return; }
+    card.hidden = false;
+    c.fill(card, h('h2', {}, '🆕 What’s new'),
+      d.entries.map((e) => h('div', { class: 'stack' }, h('h3', {}, `Version ${e.version}`), h('ul', { class: 'bullets' }, e.items.map((t) => h('li', {}, t))))),
+      h('div', {}, h('button', { class: 'primary', onclick: () => { card.hidden = true; seen(d.version); } }, 'Got it')));
+  }).catch(() => {});
+  return card;
+}
