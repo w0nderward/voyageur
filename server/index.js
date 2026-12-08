@@ -635,7 +635,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       // Sessions the training plan has this week, including days already done.
       const week = mondayOf(today);
       const planned = plansFor(s.userId, s.settings, today).reduce((n, { race, plan }) => n + (race.date < week ? 0 : (plan?.weeks || []).flatMap((w) => w.days).filter((d) => d.type !== 'rest' && !d.skipped && mondayOf(d.date) === week).length), 0);
-      return send(res, 200, { enabled: true, ...journey.own(s.userId, { today, planned }), league: journey.league(s.userId, today) });
+      return send(res, 200, { enabled: true, ...journey.own(s.userId, { today, planned, lite: url.searchParams.get('lite') === '1' }), league: journey.league(s.userId, today) });
     }
     if (p === '/api/weather/week' && m === 'GET') {
       const s = requireSession(req);

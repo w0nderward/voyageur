@@ -1,5 +1,5 @@
 // The Journey page: levels, badges, this week's quests and a league of friends, built from stored activities.
-import { xpFor, levelInfo, badgesFor, questsFor, mondayOf, QUEST_XP } from './game.js';
+import { xpFor, levelInfo, badgeFamilies, questsFor, mondayOf, QUEST_XP } from './game.js';
 
 export function createJourney({ db, friends }) {
   const q = {
@@ -28,7 +28,7 @@ export function createJourney({ db, friends }) {
 
   return {
     // The whole page for one person. `planned` is how many sessions their plan has this week.
-    own(userId, { today, planned = 0 }) {
+    own(userId, { today, planned = 0, lite = false }) {
       const rows = scored(userId);
       const week = mondayOf(today);
       const quests = questsFor(rows, week, { planned });
@@ -44,7 +44,7 @@ export function createJourney({ db, friends }) {
         quest_bonus: bonus,
         method: { hr: rows.filter((a) => a.method === 'hr').length, time: rows.filter((a) => a.method === 'time').length },
         recent: rows.slice(-6).reverse().map((a) => ({ id: a.id, date: a.local_date, sport: a.sport, name: a.name, xp: a.xp, method: a.method })),
-        badges: badgesFor(rows),
+        ...(lite ? {} : { badges: badgeFamilies(rows, today) }),
         quests: { week, items: quests },
       };
     },

@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.2] - 2026-12-08
 
 ### Added
+- **Over 500 badges.** Badges now come in families that climb through tiers (Bronze up to Mythic) for volume, distance, time, climbing, effort, running, riding, swimming, hiking, strength, consistency, habits and a few just for fun. There are **week, month and year badges** that start fresh each period and can be earned again, and **lifetime badges** earned once. Filter by kind and category on the Journey page.
 - **Recovery time for each workout.** A workout page now says how long that session needs, like "About 16 h, ready by Fri 11 PM". Sleep, naps and stretching, meditation, sauna, cold plunge or massage in the Journal shorten it (by up to a third), and feeling ill, sore or injured lengthens it.
 - **Ready for a hard day.** Overview shows when you will be recovered from your last few workouts.
 - **Strain target.** Overview shows the effort that suits today's Recovery, and how much is left to reach it. Tap it for how it is worked out.

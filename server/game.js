@@ -1,6 +1,7 @@
 // The Journey: experience points, levels, badges and weekly quests, all worked out from the activities already stored.
 // Nothing here is a reason to train through illness or injury: no daily-streak pressure, and every part can be hidden.
 import { zonesFromHist } from './insights.js';
+import { allBadges, groupFamilies } from './badges.js';
 
 // XP per minute in heart rate zones 1 to 5, and for time spent below zone 1.
 const ZONE_XP = [1, 2, 3, 4.5, 6];
@@ -99,13 +100,17 @@ const BADGES = [
   } },
 ];
 
-export function badgesFor(activities) {
+// The legacy single badges above plus every tiered family in badges.js. `activities` carry their XP when they come from the Journey.
+export function badgesFor(activities, today) {
   const acts = [...activities].sort((a, b) => a.start_utc - b.start_utc);
-  return BADGES.map(({ id, name, emoji, desc, goal, test }) => {
+  const legacy = BADGES.map(({ id, name, emoji, desc, goal, test }) => {
     const r = test(acts);
-    return { id, name, emoji, desc, earned_at: r.at, ...(goal ? { value: Math.min(r.value ?? 0, goal), goal } : {}) };
+    return { id, family: `life.${id}`, name, emoji, desc, period: 'life', cat: 'Milestones', tier: 1, earned_at: r.at, times: r.at ? 1 : 0, now: !!r.at, ...(goal ? { value: Math.min(r.value ?? 0, goal), goal } : {}) };
   });
+  return [...legacy, ...allBadges(acts, today)];
 }
+
+export const badgeFamilies = (activities, today) => groupFamilies(badgesFor(activities, today));
 
 // Three small goals for the week, set from what the person has actually been doing lately, so they are
 // reachable rather than a stretch. A quest done earns bonus XP.

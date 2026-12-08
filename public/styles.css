@@ -1382,3 +1382,21 @@ a.set-head { color: var(--text); text-decoration: none; align-items: center; }
 
 .ready-lines { display: grid; gap: .25rem; padding: .6rem .8rem; border-radius: 14px; background: var(--surface-2); font-size: .88rem; }
 .recovery-card .value { font-size: 1.6rem; font-weight: 700; }
+
+/* badge families */
+.badge-fam { border-radius: 14px; background: var(--surface-2); padding: .55rem .7rem; }
+.badge-fam > summary { display: flex; align-items: center; gap: .6rem; cursor: pointer; list-style: none; }
+.badge-fam > summary::-webkit-details-marker { display: none; }
+.badge-emoji { font-size: 1.5rem; width: 2rem; text-align: center; flex: none; }
+.badge-fam .block { display: block; }
+.badge-fam .tiers { display: inline-flex; gap: 3px; margin-left: .5rem; vertical-align: middle; }
+.badge-fam .tiers i { width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border, rgb(255 255 255 / 15%)); }
+.badge-fam .tiers i.on { background: var(--accent); border-color: var(--accent); }
+.badge-fam:not(.on) .badge-emoji { opacity: .55; }
+.badge-tiers { margin-top: .6rem; }
+.badge-tier { align-items: flex-start; opacity: .6; }
+.badge-tier.on { opacity: 1; }
+.badge-list { gap: .5rem; }
+.badge-tier { flex-wrap: nowrap; }
+.badge-list + .row, .card .switch[aria-label='Badge kind'] { width: 100%; }
+.switch[aria-label='Badge kind'] button { flex: 1; white-space: nowrap; }
