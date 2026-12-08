@@ -822,18 +822,22 @@ async function drawDuplicates(card) {
   const msg = h('div', { role: 'status' });
   const brief = (x) => `${fmtDate(x.local_date)}${x.local_time ? ` at ${x.local_time}` : ''} · ${x.name || SPORT_LABEL[x.sport] || x.sport}${x.distance_m ? ` · ${fmtDist(x.distance_m, 1)}` : ''}${x.duration_s ? ` · ${Math.round(x.duration_s / 60)} min` : ''}`;
   const names = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
-  const row = ({ a, b }) => h('div', { class: 'card stack dup' },
-    h('p', { class: 'small' }, 'These two look like one session that was recorded twice.'),
-    [a, b].map((x) => h('div', {}, h('a', { href: `/activities/${x.id}`, onclick: nav }, brief(x)), h('div', { class: 'muted small' }, `${String(x.sources || '').split(',').filter(Boolean).map((s) => names[s] || s).join(', ') || 'Unknown source'}${x.route ? ' · has a route' : ''}`))),
-    h('div', { class: 'row' },
-      a.route && b.route ? h('a', { class: 'btn', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare routes') : h('a', { class: 'btn', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare'),
-      h('button', { class: 'primary', onclick: async () => {
+  const row = ({ a, b }) => h('li', { class: 'dup' },
+    h('div', { class: 'dup-pair' }, [a, b].map((x) => h('div', {}, h('a', { href: `/activities/${x.id}`, onclick: nav }, brief(x)), h('div', { class: 'muted tiny' }, String(x.sources || '').split(',').filter(Boolean).map((s) => names[s] || s).join(' + '))))),
+    h('div', { class: 'dup-actions' },
+      h('a', { class: 'btn small', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare'),
+      h('button', { class: 'small primary', onclick: async () => {
         try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'merge', ids: [a.id, b.id] } }); toast('Put together'); drawDuplicates(card); } catch (e) { showError(msg, e); }
       } }, 'Put together'),
-      h('button', { onclick: async () => {
+      h('button', { class: 'small', onclick: async () => {
         try { await api('/api/duplicates/dismiss', { method: 'POST', body: { a: a.id, b: b.id } }); drawDuplicates(card); } catch (e) { showError(msg, e); }
       } }, 'Not the same')));
-  fill(card, h('h2', {}, `Possible duplicates (${r.items.length})`), r.items.map(row), msg);
+  const SHOWN = 3;
+  const list = h('ul', { class: 'plain dup-list' }, r.items.slice(0, SHOWN).map(row));
+  const more = r.items.length > SHOWN ? h('button', { class: 'small', onclick: () => { list.replaceChildren(...r.items.map(row)); more.remove(); } }, `Show all ${r.items.length}`) : null;
+  fill(card, h('h2', {}, `Possible duplicates (${r.items.length})`),
+    h('p', { class: 'small muted' }, 'Each pair looks like one session recorded twice. Put it together to keep one.'),
+    list, more, msg);
 }
 
 async function viewSync() {
@@ -852,7 +856,7 @@ async function viewSync() {
       h('li', {}, 'Add a second automation for Workouts, with the same URL and header. Turn on Include Route Data to get each workout\'s map, and set the period to the previous 7 days.')),
     h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
   const healthCard = h('div', { class: 'card stack' }, h('h2', {}, 'Data health'), skeleton(h, 'lines'));
-  const dupCard = h('div', { class: 'stack' });
+  const dupCard = h('div', { class: 'card stack' });
   const keysCard = h('div', { class: 'card stack' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
