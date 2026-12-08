@@ -884,8 +884,8 @@ async function drawDuplicates(card) {
       } }, 'Not the same')));
   const SHOWN = 3;
   const list = h('ul', { class: 'plain dup-list' }, r.items.slice(0, SHOWN).map(row));
-  const more = r.items.length > SHOWN ? h('button', { class: 'small', onclick: () => { list.replaceChildren(...r.items.map(row)); more.remove(); } }, `Show all ${r.items.length}`) : null;
-  fill(card, h('h2', {}, `Possible duplicates (${r.items.length})`),
+  const more = r.items.length > SHOWN ? h('button', { class: 'small', onclick: () => { list.replaceChildren(...r.items.map(row)); more.remove(); } }, `Show ${r.items.length === r.total ? 'all ' : ''}${r.items.length}`) : null;
+  fill(card, h('h2', {}, `Possible duplicates (${r.total ?? r.items.length})`),
     h('p', { class: 'small muted' }, 'Each pair looks like one session recorded twice. Put it together to keep one.'),
     list, more, msg);
 }
