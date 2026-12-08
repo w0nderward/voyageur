@@ -68,7 +68,7 @@ export async function viewJournal(c) {
       return h('section', { class: 'stack journal-group' }, h('h3', {}, label), cs.length ? h('div', { class: 'stack' }, cs) : null, fs.length ? h('div', { class: 'chips' }, fs) : null);
     };
     c.fill(form, h('div', { class: 'dash-head' }, h('h2', {}, date === localDate() ? 'Today' : c.fmtDate(date)), day), strip,
-      d.groups.map(groupSection),
+      h('div', { class: 'journal-grid' }, d.groups.map(groupSection)),
       h('div', {}, h('div', { class: 'small muted' }, 'Mood'), moods), field(h, 'Note', note),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
         try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value, off: Object.keys(auto).filter((k) => habits[k] !== true) } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
