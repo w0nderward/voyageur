@@ -1,4 +1,5 @@
 // Voyageur HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
+import { dataHealth } from './data-health.js';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -756,7 +757,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/search' && m === 'GET') {
       const s = requireSession(req);
-      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '').map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+      // The filters on the list apply to search results too.
+      const sportF = (url.searchParams.get('sport') || '').slice(0, 20);
+      const srcF = sourcePair(url.searchParams.get('source') || '').filter(Boolean);
+      const tagF = tagParam(url);
+      const hasTag = (a) => String(a.tags || '').toLowerCase().split(',').map((t) => t.trim()).includes(tagF);
+      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '')
+        .filter((a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
+          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a))).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
       return send(res, 200, { items });
     }
 
@@ -1061,6 +1069,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (url) q.metaSet.run('shortcut_url', url); else db.prepare("DELETE FROM meta WHERE k = 'shortcut_url'").run();
       audit.log('admin.shortcut_link', { actor: s.userId, detail: url ? 'set' : 'removed', ip });
       return send(res, 200, { url: url || null });
+    }
+
+    if (p === '/api/data-health' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, dataHealth(db, s.userId));
     }
 
     if (p === '/api/sources' && m === 'GET') {

@@ -708,7 +708,7 @@ async function viewActivities() {
     showBar();
     if (view === 'detailed' && !query && !selecting) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from, tag: state.tag || '' }));
     let r;
-    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     if (query) {
       const want = { garmin: ['garmin'], apple: ['apple'], manual: ['manual'], both: ['garmin', 'apple'] }[state.from] || [];
       r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport || `${a.sport}:${a.kind || ''}` === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
@@ -773,6 +773,20 @@ const activityContext = () => ({
   settings: () => state.me.settings, reloadMe: async () => { state.me = await api('/api/me'); },
 });
 
+
+// What each source has sent lately and anything that looks off.
+async function drawDataHealth(card) {
+  let r;
+  try { r = await api('/api/data-health'); } catch (e) { return card.remove(); }
+  const when = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
+  fill(card, h('h2', {}, 'Data health'),
+    r.sources.length ? h('ul', { class: 'plain source-health' }, r.sources.map((x) => h('li', {},
+      h('strong', {}, x.name),
+      h('span', { class: 'muted small' }, `${x.recent_activities} workout${x.recent_activities === 1 ? '' : 's'} and ${x.days_with_data} day${x.days_with_data === 1 ? '' : 's'} of readings in the last 14 days`),
+      h('span', { class: 'muted small' }, `Last received ${when(x.last_received)}`)))) : h('p', { class: 'muted' }, 'Nothing has come in yet.'),
+    r.issues.length ? h('ul', { class: 'plain health-issues' }, r.issues.map((i) => h('li', { class: i.level }, h('span', { 'aria-hidden': 'true' }, i.level === 'warn' ? '⚠️' : 'ℹ️'), h('span', {}, i.text)))) : h('p', { class: 'muted small' }, 'Everything that should be arriving is arriving.'));
+}
+
 async function viewSync() {
   const garminCard = h('div', { class: 'card stack' }, skeleton(h, 'lines'));
   const appleCard = h('div', { class: 'card stack' });
@@ -788,9 +802,12 @@ async function viewSync() {
       h('li', {}, 'Choose JSON. For Health Metrics pick steps, resting heart rate, sleep, weight, HRV, blood pressure and the food items, with the period set to the previous 7 days and the data grouped by day.'),
       h('li', {}, 'Add a second automation for Workouts, with the same URL and header. Turn on Include Route Data to get each workout\'s map, and set the period to the previous 7 days.')),
     h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
+  const healthCard = h('div', { class: 'card stack' }, h('h2', {}, 'Data health'), skeleton(h, 'lines'));
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
+    healthCard,
     h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, haeCard, logCard)));
+  drawDataHealth(healthCard);
 
   let src;
   try { src = await api('/api/sources'); } catch (e) { return showError(garminCard, e); }

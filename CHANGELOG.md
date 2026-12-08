@@ -7,6 +7,13 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.9.2] - 2026-12-08
 
+### Added
+- **Data health on the Sync page.** Each source with what it sent in the last 14 days and when it last arrived, plus warnings when a source or a reading (sleep, steps, weight...) has gone quiet, and notes about workouts filed under Other, test recordings of two minutes or less, and workouts found in more than one source.
+
+### Changed
+- **Search follows your filters.** The sport, source and tag filters now apply to search results as well as the list.
+- **The Nutrition empty state points to Health Auto Export first** and to the Sync page for the Shortcut, instead of the old long prompt.
+
 ### Fixed
 - **Desktop: Activities and Home were squeezed.** The new sidebar and the old side panels shared a name, so the panels sat on top of the sidebar and the main column shrank to a sliver. Pages now use two columns until the screen is wide enough for three.
 - **Rows of tabs that scroll fade at the edge** they continue past and open with the current tab in view, instead of cutting a word in half.

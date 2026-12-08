@@ -208,6 +208,9 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(nowhere.attached, false);
   const found = (await (await b.fetch('/api/search?q=run')).json()).items;
   assert.ok(found.some((a) => a.id === run.id), 'search finds the run by sport');
+  assert.ok((await (await b.fetch('/api/search?q=run&source=both')).json()).items.some((a) => a.id === run.id), 'the source filter keeps it');
+  assert.equal((await (await b.fetch('/api/search?q=run&source=manual')).json()).items.length, 0, 'a filter that excludes it applies to search');
+  assert.equal((await (await b.fetch('/api/search?q=run&tag=nosuchtag')).json()).items.length, 0, 'so does the tag filter');
   const gear = await (await b.fetch('/api/shoes', { method: 'PUT', json: { shoes: [{ name: 'Test pair', sport: 'run', from: '2026-11-01', limit_m: 800000 }] } })).json();
   assert.equal(gear.shoes[0].used_m, run.distance_m, 'the run goes to the pair');
   assert.equal((await b.fetch('/api/shoes', { method: 'PUT', json: { shoes: [{ name: '', sport: 'run', from: '2026-11-01' }] } })).status, 400);
