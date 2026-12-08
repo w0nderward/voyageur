@@ -1115,3 +1115,7 @@ dialog.modal.notif .modal-head { margin-bottom: .25rem; }
   .side a[aria-current="page"] .ico { color: var(--accent); }
   main.page { margin-left: 15rem; }
 }
+
+dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 0; }
+dl.facts dt { font-size: .85rem; }
+dl.facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }

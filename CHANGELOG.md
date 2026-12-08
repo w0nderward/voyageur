@@ -7,6 +7,10 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.9.1] - 2026-12-08
 
+### Added
+- **Look at one source on its own.** On an activity, pick Garmin, Apple Health or a file to see only what that source sent: its figures, its own route on the map and charts, and a "How it came in" card (when it arrived, what device sent it, the type it used, and how many route points and heart rate samples came with it). Each source now keeps its own route, so you can check one against another.
+- **Health Auto Export routes are read.** With Include Route Data on in the Workouts automation, the GPS route and heart rate come in with each workout and show under Apple Health.
+
 ### Fixed
 - **Fewer workouts land in "Other".** Health Auto Export writes workout names with spaces and capitals, such as Core Training, High Intensity Interval Training, Mixed Cardio, Stair Climbing and Mind and Body, and Voyageur did not recognise those, so they all became Other. They now go to Strength, Cardio, Yoga & mobility and so on. Barre, dance, boxing, kickboxing, martial arts, step training and water fitness are placed too. A workout the source itself calls Other still shows as Other, and a sport you changed by hand is kept.
 

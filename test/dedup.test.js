@@ -164,3 +164,22 @@ test('a Shortcut list sent as text of joined objects is still read', () => {
     assert.equal(out.bp[0].systolic, 138);
   }
 });
+
+test('each source keeps its own route, and the Apple one never replaces the Garmin one', () => {
+  const { db, store } = setup();
+  const sport = { start_utc: 1000, end_utc: 2800, local_date: '2026-12-05', sport: 'run', duration_s: 1800, distance_m: 5000 };
+  store.ingest(1, 'garmin', P, { activities: [{ external_id: 'g1', rec: sport }] });
+  const norm = normalizeApplePayload({ workouts: [{ type: 'Running', start: '1970-01-01T00:16:40Z', end: '1970-01-01T00:46:40Z' }] });
+  store.ingest(1, 'apple', P, norm);
+  const id = db.prepare('SELECT id FROM activities WHERE user_id = 1').get().id;
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activity_sources WHERE activity_id = ?').get(id).n, 2, 'both recordings joined one activity');
+  const garmin = { points: [[0, 43.5, -110.8, 0, 2000, 140], [60, 43.51, -110.8, 1000, 2010, 141]], efforts: {} };
+  const apple = { points: [[0, 43.5, -110.8, 0, null, null], [60, 43.52, -110.8, 2000, null, null]], efforts: {} };
+  assert.ok(store.addSourceTrack(1, id, 'garmin', garmin));
+  assert.ok(!store.addSourceTrack(2, id, 'garmin', garmin), "not someone else's activity");
+  assert.ok(store.addAppleRoute(1, norm.activities[0].external_id, apple));
+  const got = store.activity(1, id);
+  assert.deepEqual(Object.keys(got.tracks).sort(), ['apple', 'garmin']);
+  assert.equal(got.tracks.garmin.points[1][4], 2010, 'Garmin keeps its own altitude');
+  assert.equal(got.tracks.apple.points[1][3], 2000);
+});

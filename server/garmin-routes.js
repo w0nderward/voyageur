@@ -25,11 +25,13 @@ export function createFileSync({ cfg, db, garmin, log }) {
     // Activities with some distance that have no route yet, newest first.
     routes: db.prepare(`SELECT s.external_id, s.activity_id, a.sport FROM activity_sources s
       JOIN activities a ON a.id = s.activity_id
-      LEFT JOIN activity_tracks t ON t.activity_id = a.id
+      LEFT JOIN source_tracks t ON t.activity_id = a.id AND t.source = 'garmin'
+      LEFT JOIN activity_tracks m ON m.activity_id = a.id AND m.source = 'garmin'
       LEFT JOIN route_tries r ON r.user_id = s.user_id AND r.external_id = s.external_id
-      WHERE s.user_id = ? AND s.source = 'garmin' AND a.distance_m > 0 AND t.activity_id IS NULL AND COALESCE(r.tries, 0) < 3
+      WHERE s.user_id = ? AND s.source = 'garmin' AND a.distance_m > 0 AND t.activity_id IS NULL AND m.activity_id IS NULL AND COALESCE(r.tries, 0) < 3
       ORDER BY a.start_utc DESC`),
     addRoute: db.prepare(`INSERT OR IGNORE INTO activity_tracks (activity_id, user_id, points, efforts, updated_at, source) VALUES (?,?,?,?,?,'garmin')`),
+    addSrcRoute: db.prepare(`INSERT OR IGNORE INTO source_tracks (activity_id, user_id, source, points, efforts, updated_at) VALUES (?,?,'garmin',?,?,?)`),
     routeTried: db.prepare('INSERT INTO route_tries (user_id, external_id, tries) VALUES (?,?,?) ON CONFLICT(user_id, external_id) DO UPDATE SET tries = tries + excluded.tries'),
     // Strength workouts whose file has not been read yet. One that was read is never read again, so a
     // session the person deletes stays deleted.
@@ -81,7 +83,10 @@ export function createFileSync({ cfg, db, garmin, log }) {
     const wanted = q.routes.all(userId);
     const r = await drain(userId, apiKey, wanted, q.routeTried, async (w, file) => {
       const track = await trackFromFile(file, w.sport);
-      return !!track && q.addRoute.run(w.activity_id, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now()).changes > 0;
+      if (!track) return false;
+      const args = [w.activity_id, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now()];
+      q.addRoute.run(...args);
+      return q.addSrcRoute.run(...args).changes > 0;
     });
     return say(wanted, r, 'route', 'routes');
   }
