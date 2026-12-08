@@ -130,7 +130,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
-    activityDates: db.prepare('SELECT local_date FROM activities WHERE user_id = ? AND hidden = 0'),
+    activityDates: db.prepare('SELECT local_date, duration_s FROM activities WHERE user_id = ? AND hidden = 0'),
     sameDay: db.prepare('SELECT id, local_date, sport, name, distance_m, duration_s FROM activities WHERE user_id = ? AND hidden = 0 AND substr(local_date, 6) = ? AND local_date < ?'),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),

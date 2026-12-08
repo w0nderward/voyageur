@@ -61,21 +61,25 @@ export function dayStreak(daily, metric, goal, today, timeOff) {
 
 export const stepStreak = (daily, goal, today, timeOff) => dayStreak(daily, 'steps', goal, today, timeOff);
 
-// Consecutive weeks with at least `goal` sessions. A week with four or more days off is excused.
+// Strava's weekly streak: consecutive Monday to Sunday weeks with at least one activity of 60 seconds or
+// more, whatever the sport. The weekly goal does not change it. The week in progress never breaks the
+// streak, and a week with four or more days off is excused. `goal` and `thisWeek` are for the goal ring.
 export function weekStreak(activities, goal, today, timeOff) {
   const counts = new Map();
-  for (const a of activities) { const w = monday(dayNum(a.local_date)); counts.set(w, (counts.get(w) || 0) + 1); }
+  const qualifying = new Set();
+  for (const a of activities) {
+    const w = monday(dayNum(a.local_date));
+    counts.set(w, (counts.get(w) || 0) + 1);
+    if (!(a.duration_s < 60)) qualifying.add(w);
+  }
   const thisWeek = monday(dayNum(today));
-  const out = { goal: goal || null, thisWeek: counts.get(thisWeek) || 0 };
-  if (!goal) return out;
   const off = offDays(timeOff);
   const excused = (w) => Array.from({ length: 7 }, (_, i) => off.has(w + i)).filter(Boolean).length >= 4;
-  const met = (w) => (counts.get(w) || 0) >= goal;
-  const first = counts.size ? Math.min(...counts.keys()) : thisWeek;
+  const first = qualifying.size ? Math.min(...qualifying) : thisWeek;
   let best = 0;
   let run = 0;
   for (let w = first; w <= thisWeek; w += 7) {
-    if (met(w)) { run += 1; best = Math.max(best, run); } else if (!excused(w) && w !== thisWeek) run = 0;
+    if (qualifying.has(w)) { run += 1; best = Math.max(best, run); } else if (!excused(w) && w !== thisWeek) run = 0;
   }
-  return { ...out, current: run, best };
+  return { goal: goal || null, thisWeek: counts.get(thisWeek) || 0, current: run, best };
 }

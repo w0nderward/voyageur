@@ -32,8 +32,9 @@ export function reminderText(settings, steps, weekly, today) {
   const sunday = dow === 0;
   const left = weekly?.goal ? weekly.goal - weekly.thisWeek : 0;
   const daysLeft = sunday ? 1 : 8 - dow; // today included, through Sunday
-  if (left > 0 && sunday) lines.push(`${left} more workout${left === 1 ? '' : 's'} to keep your weekly streak.`);
-  // Earlier in the week, only when the goal is getting tight: at most one spare day left.
+  // Like Strava, one activity in the week keeps the streak, so it is only at risk on Sunday with nothing logged.
+  if (sunday && !weekly?.thisWeek && weekly?.current > 0) lines.push(`Log a workout today to keep your ${weekly.current}-week streak.`);
+  // Otherwise only when the weekly goal is getting tight: at most one spare day left.
   else if (left > 0 && left >= daysLeft - 1) lines.push(`${left} more workout${left === 1 ? '' : 's'} to hit your weekly goal, with ${daysLeft} days left including today.`);
   return lines.length ? lines.join(' ') : null;
 }

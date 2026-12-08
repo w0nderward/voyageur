@@ -54,7 +54,9 @@ test('a reminder is sent once in the evening, in the person’s own time zone', 
   assert.match(reminderText({}, null, { goal: 3, thisWeek: 0 }, '2026-12-03'), /3 more workouts to hit your weekly goal, with 4 days left/, 'Thursday');
   assert.match(reminderText({}, null, { goal: 4, thisWeek: 1 }, '2026-12-05'), /3 more workouts.*2 days left/);
   assert.equal(reminderText({}, null, { goal: 3, thisWeek: 3 }, '2026-12-05'), null, 'goal met');
-  assert.match(reminderText({}, null, { goal: 3, thisWeek: 2 }, '2026-12-06'), /1 more workout to keep your weekly streak/);
+  assert.doesNotMatch(reminderText({}, null, { goal: 3, thisWeek: 2, current: 9 }, '2026-12-05'), /streak/, 'Saturday, streak safe');
+  assert.match(reminderText({}, null, { goal: 3, thisWeek: 2, current: 9 }, '2026-12-06'), /1 more workout to hit your weekly goal/);
+  assert.match(reminderText({}, null, { goal: 3, thisWeek: 0, current: 9 }, '2026-12-06'), /Log a workout today to keep your 9-week streak/);
   const cal = phone.calendar(phone.createFeed(me, 'calendar'), at('2026-12-04T00:00:00Z'));
   assert.ok(cal.includes('SUMMARY:Race: Spring\\; 10K') && cal.includes('Long run') && !cal.includes('knee-secret'));
   const token = phone.createFeed(me, 'widget');

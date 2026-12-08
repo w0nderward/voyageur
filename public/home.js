@@ -118,7 +118,8 @@ function goals(c, d, reload) {
   const cards = [
     streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload),
     streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload),
-    !w.goal ? null : goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${w.thisWeek}/${w.goal}`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
+    !w.goal ? (w.best ? goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
+      'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]) : null) : goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${w.thisWeek}/${w.goal}`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
       'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]),
     d.goals.map((g) => goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${Math.floor(Math.min(1, g.done / g.target) * 100)}%`, { tone: g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low' }),
       `${g.sport ? c.sports[g.sport] : 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`, amount(g.metric, g.done),

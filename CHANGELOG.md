@@ -7,6 +7,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.8.16] - 2026-12-07
 
+### Changed
+- **The week streak now works like Strava's.** A week (Monday to Sunday) counts when it has at least one activity of a minute or more, of any sport. Before, you had to hit your weekly workout goal every week, and with no goal set there was no streak at all. Your goal still drives the ring and the midweek reminder, but it no longer breaks the streak. The week in progress never breaks it, and a week marked as time off is still excused. The Sunday reminder now only appears when nothing has been logged that week.
+
 ### Added
 - **A 7 day range on the day-by-day pages.** The shortest range was 30 days. Ranges now also count exactly the days you pick, so 7 days shows 7 days, not 8.
 
