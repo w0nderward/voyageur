@@ -34,11 +34,14 @@ import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
-import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
+import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, friendsCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
+import { AREAS, areaOf, areaHref, cleanNav } from './areas.js';
+import { bell, refreshUnread } from './notifications.js';
+import { viewMore } from './more.js';
 
 applyIcon();
-const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '' };
+const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '', unread: 0 };
 const $app = document.getElementById('app');
 const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', ball: 'Ball sports', other: 'Other' };
 const METRIC = {
@@ -268,27 +271,56 @@ const ICONS = {
   friends: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6M16 5a3 3 0 0 1 0 6M18 14.5c2 .8 3 2.8 3 5.5',
   refresh: 'M20 11a8 8 0 1 0-2.3 6.7M20 5v6h-6',
   profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M5 20c0-3.5 3-6 7-6s7 2.5 7 6',
+  act: 'M3 12h4l3-8 4 16 3-8h4',
+  heart: 'M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  bell: 'M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4',
+  gift: 'M4 9h16v4H4zM6 13v7h12v-7M12 9v11M12 9c-3 0-4-4-1-4 2 0 1 4 1 4zM12 9c3 0 4-4 1-4-2 0-1 4-1 4z',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8',
+  cal: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4',
 };
+// A plain icon for use anywhere. The tab bar's own icons only show on phones.
+const icon = (name) => s('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 // Pages that only show data. Others hold forms that a refresh would wipe.
 const REFRESHABLE = ['/', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/activities', '/friends', '/sync'];
 const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
+// Pages with no tab of their own light up the tab of the area they belong to, or More.
+const SIDE = [
+  [null, [['today', '/', 'Overview', 'home']]],
+  ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
+  ['Health', [['health', '/journal', 'Journal', 'list'], ['health', '/body', 'Body', 'heart'], ['health', '/nutrition', 'Nutrition', 'chart'], ['health', '/timeline', 'Day', 'cal']]],
+  ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
+  ['Account', [['sync', '/sync', 'Sync', 'sync'], ['profile', '/profile', 'Profile', 'profile']]],
+];
+let lastUnreadAt = 0;
 function shell(content) {
-  const here = ['/journal', '/body', '/nutrition', '/timeline', '/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
-  const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
-    short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
+  const area = areaOf(state.route);
+  const pinned = cleanNav(state.me.settings.nav);
+  const moreOn = area === 'more' || area === 'admin' || !pinned.includes(area);
+  const tab = (key) => {
+    const a = AREAS[key];
+    return h('a', { href: areaHref(key), 'aria-current': area === key ? 'page' : null, onclick: nav }, tabIcon(a.icon), h('span', {}, a.label));
+  };
+  const side = (href, label, ic) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
+  const admin = state.me.user.isAdmin;
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
+      h('nav', { class: 'tabs', 'aria-label': 'Main' }, pinned.map(tab),
+        h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: nav }, tabIcon('more'), h('span', {}, 'More'))),
       REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
-      // On phones the tabs sit at the bottom, and Admin moves up beside the name to leave them room.
-      state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-top') : null,
-      h('nav', { class: 'tabs' }, link('/', 'Dashboard', 'home', null, 'Home'), link('/plan', 'Plan', 'plan'), link('/sync', 'Sync', 'sync'), link('/profile', 'Profile', 'profile'),
-        state.me.user.isAdmin ? link('/admin', 'Admin', null, 'admin-tab') : null)),
+      bell(activityContext(), state)),
+    h('aside', { class: 'side', 'aria-label': 'All pages' },
+      SIDE.map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
+      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
     h('main', { class: 'page' }, content),
   );
+  if (Date.now() - lastUnreadAt > 15_000) { lastUnreadAt = Date.now(); refreshUnread(activityContext(), state); }
 }
 let toastTimer = 0;
 function toast(text, { error = false, sticky = false } = {}) {
@@ -720,6 +752,7 @@ const activityContext = () => ({
   pic, sides,
   h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL, metric: METRIC, axisOf,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
+  icon, toast, me: () => state.me,
   settings: () => state.me.settings, reloadMe: async () => { state.me = await api('/api/me'); },
 });
 
@@ -729,9 +762,18 @@ async function viewSync() {
   const filesCard = h('div', { class: 'card stack' });
   const shortcutCard = h('div', { class: 'card stack' });
   const logCard = h('div', { class: 'card' });
+  const haeUrl = `${location.origin}/api/ingest/apple`;
+  const haeCard = h('div', { class: 'card stack' }, h('h2', {}, 'Health Auto Export'),
+    h('p', { class: 'small' }, 'Instead of a Shortcut, the Health Auto Export app can send your Health data here by itself in the background. Its automations need the app’s Premium plan.'),
+    h('ol', { class: 'small steps' },
+      h('li', {}, 'In the app, open Automations and add a new one of type REST API.'),
+      h('li', {}, 'Set the URL to ', h('code', {}, haeUrl), ' and add the header ', h('code', {}, 'Authorization'), ' with the value ', h('code', {}, 'Bearer'), ' followed by a space and a token from the Shortcut card.'),
+      h('li', {}, 'Choose JSON. For Health Metrics pick steps, resting heart rate, sleep, weight, HRV, blood pressure and the food items, with the period set to the previous 7 days and the data grouped by day.'),
+      h('li', {}, 'Add a second automation for Workouts, with the same URL and header.')),
+    h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
-    h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, logCard)));
+    h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, haeCard, logCard)));
 
   let src;
   try { src = await api('/api/sources'); } catch (e) { return showError(garminCard, e); }
@@ -1595,7 +1637,9 @@ function render() {
   if (!state.me) return isInviteRoute(state.route) ? showInvite() : viewLogin();
   if (state.me.user.mustChangePassword) return viewMustChange();
   if (isInviteRoute(state.route)) return showInvite();
-  if (state.route === '/friends' || state.route === '/friends/people') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav });
+  if (state.route === '/friends/people') return viewFindPeople({ h, api, shell, fill, showError, nav, flash });
+  if (state.route === '/more') return viewMore(activityContext());
+  if (state.route === '/friends') return viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav });
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/plan') return viewPlan(activityContext());
@@ -1651,6 +1695,8 @@ async function boot() {
   }
   render();
   pullToRefresh();
+  // The bell's number stays fresh while the app is open and visible.
+  setInterval(() => { if (state.me && document.visibilityState === 'visible') refreshUnread(activityContext(), state); }, 60_000);
   if ('serviceWorker' in navigator) {
     const v = new URL(import.meta.url).pathname.split('/')[2];
     navigator.serviceWorker.register(`/sw.js?v=${v}`).catch(() => {});

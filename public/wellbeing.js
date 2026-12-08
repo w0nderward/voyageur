@@ -1,3 +1,4 @@
+import { areaTabs } from './areas.js';
 import { skeleton } from './skeleton.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
@@ -8,8 +9,7 @@ const FEEL = ['Awful', 'Tough', 'Okay', 'Good', 'Great'];
 const MOOD = ['Low', 'Down', 'Okay', 'Good', 'Great'];
 const BAND = { normal: 'Normal', elevated: 'Elevated', stage1: 'High (stage 1)', stage2: 'High (stage 2)', crisis: 'Very high' };
 
-export const healthTabs = (c, current) => c.h('nav', { class: 'subtabs', 'aria-label': 'Health log' },
-  [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition'], ['/timeline', 'Day']].map(([href, label]) => c.h('a', { href, onclick: c.nav, 'aria-current': current === href ? 'page' : null }, label)));
+export const healthTabs = (c, current) => areaTabs(c, current);
 
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small', role: 'status' }, text)); };

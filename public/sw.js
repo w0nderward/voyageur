@@ -1,10 +1,10 @@
 // Caches only the app shell so the PWA opens fast and offline. API responses (your health data)
 // are never cached by the service worker.
-const VERSION = 'voyageur-0.8.16';
+const VERSION = 'voyageur-0.9.0';
 // The server fills this in with the current build's address prefix.
 const BASE = '';
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/forest.svg',
-  ...['styles.css', 'app.js', 'axes.js', 'activities.js', 'route.js', 'map.js', 'insights.js', 'places.js', 'log.js', 'phone.js', 'home.js', 'kinds.js', 'analysis.js', 'tracks.js', 'social.js', 'feed.js', 'plan.js', 'photos.js', 'shoes.js', 'range.js', 'scores.js', 'skeleton.js', 'wellbeing.js', 'nutrition.js', 'history.js', 'icons.js', 'progress.js', 'friends.js', 'wrapped.js', 'apple-health.js', 'apple-worker.js'].map((f) => `${BASE}/${f}`)];
+  ...['styles.css', 'app.js', 'axes.js', 'activities.js', 'route.js', 'map.js', 'insights.js', 'places.js', 'log.js', 'phone.js', 'home.js', 'kinds.js', 'analysis.js', 'tracks.js', 'social.js', 'feed.js', 'plan.js', 'photos.js', 'shoes.js', 'range.js', 'scores.js', 'skeleton.js', 'wellbeing.js', 'nutrition.js', 'areas.js', 'notifications.js', 'more.js', 'history.js', 'icons.js', 'progress.js', 'friends.js', 'wrapped.js', 'apple-health.js', 'apple-worker.js'].map((f) => `${BASE}/${f}`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

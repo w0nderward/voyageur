@@ -91,9 +91,81 @@ export function parseLoose(text) {
   return out.length ? out : text;
 }
 
+
+// Health Auto Export (the app that sends Apple Health data to a URL by itself) wraps everything in
+// { data: { metrics: [{ name, units, data: [{ date, qty }] }], workouts: [...] } }. This turns that into the
+// shape the rest of this file reads, so the same endpoint takes it. Units are converted here.
+const HAE_METRIC = {
+  step_count: ['steps', 'sum'], resting_heart_rate: ['resting_hr', 'last'], heart_rate_variability: ['hrv', 'last'], vo2_max: ['vo2max', 'last'],
+  weight_body_mass: ['weight_kg', 'last'],
+  dietary_energy: ['intake_kcal', 'sum'], protein: ['protein_g', 'sum'], carbohydrates: ['carbs_g', 'sum'], total_fat: ['fat_g', 'sum'], fiber: ['fiber_g', 'sum'],
+};
+const MASS_KG = { kg: 1, lb: 0.45359237, lbs: 0.45359237, st: 6.35029318, g: 0.001 };
+const LENGTH_M = { m: 1, km: 1000, mi: 1609.344, ft: 0.3048, yd: 0.9144 };
+const qtyOf = (v) => (v && typeof v === 'object' ? v.qty : v);
+
+export function isHealthAutoExport(body) {
+  const d = body?.data;
+  return !!d && typeof d === 'object' && !Array.isArray(d) && (Array.isArray(d.metrics) || Array.isArray(d.workouts));
+}
+
+export function fromHealthAutoExport(body) {
+  const d = body.data;
+  const out = { workouts: [], metrics: [], nutrition: [], bp: [] };
+  const daily = new Map(); // `${type}|${date}` -> { type, date, value }, so repeated entries for a day add up or replace
+  const put = (type, date, value, mode) => {
+    if (!date || !Number.isFinite(value)) return;
+    const k = `${type}|${String(date).slice(0, 10)}`;
+    const cur = daily.get(k);
+    daily.set(k, { type, date: String(date).slice(0, 10), value: mode === 'sum' && cur ? cur.value + value : value });
+  };
+  for (const m of d.metrics || []) {
+    if (!m || typeof m !== 'object' || !Array.isArray(m.data)) continue;
+    const name = String(m.name || '').toLowerCase();
+    const units = String(m.units || '').toLowerCase();
+    for (const e of m.data) {
+      if (!e || typeof e !== 'object') continue;
+      if (name === 'blood_pressure') {
+        const date = dateOnly(e.date);
+        const time = typeof e.date === 'string' && /\d{2}:\d{2}/.test(e.date.slice(11, 16)) && e.date.slice(11, 16) !== '00:00' ? e.date.slice(11, 16) : null;
+        if (date && Number.isFinite(e.systolic) && Number.isFinite(e.diastolic)) out.bp.push({ date, time, systolic: e.systolic, diastolic: e.diastolic });
+        continue;
+      }
+      if (name === 'sleep_analysis') {
+        const hours = Number.isFinite(e.totalSleep) ? e.totalSleep : ['asleep', 'core', 'deep', 'rem'].reduce((n, k) => n + (Number.isFinite(e[k]) ? e[k] : 0), 0);
+        if (hours > 0) put('sleep_s', e.date, hours * 3600, 'last');
+        continue;
+      }
+      const map = HAE_METRIC[name];
+      const raw = qtyOf(e);
+      const q = typeof raw === 'number' ? raw : e.qty;
+      if (!map || !Number.isFinite(q)) continue;
+      let v = q;
+      if (map[0] === 'weight_kg') v = q * (MASS_KG[units] ?? 1);
+      else if (map[0] === 'intake_kcal' && /^kj|kilojoule/.test(units)) v = q / 4.184;
+      put(map[0], e.date, v, map[1]);
+    }
+  }
+  for (const v of daily.values()) (/_(kcal|g)$/.test(v.type) && v.type !== 'sleep_s' ? out.nutrition : out.metrics).push(v);
+  for (const w of d.workouts || []) {
+    if (!w || typeof w !== 'object') continue;
+    const dist = w.distance && typeof w.distance === 'object' ? w.distance.qty * (LENGTH_M[String(w.distance.units || 'm').toLowerCase()] ?? 1) : null;
+    out.workouts.push({
+      start: w.start, end: w.end, type: w.name, duration_s: w.duration,
+      distance_m: Number.isFinite(dist) ? dist : null,
+      avg_hr: qtyOf(w.avgHeartRate) ?? qtyOf(w.heartRate?.avg) ?? null,
+      kcal: qtyOf(w.activeEnergyBurned) ?? qtyOf(w.activeEnergy) ?? null,
+      source_name: typeof w.source === 'object' ? w.source?.name : w.source,
+      indoor: w.isIndoor === true,
+    });
+  }
+  return out;
+}
+
 export function normalizeApplePayload(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object');
-  const out = { activities: [], daily: [], bp: [], rejected: 0 };
+  if (isHealthAutoExport(body)) body = fromHealthAutoExport(body);
+  const out = { activities: [], daily: [], bp: [], nutritionDays: 0, rejected: 0 };
   const list = (k) => {
     let v = body[k];
     if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return []; // a Shortcut variable with nothing in it arrives empty
@@ -178,6 +250,7 @@ export function normalizeApplePayload(body) {
     }
     if (!any) out.rejected++;
   }
+  out.nutritionDays = new Set([...eaten.keys()].map((k) => k.split('|')[0])).size;
   for (const [k, v] of eaten) { const [date, metric] = k.split('|'); out.daily.push({ date, metric, value: Math.round(v * 10) / 10 }); }
   // Blood pressure is kept as readings, not daily values, because several can be taken in a day.
   for (const r of list('bp')) {

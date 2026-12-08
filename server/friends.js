@@ -323,6 +323,7 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     areFriends,
     // Null for an account that no longer exists or is disabled.
     nameOf: (id) => { const u = q.user.get(id); return u && !u.disabled ? displayName(u) : null; },
+    requests: (id) => q.incoming.all(id).map((r) => ({ id: r.id, name: displayName(r), at: r.created_at })),
     sharesRecent: (id) => { const u = q.user.get(id); return !!u && !u.disabled && sharingOf(settings(u)).recent; },
     attach: (s) => { social = s; },
   };

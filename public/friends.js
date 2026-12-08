@@ -100,8 +100,8 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
   shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), wrap));
   let d;
   try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
-  const manage = h('a', { class: 'btn', href: '/profile#friends', onclick: nav }, 'Invite & manage friends');
-  const waiting = d.requests.length ? h('div', { class: 'notice' }, `${d.requests.length} friend request${d.requests.length === 1 ? '' : 's'} waiting on your profile.`) : null;
+  const manage = h('a', { class: 'btn', href: '/friends/people', onclick: nav }, 'Invite & manage friends');
+  const waiting = d.requests.length ? h('div', { class: 'notice' }, `${d.requests.length} friend request${d.requests.length === 1 ? '' : 's'} waiting. Open the bell to answer.`) : null;
   if (!d.friends.length) {
     return fill(wrap, waiting, h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link.'), manage));
   }
@@ -114,6 +114,12 @@ export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmt
         stat(f.thisWeek, 'this week'), stat(f.streak, 'day streak'), stat(f.totals.sessions, `sessions in ${f.year}`),
         stat(f.totals.distance_m, `distance in ${f.year}`, (m) => fmtDist(m, 0)), stat(f.totals.duration_s, `time in ${f.year}`, fmtDuration))))),
     h('div', {}, manage));
+}
+
+// "Find people": invite someone, share your personal address and answer friend requests.
+export function viewFindPeople({ h, api, shell, fill, showError, nav, flash }) {
+  const c = { h, api, fill, showError, nav };
+  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends/people'), h('div', { class: 'stack page-stack narrow' }, friendsCard({ h, api, fill, showError, flash }))));
 }
 
 // The "Friends" card on the Profile page.

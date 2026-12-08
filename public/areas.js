@@ -1,0 +1,56 @@
+// The app's areas. Each one owns a row of views at the top of its pages. The tab bar shows the areas a
+// person has pinned (up to 4), and everything else sits under More.
+export const AREAS = {
+  today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day and the latest scores', views: [] },
+  activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, progress, records', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']] },
+  health: { label: 'Health', icon: 'heart', home: '/journal', hint: 'Journal, body, nutrition, your day', views: [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition'], ['/timeline', 'Day']] },
+  friends: { label: 'Friends', icon: 'friends', home: '/friends', hint: 'Friends, challenges, compare', views: [['/friends', 'Friends'], ['/challenges', 'Challenges'], ['/compare', 'Compare'], ['/friends/people', 'Find people']] },
+  plan: { label: 'Plan', icon: 'plan', home: '/plan', hint: 'Goals, races and the training week', views: [] },
+  sync: { label: 'Sync', icon: 'sync', home: '/sync', hint: 'Garmin, Apple Health, Shortcut tokens', views: [] },
+  profile: { label: 'Profile', icon: 'profile', home: '/profile', hint: 'Account, preferences, goals, data', views: [] },
+};
+export const NAV_KEYS = Object.keys(AREAS);
+export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
+
+const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more' };
+export function areaOf(route) {
+  if (route === '/') return 'today';
+  if (route.startsWith('/activities/')) return 'activity';
+  if (EXTRA[route]) return EXTRA[route];
+  for (const [key, a] of Object.entries(AREAS)) if (a.home === route || a.views.some(([href]) => href === route)) return key;
+  return 'today';
+}
+
+// A tab opens the view you last used in that area, like most apps do.
+const KEY = 'vy.view.';
+export function remember(route) {
+  const area = areaOf(route);
+  if (!AREAS[area]?.views.some(([href]) => href === route)) return;
+  try { localStorage.setItem(KEY + area, route); } catch { /* no storage */ }
+}
+export function areaHref(key) {
+  const a = AREAS[key];
+  try {
+    const last = localStorage.getItem(KEY + key);
+    if (last && a.views.some(([href]) => href === last)) return last;
+  } catch { /* no storage */ }
+  return a.home;
+}
+
+// The row of views for whichever area `current` belongs to. Areas with one page show nothing.
+export function areaTabs({ h, nav }, current) {
+  const area = AREAS[areaOf(current)];
+  if (!area || area.views.length < 2) return null;
+  remember(current);
+  const links = area.views.map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label));
+  // On a narrow screen the row scrolls, so bring the current view into sight.
+  queueMicrotask(() => links.find((a) => a.getAttribute('aria-current'))?.scrollIntoView?.({ inline: 'center', block: 'nearest' }));
+  return h('nav', { class: 'subtabs seg view-row', 'aria-label': `${area.label} views` }, links);
+}
+
+// Keeps a saved choice honest: known pages only, no repeats, 1 to 4 of them.
+export function cleanNav(list) {
+  const seen = new Set();
+  const out = (Array.isArray(list) ? list : []).filter((k) => NAV_KEYS.includes(k) && !seen.has(k) && seen.add(k)).slice(0, 4);
+  return out.length ? out : NAV_DEFAULT;
+}

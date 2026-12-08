@@ -4,7 +4,7 @@ import { trackCards, mapCard } from './route.js';
 import { zoneRows } from './insights.js';
 import { placeCards, weatherCard, shareCard } from './places.js';
 import { photoCard, liftList } from './log.js';
-import { homeTabs } from './progress.js';
+import { areaTabs } from './areas.js';
 import { tagChips } from './analysis.js';
 import { reflectionCard } from './wellbeing.js';
 import { skeleton } from './skeleton.js';
@@ -16,8 +16,7 @@ const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
 let month = new Date().getMonth();
 
 // The home views, and under them the smaller row for the ways of looking at your own activities.
-export const activityTabs = (c, current, { small = true } = {}) => c.h('div', {}, homeTabs(c, '/activities'), !small ? null : c.h('nav', { class: 'subtabs small-tabs', 'aria-label': 'Activity views' },
-  [['/activities', 'List'], ['/calendar', 'Calendar'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']].map(([href, label]) => c.h('a', { href, onclick: c.nav, 'aria-current': current === href ? 'page' : null }, label))));
+export const activityTabs = (c, current, { small = true } = {}) => (small ? areaTabs(c, current) : null);
 
 const clock = (sec) => (sec == null ? '' : `${Math.floor(sec / 3600)}:${pad(Math.floor((sec % 3600) / 60))}:${pad(Math.round(sec) % 60)}`);
 function parseClock(v) {

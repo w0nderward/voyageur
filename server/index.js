@@ -17,6 +17,7 @@ import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recover
 import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './streaks.js';
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist } from './insights.js';
 import { createSocial } from './social.js';
+import { createNotifications } from './notifications.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
@@ -38,7 +39,7 @@ import { trainingPlan } from './plan.js';
 import { editPlan } from './plan-edit.js';
 import { createFeed } from './feed.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
-import { checkForUpdate } from './updates.js';
+import { checkForUpdate, isNewer } from './updates.js';
 import { parseOwnRecords, matchRecords, withOwnRecords, withOwnRaces } from './own-records.js';
 import { createAudit } from './audit.js';
 import { createMailer } from './mailer.js';
@@ -55,8 +56,12 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
+// The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
+export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'plan', 'sync', 'profile'];
+export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
+const navOf = (settings) => (Array.isArray(settings?.nav) && settings.nav.length && settings.nav.every((k) => NAV_KEYS.includes(k)) ? settings.nav : NAV_DEFAULT);
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
 
@@ -108,6 +113,16 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
+  const notifications = createNotifications({
+    db, friends, social,
+    // Only what an admin's own "check for updates" found; the server never asks GitHub by itself.
+    updateNote: () => {
+      try {
+        const v = JSON.parse(db.prepare("SELECT v FROM meta WHERE k = 'update_latest'").get()?.v || 'null');
+        return v && isNewer(v.latest, VERSION) ? v : null;
+      } catch { return null; }
+    },
+  });
   const feed = createFeed({ db, friends, social });
   friends.attach(social);
   const notifier = createNotifier({ cfg, db, mailer, log });
@@ -386,6 +401,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
+          nav: navOf(s.settings),
           share: sharingOf(s.settings),
           notify: notifyOf(s.settings),
           birthYear: Number.isInteger(s.settings.birthYear) ? s.settings.birthYear : null,
@@ -470,6 +486,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const valid = b.share && typeof b.share === 'object' && Object.entries(b.share).every(([k, v]) => SHARE_KEYS.includes(k) && typeof v === 'boolean');
         if (!valid) throw new HttpError(400, `share can set ${SHARE_KEYS.join(', ')} to true or false`);
         next.share = { ...sharingOf(s.settings), ...b.share };
+      }
+      if (b.nav !== undefined) {
+        const ok = Array.isArray(b.nav) && b.nav.length >= 1 && b.nav.length <= 4 && new Set(b.nav).size === b.nav.length && b.nav.every((k) => NAV_KEYS.includes(k));
+        if (!ok) throw new HttpError(400, 'Pin 1 to 4 pages from the list');
+        next.nav = b.nav;
       }
       if (b.notify !== undefined) {
         const valid = b.notify && typeof b.notify === 'object' && Object.entries(b.notify).every(([k, v]) => NOTIFY_KEYS.includes(k) && typeof v === 'boolean');
@@ -1096,6 +1117,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const norm = normalizeApplePayload(body);
       const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm);
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(s.userId, norm.bp);
+      if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
       if (body.final === true) q.log.run(s.userId, 'apple', now(), 1, String(body.summary || 'Apple Health export imported').slice(0, 300));
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
@@ -1136,10 +1158,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const row = tok && tok.length < 200 ? q.tokenLookup.get(sha256(tok)) : null;
       if (!row) throw new HttpError(401, 'Invalid token');
       q.tokenUsed.run(now(), row.id);
-      const norm = normalizeApplePayload(await readJson(req, 8 * 1024 * 1024));
+      const norm = normalizeApplePayload(await readJson(req, 32 * 1024 * 1024));
       const counts = store.ingest(row.user_id, 'apple', priorityFor(row.user_id), norm);
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(row.user_id, norm.bp);
-      q.log.run(row.user_id, 'apple', now(), 1, `Shortcut: ${norm.activities.length} workouts, ${counts.daily} daily values`);
+      if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
+      q.log.run(row.user_id, 'apple', now(), 1, `${req.headers['user-agent']?.includes('Health Auto Export') ? 'Health Auto Export' : 'Shortcut'}: ${norm.activities.length} workouts, ${counts.daily} daily values`);
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }
 
@@ -1272,7 +1295,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     // ----- admin -----
     if (p === '/api/admin/update-check' && m === 'POST') {
       requireAdmin(req, { mutate: true });
-      return send(res, 200, await checkForUpdate({ current: VERSION, ...updateOptions }));
+      const found = await checkForUpdate({ current: VERSION, ...updateOptions });
+      if (found.latest) q.metaSet.run('update_latest', JSON.stringify({ latest: found.latest, at: now() }));
+      return send(res, 200, found);
     }
     if (p === '/api/admin/overview' && m === 'GET') {
       requireAdmin(req);
@@ -1388,6 +1413,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
 
     if (await social.route(req, res, url, { send, requireSession, mutating })) return;
+    if (await notifications.route(req, res, url, { send, requireSession, mutating })) return;
     if (await friends.route(req, res, url, ip, { send, requireSession, requireAdmin, mutating })) return;
 
     throw new HttpError(404, 'Not found');

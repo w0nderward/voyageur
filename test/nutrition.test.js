@@ -18,6 +18,7 @@ test('food samples are added up per day and nutrient, whatever app wrote them', 
   assert.equal(at('2026-12-07', 'protein_g'), 40);
   assert.deepEqual(['intake_kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g'].map((m) => at('2026-12-06', m)), [2100, 120, 260, 70, 30]);
   assert.equal(rejected, 1, 'water is not a food nutrient we keep');
+  assert.equal(normalizeApplePayload({ nutrition: [{ date: '2026-12-07', kcal: 1 }, { date: '2026-12-06', kcal: 1 }] }).nutritionDays, 2, 'the reply says how many days of food arrived');
   assert.equal(normalizeApplePayload({ nutrition: [{ date: '2026-12-07', kcal: -5 }] }).rejected, 1);
   assert.equal(normalizeApplePayload({ nutrition: '' }).daily.length, 0);
 });
