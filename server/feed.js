@@ -35,14 +35,14 @@ export function createFeed({ db, friends, social }) {
   const q = {
     user: db.prepare('SELECT id, settings FROM users WHERE id = ? AND disabled = 0'),
     friendIds: db.prepare('SELECT CASE WHEN user_a = ?1 THEN user_b ELSE user_a END AS id FROM friendships WHERE user_a = ?1 OR user_b = ?1'),
-    page: db.prepare(`SELECT * FROM activities WHERE hidden = 0 AND user_id IN (SELECT value FROM json_each(?1)) AND (user_id = ?2 OR local_date >= ?3)
+    page: db.prepare(`SELECT * FROM activities WHERE hidden = 0 AND user_id IN (SELECT value FROM json_each(?1)) AND (user_id = ?2 OR (local_date >= ?3 AND private = 0))
       AND (?7 = '' OR sport = ?7 OR sport || ':' || COALESCE(kind, '') = ?7) AND (start_utc < ?4 OR (start_utc = ?4 AND id < ?5)) ORDER BY start_utc DESC, id DESC LIMIT ?6`),
     own: db.prepare(`SELECT * FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (?4 = '' OR sport = ?4 OR sport || ':' || COALESCE(kind, '') = ?4)
       AND (?7 = '' OR sources LIKE '%' || ?7 || '%') AND (?8 = '' OR sources LIKE '%' || ?8 || '%') AND (?9 = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ?9 || ',%')
       ORDER BY start_utc DESC, id DESC LIMIT ?5 OFFSET ?6`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
     photos: db.prepare('SELECT token FROM photos WHERE activity_id = ? ORDER BY id'),
-    photo: db.prepare('SELECT p.data, a.id AS activity_id, a.user_id, a.hidden, a.local_date FROM photos p JOIN activities a ON a.id = p.activity_id WHERE p.token = ?'),
+    photo: db.prepare('SELECT p.data, a.id AS activity_id, a.user_id, a.hidden, a.private, a.local_date FROM photos p JOIN activities a ON a.id = p.activity_id WHERE p.token = ?'),
   };
   const settings = (id) => { try { return JSON.parse(q.user.get(id)?.settings || '{}'); } catch { return {}; } };
   const since = () => iso(Math.floor(Date.now() / 86400_000) - FEED_DAYS);
@@ -84,7 +84,7 @@ export function createFeed({ db, friends, social }) {
     photo(viewer, token) {
       const p = q.photo.get(token);
       const ok = p && (p.user_id === viewer
-        || (!p.hidden && p.local_date >= since() && friends.areFriends(viewer, p.user_id) && friends.sharesRecent(p.user_id) && sharingOf(settings(p.user_id)).photos));
+        || (!p.hidden && !p.private && p.local_date >= since() && friends.areFriends(viewer, p.user_id) && friends.sharesRecent(p.user_id) && sharingOf(settings(p.user_id)).photos));
       if (!ok) throw new HttpError(404, 'Picture not found');
       return p.data;
     },

@@ -208,6 +208,19 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(nowhere.attached, false);
   const found = (await (await b.fetch('/api/search?q=run')).json()).items;
   assert.ok(found.some((a) => a.id === run.id), 'search finds the run by sport');
+  assert.ok((await (await b.fetch('/api/search?q=run&source=both')).json()).items.some((a) => a.id === run.id), 'the source filter keeps it');
+  assert.equal((await (await b.fetch('/api/search?q=run&source=manual')).json()).items.length, 0, 'a filter that excludes it applies to search');
+  assert.equal((await (await b.fetch('/api/search?q=run&tag=nosuchtag')).json()).items.length, 0, 'so does the tag filter');
+  for (const path of ['/api/data-health', '/api/imports', '/api/duplicates']) assert.equal((await b.fetch(path)).status, 200, path);
+  assert.equal((await b.fetch('/api/duplicates/dismiss', { method: 'POST', json: { a: run.id, b: 999999 } })).status, 400, 'only your own activities can be dismissed');
+  // A read key reads and cannot send; a sending token cannot read.
+  const readKey = await (await b.fetch('/api/tokens', { method: 'POST', json: { label: 'reader', scope: 'read' } })).json();
+  const sendKey = await (await b.fetch('/api/tokens', { method: 'POST', json: { label: 'sender' } })).json();
+  const bare = (path, key, init = {}) => new Browser(cfg.appUrl).fetch(path, { ...init, headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' } });
+  assert.equal((await bare('/api/v1/activities', readKey.token)).status, 200);
+  assert.equal((await bare('/api/v1/activities', sendKey.token)).status, 403);
+  assert.equal((await bare('/api/ingest/apple', readKey.token, { method: 'POST', body: '{}' })).status, 403);
+  assert.equal((await b.fetch('/api/imports/not-a-real-batch/undo', { method: 'POST', json: {} })).status, 200, 'undoing an unknown import removes nothing');
   const gear = await (await b.fetch('/api/shoes', { method: 'PUT', json: { shoes: [{ name: 'Test pair', sport: 'run', from: '2026-11-01', limit_m: 800000 }] } })).json();
   assert.equal(gear.shoes[0].used_m, run.distance_m, 'the run goes to the pair');
   assert.equal((await b.fetch('/api/shoes', { method: 'PUT', json: { shoes: [{ name: '', sport: 'run', from: '2026-11-01' }] } })).status, 400);

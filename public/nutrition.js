@@ -8,15 +8,14 @@ const num = (v) => Math.round(v).toLocaleString('en-US');
 const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const hm = (s) => `${Math.floor(s / 3600)}h ${pad(Math.floor((s % 3600) / 60))}m`;
 
-const SHORTCUT_PROMPT = 'Add Dietary Energy, Protein, Carbohydrates and Total Fat to the Shortcut. For each, Find Health Samples from the last 7 days, then add them to a "nutrition" list with date, type and value, and send it with the rest.';
 
 function empty(c) {
-  const { h } = c;
+  const { h, nav } = c;
   return h('div', { class: 'card stack' }, h('h2', {}, 'No food logged yet'),
-    h('p', { class: 'muted' }, 'Voyageur reads what your food app writes into Apple Health. MyFitnessPal, Cronometer and Lose It can all do that: switch on Health sharing for nutrition in the food app, then add it to your Voyageur Shortcut.'),
-    h('p', { class: 'small' }, 'In the Shortcuts app, open your Voyageur shortcut and use Describe a change with:'),
-    h('p', { class: 'card inset small' }, SHORTCUT_PROMPT),
-    h('p', { class: 'tiny muted' }, 'Each sample is added into its day, so meals logged all day add up. The shortcut sends them in a list called nutrition, each with a date, a type (Dietary Energy, Protein, Carbohydrates, Total Fat or Fiber) and a value.'));
+    h('p', { class: 'muted' }, 'Voyageur reads what your food app writes into Apple Health. MyFitnessPal, Cronometer and Lose It can all do that: switch on Health sharing for nutrition in the food app first.'),
+    h('p', {}, 'Then get it here with Health Auto Export: in its Health Metrics automation, add Dietary Energy, Protein, Carbohydrates, Total Fat and Fiber, set the period to the previous 7 days and group by day.'),
+    h('div', { class: 'row' }, h('a', { class: 'btn', href: '/sync', onclick: nav }, 'Set it up on the Sync page')),
+    h('p', { class: 'tiny muted' }, 'Each sample is added into its day, so meals logged all day add up. The Sync page also has the steps for the iOS Shortcut if you prefer that.'));
 }
 
 function tiles(c, d) {

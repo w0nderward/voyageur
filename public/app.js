@@ -94,17 +94,20 @@ function s(tag, attrs = {}, ...children) {
 }
 
 // ---------- API ----------
-async function api(path, { method = 'GET', body } = {}) {
-  const headers = { Accept: 'application/json' };
+async function api(path, { method = 'GET', body, headers: extra } = {}) {
+  const headers = { Accept: 'application/json', ...extra };
   if (method !== 'GET') {
     headers['X-CSRF-Token'] = state.me?.csrf || '';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
   }
-  const res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin', cache: 'no-store' });
+  let res;
+  try { res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin', cache: 'no-store' }); } catch (e) {
+    throw Object.assign(new Error('You appear to be offline. Check your connection and try again.'), { offline: true, cause: e });
+  }
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 && path !== '/api/me') { location.reload(); throw new Error('Signed out'); }
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status})`), { status: res.status });
   return data;
 }
 
@@ -284,9 +287,9 @@ const ICONS = {
 // A plain icon for use anywhere. The tab bar's own icons only show on phones.
 const icon = (name) => s('svg', { class: 'ico', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
 const tabIcon = (name) => s('svg', { class: 'tab-icon', viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS[name] }));
-// Pages that only show data. Others hold forms that a refresh would wipe.
-const REFRESHABLE = ['/', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/activities', '/friends', '/sync'];
-const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !state.importing && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
+// Every page refreshes, except where a refresh would wipe what is being typed.
+const typing = () => [...document.querySelectorAll('main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), main textarea')].some((el) => el.value !== el.defaultValue);
+const canRefresh = () => !!state.me && state.route !== '/activities/new' && !state.importing && !typing() && !document.body.classList.contains('w-open') && !document.querySelector('dialog[open]');
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 // Pages with no tab of their own light up the tab of the area they belong to, or More.
@@ -313,9 +316,9 @@ function shell(content) {
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
       h('nav', { class: 'tabs', 'aria-label': 'Main' }, pinned.map(tab),
         h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: nav }, tabIcon('more'), h('span', {}, 'More'))),
-      REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
+      state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state)),
-    h('aside', { class: 'side', 'aria-label': 'All pages' },
+    h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       SIDE.map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
       h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
     h('main', { class: 'page' }, content),
@@ -361,7 +364,7 @@ async function refreshData() {
     }
     if (garmin.status === 'error' || garmin.status === 'auth_error') { note = 'Garmin sync failed. See the Sync tab.'; failed = true; }
   } catch (e) {
-    note = e instanceof TypeError ? 'You appear to be offline.' : e.message;
+    note = e.offline || e instanceof TypeError ? 'You appear to be offline.' : e.message;
     failed = true;
   }
   try {
@@ -372,7 +375,7 @@ async function refreshData() {
     // Don't pull the user back if they have moved to a form or the story meanwhile.
     if (canRefresh()) await render();
   } catch (e) {
-    if (!failed) { note = e instanceof TypeError ? 'You appear to be offline.' : e.message; failed = true; }
+    if (!failed) { note = e.offline || e instanceof TypeError ? 'You appear to be offline.' : e.message; failed = true; }
   }
   state.refreshing = false;
   button()?.classList.remove('spinning');
@@ -424,6 +427,23 @@ function go(path) {
   state.route = path.split(/[?#]/)[0];
   render();
 }
+// A row of tabs wider than the screen scrolls: show where it continues, and start with the current tab in view.
+function tidyTabs() {
+  for (const nav of document.querySelectorAll('nav.subtabs')) {
+    if (nav.dataset.fade) continue;
+    nav.dataset.fade = '1';
+    const edge = () => {
+      nav.classList.toggle('fade-l', nav.scrollLeft > 4);
+      nav.classList.toggle('fade-r', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+    };
+    nav.addEventListener('scroll', edge, { passive: true });
+    const on = nav.querySelector('[aria-current="page"]');
+    if (on) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+    edge();
+  }
+}
+new MutationObserver(() => requestAnimationFrame(tidyTabs)).observe(document.body, { childList: true, subtree: true });
+
 window.addEventListener('popstate', () => { state.route = location.pathname; render(); });
 
 function yearPicker(onChange) {
@@ -432,8 +452,13 @@ function yearPicker(onChange) {
     [...years].sort((a, b) => b - a).map((y) => h('option', { value: y, selected: y === state.year }, y)));
 }
 
+// A problem in words, announced to screen readers. When the cause is the connection or the server, not what was typed,
+// the page can be loaded again with one tap.
 function showError(where, err) {
-  where.replaceChildren(h('div', { class: 'notice err' }, err.message || String(err)));
+  const retryable = err?.offline || err instanceof TypeError || err?.status >= 500;
+  where.replaceChildren(h('div', { class: `notice err${retryable ? ' row' : ''}`, role: 'alert' },
+    h('span', { class: retryable ? 'grow' : '' }, (err instanceof TypeError ? 'You appear to be offline. Check your connection and try again.' : err?.message) || String(err)),
+    retryable ? h('button', { type: 'button', class: 'quiet', onclick: () => render() }, 'Try again') : null));
 }
 
 // ---------- views ----------
@@ -691,7 +716,7 @@ async function viewActivities() {
     showBar();
     if (view === 'detailed' && !query && !selecting) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from, tag: state.tag || '' }));
     let r;
-    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
+    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
     if (query) {
       const want = { garmin: ['garmin'], apple: ['apple'], manual: ['manual'], both: ['garmin', 'apple'] }[state.from] || [];
       r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport || `${a.sport}:${a.kind || ''}` === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
@@ -756,6 +781,52 @@ const activityContext = () => ({
   settings: () => state.me.settings, reloadMe: async () => { state.me = await api('/api/me'); },
 });
 
+
+// What each source has sent lately and anything that looks off.
+async function drawDataHealth(card) {
+  let r;
+  try { r = await api('/api/data-health'); } catch (e) { return card.remove(); }
+  const when = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
+  let imports = [];
+  try { imports = (await api('/api/imports')).items; } catch { /* the rest still shows */ }
+  const undoMsg = h('div', { role: 'status' });
+  const kinds = { files: 'Activity files', apple: 'Apple Health export' };
+  fill(card, h('h2', {}, 'Data health'),
+    r.sources.length ? h('ul', { class: 'plain source-health' }, r.sources.map((x) => h('li', {},
+      h('strong', {}, x.name),
+      h('span', { class: 'muted small' }, `${x.recent_activities} workout${x.recent_activities === 1 ? '' : 's'} and ${x.days_with_data} day${x.days_with_data === 1 ? '' : 's'} of readings in the last 14 days`),
+      h('span', { class: 'muted small' }, `Last received ${when(x.last_received)}`)))) : h('p', { class: 'muted' }, 'Nothing has come in yet.'),
+    r.issues.length ? h('ul', { class: 'plain health-issues' }, r.issues.map((i) => h('li', { class: i.level }, h('span', { 'aria-hidden': 'true' }, i.level === 'warn' ? '⚠️' : 'ℹ️'), h('span', {}, i.text)))) : h('p', { class: 'muted small' }, 'Everything that should be arriving is arriving.'),
+    imports.length ? h('div', { class: 'stack' }, h('h3', {}, 'Recent imports'), h('ul', { class: 'plain source-health' }, imports.map((x) => h('li', {},
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', {}, kinds[x.kind] || x.kind), h('div', { class: 'muted small' }, `${when(x.at)} · ${x.n} recording${x.n === 1 ? '' : 's'} added`)),
+        h('button', { class: 'danger', onclick: async () => {
+          if (!confirm(`Take back the ${x.n} recording${x.n === 1 ? '' : 's'} this import added? Workouts that other sources also recorded stay. Daily readings from an Apple Health export are not removed.`)) return;
+          try { const r = await api(`/api/imports/${x.id}/undo`, { method: 'POST' }); toast(`Removed ${r.removed} recording${r.removed === 1 ? '' : 's'}`); drawDataHealth(card); } catch (e) { showError(undoMsg, e); }
+        } }, 'Undo'))))), undoMsg) : null);
+}
+
+// Workouts that look like one session recorded twice. Nothing is merged until the person says so.
+async function drawDuplicates(card) {
+  let r;
+  try { r = await api('/api/duplicates'); } catch { return card.replaceChildren(); }
+  if (!r.items.length) return card.replaceChildren();
+  const msg = h('div', { role: 'status' });
+  const brief = (x) => `${fmtDate(x.local_date)}${x.local_time ? ` at ${x.local_time}` : ''} · ${x.name || SPORT_LABEL[x.sport] || x.sport}${x.distance_m ? ` · ${fmtDist(x.distance_m, 1)}` : ''}${x.duration_s ? ` · ${Math.round(x.duration_s / 60)} min` : ''}`;
+  const names = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
+  const row = ({ a, b }) => h('div', { class: 'card stack dup' },
+    h('p', { class: 'small' }, 'These two look like one session that was recorded twice.'),
+    [a, b].map((x) => h('div', {}, h('a', { href: `/activities/${x.id}`, onclick: nav }, brief(x)), h('div', { class: 'muted small' }, `${String(x.sources || '').split(',').filter(Boolean).map((s) => names[s] || s).join(', ') || 'Unknown source'}${x.route ? ' · has a route' : ''}`))),
+    h('div', { class: 'row' },
+      a.route && b.route ? h('a', { class: 'btn', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare routes') : h('a', { class: 'btn', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare'),
+      h('button', { class: 'primary', onclick: async () => {
+        try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'merge', ids: [a.id, b.id] } }); toast('Put together'); drawDuplicates(card); } catch (e) { showError(msg, e); }
+      } }, 'Put together'),
+      h('button', { onclick: async () => {
+        try { await api('/api/duplicates/dismiss', { method: 'POST', body: { a: a.id, b: b.id } }); drawDuplicates(card); } catch (e) { showError(msg, e); }
+      } }, 'Not the same')));
+  fill(card, h('h2', {}, `Possible duplicates (${r.items.length})`), r.items.map(row), msg);
+}
+
 async function viewSync() {
   const garminCard = h('div', { class: 'card stack' }, skeleton(h, 'lines'));
   const appleCard = h('div', { class: 'card stack' });
@@ -769,11 +840,17 @@ async function viewSync() {
       h('li', {}, 'In the app, open Automations and add a new one of type REST API.'),
       h('li', {}, 'Set the URL to ', h('code', {}, haeUrl), ' and add the header ', h('code', {}, 'Authorization'), ' with the value ', h('code', {}, 'Bearer'), ' followed by a space and a token from the Shortcut card.'),
       h('li', {}, 'Choose JSON. For Health Metrics pick steps, resting heart rate, sleep, weight, HRV, blood pressure and the food items, with the period set to the previous 7 days and the data grouped by day.'),
-      h('li', {}, 'Add a second automation for Workouts, with the same URL and header.')),
+      h('li', {}, 'Add a second automation for Workouts, with the same URL and header. Turn on Include Route Data to get each workout\'s map, and set the period to the previous 7 days.')),
     h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
+  const healthCard = h('div', { class: 'card stack' }, h('h2', {}, 'Data health'), skeleton(h, 'lines'));
+  const dupCard = h('div', { class: 'stack' });
+  const keysCard = h('div', { class: 'card stack' });
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
+    healthCard, dupCard,
     h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, haeCard, logCard)));
+  drawDataHealth(healthCard);
+  drawDuplicates(dupCard);
 
   let src;
   try { src = await api('/api/sources'); } catch (e) { return showError(garminCard, e); }
@@ -781,6 +858,7 @@ async function viewSync() {
   renderApple(appleCard, src);
   renderFiles(filesCard, src);
   renderShortcut(shortcutCard);
+  renderApiKeys(keysCard);
   const drawLog = (src) => fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
     h('td', {}, h('span', { class: `badge ${l.source}` }, l.source === 'garmin' ? 'Garmin' : 'Apple')),
     h('td', { class: 'small' }, h('div', {}, l.summary || ''), h('div', { class: 'muted' }, fmtWhen(l.at))),
@@ -883,12 +961,13 @@ function renderApple(card, src) {
     msg.replaceChildren(h('p', { class: 'muted small' }, `Found ${result.workouts.length} workouts and ${result.daily.length} days. Uploading…`));
     try {
       const totals = { created: 0, merged: 0, updated: 0, daily: 0 };
+      const batch = crypto.randomUUID();
       const W = 1000;
       const D = 4000;
       const batches = Math.max(Math.ceil(result.workouts.length / W), Math.ceil(result.daily.length / D), 1);
       for (let i = 0; i < batches; i++) {
         const last = i === batches - 1;
-        const r = await api('/api/apple/import', { method: 'POST', body: {
+        const r = await api('/api/apple/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: {
           workouts: result.workouts.slice(i * W, (i + 1) * W).map(({ route, ...w }) => w),
           daily: result.daily.slice(i * D, (i + 1) * D),
           ...(i === 0 && result.bp?.length ? { bp: result.bp.slice(-2000) } : {}),
@@ -955,15 +1034,16 @@ function renderFiles(card, src) {
     state.importing = true;
     const n = { created: 0, merged: 0, updated: 0 };
     const failed = [];
+    const batch = crypto.randomUUID();
     try {
       for await (const r of readActivityFiles([...input.files])) {
         if (r.error) { failed.push(`${r.name}: ${r.error}`); continue; }
         try {
           let res;
-          try { res = await api('/api/files/import', { method: 'POST', body: r.activity }); } catch (e) {
+          try { res = await api('/api/files/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: r.activity }); } catch (e) {
             if (!/Too many requests/.test(e.message)) throw e;
             await new Promise((ok) => setTimeout(ok, 61_000));
-            res = await api('/api/files/import', { method: 'POST', body: r.activity });
+            res = await api('/api/files/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: r.activity });
           }
           n[res.action] += 1;
         } catch (e) { failed.push(`${r.name}: ${e.message}`); }
@@ -981,6 +1061,35 @@ function renderFiles(card, src) {
         if (!confirm('Delete everything that came from imported files, including routes? Synced data stays.')) return;
         try { await api('/api/files', { method: 'DELETE' }); viewSync(); } catch (e) { showError(msg, e); }
       } }, 'Delete imported files')) : null);
+}
+
+// Keys that only read: for other apps and scripts that want your workouts and daily readings.
+async function renderApiKeys(card) {
+  const msg = h('div', { role: 'status' });
+  const label = h('input', { type: 'text', placeholder: 'What will use it, e.g. “Home dashboard”', maxlength: 60, 'aria-label': 'Name for the key' });
+  let keys = [];
+  try { keys = (await api('/api/tokens')).items.filter((t) => t.scope === 'read'); } catch (e) { return showError(card, e); }
+  fill(card, h('h2', {}, 'Read-only API keys'),
+    h('p', { class: 'small' }, 'Let another app or script read your workouts and daily readings. A read key can never send or change anything.'),
+    h('div', { class: 'row' }, label, h('button', { onclick: async () => {
+      try {
+        const r = await api('/api/tokens', { method: 'POST', body: { label: label.value || 'Read key', scope: 'read' } });
+        let copied = false;
+        try { await navigator.clipboard.writeText(r.token); copied = true; } catch { /* shown below */ }
+        await renderApiKeys(card);
+        card.append(h('div', { class: 'notice stack' }, h('strong', {}, copied ? 'Key copied. It will not be shown again.' : 'Copy this key now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
+      } catch (e) { showError(msg, e); }
+    } }, 'Create read key')), msg,
+    keys.length ? h('table', { class: 'list' }, h('tbody', {}, keys.map((t) => h('tr', {},
+      h('td', {}, h('div', {}, t.label), h('div', { class: 'muted small' }, `${t.prefix}… · last used ${fmtWhen(t.last_used_at)}`)),
+      h('td', { class: 'r' }, h('button', { class: 'danger', onclick: async () => {
+        if (!confirm(`Revoke “${t.label}”? Anything using it will stop working.`)) return;
+        await api(`/api/tokens/${t.id}`, { method: 'DELETE' });
+        renderApiKeys(card);
+      } }, 'Revoke')))))) : null,
+    h('details', {}, h('summary', { class: 'small muted' }, 'How to use a key'),
+      h('p', { class: 'small' }, 'Send it as a Bearer token. Add from and to (YYYY-MM-DD) to limit the dates.'),
+      h('pre', { class: 'small code-block' }, `curl -H "Authorization: Bearer YOUR_KEY" \\\n  "${location.origin}/api/v1/activities?limit=10"\n\ncurl -H "Authorization: Bearer YOUR_KEY" \\\n  "${location.origin}/api/v1/daily?from=2026-12-01"`)));
 }
 
 async function renderShortcut(card) {
@@ -1020,7 +1129,7 @@ async function renderShortcut(card) {
       } catch (e) { showError(msg, e); }
     } }, link ? 'Create token and copy' : 'Create token')), msg);
   try {
-    const { items } = await api('/api/tokens');
+    const items = (await api('/api/tokens')).items.filter((t) => t.scope !== 'read');
     if (items.length) {
       card.append(h('table', { class: 'list' }, h('tbody', {}, items.map((t) => h('tr', {},
         h('td', {}, h('div', {}, t.label), h('div', { class: 'muted small' }, `${t.prefix}… · last used ${fmtWhen(t.last_used_at)}`)),
@@ -1147,6 +1256,7 @@ async function viewProfile() {
   const saveHeight = () => save({ heightCm: heightIn.value === '' ? null : Math.round(Number(heightIn.value) * (imperial ? 2.54 : 1) * 10) / 10 });
   const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
 
+  const importFile = h('input', { type: 'file', accept: 'application/json,.json', 'aria-label': 'Voyageur export file' });
   const sessionsCard = h('div', { class: 'card stack' });
   const renderSessions = (list) => fill(sessionsCard,
     h('div', { class: 'row' }, h('h2', {}, 'Signed-in devices'), h('span', { class: 'spacer' }),
@@ -1251,7 +1361,17 @@ async function viewProfile() {
     data: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Your data'),
         h('p', { class: 'small' }, 'Download everything stored about you as a JSON file.'),
-        h('a', { class: 'btn', href: '/api/export', download: 'voyageur-export.json' }, 'Export my data')),
+        h('a', { class: 'btn', href: '/api/export', download: 'voyageur-export.json' }, 'Export my data'),
+      h('details', {}, h('summary', { class: 'small muted' }, 'Import a Voyageur export'),
+        h('p', { class: 'small' }, 'Choose a file made by Export my data, from this server or another. Workouts and readings you already have are matched, not added twice. Your own notes and corrections come back only on workouts that have none yet. Strength sessions and photos are not part of an import.'),
+        h('div', { class: 'row' }, importFile, h('button', { onclick: async () => {
+          if (!importFile.files.length) return showError(msg, new Error('Choose an export file first.'));
+          try {
+            const body = JSON.parse(await importFile.files[0].text());
+            const r = await api('/api/import', { method: 'POST', body });
+            flash(msg, `Imported ${r.counts.workouts} new workouts (${r.counts.recordings} recordings), ${r.counts.tracks} routes and ${r.counts.daily} daily values.`);
+          } catch (e) { showError(msg, e instanceof SyntaxError ? new Error('That file is not valid JSON.') : e); }
+        } }, 'Import')))),
       sessionsCard,
     h('div', { class: 'card stack' }, h('h2', {}, 'Recent account activity'),
       p.activity.length ? h('table', { class: 'list' }, h('tbody', {}, p.activity.map((a) => h('tr', {},
@@ -1461,7 +1581,8 @@ async function adminJobs(body, msg) {
         job('vacuum', 'Compact the database', 'Reclaims space after deletions. Briefly blocks writes.', 'Compact the database now?')),
       h('div', { class: 'card stack' }, h('h2', {}, 'Backups'),
         o.backups.length ? h('table', { class: 'list small' }, h('tbody', {}, o.backups.map((b) => h('tr', {},
-          h('td', { class: 'nowrap' }, h('code', {}, b.file)), h('td', { class: 'r nowrap' }, fmtBytes(b.size)), h('td', { class: 'r muted nowrap' }, fmtAgo(b.at)))))) : h('p', { class: 'muted' }, 'No backups yet.'),
+          h('td', { class: 'nowrap' }, h('code', {}, b.file)), h('td', { class: 'r nowrap' }, fmtBytes(b.size)), h('td', { class: 'r muted nowrap' }, fmtAgo(b.at)),
+          h('td', { class: 'r' }, h('button', { type: 'button', onclick: async (e) => { try { await navigator.clipboard.writeText(`voyageur restore ${b.file}`); toast('Restore command copied'); } catch { toast('Copying was blocked', { error: true }); } } }, 'Copy restore command')))))) : h('p', { class: 'muted' }, 'No backups yet.'),
         h('p', { class: 'muted small' }, 'Stored inside the container in /var/lib/voyageur/backups. To restore, run ', h('code', {}, 'voyageur restore FILE'), ' in the container. Also add the container to a Proxmox backup job.'))),
     offsiteCard(),
     h('div', { class: 'card stack' }, h('h2', {}, 'Command line'),

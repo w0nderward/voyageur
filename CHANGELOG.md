@@ -5,6 +5,39 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-08
+
+### Added
+- **Weather heads-up on the Plan.** With weather turned on in Profile, runs planned in the next 7 days show a note for rain, thunderstorms, heat, deep cold or strong wind, using the forecast near where you last recorded a route.
+- **Share one workout.** A secret read-only link for a single workout shows the name, distance, time and a route that stops short of your start and finish. No heart rate, notes or photos; turn it off any time. (Training plan calendar subscriptions already existed.)
+- **Keep a workout from friends.** A switch on the activity page removes one workout from friends' feeds, lists, photos and totals. You still see it and it still counts for you.
+- **Parts on gear.** Add a chain, cassette or insoles to a bike or pair of shoes with its own replace-after distance; it counts from the day you fitted it, with a "Replaced today" reset.
+- **Data health on the Sync page.** Each source with what it sent in the last 14 days and when it last arrived, plus warnings when a source or a reading (sleep, steps, weight...) has gone quiet, and notes about workouts filed under Other, test recordings of two minutes or less, and workouts found in more than one source.
+
+- **Undo an import.** File imports and Apple Health export imports are remembered for 30 days under Data health. Undo takes back the workouts that import added; a workout another source also recorded stays, without that recording. Daily readings from an export are not removed.
+- **Possible duplicates.** Workouts that look like one session recorded twice but were not matched on their own are listed on the Sync page. Compare them (with both routes when they have them), put them together, or say they are not the same.
+- **Compare routes.** On an activity with routes from more than one source, one map draws each in its own colour with a key, so you can see where they agree. The Compare page uses the same colours.
+
+- **Read-only API keys.** On the Sync page, create a key that lets another app or script read your workouts (`/api/v1/activities`) and daily readings (`/api/v1/daily`). A read key can never send or change anything, and a token that sends data can't read through the API.
+
+- **Import a Voyageur export.** Under Profile → Data, choose a file made by Export my data (from this server or another) and it is put back: workouts, routes and daily readings are matched, never added twice, and your own notes, tags and corrections return on workouts that have none yet. Strength sessions and photos are not part of an import.
+- **Copy a backup's restore command** from the admin backups list.
+
+### Changed
+- **Clearer problems.** Errors are announced to screen readers. When the cause is being offline or a server hiccup, the message says so in plain words and offers a Try again button. Keyboard focus rings now show on links and expandable sections too.
+- **Search follows your filters.** The sport, source and tag filters now apply to search results as well as the list.
+- **The Nutrition empty state points to Health Auto Export first** and to the Sync page for the Shortcut, instead of the old long prompt.
+
+### Fixed
+- **Desktop: Activities and Home were squeezed.** The new sidebar and the old side panels shared a name, so the panels sat on top of the sidebar and the main column shrank to a sliver. Pages now use two columns until the screen is wide enough for three.
+- **Rows of tabs that scroll fade at the edge** they continue past and open with the current tab in view, instead of cutting a word in half.
+- **Page titles start at the same height** on every page, with or without a button beside them.
+- **"How did it feel?" fits five choices on one row**, notes boxes fill their card, and the training plan form no longer cuts off its fields.
+- **Compare with nothing chosen** explains what to do instead of showing "Activity not found".
+- **Pull down to refresh works on every page**, not just the main ones, and reloads the page along with checking Garmin. It holds off only while you have something typed in that would be lost.
+- **Long addresses wrap.** The Health Auto Export URL on the Sync page no longer runs past the edge of its card, and the card now mentions Include Route Data.
+- **Heart rate labels** no longer wrap to three lines on an activity, and the profile picture placeholder is readable.
+
 ## [0.9.1] - 2026-12-08
 
 ### Added

@@ -428,6 +428,40 @@ const MIGRATIONS = [
   );
   CREATE INDEX source_tracks_user ON source_tracks(user_id);
   `,
+  // Which import brought a recording in, so an import can be undone.
+  `
+  ALTER TABLE activity_sources ADD COLUMN batch TEXT;
+  CREATE INDEX activity_sources_batch ON activity_sources(user_id, batch);
+  CREATE TABLE import_batches (
+    id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  );
+  `,
+  // Pairs of workouts the person said are not the same session.
+  `
+  CREATE TABLE duplicate_dismissed (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    a_id INTEGER NOT NULL,
+    b_id INTEGER NOT NULL,
+    PRIMARY KEY (user_id, a_id, b_id)
+  ) WITHOUT ROWID;
+  `,
+  // A token either sends data in (Shortcuts, Health Auto Export) or only reads it (other apps).
+  `
+  ALTER TABLE api_tokens ADD COLUMN scope TEXT NOT NULL DEFAULT 'ingest';
+  `,
+  // A workout can be kept from friends.
+  `
+  ALTER TABLE activities ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+  `,
+  // A secret address for one workout.
+  `
+  CREATE TABLE activity_shares (token TEXT PRIMARY KEY, activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
+  CREATE UNIQUE INDEX activity_shares_activity ON activity_shares(activity_id);
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

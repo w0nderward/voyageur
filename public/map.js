@@ -23,7 +23,7 @@ export function fit(points, width, height) {
 
 // `lines` holds one or more routes, each a list of [seconds, latitude, longitude, ...]. With
 // `around` ([latitude, longitude]) the map opens on that area instead of fitting every route.
-export function routeMap(h, lines, style = '', around = null, { still = false } = {}) {
+export function routeMap(h, lines, style = '', around = null, { still = false, colors = null } = {}) {
   const geo = lines.flat();
   const box = h('div', { class: 'map', role: 'img', 'aria-label': 'Map of the route' });
   const tiles = h('div', {});
@@ -32,7 +32,9 @@ export function routeMap(h, lines, style = '', around = null, { still = false } 
   const path = document.createElementNS(NS, 'path');
   const dots = ['start', 'finish'].map((cls) => { const c = document.createElementNS(NS, 'circle'); c.setAttribute('class', cls); c.setAttribute('r', '6'); return c; });
   const single = lines.length === 1;
-  overlay.append(path, ...(single ? dots : []));
+  // Routes that are being compared each get their own colour.
+  const paths = colors && lines.length > 1 ? lines.map((_, i) => { const x = document.createElementNS(NS, 'path'); x.style.stroke = colors[i % colors.length]; return x; }) : [path];
+  overlay.append(...paths, ...(single ? dots : []));
   const here = document.createElementNS(NS, 'circle');
   here.setAttribute('class', 'here');
   here.setAttribute('r', '8');
@@ -74,7 +76,9 @@ export function routeMap(h, lines, style = '', around = null, { still = false } 
     const at = ([x, y]) => [x * world - left, y * world - top];
     overlay.setAttribute('viewBox', `0 0 ${width} ${height}`);
     let k = 0;
-    path.setAttribute('d', lines.map((line) => line.map((_, i) => `${i ? 'L' : 'M'}${at(view.xy[k++]).map((v) => v.toFixed(1)).join(',')}`).join('')).join(''));
+    const draw = (line) => line.map((_, i) => `${i ? 'L' : 'M'}${at(view.xy[k++]).map((v) => v.toFixed(1)).join(',')}`).join('');
+    if (paths.length > 1) lines.forEach((line, i) => paths[i].setAttribute('d', draw(line)));
+    else path.setAttribute('d', lines.map(draw).join(''));
     [view.xy[0], view.xy[view.xy.length - 1]].forEach((p, i) => { const [x, y] = at(p); dots[i].setAttribute('cx', x.toFixed(1)); dots[i].setAttribute('cy', y.toFixed(1)); });
     if (located) {
       const [x, y] = at(project(...located));

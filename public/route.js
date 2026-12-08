@@ -16,10 +16,16 @@ function line(coords, { width, height, cls, label, stretch = true }) {
 
 export const mapNote = 'Map tiles come from OpenStreetMap, which can see the area shown. Friends who see your workouts get the route with its first and last 200 m cut off, unless you turn that off on your Profile.';
 
-export function mapCard(h, tracks, title, style = '') {
-  const lines = tracks.map((points) => points.filter((p) => p[1] != null && p[2] != null)).filter((l) => l.length > 1);
-  if (!lines.length) return null;
-  return h('div', { class: 'card stack' }, title ? h('h2', {}, title) : null, routeMap(h, lines, style), h('p', { class: 'muted small' }, mapNote));
+const ROUTE_COLORS = ['#c2410c', '#2563eb', '#7c3aed', '#0d9488'];
+
+// With `labels` (one per track) the routes are drawn in different colours and named under the map.
+export function mapCard(h, tracks, title, style = '', labels = null) {
+  const kept = tracks.map((points, i) => ({ line: points.filter((p) => p[1] != null && p[2] != null), label: labels?.[i] })).filter((x) => x.line.length > 1);
+  if (!kept.length) return null;
+  const lines = kept.map((x) => x.line);
+  return h('div', { class: 'card stack' }, title ? h('h2', {}, title) : null, routeMap(h, lines, style, null, labels ? { colors: ROUTE_COLORS } : {}),
+    labels ? h('div', { class: 'row route-key' }, kept.map((x, i) => h('span', { class: 'route-swatch' }, h('i', { style: `background:${ROUTE_COLORS[i % ROUTE_COLORS.length]}` }), x.label))) : null,
+    h('p', { class: 'muted small' }, mapNote));
 }
 
 // A reading along the workout: by distance, or by time when none was recorded. `along` is what the

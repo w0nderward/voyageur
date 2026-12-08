@@ -124,10 +124,17 @@ const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand
 function sourcePicker(c, d, focus, combined, charts) {
   const { h } = c;
   if (!d.sources.length) return null;
-  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), SOURCE_NAMES[s.source] || s.source])];
+  const withRoute = d.sources.filter((s) => d.tracks?.[s.source]);
+  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), SOURCE_NAMES[s.source] || s.source]), ...(withRoute.length > 1 ? [['overlay', 'Compare routes']] : [])];
   const bar = h('div', { class: 'row', role: 'group', 'aria-label': 'Show this activity from' });
   const pick = (key) => {
     bar.replaceChildren(...choices.map(([k, label]) => h('button', { type: 'button', class: `chip${k === key ? ' on' : ''}`, 'aria-pressed': String(k === key), onclick: () => pick(k) }, label)));
+    if (key === 'overlay') {
+      focus.replaceChildren(...[h('p', { class: 'muted small' }, 'Every route that came in, drawn on one map so you can see where they agree.'),
+        mapCard(h, withRoute.map((s) => d.tracks[s.source].points), '', '', withRoute.map((s) => SOURCE_NAMES[s.source] || s.source))].filter(Boolean));
+      charts.replaceChildren();
+      return;
+    }
     const src = key === 'all' ? null : d.sources[Number(key)];
     focus.replaceChildren(...(src ? sourceView(c, d, src) : combined()).filter(Boolean));
     const t = src ? d.tracks?.[src.source] : d.track;
@@ -152,7 +159,7 @@ function sourceView(c, d, src) {
     src.duration_s ? ['Time', clock(src.duration_s)] : null,
     pace(c, { ...src, sport: src.sport }),
     src.elevation_m != null ? ['Climb', c.fmtElev(src.elevation_m)] : null,
-    src.avg_hr ? ['Average heart rate', `${Math.round(src.avg_hr)} bpm`] : null,
+    src.avg_hr ? ['Avg heart rate', `${Math.round(src.avg_hr)} bpm`] : null,
     src.kcal ? ['Energy', `${Math.round(src.kcal).toLocaleString()} kcal`] : null,
   ].filter(Boolean);
   const first = pts[0];
@@ -180,6 +187,29 @@ function sourceView(c, d, src) {
     h('div', { class: 'card stack' }, h('h2', {}, 'How it came in'),
       h('dl', { class: 'facts' }, info.flatMap(([k, v]) => [h('dt', { class: 'muted' }, k), h('dd', {}, v)]))),
   ];
+}
+
+// One workout can be kept from friends: their feed, their lists and the totals they see leave it out.
+function privacyCard(c, a) {
+  const { h } = c;
+  const msg = h('div', { role: 'alert' });
+  const box = h('input', { type: 'checkbox', checked: !!a.private, onchange: async (e) => {
+    const on = e.target.checked;
+    try { await c.api(`/api/activities/${a.id}/privacy`, { method: 'POST', body: { private: on } }); a.private = on ? 1 : 0; } catch (x) { e.target.checked = !on; c.showError(msg, x); }
+  } });
+  // A secret read-only page for this one workout. Anyone with the address can open it until it is turned off.
+  const link = h('div', { class: 'stack' });
+  const showLink = (path) => {
+    const url = path ? `${location.origin}${path}` : null;
+    c.fill(link, path
+      ? h('div', { class: 'stack' }, h('input', { type: 'text', readonly: true, value: url, 'aria-label': 'Share link', onfocus: (e) => e.target.select() }),
+        h('div', { class: 'row' }, h('button', { class: 'quiet', onclick: async () => { try { await navigator.clipboard.writeText(url); } catch { /* the field is selectable */ } } }, 'Copy link'),
+          h('button', { class: 'quiet', onclick: async () => { try { await c.api(`/api/activities/${a.id}/share`, { method: 'DELETE' }); showLink(null); } catch (x) { c.showError(msg, x); } } }, 'Turn off link')),
+        h('p', { class: 'tiny muted' }, 'Anyone with this link can see the name, distance, time and a route that stops short of your start and finish. No heart rate, notes or photos.'))
+      : h('button', { class: 'quiet', onclick: async () => { try { showLink((await c.api(`/api/activities/${a.id}/share`, { method: 'POST', body: {} })).path); } catch (x) { c.showError(msg, x); } } }, '🔗 Share a read-only link'));
+  };
+  c.api(`/api/activities/${a.id}/share`).then((r) => showLink(r.path)).catch(() => showLink(null));
+  return h('div', { class: 'card stack' }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), link, msg);
 }
 
 function allData(c, d) {
@@ -270,7 +300,7 @@ export async function viewActivity(c, id) {
     a.duration_s ? ['Time', clock(a.duration_s)] : null,
     pace(c, a),
     a.elevation_m != null ? ['Climb', c.fmtElev(a.elevation_m)] : null,
-    a.avg_hr ? ['Average heart rate', `${Math.round(a.avg_hr)} bpm`] : null,
+    a.avg_hr ? ['Avg heart rate', `${Math.round(a.avg_hr)} bpm`] : null,
     a.kcal ? ['Energy', `${Math.round(a.kcal).toLocaleString()} kcal`] : null,
     a.effort ? ['Effort', `${a.effort} of 10`] : null,
   ].filter(Boolean);
@@ -297,6 +327,7 @@ export async function viewActivity(c, id) {
     shareCard(c, d),
     d.zones ? h('div', { class: 'card stack' }, h('h2', {}, 'Heart rate zones'), zoneRows(c, d.zones.seconds), h('p', { class: 'muted small' }, `Based on a maximum of ${d.zones.max.value} bpm${d.zones.max.estimated ? ', your highest recorded' : ''}. Change it under Progress.`)) : null,
     given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
+    privacyCard(c, a),
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),
       activityForm(c, a, { adding: false }),
       Object.keys(d.edits).length ? h('p', {}, h('button', { onclick: async () => { try { await c.api(`/api/activities/${a.id}`, { method: 'PUT', body: { reset: true } }); c.render(); } catch (e) { c.showError(msg, e); } } }, 'Undo my corrections')) : null),

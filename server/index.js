@@ -1,4 +1,6 @@
 // Voyageur HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
+import { dataHealth } from './data-health.js';
+import { findDuplicates } from './duplicates.js';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -18,6 +20,7 @@ import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist } from './insights.js';
 import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
+import { createShare } from './share.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
@@ -95,6 +98,7 @@ function loadStatic(dir) {
 }
 
 // The date where the person is, as their device reports it. Anything more than a day from UTC is ignored.
+const batchOf = (req) => { const v = String(req.headers['x-import-batch'] || ''); return /^[A-Za-z0-9-]{8,40}$/.test(v) ? v : null; };
 const tagParam = (url) => String(url.searchParams.get('tag') || '').toLowerCase().replace(/[^a-z0-9 -]/g, '').slice(0, 24);
 function localToday(url) {
   const utc = new Date().toISOString().slice(0, 10);
@@ -113,6 +117,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
+  const share = createShare({ db });
   const notifications = createNotifications({
     db, friends, social,
     // Only what an admin's own "check for updates" found; the server never asks GitHub by itself.
@@ -159,11 +164,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     sourceCounts: db.prepare('SELECT source, COUNT(*) AS n FROM activity_sources WHERE user_id = ? GROUP BY source'),
     dailyCounts: db.prepare('SELECT source, COUNT(*) AS n, MAX(date) AS latest FROM daily_values WHERE user_id = ? GROUP BY source'),
     mergedCount: db.prepare("SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND hidden = 0 AND sources LIKE '%apple%' AND sources LIKE '%garmin%'"),
-    tokens: db.prepare('SELECT id, label, prefix, created_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'),
+    tokens: db.prepare('SELECT id, label, prefix, created_at, last_used_at, scope FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'),
     tokenCount: db.prepare('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?'),
-    addToken: db.prepare('INSERT INTO api_tokens (user_id, token_hash, label, prefix, created_at) VALUES (?,?,?,?,?) RETURNING id'),
+    addToken: db.prepare('INSERT INTO api_tokens (user_id, token_hash, label, prefix, created_at, scope) VALUES (?,?,?,?,?,?) RETURNING id'),
     delToken: db.prepare('DELETE FROM api_tokens WHERE id = ? AND user_id = ?'),
-    tokenLookup: db.prepare('SELECT id, user_id FROM api_tokens WHERE token_hash = ?'),
+    tokenLookup: db.prepare('SELECT id, user_id, scope FROM api_tokens WHERE token_hash = ?'),
     tokenUsed: db.prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?'),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     exportActivities: db.prepare('SELECT * FROM activities WHERE user_id = ? ORDER BY start_utc'),
@@ -541,6 +546,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
       return send(res, 200, { enabled: true, weather: await places.currentWeather(s.userId) });
     }
+    if (p === '/api/weather/week' && m === 'GET') {
+      const s = requireSession(req);
+      if (s.settings.homeWeather !== true) return send(res, 200, { enabled: false });
+      return send(res, 200, { enabled: true, days: await places.weekAhead(s.userId) });
+    }
     if (p === '/api/strength/muscles' && m === 'GET') {
       const s = requireSession(req);
       const today = localToday(url);
@@ -756,7 +766,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/search' && m === 'GET') {
       const s = requireSession(req);
-      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '').map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+      // The filters on the list apply to search results too.
+      const sportF = (url.searchParams.get('sport') || '').slice(0, 20);
+      const srcF = sourcePair(url.searchParams.get('source') || '').filter(Boolean);
+      const tagF = tagParam(url);
+      const hasTag = (a) => String(a.tags || '').toLowerCase().split(',').map((t) => t.trim()).includes(tagF);
+      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '')
+        .filter((a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
+          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a))).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
       return send(res, 200, { items });
     }
 
@@ -873,6 +890,13 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.action !== 'remove' && b.action !== 'restore') throw new HttpError(400, 'Unknown action');
       return send(res, 200, { changed: store.setHiddenMany(s.userId, ids, b.action === 'remove') });
     }
+    const priv = p.match(/^\/api\/activities\/(\d{1,12})\/privacy$/);
+    if (priv && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 256);
+      if (!store.setPrivate(s.userId, Number(priv[1]), b?.private === true)) throw new HttpError(404, 'Activity not found');
+      return send(res, 200, { ok: true, private: b?.private === true });
+    }
     if (p === '/api/activities/removed' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, { items: q.removed.all(s.userId) });
@@ -946,6 +970,20 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!steps) throw new HttpError(404, 'There is no run planned that day');
       const file = encodeWorkout(day.title.replace(/[^A-Za-z0-9 ]/g, '').trim() || 'Run', steps);
       return send(res, 200, file, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="voyageur-${day.date}.fit"` });
+    }
+    const sharedPage = p.match(/^\/s\/([A-Za-z0-9_-]{32})$/);
+    if (sharedPage && m === 'GET') {
+      if (!limits.ingest.take(`share${ip}`)) throw new HttpError(429, 'Too many requests');
+      const page = share.html(sharedPage[1]);
+      if (!page) throw new HttpError(404, 'Not found');
+      return send(res, 200, page, { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer' });
+    }
+    const shareApi = p.match(/^\/api\/activities\/(\d{1,12})\/share$/);
+    if (shareApi) {
+      const id = Number(shareApi[1]);
+      if (m === 'GET') { const s = requireSession(req); return send(res, 200, { path: share.path(s.userId, id) }); }
+      if (m === 'POST') { const s = mutating(req); let path; try { path = share.create(s.userId, id); } catch { throw new HttpError(404, 'Activity not found'); } return send(res, 200, { path }); }
+      if (m === 'DELETE') { const s = mutating(req); share.revoke(s.userId, id); return send(res, 200, { path: null }); }
     }
     const subscribed = p.match(/^\/feed\/([A-Za-z0-9_-]{32})\.ics$/);
     if (subscribed && m === 'GET') {
@@ -1063,6 +1101,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { url: url || null });
     }
 
+    if (p === '/api/data-health' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, dataHealth(db, s.userId));
+    }
+
     if (p === '/api/sources' && m === 'GET') {
       const s = requireSession(req);
       const acct = q.garminAcct.get(s.userId);
@@ -1115,7 +1158,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       const body = await readJson(req, 8 * 1024 * 1024);
       const norm = normalizeApplePayload(body);
-      const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm);
+      const counts = store.ingest(s.userId, 'apple', priorityOf(s.settings), norm, batchOf(req));
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(s.userId, norm.bp);
       if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
@@ -1125,8 +1168,34 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/files/import' && m === 'POST') {
       const s = mutating(req);
-      const r = store.addFile(s.userId, parseFileActivity(await readJson(req, 256 * 1024)), priorityOf(s.settings));
+      const r = store.addFile(s.userId, parseFileActivity(await readJson(req, 256 * 1024)), priorityOf(s.settings), batchOf(req));
       return send(res, 200, { ok: true, activityId: r.activityId, action: r.action });
+    }
+    if (p === '/api/duplicates' && m === 'GET') {
+      const s = requireSession(req);
+      const gone = new Set(db.prepare('SELECT a_id, b_id FROM duplicate_dismissed WHERE user_id = ?').all(s.userId).map((r) => `${r.a_id}:${r.b_id}`));
+      const withTrack = new Set(db.prepare('SELECT activity_id FROM activity_tracks WHERE user_id = ?').all(s.userId).map((r) => r.activity_id));
+      const brief = (a) => ({ id: a.id, name: a.name, sport: a.sport, local_date: a.local_date, local_time: a.local_time, duration_s: a.duration_s, distance_m: a.distance_m, sources: a.sources, route: withTrack.has(a.id) });
+      return send(res, 200, { items: findDuplicates(q.allActivities.all(s.userId), gone).map(([a, b]) => ({ a: brief(a), b: brief(b) })) });
+    }
+    if (p === '/api/duplicates/dismiss' && m === 'POST') {
+      const s = mutating(req);
+      const b = await readJson(req, 512);
+      const [x, y] = [Number(b?.a), Number(b?.b)];
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x === y || !db.prepare('SELECT 1 FROM activities WHERE id = ? AND user_id = ?').get(x, s.userId) || !db.prepare('SELECT 1 FROM activities WHERE id = ? AND user_id = ?').get(y, s.userId)) throw new HttpError(400, 'Choose two of your own activities');
+      db.prepare('INSERT OR IGNORE INTO duplicate_dismissed (user_id, a_id, b_id) VALUES (?,?,?)').run(s.userId, Math.min(x, y), Math.max(x, y));
+      return send(res, 200, { ok: true });
+    }
+    if (p === '/api/imports' && m === 'GET') {
+      const s = requireSession(req);
+      return send(res, 200, { items: store.importBatches(s.userId) });
+    }
+    const undoMatch = p.match(/^\/api\/imports\/([A-Za-z0-9-]{8,40})\/undo$/);
+    if (undoMatch && m === 'POST') {
+      const s = mutating(req);
+      const removed = store.undoBatch(s.userId, undoMatch[1], priorityOf(s.settings));
+      audit.log('import.undone', { user: s.userId, detail: `${removed} recordings`, ip });
+      return send(res, 200, { ok: true, removed });
     }
     if (p === '/api/files' && m === 'DELETE') {
       const s = mutating(req);
@@ -1157,6 +1226,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
       const row = tok && tok.length < 200 ? q.tokenLookup.get(sha256(tok)) : null;
       if (!row) throw new HttpError(401, 'Invalid token');
+      if (row.scope !== 'ingest') throw new HttpError(403, 'This key can only read. Create a token that sends data.');
       q.tokenUsed.run(now(), row.id);
       const norm = normalizeApplePayload(await readJson(req, 32 * 1024 * 1024));
       const counts = store.ingest(row.user_id, 'apple', priorityFor(row.user_id), norm);
@@ -1166,6 +1236,26 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }
 
+    // Read-only access for other apps: a key made for reading, sent as a Bearer token.
+    const v1 = p.match(/^\/api\/v1\/(me|activities|daily)$/);
+    if (v1 && m === 'GET') {
+      const h = String(req.headers.authorization || '');
+      const tok = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
+      if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
+      const row = tok && tok.length < 200 ? q.tokenLookup.get(sha256(tok)) : null;
+      if (!row) throw new HttpError(401, 'Invalid key');
+      if (row.scope !== 'read') throw new HttpError(403, 'This token sends data. Create a read key to read it.');
+      q.tokenUsed.run(now(), row.id);
+      const day = (k, d) => { const v = url.searchParams.get(k) || ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : d; };
+      const from = day('from', '0000-01-01');
+      const to = day('to', '9999-12-31');
+      if (v1[1] === 'me') return send(res, 200, { version: VERSION, units: 'metric' });
+      if (v1[1] === 'daily') return send(res, 200, { days: store.daily(row.user_id, from, to, priorityFor(row.user_id)) });
+      const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+      const items = q.allActivities.all(row.user_id).filter((a) => a.local_date >= from && a.local_date <= to).reverse().slice(0, limit)
+        .map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, local_time: a.local_time, sport: a.sport, kind: a.kind, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, tags: a.tags ? String(a.tags).split(',') : [] }));
+      return send(res, 200, { items });
+    }
     if (p === '/api/tokens' && m === 'GET') {
       const s = requireSession(req);
       return send(res, 200, { items: q.tokens.all(s.userId) });
@@ -1176,7 +1266,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const label = (typeof b.label === 'string' ? b.label : '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 60) || 'iOS Shortcut';
       if (q.tokenCount.get(s.userId).n >= 10) throw new HttpError(400, 'You already have 10 tokens. Revoke one first.');
       const token = `vy_${randomToken(32)}`;
-      const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now()).id;
+      const scope = b.scope === 'read' ? 'read' : 'ingest';
+      const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now(), scope).id;
       audit.log('token.created', { user: s.userId, detail: label, ip });
       return send(res, 201, { id, token, label });
     }
@@ -1199,6 +1290,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         activity_tracks: q.exportTracks.all(s.userId).map((r) => ({ activity_id: r.activity_id, points: JSON.parse(r.points), efforts: JSON.parse(r.efforts) })),
       };
       return send(res, 200, body, { 'Content-Disposition': 'attachment; filename="voyageur-export.json"' });
+    }
+
+    if (p === '/api/import' && m === 'POST') {
+      const s = mutating(req);
+      let r;
+      try { r = store.restoreExport(s.userId, await readJson(req, 96 * 1024 * 1024), priorityOf(s.settings)); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, `That is not a Voyageur export: ${e.message}`); }
+      audit.log('data.imported', { user: s.userId, detail: `${r.recordings} recordings, ${r.daily} daily values`, ip });
+      return send(res, 200, { ok: true, counts: r });
     }
 
     if (p === '/api/account' && m === 'DELETE') {
@@ -1450,10 +1549,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         return p === '/auth/login' ? await auth.login(req, res) : await auth.callback(req, res, url);
       }
 
-      if (p.startsWith('/api/') || p.startsWith('/feed/') || p === '/auth/logout') {
+      if (p.startsWith('/api/') || p.startsWith('/feed/') || p.startsWith('/s/') || p === '/auth/logout') {
         // Slow requests are logged (path only, no query or token) so a sluggish page can be traced.
         const began = performance.now();
-        res.on('close', () => { const ms = Math.round(performance.now() - began); if (ms >= 1000) log.warn(`slow request ${req.method} ${p.replace(/^\/feed\/.*/, '/feed/…')} ${ms} ms`); });
+        res.on('close', () => { const ms = Math.round(performance.now() - began); if (ms >= 1000) log.warn(`slow request ${req.method} ${p.replace(/^\/(feed|s)\/.*/, '/$1/…')} ${ms} ms`); });
         return await api(req, res, url, ip);
       }
 
