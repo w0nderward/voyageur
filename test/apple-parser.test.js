@@ -85,3 +85,24 @@ test('Health Auto Export payloads are read: units converted, days added up, food
   const w = n.activities[0].rec;
   assert.deepEqual([w.sport, w.duration_s, Math.round(w.distance_m), w.avg_hr, w.kcal, w.origin], ['run', 1800, 4828, 150, 300, 'Strava']);
 });
+
+test('workout names with spaces, as Health Auto Export writes them, land in the right sport', async () => {
+  const { normalizeSport } = await import('../server/sports.js');
+  const want = { 'Core Training': 'strength', 'High Intensity Interval Training': 'cardio', 'Mixed Cardio': 'cardio', 'Stair Climbing': 'cardio', 'Mind and Body': 'yoga', Barre: 'yoga', Kickboxing: 'cardio', 'Table Tennis': 'ball', 'Outdoor Run': 'run', Other: 'other' };
+  for (const [name, sport] of Object.entries(want)) assert.equal(normalizeSport(name), sport, name);
+});
+
+test('a Health Auto Export workout route becomes its own Apple Health track, with heart rate along it', async () => {
+  const { normalizeApplePayload } = await import('../server/apple.js');
+  const route = [0, 60, 120, 180].map((s, i) => ({ latitude: 43.5 + i * 0.001, longitude: -110.8, altitude: 2000 + i * 5, timestamp: `2026-12-05 08:0${i}:00 -0700` }));
+  const out = normalizeApplePayload({ data: { metrics: [], workouts: [{ name: 'Outdoor Run', start: '2026-12-05 08:00:00 -0700', end: '2026-12-05 08:30:00 -0700', duration: 1800, distance: { qty: 3, units: 'mi' }, route, heartRateData: [{ date: '2026-12-05 08:00:30 -0700', Min: 120, Avg: 150, Max: 160 }] }] } });
+  assert.equal(out.activities.length, 1);
+  assert.equal(out.tracks.length, 1);
+  assert.equal(out.tracks[0].external_id, out.activities[0].external_id);
+  const pts = out.tracks[0].track.points;
+  assert.equal(pts.length, 4);
+  assert.deepEqual([pts[1][1], pts[1][2], pts[1][4], pts[1][5]], [43.501, -110.8, 2005, 150]);
+  assert.ok(pts[3][3] > 300, 'distance is worked out from the positions');
+  // No route sent means no track, and a bad position is skipped.
+  assert.equal(normalizeApplePayload({ data: { workouts: [{ name: 'Run', start: '2026-12-05 08:00:00 -0700', end: '2026-12-05 08:30:00 -0700' }] } }).tracks.length, 0);
+});

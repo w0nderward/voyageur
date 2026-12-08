@@ -415,6 +415,19 @@ const MIGRATIONS = [
   ALTER TABLE users ADD COLUMN notif_seen INTEGER NOT NULL DEFAULT 0;
   UPDATE users SET notif_seen = CAST(strftime('%s', 'now') AS INTEGER);
   `,
+  // Each source keeps its own route, so one can be checked against another.
+  `
+  CREATE TABLE source_tracks (
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL,
+    points TEXT NOT NULL,
+    efforts TEXT NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (activity_id, source)
+  );
+  CREATE INDEX source_tracks_user ON source_tracks(user_id);
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

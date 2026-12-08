@@ -19,11 +19,14 @@ const APPLE = {
   Running: 'run', Cycling: 'ride', HandCycling: 'ride', Swimming: 'swim', Walking: 'walk', Hiking: 'hike', Climbing: 'hike',
   TraditionalStrengthTraining: 'strength', FunctionalStrengthTraining: 'strength', CoreTraining: 'strength',
   HighIntensityIntervalTraining: 'cardio', MixedCardio: 'cardio', Elliptical: 'cardio', StairClimbing: 'cardio', Stairs: 'cardio', CrossTraining: 'cardio', JumpRope: 'cardio',
+  Barre: 'yoga', Dance: 'cardio', SocialDance: 'cardio', CardioDance: 'cardio', Boxing: 'cardio', Kickboxing: 'cardio', MartialArts: 'cardio', StepTraining: 'cardio', WaterFitness: 'cardio', WaterPolo: 'ball',
   Yoga: 'yoga', Pilates: 'yoga', MindAndBody: 'yoga', Flexibility: 'yoga', Cooldown: 'yoga',
   Rowing: 'row', PaddleSports: 'row',
   Basketball: 'ball', Volleyball: 'ball', Soccer: 'ball', Tennis: 'ball', Pickleball: 'ball', Badminton: 'ball', Squash: 'ball', Racquetball: 'ball', TableTennis: 'ball', Baseball: 'ball', Softball: 'ball', AmericanFootball: 'ball', Rugby: 'ball', Hockey: 'ball', Golf: 'ball', Cricket: 'ball', Lacrosse: 'ball', Handball: 'ball', Paddle: 'ball', AustralianFootball: 'ball',
   DownhillSkiing: 'ski', CrossCountrySkiing: 'ski', Snowboarding: 'ski', SnowSports: 'ski',
 };
+
+const APPLE_SPELT = Object.fromEntries(Object.entries(APPLE).map(([k, v]) => [k.toLowerCase(), v]));
 
 export function normalizeSport(raw) {
   if (!raw) return 'other';
@@ -31,6 +34,8 @@ export function normalizeSport(raw) {
   if (SPORTS.includes(s)) return s;
   if (s.startsWith('HKWorkoutActivityType')) s = s.slice('HKWorkoutActivityType'.length);
   if (APPLE[s]) return APPLE[s];
+  // Health Auto Export spells the same types with spaces and capitals: "Core Training", "Mind and Body".
+  if (APPLE_SPELT[s.toLowerCase().replace(/[\s_-]+/g, '')]) return APPLE_SPELT[s.toLowerCase().replace(/[\s_-]+/g, '')];
   const k = s.toLowerCase().replace(/[\s-]+/g, '_');
   if (GARMIN[k]) return GARMIN[k];
   if (k.includes('run')) return 'run';

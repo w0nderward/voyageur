@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './security.js';
 import { normalizeSport } from './sports.js';
 import { METRICS } from './store.js';
+import { summarise } from '../public/tracks.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const LIMITS = { workouts: 5000, daily: 20000, metrics: 50000, bp: 5000, nutrition: 50000 };
@@ -157,15 +158,39 @@ export function fromHealthAutoExport(body) {
       kcal: qtyOf(w.activeEnergyBurned) ?? qtyOf(w.activeEnergy) ?? null,
       source_name: typeof w.source === 'object' ? w.source?.name : w.source,
       indoor: w.isIndoor === true,
+      route: Array.isArray(w.route) ? w.route : null,
+      heart_rate: Array.isArray(w.heartRateData) ? w.heartRateData : null,
     });
   }
   return out;
 }
 
+// The GPS route of a Health Auto Export workout, with the heart rate sample in force at each point.
+// Fields as the app documents them: latitude, longitude, altitude, timestamp (V1 uses lat, lon).
+function routeTrack(w, rec) {
+  if (!Array.isArray(w.route) || w.route.length < 2) return null;
+  const beats = (Array.isArray(w.heart_rate) ? w.heart_rate : [])
+    .map((x) => ({ t: parseTime(x?.date)?.utc, v: Number(x?.Avg ?? x?.avg ?? x?.qty) }))
+    .filter((x) => x.t && x.v > 0).sort((a, b) => a.t - b.t);
+  let at = -1;
+  const points = [];
+  for (const r of w.route.slice(0, 100000)) {
+    const t = parseTime(r?.timestamp)?.utc;
+    const lat = Number(r?.latitude ?? r?.lat);
+    const lon = Number(r?.longitude ?? r?.lon);
+    if (!t || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
+    while (at + 1 < beats.length && beats[at + 1].t <= t) at += 1;
+    const ele = Number(r.altitude);
+    points.push({ t, lat, lon, dist: null, ele: r.altitude == null || !Number.isFinite(ele) ? null : ele, hr: at >= 0 && t - beats[at].t <= 300 ? Math.round(beats[at].v) : null });
+  }
+  const s = points.length > 1 ? summarise({ points, sport: rec.sport_raw, name: null, kcal: null }) : null;
+  return s ? { points: s.points, efforts: s.efforts } : null;
+}
+
 export function normalizeApplePayload(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object');
   if (isHealthAutoExport(body)) body = fromHealthAutoExport(body);
-  const out = { activities: [], daily: [], bp: [], nutritionDays: 0, rejected: 0 };
+  const out = { activities: [], daily: [], bp: [], tracks: [], nutritionDays: 0, rejected: 0 };
   const list = (k) => {
     let v = body[k];
     if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return []; // a Shortcut variable with nothing in it arrives empty
@@ -201,6 +226,8 @@ export function normalizeApplePayload(body) {
       ...(w.indoor === true ? { indoor: true } : {}),
     };
     out.activities.push({ external_id: workoutId(rec), rec });
+    const track = routeTrack(w, rec);
+    if (track) out.tracks.push({ external_id: workoutId(rec), track });
   }
 
   const pushDaily = (date, metric, value) => {

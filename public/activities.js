@@ -118,6 +118,70 @@ function activityForm(c, a, { adding }) {
 }
 
 // Every figure we hold about an activity: what was used, what each source reported, and what the route adds.
+const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
+
+// "Combined" is what Voyageur shows everywhere; each source can also be looked at alone, with only its own numbers and route.
+function sourcePicker(c, d, focus, combined, charts) {
+  const { h } = c;
+  if (!d.sources.length) return null;
+  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), SOURCE_NAMES[s.source] || s.source])];
+  const bar = h('div', { class: 'row', role: 'group', 'aria-label': 'Show this activity from' });
+  const pick = (key) => {
+    bar.replaceChildren(...choices.map(([k, label]) => h('button', { type: 'button', class: `chip${k === key ? ' on' : ''}`, 'aria-pressed': String(k === key), onclick: () => pick(k) }, label)));
+    const src = key === 'all' ? null : d.sources[Number(key)];
+    focus.replaceChildren(...(src ? sourceView(c, d, src) : combined()).filter(Boolean));
+    const t = src ? d.tracks?.[src.source] : d.track;
+    charts.replaceChildren(...[t ? trackCards(c, t, src ? { ...d.activity, ...src, id: d.activity.id } : d.activity, { map: false }) : null].filter(Boolean));
+  };
+  pick('all');
+  return d.sources.length > 0 ? bar : null;
+}
+
+// Only what one source sent: its own figures, the route it recorded, and how it arrived.
+function sourceView(c, d, src) {
+  const { h } = c;
+  const U = c.mi() ? 1609.344 : 1000;
+  const name = SOURCE_NAMES[src.source] || src.source;
+  const track = d.tracks?.[src.source] || null;
+  const pts = track?.points || [];
+  const gps = pts.filter((p) => p[1] != null && p[2] != null);
+  const when = (utc) => (utc ? new Date(utc * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '');
+  const tile = ([label, value]) => h('div', {}, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
+  const stats = [
+    src.distance_m ? ['Distance', c.fmtDist(src.distance_m, 2)] : null,
+    src.duration_s ? ['Time', clock(src.duration_s)] : null,
+    pace(c, { ...src, sport: src.sport }),
+    src.elevation_m != null ? ['Climb', c.fmtElev(src.elevation_m)] : null,
+    src.avg_hr ? ['Average heart rate', `${Math.round(src.avg_hr)} bpm`] : null,
+    src.kcal ? ['Energy', `${Math.round(src.kcal).toLocaleString()} kcal`] : null,
+  ].filter(Boolean);
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  const info = [
+    ['Source', name],
+    ['Received', when(src.received)],
+    ['Sent by', src.origin || ''],
+    ['Type it sent', src.sport_raw || ''],
+    ['Started', when(src.start_utc)],
+    ['Ended', when(src.end_utc)],
+    ['Route', track ? `${pts.length.toLocaleString()} points, ${gps.length ? `${gps.length.toLocaleString()} with GPS` : 'no GPS positions'}` : 'None came in'],
+    ['Route length', last?.[3] ? `${(last[3] / U).toFixed(2)} ${c.mi() ? 'mi' : 'km'}` : ''],
+    ['Route time', last ? clock(last[0] - first[0]) : ''],
+    ['Route altitude', pts.some((p) => p[4] != null) ? `${c.fmtElev(Math.max(...pts.map((p) => p[4]).filter((v) => v != null)))} highest` : ''],
+    ['Heart rate samples', pts.some((p) => p[5]) ? `${pts.filter((p) => p[5]).length.toLocaleString()} on the route` : ''],
+  ].filter(([, v]) => v);
+  const hint = track ? null : src.source === 'apple'
+    ? 'Apple Health sent no route. With Health Auto Export, turn on Include Route Data in the Workouts automation, then send the last 7 days again.'
+    : src.source === 'garmin' ? 'No route has been downloaded from Garmin for this activity yet.' : 'This source has no route.';
+  return [
+    h('p', { class: 'muted small' }, `Showing only what ${name} sent. Nothing from your other sources is mixed in.`),
+    track ? mapCard(h, [pts]) : h('div', { class: 'card' }, h('p', { class: 'muted' }, hint)),
+    stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null,
+    h('div', { class: 'card stack' }, h('h2', {}, 'How it came in'),
+      h('dl', { class: 'facts' }, info.flatMap(([k, v]) => [h('dt', { class: 'muted' }, k), h('dd', {}, v)]))),
+  ];
+}
+
 function allData(c, d) {
   const { h } = c;
   const a = d.activity;
@@ -212,17 +276,20 @@ export async function viewActivity(c, id) {
   ].filter(Boolean);
   const act = async (method, path) => { try { await c.api(path, { method }); c.render(); } catch (e) { c.showError(msg, e); } };
   const several = d.sources.length > 1;
+  const combined = () => [d.track ? mapCard(h, [d.track.points]) : null, stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null];
+  const focus = h('div', { class: 'stack' }, combined());
+  const charts = h('div', { class: 'stack' }, d.track ? trackCards(c, d.track, d.activity, { map: false }) : null);
   c.fill(body,
     h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, `${c.sports[a.sport] || a.sport}${kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : ''} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources)),
       h('h1', {}, a.name || c.sports[a.sport] || a.sport)),
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
-    d.track ? mapCard(h, [d.track.points]) : null,
-    stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null,
+    sourcePicker(c, d, focus, combined, charts),
+    focus,
     a.tags ? tagChips(c, a.tags.split(',')) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     a.hidden ? null : reflectionCard(c, a.id),
     d.track ? h('p', { class: 'small' }, h('a', { href: `/api/activities/${a.id}/gpx`, download: `voyageur-${a.id}.gpx` }, 'Download route (GPX)')) : null,
-    d.track ? trackCards(c, d.track, d.activity, { map: false }) : null,
+    charts,
     d.lifting?.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Sets'), d.lifting.map((s) => h('div', {}, liftList(c, s), h('a', { class: 'small', href: `/strength?session=${s.id}`, onclick: nav }, 'Edit in the strength log')))) : null,
     photoCard(c, d, () => viewActivity(c, id)),
     weatherCard(c, d),

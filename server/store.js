@@ -74,7 +74,7 @@ export function createStore(db) {
         (SELECT group_concat(source) FROM activity_sources s WHERE s.activity_id = a.id) AS srcs
       FROM activities a WHERE a.user_id = ? AND a.start_utc < ? AND a.end_utc > ?`),
     insertActivity: db.prepare(`INSERT INTO activities (user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (?,?,?,?,?,?) RETURNING id`),
-    links: db.prepare('SELECT id, source, data FROM activity_sources WHERE activity_id = ?'),
+    links: db.prepare('SELECT id, source, data, updated_at FROM activity_sources WHERE activity_id = ?'),
     moveLink: db.prepare('UPDATE activity_sources SET activity_id = ? WHERE id = ?'),
     updateActivity: db.prepare(`UPDATE activities SET start_utc=?, end_utc=?, local_date=?, local_time=?, sport=?, sport_raw=?, name=?, duration_s=?, distance_m=?,
       elevation_m=?, avg_hr=?, kcal=?, sources=?, auto_sport=?, kind=?, updated_at=? WHERE id = ?`),
@@ -84,7 +84,10 @@ export function createStore(db) {
     setEdits: db.prepare('UPDATE activities SET edits = ?, notes = ?, effort = ?, updated_at = ? WHERE id = ?'),
     setTrack: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at, source = 'file'`),
-    track: db.prepare('SELECT points, efforts FROM activity_tracks WHERE activity_id = ?'),
+    track: db.prepare('SELECT points, efforts, source FROM activity_tracks WHERE activity_id = ?'),
+    srcTracks: db.prepare('SELECT source, points, efforts FROM source_tracks WHERE activity_id = ?'),
+    setSrcTrack: db.prepare(`INSERT INTO source_tracks (activity_id, user_id, source, points, efforts, updated_at) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(activity_id, source) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at`),
     dropTracks: db.prepare('DELETE FROM activity_tracks WHERE user_id = ? AND source = ?'),
     appleLink: db.prepare("SELECT activity_id FROM activity_sources WHERE user_id = ? AND source = 'apple' AND external_id = ?"),
     // A route from an imported file is never replaced by the one in the Apple export.
@@ -229,6 +232,15 @@ export function createStore(db) {
     return { id };
   }
 
+  function addAppleRoute(userId, externalId, track) {
+    const link = q.appleLink.get(userId, externalId);
+    if (link) {
+      q.setRoute.run(link.activity_id, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
+      q.setSrcTrack.run(link.activity_id, userId, 'apple', JSON.stringify(track.points), JSON.stringify(track.efforts), now());
+    }
+    return !!link;
+  }
+
   return {
     merge: (userId, ids, priority) => tx(db, () => merge(userId, ids, priority)),
     splitRecording: (userId, activityId, linkId, priority) => tx(db, () => splitRecording(userId, activityId, linkId, priority)),
@@ -239,7 +251,11 @@ export function createStore(db) {
       const a = q.own.get(id, userId);
       if (!a) return null;
       const t = q.track.get(id);
-      return { activity: a, track: t ? { points: JSON.parse(t.points), efforts: JSON.parse(t.efforts) } : null, edits: JSON.parse(a.edits || '{}'), sources: q.links.all(id).map((l) => ({ ...JSON.parse(l.data), id: l.id, source: l.source })) };
+      // What each source recorded. A route saved before routes were kept per source counts as its source's.
+      const tracks = {};
+      for (const r of q.srcTracks.all(id)) tracks[r.source] = { points: JSON.parse(r.points), efforts: JSON.parse(r.efforts) };
+      if (t && !tracks[t.source]) tracks[t.source] = { points: JSON.parse(t.points), efforts: JSON.parse(t.efforts) };
+      return { activity: a, tracks, track: t ? { points: JSON.parse(t.points), efforts: JSON.parse(t.efforts) } : null, edits: JSON.parse(a.edits || '{}'), sources: q.links.all(id).map((l) => ({ ...JSON.parse(l.data), id: l.id, source: l.source, received: l.updated_at })) };
     },
 
     // A hand-entered activity always starts as its own session; a later sync may attach to it.
@@ -284,20 +300,25 @@ export function createStore(db) {
       return tx(db, () => {
         const r = upsertActivity(userId, 'file', external_id, rec, priority);
         q.setTrack.run(r.activityId, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
+        q.setSrcTrack.run(r.activityId, userId, 'file', JSON.stringify(track.points), JSON.stringify(track.efforts), now());
         return r;
       });
     },
 
-    addAppleRoute(userId, externalId, track) {
-      const link = q.appleLink.get(userId, externalId);
-      if (link) q.setRoute.run(link.activity_id, userId, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
-      return !!link;
+    addAppleRoute,
+
+    // The route one source recorded, kept apart from the others. False when the activity is not this person's.
+    addSourceTrack(userId, activityId, source, track) {
+      if (!q.own.get(activityId, userId)) return false;
+      q.setSrcTrack.run(activityId, userId, source, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
+      return true;
     },
 
-    ingest(userId, source, priority, { activities = [], daily = [] }) {
+    ingest(userId, source, priority, { activities = [], daily = [], tracks = [] }) {
       const counts = { created: 0, merged: 0, updated: 0, daily: 0 };
       tx(db, () => {
         for (const a of activities) counts[upsertActivity(userId, source, a.external_id, a.rec, priority).action] += 1;
+        for (const x of tracks) if (source === 'apple') addAppleRoute(userId, x.external_id, x.track);
         const t = now();
         for (const d of daily) {
           q.upsertDaily.run(userId, d.date, d.metric, source, d.value, t);
