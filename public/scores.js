@@ -228,6 +228,13 @@ function scoreHistoryFor(c, today) {
   return historyAsk.ask;
 }
 
+// Where to read more. Mayo Clinic pages, only for the scores where one covers the same ground.
+const LEARN = {
+  sleep: ['https://www.mayoclinic.org/healthy-lifestyle/adult-health/in-depth/sleep/art-20048379', 'Sleep tips: 6 steps to better sleep'],
+  stress: ['https://www.mayoclinic.org/healthy-lifestyle/stress-management/basics/stress-basics/hlv-20049495', 'Stress basics'],
+  recovery: ['https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-signs-of-overtraining/', 'Signs of overtraining'],
+  strain: ['https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-signs-of-overtraining/', 'Signs of overtraining'],
+};
 export function scoreDialog(c, kind, sc) {
   const { h } = c;
   const spec = scoreSpec(c, kind, sc);
@@ -249,7 +256,8 @@ export function scoreDialog(c, kind, sc) {
       h('div', { class: 'tiny muted' }, spec.maxNote)),
     spec.tips ? h('ul', { class: 'small' }, spec.tips.map((t) => h('li', {}, t))) : null,
     h('div', { class: 'stack' }, h('div', { class: 'small muted' }, 'Your last 90 days'), trend),
-    h('p', { class: 'tiny muted' }, `${spec.note} A rough guide from rules of thumb, not a medical measure.`));
+    h('p', { class: 'tiny muted' }, `${spec.note} A rough guide from rules of thumb, not a medical measure.`),
+    LEARN[kind] ? h('p', { class: 'small' }, 'Learn more: ', h('a', { href: LEARN[kind][0], target: '_blank', rel: 'noopener noreferrer' }, `${LEARN[kind][1]} (Mayo Clinic)`)) : h('p', { class: 'tiny muted' }, 'This score is Voyageur’s own calculation.'));
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   scoreHistoryFor(c, today).then(({ days, marks }) => {
     const pts = days.filter((d) => d[spec.key] != null).map((d) => [d.date, d[spec.key]]);

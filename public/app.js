@@ -29,6 +29,7 @@ function applyAccent(a) {
 applyAccent(savedAccent());
 import { viewPeriod, periodPicker, PERIODS } from './range.js';
 import { viewHistory } from './history.js';
+import { weekStrip } from './week-strip.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
@@ -515,6 +516,24 @@ function sportsCard(bySport) {
   return card;
 }
 
+// Today's date, as a menu: pick an earlier day to open it, or "Pick a date" for any other.
+function dayMenu(label) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const days = Array.from({ length: 7 }, (_, n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; });
+  const picker = h('input', { type: 'date', class: 'visually-hidden', max: iso(new Date()), tabindex: '-1', 'aria-hidden': 'true', onchange: (e) => { if (e.target.value) go(e.target.value); } });
+  const go = (date) => { history.pushState({}, '', `/timeline?date=${date}`); render(); };
+  return h('div', { class: 'day-menu' },
+    h('select', { class: 'eyebrow day-select', 'aria-label': 'Choose a day', onchange: (e) => {
+      const v = e.target.value;
+      e.target.value = '';
+      if (v === 'pick') { try { picker.showPicker(); } catch { picker.click(); } } else if (v) go(v);
+    } },
+      h('option', { value: '', selected: true }, label),
+      days.slice(1).map((d) => h('option', { value: iso(d) }, d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))),
+      h('option', { value: 'pick' }, 'Pick a date…')),
+    picker);
+}
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
   const reload = () => viewDashboard();
@@ -525,7 +544,7 @@ async function viewDashboard() {
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : undefined);
   const custom = { from: day(params.get('from')), to: day(params.get('to')) };
   const picker = periodPicker(activityContext(), period, custom);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, period === 'year' ? eyebrow : new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, dayMenu(eyebrow), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
     picker, homeTabs(activityContext(), '/'), sides(body)));
   if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
@@ -703,7 +722,7 @@ async function viewActivities() {
   const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
   const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
     h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }), weekStrip(ctx),
     sides(h('div', {}, mine ? saved : null, h('div', { class: 'row filters' }, who, mine ? search : null, sportSel, mine ? sourceSel : null, mine ? tagSel : null, mine ? yearPicker(() => load(true)) : null, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) { removedList(ctx, removed); api('/api/filters').then((r) => { filters = r.filters; drawSaved(); }).catch(() => { /* optional */ }); }

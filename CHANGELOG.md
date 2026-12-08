@@ -8,6 +8,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.1] - 2026-12-08
 
 ### Added
+- **The week on Activities, and a day menu on Today.** Activities opens with the week and a dot on every day you trained; tap a day to open it, or the month name for the calendar. The date on Today is a menu: pick an earlier day, or any date, to open it.
+- **Learn more on score popups.** Sleep, Stress, Recovery and Strain link to a Mayo Clinic page on the same topic. Scores that are Voyageur's own calculation say so.
 - **A bigger Journal, in groups.** The Journal shows the week with a dot on every day you logged, and its habits sit in Daytime, How your body feels, Recovery, Evening and Life. New: nicotine, added sugar, a long fast, feeling ill, muscle soreness, injury or pain, headache, poor appetite, heavy legs, a nap, sauna, cold plunge, massage, a sleep aid, a hot or noisy room, a long day on your feet and supplements. Being ill, nicotine, high soreness and a bad sleep room nudge your scores; the others only feed "What your nights say".
 - **Color themes.** Pick an accent color in Profile, Preferences: Green (the default), Coral, Terracotta, Amber, Gold, Mint, Teal, Sky, Blue, Indigo, Violet, Pink, Rose, Silver, Grey or Black. It is saved to your account, so it follows you to every device, and score colors for good, fair and low do not change.
 - **Your picture in the top bar.** It opens Profile from every page. On phones the tab bar now floats as a pill.
