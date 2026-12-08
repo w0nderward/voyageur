@@ -10,6 +10,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ### Added
 - **A bell with your notifications.** It sits in the top corner of every page with a red count of what is new. Tap it to see friend requests (with Accept and Deny right there), kudos and comments on your workouts, friends joining your challenges, challenge invitations (with Join) and how you placed when a challenge ends. Admins also see sync failures, accounts that need to reconnect Garmin, new members and a newer release if you have pressed Check for updates. Opening the list clears the count. Nothing new is stored per notification: they are worked out from kudos, comments, requests and challenges that already exist.
 - **Customize your tab bar.** In More, pick up to 4 pages to pin and put them in the order you like. More is always the last tab and holds everything else. Tabs remember the view you last used in each area.
+- **Health Auto Export works as a source.** Point its REST API automation at `/api/ingest/apple` with your Bearer token and Voyageur reads its metrics (steps, resting heart rate, HRV, sleep, weight, VO₂ max, blood pressure and food) and workouts, converting pounds, miles and kilojoules. Sends can be up to 32 MB, which covers a week with routes. The Sync page explains the setup. Your Shortcut keeps working.
 - **Find people.** The invite and friend tools that lived inside Profile now have their own page in the Friends row.
 - **On a wide screen, a sidebar** lists every page in groups, always in view.
 

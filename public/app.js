@@ -762,9 +762,18 @@ async function viewSync() {
   const filesCard = h('div', { class: 'card stack' });
   const shortcutCard = h('div', { class: 'card stack' });
   const logCard = h('div', { class: 'card' });
+  const haeUrl = `${location.origin}/api/ingest/apple`;
+  const haeCard = h('div', { class: 'card stack' }, h('h2', {}, 'Health Auto Export'),
+    h('p', { class: 'small' }, 'Instead of a Shortcut, the Health Auto Export app can send your Health data here by itself in the background. Its automations need the app’s Premium plan.'),
+    h('ol', { class: 'small steps' },
+      h('li', {}, 'In the app, open Automations and add a new one of type REST API.'),
+      h('li', {}, 'Set the URL to ', h('code', {}, haeUrl), ' and add the header ', h('code', {}, 'Authorization'), ' with the value ', h('code', {}, 'Bearer'), ' followed by a space and a token from the Shortcut card.'),
+      h('li', {}, 'Choose JSON. For Health Metrics pick steps, resting heart rate, sleep, weight, HRV, blood pressure and the food items, with the period set to the previous 7 days and the data grouped by day.'),
+      h('li', {}, 'Add a second automation for Workouts, with the same URL and header.')),
+    h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
   shell(h('div', {}, h('h1', {}, 'Sync'),
     h('p', { class: 'muted' }, 'Use Garmin, Apple Health, or both. When both record the same workout or day, Voyageur keeps it once.'),
-    h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, logCard)));
+    h('div', { class: 'grid cols-2' }, garminCard, appleCard, filesCard), h('div', { class: 'grid cols-2', style: null }, shortcutCard, haeCard, logCard)));
 
   let src;
   try { src = await api('/api/sources'); } catch (e) { return showError(garminCard, e); }

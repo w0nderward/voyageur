@@ -61,3 +61,27 @@ test('entity tricks are not expanded', async () => {
   const r = await parseAppleExport(new Blob([evil]));
   assert.equal(r.workouts[0].type, '&b;&xxe;');
 });
+
+test('Health Auto Export payloads are read: units converted, days added up, food and blood pressure kept', async () => {
+  const { normalizeApplePayload } = await import('../server/apple.js');
+  const n = normalizeApplePayload({ data: {
+    metrics: [
+      { name: 'step_count', units: 'count', data: [{ date: '2026-12-05 08:00:00 -0600', qty: 1000 }, { date: '2026-12-05 09:00:00 -0600', qty: 500 }] },
+      { name: 'weight_body_mass', units: 'lb', data: [{ date: '2026-12-05 00:00:00 -0600', qty: 220 }] },
+      { name: 'resting_heart_rate', units: 'count/min', data: [{ date: '2026-12-05 00:00:00 -0600', qty: 45 }] },
+      { name: 'sleep_analysis', units: 'hr', data: [{ date: '2026-12-05 00:00:00 -0600', totalSleep: 7.5, deep: 1 }] },
+      { name: 'dietary_energy', units: 'kcal', data: [{ date: '2026-12-05 00:00:00 -0600', qty: 1800 }] },
+      { name: 'protein', units: 'g', data: [{ date: '2026-12-05 00:00:00 -0600', qty: 120 }] },
+      { name: 'blood_pressure', units: 'mmHg', data: [{ date: '2026-12-05 00:00:00 -0600', systolic: 120, diastolic: 80 }] },
+      { name: 'toothbrushing', units: 's', data: [{ date: '2026-12-05 00:00:00 -0600', qty: 115 }] },
+    ],
+    workouts: [{ name: 'Outdoor Run', start: '2026-12-05 07:00:00 -0600', end: '2026-12-05 07:30:00 -0600', duration: 1800, distance: { qty: 3, units: 'mi' }, avgHeartRate: { qty: 150, units: 'bpm' }, activeEnergyBurned: { qty: 300, units: 'kcal' }, source: { name: 'Strava' } }],
+  } });
+  const day = Object.fromEntries(n.daily.map((d) => [d.metric, d.value]));
+  assert.deepEqual([day.steps, day.sleep_s, day.resting_hr, day.intake_kcal, day.protein_g], [1500, 27000, 45, 1800, 120]);
+  assert.ok(Math.abs(day.weight_kg - 99.79) < 0.01);
+  assert.equal(n.rejected, 0);
+  assert.deepEqual(n.bp, [{ date: '2026-12-05', time: null, systolic: 120, diastolic: 80, pulse: null }]);
+  const w = n.activities[0].rec;
+  assert.deepEqual([w.sport, w.duration_s, Math.round(w.distance_m), w.avg_hr, w.kcal, w.origin], ['run', 1800, 4828, 150, 300, 'Strava']);
+});

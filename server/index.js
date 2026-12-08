@@ -1158,11 +1158,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const row = tok && tok.length < 200 ? q.tokenLookup.get(sha256(tok)) : null;
       if (!row) throw new HttpError(401, 'Invalid token');
       q.tokenUsed.run(now(), row.id);
-      const norm = normalizeApplePayload(await readJson(req, 8 * 1024 * 1024));
+      const norm = normalizeApplePayload(await readJson(req, 32 * 1024 * 1024));
       const counts = store.ingest(row.user_id, 'apple', priorityFor(row.user_id), norm);
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(row.user_id, norm.bp);
       if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
-      q.log.run(row.user_id, 'apple', now(), 1, `Shortcut: ${norm.activities.length} workouts, ${counts.daily} daily values`);
+      q.log.run(row.user_id, 'apple', now(), 1, `${req.headers['user-agent']?.includes('Health Auto Export') ? 'Health Auto Export' : 'Shortcut'}: ${norm.activities.length} workouts, ${counts.daily} daily values`);
       return send(res, 200, { ok: true, counts, rejected: norm.rejected });
     }
 
