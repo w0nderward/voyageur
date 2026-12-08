@@ -93,7 +93,19 @@ export function distanceStory(acts, months, weeks) {
   const monthIndex = months.reduce((bi, m, i) => (m.distance_m > months[bi].distance_m ? i : bi), 0);
   const bigWeek = [...weeks.values()].sort((a, b) => b.distance_m - a.distance_m)[0];
   const ofSport = (sport) => acts.filter((a) => a.sport === sport && a.distance_m > 0 && a.duration_s > 0);
-  const stats = (list) => (list.length ? { sessions: list.length, distance_m: sum(list, (a) => a.distance_m), duration_s: sum(list, (a) => a.duration_s), longest_m: Math.max(...list.map((a) => a.distance_m)) } : null);
+  // Biggest Monday-start week of one sport, so a running card never shows a week that was mostly riding.
+  const biggestWeekOf = (list) => {
+    const byWeek = new Map();
+    for (const a of list) {
+      const monday = dayNum(a.local_date) - weekdayOf(a.local_date);
+      const w = byWeek.get(monday) || { start: iso(monday), sessions: 0, distance_m: 0 };
+      w.sessions += 1;
+      w.distance_m += a.distance_m;
+      byWeek.set(monday, w);
+    }
+    return [...byWeek.values()].sort((x, y) => y.distance_m - x.distance_m)[0];
+  };
+  const stats = (list) => (list.length ? { sessions: list.length, distance_m: sum(list, (a) => a.distance_m), duration_s: sum(list, (a) => a.duration_s), longest_m: Math.max(...list.map((a) => a.distance_m)), bestWeek: biggestWeekOf(list) } : null);
   const run = stats(ofSport('run'));
   const ride = stats(ofSport('ride'));
   let running = 0;

@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.2] - 2026-12-08
 
 ### Fixed
+- Year in review: every slide now shows what it is about. The running and cycling cards show the biggest running and riding week instead of one week across all sports, the biggest week by time moved to the biggest month slide, and the milestones slide says it counts all sports.
 - Possible duplicates shows the real number instead of stopping at 10, and only offers two workouts that started within 20 minutes of each other and overlap.
 
 ## [0.10.1] - 2026-12-08
