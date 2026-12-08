@@ -1,6 +1,6 @@
 {
   "name": "voyageur",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Self-hosted training dashboard: Garmin + Apple Health, Authentik login, no duplicate data.",
   "private": true,
   "type": "module",
