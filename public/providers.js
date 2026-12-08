@@ -1,6 +1,6 @@
 // Strava, Google Health and Oura: one card each in Profile → Connections.
 // An admin adds the service's client ID and secret once; each person then signs in to their own account.
-export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍' };
+export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍', polar: '❄️' };
 
 export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWhen, isAdmin, info, reload, copy }) {
   const card = h('div', { class: 'card stack' });
@@ -64,4 +64,43 @@ export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWh
   }
   fill(card, h('h2', {}, info.label, status), ...body, msg);
   return card;
+}
+
+// COROS, Suunto and other apps with no personal API: how to get their workouts in another way.
+export const GUIDES = {
+  coros: {
+    name: 'COROS', icon: '⌚', sub: 'Through Apple Health or files',
+    intro: 'COROS only gives direct API access to approved companies, not individuals, so Voyageur cannot sign in to COROS itself. Two ways work today:',
+    steps: [
+      'Apple Health: in the COROS app open Profile → Settings → 3rd Party Apps → Data Sync → Apple Health and choose what to share. Then the Apple Health Shortcuts bring it into Voyageur every day.',
+      'Files: export a workout from the COROS app as a FIT or GPX file and add it under Activity files.',
+      'If you also use Strava, COROS can send workouts there; Strava’s data export ZIP can be imported under Activity files.',
+    ],
+  },
+  suunto: {
+    name: 'Suunto', icon: '🧭', sub: 'Through Apple Health or files',
+    intro: 'Suunto’s API is only for companies in its partner program, not individuals, so Voyageur cannot sign in to Suunto itself. Two ways work today:',
+    steps: [
+      'Files: export a workout from the Suunto app as a FIT or GPX file and add it under Activity files.',
+      'Apple Health: apps that copy workouts between fitness apps and Apple Health (Health Sync is one) can move Suunto workouts into Apple Health, and the Apple Health Shortcuts then bring them into Voyageur.',
+      'If you use Strava, Suunto can send workouts there; Strava’s data export ZIP can be imported under Activity files.',
+    ],
+  },
+  other: {
+    name: 'Other fitness apps', icon: '🔗', sub: 'Wahoo, Zwift, Amazfit, WHOOP and more',
+    intro: 'Many apps do not offer personal API access. Almost all of them can do at least one of these:',
+    steps: [
+      'Write workouts to Apple Health. Switch it on in the app’s settings; the Apple Health Shortcuts then bring the data into Voyageur every day.',
+      'Export workouts as FIT, GPX or TCX files and add them under Activity files.',
+      'Send data through Health Auto Export if the app writes to Apple Health.',
+    ],
+  },
+};
+
+export function guideCard({ h, nav, guide }) {
+  const link = (c, label) => h('a', { class: 'btn', href: `/profile?tab=connections&c=${c}`, onclick: nav }, label);
+  return h('div', { class: 'card stack' }, h('h2', {}, guide.name),
+    h('p', { class: 'small' }, guide.intro),
+    h('ol', { class: 'steps small' }, guide.steps.map((t) => h('li', {}, t))),
+    h('div', { class: 'row' }, link('shortcuts', 'Apple Health Shortcuts'), link('files', 'Activity files'), link('apple', 'Apple Health history')));
 }

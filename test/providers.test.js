@@ -4,7 +4,7 @@ import { openDb } from '../server/db.js';
 import { createStore, priorityOf } from '../server/store.js';
 import { makeSealer } from '../server/security.js';
 import { mapActivity } from '../server/garmin.js';
-import { createProviders, mapStrava, mapOuraWorkout, mapOuraDaily, mapGoogleExercise, mapGoogleDaily } from '../server/providers.js';
+import { createProviders, mapStrava, mapOuraWorkout, mapOuraDaily, mapGoogleExercise, mapGoogleDaily, mapPolarExercise } from '../server/providers.js';
 
 const cfg = { appUrl: 'https://voyageur.test', garminHistoryDays: 30, garminSyncHours: 0 };
 const quiet = { info() {}, warn() {}, error() {} };
@@ -133,4 +133,33 @@ test('An expired token is refreshed, and a refused sign-in asks to connect again
   const r = await providers.syncUser(1, 'strava');
   assert.equal(r.ok, false);
   assert.equal(db.prepare('SELECT status FROM provider_accounts').get().status, 'auth_error');
+});
+
+test('Polar exercises map, and connecting registers the person with Basic client sign-in', async () => {
+  const e = mapPolarExercise({ id: 'ab12', start_time: '2026-12-01T17:00:00', start_time_utc_offset: -360, duration: 'PT29M55.5S', distance: 5003.4, calories: 321, heart_rate: { average: 150, maximum: 170 }, sport: 'RUNNING', detailed_sport_info: 'TRAIL_RUNNING' });
+  assert.equal(e.external_id, 'po_ab12');
+  assert.equal(e.rec.sport, 'run');
+  assert.equal(e.rec.start_utc, Date.parse('2026-12-01T23:00:00Z') / 1000);
+  assert.equal(e.rec.local_date, '2026-12-01');
+  assert.equal(e.rec.local_time, '17:00');
+  assert.equal(e.rec.duration_s, 1795.5);
+  assert.equal(e.rec.avg_hr, 150);
+  const calls = [];
+  const { db, providers } = setup(async (url, opts = {}) => {
+    calls.push({ url: String(url), opts });
+    if (String(url).includes('polarremote.com')) return json({ access_token: 'POLAR-TOKEN-XYZ', token_type: 'bearer', expires_in: 315359999, x_user_id: 42 });
+    if (String(url).endsWith('/v3/users')) return json({}, 200);
+    if (String(url).endsWith('/v3/exercises')) return json([{ id: 'ab12', start_time: new Date().toISOString().slice(0, 19), start_time_utc_offset: 0, duration: 'PT30M', sport: 'RUNNING' }]);
+    throw new Error(`unexpected ${url}`);
+  });
+  providers.setApp('polar', 'pid', 'psecret');
+  const link = new URL(providers.startAuth(1, 'polar'));
+  assert.equal(link.origin + link.pathname, 'https://flow.polar.com/oauth2/authorization');
+  await providers.finishAuth(1, 'polar', link.searchParams.get('state'), 'abc');
+  await idle(providers, 'polar');
+  const token = calls.find((c) => c.url.includes('polarremote.com'));
+  assert.equal(token.opts.headers.Authorization, `Basic ${Buffer.from('pid:psecret').toString('base64')}`);
+  assert.equal(String(token.opts.body).includes('client_secret'), false, 'the secret goes in the Basic header only');
+  assert.ok(calls.some((c) => c.url.endsWith('/v3/users') && c.opts.method === 'POST' && c.opts.headers.Authorization === 'Bearer POLAR-TOKEN-XYZ'), 'registered with Polar');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM activity_sources WHERE source = 'polar'").get().n, 1);
 });

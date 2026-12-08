@@ -251,6 +251,57 @@ async function pullGoogle(call, since, until, warn) {
   return { activities, daily };
 }
 
+// ---- Polar --------------------------------------------------------------------------------------------
+
+const isoSeconds = (d) => {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:([\d.]+)S)?)?$/.exec(String(d || ''));
+  return m ? (Number(m[1] || 0) * 86400 + Number(m[2] || 0) * 3600 + Number(m[3] || 0) * 60 + Number(m[4] || 0)) : null;
+};
+
+export function mapPolarExercise(e) {
+  if (!e || e.id == null || typeof e.start_time !== 'string') return null;
+  const off = Number(e.start_time_utc_offset) || 0; // minutes east of UTC
+  const start = Date.parse(`${e.start_time.slice(0, 19)}Z`) / 1000 - off * 60;
+  if (!Number.isFinite(start)) return null;
+  const duration = isoSeconds(e.duration);
+  const type = e.detailed_sport_info || e.sport || 'other';
+  return {
+    external_id: `po_${cleanId(e.id)}`,
+    rec: {
+      start_utc: Math.round(start),
+      end_utc: Math.round(start) + Math.max(1, Math.round(duration || 1)),
+      local_date: e.start_time.slice(0, 10),
+      local_time: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(e.start_time) ? e.start_time.slice(11, 16) : null,
+      sport: normalizeSport(type),
+      sport_raw: String(type).slice(0, 80),
+      name: null,
+      duration_s: clamp(duration, 7 * 86400),
+      distance_m: clamp(num(e.distance), 2_000_000),
+      elevation_m: null,
+      avg_hr: clamp(num(e.heart_rate?.average), 250),
+      kcal: clamp(num(e.calories), 50_000),
+    },
+  };
+}
+
+async function pullPolar(call, since) {
+  const list = await call('https://www.polaraccesslink.com/v3/exercises');
+  const activities = [];
+  for (const e of Array.isArray(list) ? list : []) { const m = mapPolarExercise(e); if (m && m.rec.local_date >= since) activities.push(m); }
+  return { activities, daily: [] };
+}
+
+// Polar needs the person registered with the app once, right after they sign in.
+async function registerPolar({ fetchImpl, token, userId }) {
+  const res = await fetchImpl('https://www.polaraccesslink.com/v3/users', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ 'member-id': `voyageur-${userId}` }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!res.ok && res.status !== 409) throw new Error(`Polar would not register this account (HTTP ${res.status})`);
+}
+
 // ---- The services -------------------------------------------------------------------------------------
 
 export const PROVIDERS = {
@@ -279,6 +330,18 @@ export const PROVIDERS = {
     setup: 'https://developers.google.com/health/setup',
     help: 'In Google Cloud Console create a project, enable the Google Health API and make an OAuth client of type Web application. Add the redirect address shown below. Then publish the app (it can stay unverified, up to 100 users): in Testing mode Google ends the sign-in every 7 days. Fitbit accounts must be moved to a Google account first.',
     pull: pullGoogle,
+  },
+  polar: {
+    label: 'Polar',
+    authorize: 'https://flow.polar.com/oauth2/authorization',
+    token: 'https://polarremote.com/v2/oauth2/token',
+    scope: 'accesslink.read_all',
+    authExtra: {},
+    tokenAuth: 'basic',
+    setup: 'https://admin.polaraccesslink.com',
+    help: 'At admin.polaraccesslink.com sign in with your Polar Flow account, create a client, enable exercise data, and add the redirect address shown below as the authorization redirect URL. Polar only keeps about the last 30 days of workouts available, so history before you connect cannot be fetched. It reads workouts only.',
+    afterAuth: registerPolar,
+    pull: pullPolar,
   },
   oura: {
     label: 'Oura',
@@ -331,10 +394,11 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
   async function tokenRequest(p, params) {
     const cred = appCredentials(p);
     if (!cred) throw new Error(`${PROVIDERS[p].label} is not set up on this server yet`);
+    const basic = PROVIDERS[p].tokenAuth === 'basic';
     const res = await fetchImpl(PROVIDERS[p].token, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-      body: new URLSearchParams({ client_id: cred.clientId, client_secret: cred.clientSecret, ...params }).toString(),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', ...(basic ? { Authorization: `Basic ${Buffer.from(`${cred.clientId}:${cred.clientSecret}`).toString('base64')}` } : {}) },
+      body: new URLSearchParams(basic ? params : { client_id: cred.clientId, client_secret: cred.clientSecret, ...params }).toString(),
       signal: AbortSignal.timeout(20_000),
     });
     const body = await res.json().catch(() => ({}));
@@ -372,6 +436,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     if (typeof code !== 'string' || !code || code.length > 2000) throw Object.assign(new Error('No sign-in code came back.'), { status: 400 });
     const body = await tokenRequest(p, { grant_type: 'authorization_code', code, redirect_uri: redirectUri(p) });
     const tokens = toTokens(body);
+    if (PROVIDERS[p].afterAuth) await PROVIDERS[p].afterAuth({ fetchImpl, token: tokens.access_token, userId });
     q.upsert.run(userId, p, sealer.seal(JSON.stringify(tokens), `oauth:${p}:${userId}`), now());
     syncUser(userId, p, { full: true });
   }

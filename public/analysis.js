@@ -71,7 +71,7 @@ export function trendsCard(c) {
 }
 
 const SHORT = { steps: 'Steps', sleep_s: 'Sleep', resting_hr: 'Resting heart rate', hrv_sdnn: 'HRV (SDNN)', hrv_rmssd: 'HRV (RMSSD)', weight_kg: 'Weight', vo2max: 'VO2 max', stress: 'Stress' };
-const SRC = { garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', manual: 'By hand' };
+const SRC = { garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', manual: 'By hand' };
 
 // When each value last arrived, days missing lately, and days where two sources disagree.
 export function syncHealthCard(c) {

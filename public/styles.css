@@ -1233,3 +1233,4 @@ a.back { display: inline-block; padding: .3rem 0; font-weight: 600; }
 .badge.strava { color: var(--strava, #d8541f); }
 .badge.google_health { color: var(--garmin); }
 .badge.oura { color: var(--apple); }
+.badge.polar { color: var(--apple); }

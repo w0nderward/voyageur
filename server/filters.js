@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { SPORTS, KINDS } from './sports.js';
 
 const bad = (m) => Object.assign(new Error(m), { status: 400 });
-const SOURCES = ['', 'garmin', 'apple', 'strava', 'google_health', 'oura', 'both', 'manual'];
+const SOURCES = ['', 'garmin', 'apple', 'strava', 'google_health', 'oura', 'polar', 'both', 'manual'];
 
 export function parseFilters(list) {
   if (!Array.isArray(list) || list.length > 12) throw bad('Up to 12 saved filters');

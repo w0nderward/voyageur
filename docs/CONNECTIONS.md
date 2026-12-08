@@ -1,4 +1,4 @@
-# Strava, Google Health (Fitbit) and Oura
+# Strava, Google Health (Fitbit), Oura and Polar
 
 Voyageur can pull workouts and daily readings from these services. An admin adds each service's app once
 (Profile → Connections → the service → Manage); then everyone signs in to their own account.
@@ -24,6 +24,13 @@ Reads activity, sleep, steps, resting heart rate, HRV, weight and VO₂ max. Rea
 1. cloud.ouraring.com/oauth/applications: create an application and add the redirect address.
 2. Paste the Client ID and Secret into Voyageur, then Connect. An Oura app can connect 10 people before Oura approves it; a Gen3 or Ring 4 needs an active Oura membership.
 Reads workouts, sleep, resting heart rate, HRV, steps and VO₂ max.
+
+## Polar
+1. admin.polaraccesslink.com: sign in with your Polar Flow account, create a client, enable exercise data, and add the redirect address as the authorization redirect URL (free, no review).
+2. Paste the Client ID and Secret into Voyageur, then Connect. Polar only keeps about the last 30 days of workouts available, so older ones cannot be fetched. Workouts only.
+
+## COROS, Suunto and other apps
+COROS only gives its API to approved companies and Suunto only to partner-program companies, so neither can be connected directly. Profile → Connections has a **How to** card for each, and one for other apps, explaining the routes that work: the app's Apple Health sync with the Apple Health Shortcuts, or exporting FIT/GPX files into Activity files.
 
 ## How it behaves
 - Each sync runs every few hours. **Sync now** and **Re-sync everything** are on the Sync page.

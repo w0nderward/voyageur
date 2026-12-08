@@ -34,7 +34,7 @@ import { onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
-import { providerCard, SERVICE_ICONS } from './providers.js';
+import { providerCard, guideCard, GUIDES, SERVICE_ICONS } from './providers.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
@@ -137,7 +137,7 @@ const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
 const fmtWhen = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 function sourceBadge(sources) {
   const all = String(sources || '').split(',').filter(Boolean);
-  const SERVICES = { strava: 'Strava', google_health: 'Google Health', oura: 'Oura' };
+  const SERVICES = { strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar' };
   const synced = all.filter((x) => x === 'garmin' || x === 'apple' || SERVICES[x]);
   const list = synced.length ? synced : all;
   if (list.length > 1 && list.every((x) => x === 'garmin' || x === 'apple' || SERVICES[x])) {
@@ -827,7 +827,7 @@ async function drawDuplicates(card) {
   if (!r.items.length) return card.replaceChildren();
   const msg = h('div', { role: 'status' });
   const brief = (x) => `${fmtDate(x.local_date)}${x.local_time ? ` at ${x.local_time}` : ''} · ${x.name || SPORT_LABEL[x.sport] || x.sport}${x.distance_m ? ` · ${fmtDist(x.distance_m, 1)}` : ''}${x.duration_s ? ` · ${Math.round(x.duration_s / 60)} min` : ''}`;
-  const names = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', manual: 'By hand', file: 'File' };
+  const names = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', manual: 'By hand', file: 'File' };
   const row = ({ a, b }) => h('li', { class: 'dup' },
     h('div', { class: 'dup-pair' }, [a, b].map((x) => h('div', {}, h('a', { href: `/activities/${x.id}`, onclick: nav }, brief(x)), h('div', { class: 'muted tiny' }, String(x.sources || '').split(',').filter(Boolean).map((s) => names[s] || s).join(' + '))))),
     h('div', { class: 'dup-actions' },
@@ -909,7 +909,7 @@ async function viewSync() {
   try { src = await api('/api/sources'); } catch (e) { return showError(sourcesCard, e); }
   drawSources(sourcesCard, src);
   const drawLog = (src) => fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
-    h('td', {}, h('span', { class: `badge ${l.source}` }, ({ garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura' })[l.source] || l.source)),
+    h('td', {}, h('span', { class: `badge ${l.source}` }, ({ garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar' })[l.source] || l.source)),
     h('td', { class: 'small' }, h('div', {}, l.summary || ''), h('div', { class: 'muted' }, fmtWhen(l.at))),
     h('td', { class: 'r' }, h('span', { class: `badge ${l.ok ? 'ok' : 'err'}` }, l.ok ? 'OK' : 'Error')))))) : h('p', { class: 'muted' }, 'No syncs yet.'));
   drawLog(src);
@@ -1401,6 +1401,7 @@ async function viewProfile() {
           sub: x.connected ? (x.running ? 'Syncing now…' : `Synced ${fmtWhen(x.last_sync_at)}`) : x.configured ? 'Not connected' : (u.isAdmin ? 'Add the app to enable' : 'Not set up by the admin'), connected: x.connected,
           badge: x.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : x.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null,
           build: () => (providerCard({ h, api, fill, showError, flash, nav, toast, fmtWhen, isAdmin: u.isAdmin, info: x, reload: viewProfile, copy: async (text, note) => { try { await navigator.clipboard.writeText(text); toast(note); } catch { toast('Copy failed. Select it by hand.'); } } })) })),
+        ...Object.entries(GUIDES).map(([k, g]) => ({ k, group: 'Other watches and apps', icon: g.icon, name: g.name, sub: g.sub, action: 'How to', build: () => guideCard({ h, nav, guide: g }) })),
         { k: 'shortcuts', group: 'Wearables and apps', icon: '⚡', name: 'Apple Health Shortcuts', sub: ap ? `Last data received ${fmtWhen(ap.at)}` : 'Not set up', connected: !!ap, render: (c) => renderShortcut(c) },
         { k: 'hae', group: 'Wearables and apps', icon: '📲', name: 'Health Auto Export', sub: 'An app that sends Health data in the background', build: () => haeCard() },
         { k: 'apple', group: 'Import', icon: '❤️', name: 'Apple Health history', sub: applePresent ? `${src.activityRecords.apple || 0} workouts, ${src.dailyRecords.apple?.n || 0} daily values` : 'Bring in your past data, once', connected: !!applePresent, render: renderApple },
@@ -1420,7 +1421,7 @@ async function viewProfile() {
           h('div', { class: 'card conn-list' }, items.filter((x) => x.group === gr).map((x) => h('div', { class: 'conn-row' },
             h('span', { class: 'conn-tile', 'aria-hidden': 'true' }, x.icon),
             h('div', { class: 'conn-text' }, h('div', { class: 'conn-name' }, x.name, ' ', x.badge || null), h('div', { class: 'muted small' }, x.sub)),
-            h('a', { class: 'btn small', href: `/profile?tab=connections&c=${x.k}`, onclick: nav }, x.connected === false ? 'Connect' : 'Manage')))))),
+            h('a', { class: 'btn small', href: `/profile?tab=connections&c=${x.k}`, onclick: nav }, x.action || (x.connected === false ? 'Connect' : 'Manage'))))))),
         phoneCard(activityContext()),
       ];
     },
