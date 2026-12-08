@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { ageOn, strainOn, sleepScore, stressScore, energyBank, biologicalAge, dailyScores, scoreHistory } from '../server/scores.js';
 import { muscleLoad, exerciseGroups, plateCalc, EXERCISES } from '../server/muscles.js';
-import { createWellbeing, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
+import { createWellbeing, detectHabits, parseJournal, parseBp, parseLab, parseLabCsv, bpBand, habitEffects, cycleSummary } from '../server/wellbeing.js';
 import { openDb } from '../server/db.js';
 import { iso, dayNum } from '../server/streaks.js';
 
@@ -164,7 +164,7 @@ test('cycle days become starts, a usual length and a forecast', () => {
 });
 
 // ---- the routes, with the user's own data only ----
-function setup() {
+function setup(dailyFn = () => ({})) {
   const db = openDb(':memory:');
   for (const id of [1, 2]) db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (?, 't', ?, 0)").run(id, `u${id}`);
   db.prepare("INSERT INTO activities (id, user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (10, 1, 1, 2, '2026-12-06', 'run', 0), (20, 2, 1, 2, '2026-12-06', 'run', 0)").run();
@@ -175,7 +175,7 @@ function setup() {
     let out = null;
     const send = (res, status, data) => { out = { status, data }; };
     const session = { userId: user };
-    const handled = await w.route(req, {}, url, { send, requireSession: () => session, mutating: () => session, todayOf: () => TODAY, daily: () => ({}) });
+    const handled = await w.route(req, {}, url, { send, requireSession: () => session, mutating: () => session, todayOf: () => TODAY, daily: dailyFn });
     return handled ? out : null;
   };
   return { db, w, call };
@@ -278,4 +278,22 @@ test('score history gives one entry per day, from what was known that day', () =
   assert.equal(out[9].strain, 0);
   const recovery = dailyScores({ activities: [], daily, today: TODAY, maxHr: null, settings: {} }).recovery;
   assert.ok(Array.isArray(recovery.parts) && recovery.parts.length >= 3);
+});
+
+test('the journal ticks habits it can see in your data, and remembers when you untick one', async () => {
+  assert.deepEqual(detectHabits([{ sport: 'yoga', name: 'Evening flow', duration_s: 1500 }, { sport: 'run', local_time: '07:10', sport_raw: 'running' }], 62),
+    { stretching: 'Evening flow, 25 min', sunlight: 'Outdoor run at 07:10', stressful_day: 'Watch stress averaged 62' });
+  assert.deepEqual(detectHabits([{ sport: 'run', local_time: '07:10', sport_raw: 'treadmill_running' }, { sport: 'ride', local_time: '17:30' }], 40), {}, 'indoor, late or calm days tick nothing');
+  const { db, call } = setup(() => ({ [TODAY]: { stress: { value: 58 } } }));
+  db.prepare("INSERT INTO activities (id, user_id, start_utc, end_utc, local_date, local_time, sport, name, duration_s, updated_at) VALUES (30, 1, 3, 4, ?, '06:45', 'run', 'Morning run', 1800, 0), (31, 1, 5, 6, ?, '19:00', 'yoga', 'Yoga', 1200, 0)").run(TODAY, TODAY);
+  const first = (await call(1, 'GET', '/api/journal')).data.today;
+  assert.deepEqual(Object.keys(first.auto).sort(), ['stressful_day', 'stretching', 'sunlight']);
+  assert.equal(first.habits.stretching, true);
+  assert.equal((await call(2, 'GET', '/api/journal')).data.today.auto.stretching, undefined, 'only your own data is used');
+  // Unticking one and saving keeps it off; the other two stay ticked.
+  assert.equal((await call(1, 'PUT', '/api/journal', { date: TODAY, habits: { sunlight: true, stretching: true }, mood: null, note: '', off: ['stressful_day', 'alcohol'] })).status, 200);
+  const after = (await call(1, 'GET', '/api/journal')).data.today;
+  assert.deepEqual(Object.keys(after.auto).sort(), ['stretching', 'sunlight']);
+  assert.equal(after.habits.stressful_day, undefined);
+  assert.deepEqual((await call(1, 'GET', `/api/journal/day?date=${TODAY}`)).data.habits, { sunlight: true, stretching: true });
 });

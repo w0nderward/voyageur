@@ -39,7 +39,25 @@ export function parseJournal(b) {
   }
   const mood = b.mood == null ? null : b.mood;
   if (mood !== null && !(Number.isInteger(mood) && mood >= 1 && mood <= 5)) bad('Mood is 1 to 5');
-  return { date: b.date, habits, mood, note: clean(b.note, 500) };
+  // Habits the app suggested from your data that you unticked, so they stay off.
+  const off = [...new Set(Array.isArray(b.off) ? b.off : [])].filter((k) => HABIT.get(k)?.kind === 'flag' && AUTO_KEYS.includes(k));
+  return { date: b.date, habits, mood, note: clean(b.note, 500), off };
+}
+
+// Habits the app can work out from what it already has, so they come ticked: yoga or stretching logged that
+// day, an outdoor workout early in the morning, a high all-day stress reading from the watch.
+// Caffeine after 2 pm is worked out in the page from the time you add a cup.
+export const AUTO_KEYS = ['stretching', 'sunlight', 'stressful_day'];
+const OUTDOOR = new Set(['run', 'ride', 'walk', 'hike', 'ski']);
+const INDOOR = /indoor|treadmill|virtual|trainer|stationary|spin|gym|elliptical/i;
+export function detectHabits(acts, stress) {
+  const out = {};
+  const yoga = acts.find((a) => a.sport === 'yoga');
+  if (yoga) out.stretching = `${yoga.name || 'Yoga'}${yoga.duration_s ? `, ${Math.max(1, Math.round(yoga.duration_s / 60))} min` : ''}`;
+  const early = acts.find((a) => OUTDOOR.has(a.sport) && a.local_time && a.local_time < '10:00' && !INDOOR.test(`${a.sport_raw || ''} ${a.name || ''}`));
+  if (early) out.sunlight = `Outdoor ${early.sport} at ${early.local_time}`;
+  if (stress != null && stress >= 51) out.stressful_day = `Watch stress averaged ${Math.round(stress)}`;
+  return out;
 }
 
 // The nights after days with a habit, against the nights after days without it. A pattern, not a cause.
@@ -140,6 +158,7 @@ export function createWellbeing({ db }) {
     rangeJournal: db.prepare('SELECT date, data FROM journal WHERE user_id = ? AND date >= ? AND date <= ? ORDER BY date'),
     putJournal: db.prepare('INSERT INTO journal (user_id, date, data, updated_at) VALUES (?,?,?,?) ON CONFLICT(user_id, date) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at'),
     delJournal: db.prepare('DELETE FROM journal WHERE user_id = ? AND date = ?'),
+    acts: db.prepare('SELECT local_date, local_time, sport, sport_raw, name, duration_s FROM activities WHERE user_id = ? AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
     activity: db.prepare('SELECT id FROM activities WHERE id = ? AND user_id = ?'),
     getRefl: db.prepare('SELECT feel, note FROM reflections WHERE user_id = ? AND activity_id = ?'),
     rangeRefl: db.prepare('SELECT r.activity_id, r.feel, r.note FROM reflections r JOIN activities a ON a.id = r.activity_id WHERE r.user_id = ? AND a.local_date = ?'),
@@ -163,6 +182,20 @@ export function createWellbeing({ db }) {
 
   const journalDay = (userId, date) => { const r = q.getJournal.get(userId, date); return r ? entry(r) : null; };
   const journalRange = (userId, from, to) => q.rangeJournal.all(userId, from, to).map(entry);
+
+  // An entry with the suggested habits ticked (unless you unticked them), and where each came from.
+  function withAuto(userId, from, to, dailyMap) {
+    const byDate = new Map();
+    for (const a of q.acts.all(userId, from, to)) { if (!byDate.has(a.local_date)) byDate.set(a.local_date, []); byDate.get(a.local_date).push(a); }
+    const merge = (date, e) => {
+      const auto = detectHabits(byDate.get(date) || [], dailyMap?.[date]?.stress?.value ?? null);
+      const off = e.off || [];
+      const habits = { ...e.habits };
+      for (const k of Object.keys(auto)) { if (off.includes(k)) delete auto[k]; else habits[k] = true; }
+      return { ...e, habits, auto };
+    };
+    return { merge };
+  }
 
   function addBpMany(userId, list) {
     let added = 0;
@@ -209,15 +242,23 @@ export function createWellbeing({ db }) {
     if (p === '/api/journal' && m === 'GET') {
       const s = requireSession(req);
       const today = todayOf(url);
-      const entries = journalRange(s.userId, iso(dayNum(today) - 120), today);
-      return ok({ habits: HABITS, today: journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }, recent: entries.slice(-14).reverse(), effects: habitEffects(entries, daily(s.userId, today)), days: entries.length });
+      const from = iso(dayNum(today) - 120);
+      const dm = daily(s.userId, today);
+      const { merge } = withAuto(s.userId, from, today, dm);
+      const entries = journalRange(s.userId, from, today).map((e) => merge(e.date, e));
+      return ok({ habits: HABITS, today: merge(today, journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }), recent: entries.slice(-14).reverse(), effects: habitEffects(entries, dm), days: entries.length });
     }
-    if (p === '/api/journal/day' && m === 'GET') { const s = requireSession(req); const d = dateParam(); return ok(journalDay(s.userId, d) || { date: d, habits: {}, mood: null, note: '' }); }
+    if (p === '/api/journal/day' && m === 'GET') {
+      const s = requireSession(req);
+      const d = dateParam();
+      const { merge } = withAuto(s.userId, d, d, daily(s.userId, d));
+      return ok(merge(d, journalDay(s.userId, d) || { date: d, habits: {}, mood: null, note: '' }));
+    }
     if (p === '/api/journal' && m === 'PUT') {
       const s = mutating(req);
       const e = parseJournal(await readJson(req, 4096));
-      if (!Object.keys(e.habits).length && e.mood === null && !e.note) q.delJournal.run(s.userId, e.date);
-      else q.putJournal.run(s.userId, e.date, JSON.stringify({ habits: e.habits, mood: e.mood, note: e.note }), now());
+      if (!Object.keys(e.habits).length && e.mood === null && !e.note && !e.off.length) q.delJournal.run(s.userId, e.date);
+      else q.putJournal.run(s.userId, e.date, JSON.stringify({ habits: e.habits, mood: e.mood, note: e.note, ...(e.off.length ? { off: e.off } : {}) }), now());
       return ok();
     }
 

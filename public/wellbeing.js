@@ -29,12 +29,21 @@ export async function viewJournal(c) {
   async function paint(entry) {
     const habits = { ...entry.habits };
     let mood = entry.mood;
+    const auto = entry.auto || {};
+    const flagBoxes = {};
+    const tickFlag = (key) => { habits[key] = true; if (flagBoxes[key]) flagBoxes[key].checked = true; };
+    const flags = d.habits.filter((x) => x.kind === 'flag').map((x) => {
+      const box = h('input', { type: 'checkbox', checked: habits[x.key] === true, onchange: (e) => { if (e.target.checked) habits[x.key] = true; else delete habits[x.key]; } });
+      flagBoxes[x.key] = box;
+      return h('label', { class: 'radio chip-check', title: auto[x.key] || null }, box, x.label, auto[x.key] ? h('span', { class: 'muted tiny' }, ` · ${auto[x.key]}`) : null);
+    });
+    // Adding a cup of caffeine on today's page after 2 pm ticks "Caffeine after 2 pm" by itself.
+    const noteCaffeine = (key, added) => { if (key === 'caffeine' && added > 0 && date === localDate() && new Date().getHours() >= 14) tickFlag('late_caffeine'); };
     const counts = d.habits.filter((x) => x.kind === 'count').map((x) => {
-      const input = h('input', { type: 'number', min: 0, max: x.max, step: 1, inputmode: 'numeric', value: String(habits[x.key] || 0), 'aria-label': `${x.label}, ${x.unit}`, onchange: (e) => { habits[x.key] = Math.max(0, Math.min(x.max, Math.trunc(Number(e.target.value) || 0))); e.target.value = String(habits[x.key]); } });
-      const step = (n) => () => { input.value = String(Math.max(0, Math.min(x.max, (Number(input.value) || 0) + n))); habits[x.key] = Number(input.value); };
+      const input = h('input', { type: 'number', min: 0, max: x.max, step: 1, inputmode: 'numeric', value: String(habits[x.key] || 0), 'aria-label': `${x.label}, ${x.unit}`, onchange: (e) => { const was = habits[x.key] || 0; habits[x.key] = Math.max(0, Math.min(x.max, Math.trunc(Number(e.target.value) || 0))); e.target.value = String(habits[x.key]); noteCaffeine(x.key, habits[x.key] - was); } });
+      const step = (n) => () => { const was = Number(input.value) || 0; input.value = String(Math.max(0, Math.min(x.max, was + n))); habits[x.key] = Number(input.value); noteCaffeine(x.key, habits[x.key] - was); };
       return h('div', { class: 'journal-count' }, h('span', {}, `${x.label} `, h('span', { class: 'muted small' }, `(${x.unit})`)), h('div', { class: 'stepper' }, h('button', { type: 'button', 'aria-label': `One less ${x.label.toLowerCase()}`, onclick: step(-1) }, '−'), input, h('button', { type: 'button', 'aria-label': `One more ${x.label.toLowerCase()}`, onclick: step(1) }, '+')));
     });
-    const flags = d.habits.filter((x) => x.kind === 'flag').map((x) => h('label', { class: 'radio chip-check' }, h('input', { type: 'checkbox', checked: habits[x.key] === true, onchange: (e) => { if (e.target.checked) habits[x.key] = true; else delete habits[x.key]; } }), x.label));
     const note = h('textarea', { rows: 3, maxlength: 500, 'aria-label': 'Note' }, entry.note || '');
     const moods = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Mood' }, MOOD.map((m, i) => h('label', {}, h('input', { type: 'radio', name: 'mood', value: i + 1, checked: mood === i + 1, onchange: () => { mood = i + 1; } }), m)));
     const day = h('input', { type: 'date', value: date, max: localDate(), 'aria-label': 'Day', onchange: async (e) => { if (!e.target.value) return; date = e.target.value; try { paint(await c.api(`/api/journal/day?date=${date}`)); } catch (x) { c.showError(msg, x); } } });
@@ -42,8 +51,9 @@ export async function viewJournal(c) {
       h('div', { class: 'stack' }, counts), h('div', { class: 'chips' }, flags),
       h('div', {}, h('div', { class: 'small muted' }, 'Mood'), moods), field(h, 'Note', note),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
-        try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
-      } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.')), msg);
+        try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value, off: Object.keys(auto).filter((k) => habits[k] !== true) } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
+      } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.')),
+      Object.keys(auto).length ? h('p', { class: 'muted tiny' }, 'Habits with a reason beside them were ticked from your own data. Untick any that are wrong.') : null, msg);
   }
   paint(d.today);
 
