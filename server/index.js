@@ -590,6 +590,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     // What changed since this person last looked. Someone who just joined starts up to date.
     if (p === '/api/whats-new' && m === 'GET') {
       const s = requireSession(req);
+      if (url.searchParams.get('all') === '1') return send(res, 200, { version: VERSION, entries: changelog.slice(0, 8) });
       const seen = s.settings.seenVersion;
       const joined = db.prepare('SELECT created_at FROM users WHERE id = ?').get(s.userId)?.created_at || 0;
       if (!seen && joined > Math.floor(Date.now() / 1000) - 86400) return send(res, 200, { version: VERSION, entries: [] });

@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.1] - 2026-12-08
 
 ### Added
+- **Profile is a menu.** Profile opens as grouped lists (General, Data, Resources) and each row opens one page: Account, Appearance (light or dark, color theme, app icon), Preferences, Goals and shoes, Connections, Data and export. There is a new What's new page with recent releases.
 - **The week on Activities, and a day menu on Today.** Activities opens with the week and a dot on every day you trained; tap a day to open it, or the month name for the calendar. The date on Today is a menu: pick an earlier day, or any date, to open it.
 - **Learn more on score popups.** Sleep, Stress, Recovery and Strain link to a Mayo Clinic page on the same topic. Scores that are Voyageur's own calculation say so.
 - **A bigger Journal, in groups.** The Journal shows the week with a dot on every day you logged, and its habits sit in Daytime, How your body feels, Recovery, Evening and Life. New: nicotine, added sugar, a long fast, feeling ill, muscle soreness, injury or pain, headache, poor appetite, heavy legs, a nap, sauna, cold plunge, massage, a sleep aid, a hot or noisy room, a long day on your feet and supplements. Being ill, nicotine, high soreness and a bad sleep room nudge your scores; the others only feed "What your nights say".
@@ -31,6 +32,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
   - **Badges** (17): first workouts, 5K, 10K, half and full marathon, century ride, climbing, early bird, big week, seven days in a row, 100-mile month, variety, four seasons and a comeback after two weeks away. Each shows the day you earned it, or how far along you are.
   - **Weekly quests:** three goals set from what you have been doing lately (or from your training plan), worth 75 XP each. Rest days never count against you.
   - **Friends league:** this week's XP among you and friends who share it. Workouts you keep from friends are left out, and Journey can be hidden under Preferences or by friends from "What your friends can see".
+
+### Fixed
+- On phones the floating tab bar sits on a solid band, so the page no longer shows through around it.
 
 ## [0.10.0] - 2026-12-08
 

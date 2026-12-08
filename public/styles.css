@@ -1319,3 +1319,19 @@ a.day-pick { text-decoration: none; }
 .day-select { appearance: none; -webkit-appearance: none; background: transparent; border: 0; color: var(--muted); font: inherit; font-weight: 600; padding: .25rem 1.3rem .25rem 0; margin: 0; min-height: 36px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2393a89f' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right center; }
 .day-menu { position: relative; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; pointer-events: none; }
+
+/* Profile menu: grouped rows */
+.set-title { margin: .6rem .4rem 0; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.set-list { padding: 0; overflow: hidden; }
+.set-row { display: flex; align-items: center; gap: .85rem; min-height: 56px; padding: .65rem .9rem; color: var(--text); text-decoration: none; border-bottom: 1px solid var(--line); }
+.set-row:last-child { border-bottom: 0; }
+.set-ico { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--surface-2); }
+.set-ico .ico { width: 20px; height: 20px; stroke: var(--accent); }
+.set-label { display: block; font-weight: 600; }
+.set-sub { display: block; }
+a.set-head { color: var(--text); text-decoration: none; align-items: center; }
+/* Phone: a solid band under the floating tab bar, so the page never shows through around it. */
+@media (max-width: 640px) {
+  body::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; height: calc(4.9rem + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) 78%, transparent); pointer-events: none; }
+  main.page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) !important; }
+}

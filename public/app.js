@@ -1296,14 +1296,24 @@ function signInCard(p) {
   return h('div', { class: 'card stack' }, parts, msg);
 }
 
-const PROFILE_TABS = [['account', 'Account'], ['preferences', 'Preferences'], ['goals', 'Goals'], ['connections', 'Connections'], ['data', 'Data']];
-const profileTab = () => { const t = new URLSearchParams(location.search).get('tab'); return PROFILE_TABS.some(([k]) => k === t) ? t : 'account'; };
+const PROFILE_TABS = [['account', 'Account'], ['appearance', 'Appearance'], ['preferences', 'Preferences'], ['goals', 'Goals'], ['connections', 'Connections'], ['data', 'Data']];
+// /profile alone is the menu; each tab is one page of it.
+const profileTab = () => { const t = new URLSearchParams(location.search).get('tab'); return PROFILE_TABS.some(([k]) => k === t) ? t : 'menu'; };
 
+// Recent releases, newest first.
+async function viewWhatsNew() {
+  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
+  shell(h('div', {}, h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('h1', {}, 'What’s new'), body));
+  try {
+    const d = await api('/api/whats-new?all=1');
+    fill(body, d.entries.map((e) => h('div', { class: 'card stack' }, h('h2', {}, `Version ${e.version}`, e.date ? h('span', { class: 'muted small' }, ` · ${fmtDate(e.date)}`) : null), h('ul', { class: 'bullets' }, e.items.map((t) => h('li', {}, t))))));
+  } catch (e) { showError(body, e); }
+}
 async function viewProfile() {
   const msg = h('div');
   const wrap = h('div', { class: 'stack page-stack settings' }, skeleton(h, 'page'));
-  shell(h('div', {}, h('h1', {}, 'Profile'),
-    h('nav', { class: 'subtabs', 'aria-label': 'Profile sections' }, PROFILE_TABS.map(([k, label]) => h('a', { href: `/profile?tab=${k}`, 'aria-current': k === profileTab() ? 'page' : null, onclick: nav }, label))),
+  const here = profileTab();
+  shell(h('div', {}, here === 'menu' ? null : h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('h1', {}, here === 'menu' ? 'Profile' : (PROFILE_TABS.find(([k]) => k === here) || [, 'Profile'])[1]),
     msg, wrap));
   let p;
   let src;
@@ -1412,6 +1422,22 @@ async function viewProfile() {
         radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
         radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
       exportCard(activityContext()),
+      emailCard({ h }, st.notify, save),
+    ],
+    menu: () => {
+      const row = (href, ic, label, sub) => h('a', { class: 'set-row', href, onclick: nav }, h('span', { class: 'set-ico' }, icon(ic)), h('span', { class: 'grow' }, h('span', { class: 'set-label' }, label), sub ? h('span', { class: 'tiny muted set-sub' }, sub) : null), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'));
+      const group = (title, rows) => h('section', { class: 'stack' }, h('h3', { class: 'set-title' }, title), h('div', { class: 'card set-list' }, rows.filter(Boolean)));
+      return [
+        h('a', { class: 'card profile-head set-head', href: '/profile?tab=account', onclick: nav }, pic(u.id, initials, 'avatar big'),
+          h('div', { class: 'grow' }, h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null), h('p', { class: 'muted small' }, u.email || '')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+        group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
+          row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes'), row('/more', 'more', 'Customize your tab bar', 'Choose which pages sit on the bar')]),
+        group('Data', [row('/profile?tab=connections', 'sync', 'Connections', 'Add or remove services'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
+        group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/about', 'list', 'About this server', 'Who runs it, privacy, what friends see, report a problem'), row('/wrapped', 'gift', 'Year in review')]),
+        signOut,
+      ];
+    },
+    appearance: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Appearance'),
         h('div', { role: 'radiogroup', 'aria-label': 'Appearance' }, THEMES.map(([v, l]) => h('label', { class: 'radio' },
           h('input', { type: 'radio', name: 'theme', value: v, checked: savedTheme() === v, onchange: () => applyTheme(v) }), l))),
@@ -1429,7 +1455,6 @@ async function viewProfile() {
           h('input', { type: 'radio', name: 'app-icon', value: i.id, checked: currentIcon() === i.id, onchange: () => { chooseIcon(i.id); flash(msg, 'Icon changed.'); } }),
           h('img', { src: `/icons/${i.id}.svg`, alt: '' }), h('span', {}, i.name)))),
         h('p', { class: 'muted small' }, 'Applies to this device. To change the icon on your home screen, remove the app and add it again.')),
-      emailCard({ h }, st.notify, save),
     ],
     goals: () => [goalSettings(activityContext()), shoesCard(activityContext())],
     connections: () => {
@@ -1913,6 +1938,7 @@ function render() {
   if (state.route === '/challenges') return viewChallenges(activityContext());
   if (state.route === '/journey') return viewJourney(activityContext());
   if (state.route === '/about') return viewAbout(activityContext());
+  if (state.route === '/whats-new') return viewWhatsNew();
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }
