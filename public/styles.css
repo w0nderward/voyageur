@@ -1154,3 +1154,5 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .shared-card svg { width: 100%; height: auto; max-width: 300px; margin: 0 auto; }
 .shared-stats { font-size: 1.25rem; }
 .row.check { flex-wrap: nowrap; }
+:is(a, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.notice.err.row { align-items: center; }

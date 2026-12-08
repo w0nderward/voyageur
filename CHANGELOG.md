@@ -24,6 +24,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - **Copy a backup's restore command** from the admin backups list.
 
 ### Changed
+- **Clearer problems.** Errors are announced to screen readers. When the cause is being offline or a server hiccup, the message says so in plain words and offers a Try again button. Keyboard focus rings now show on links and expandable sections too.
 - **Search follows your filters.** The sport, source and tag filters now apply to search results as well as the list.
 - **The Nutrition empty state points to Health Auto Export first** and to the Sync page for the Shortcut, instead of the old long prompt.
 

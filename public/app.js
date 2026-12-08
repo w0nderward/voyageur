@@ -100,11 +100,14 @@ async function api(path, { method = 'GET', body, headers: extra } = {}) {
     headers['X-CSRF-Token'] = state.me?.csrf || '';
     if (body !== undefined) headers['Content-Type'] = 'application/json';
   }
-  const res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin', cache: 'no-store' });
+  let res;
+  try { res = await fetch(path, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin', cache: 'no-store' }); } catch (e) {
+    throw Object.assign(new Error('You appear to be offline. Check your connection and try again.'), { offline: true, cause: e });
+  }
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 && path !== '/api/me') { location.reload(); throw new Error('Signed out'); }
-  if (!res.ok) throw new Error(data?.error || `Request failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status})`), { status: res.status });
   return data;
 }
 
@@ -361,7 +364,7 @@ async function refreshData() {
     }
     if (garmin.status === 'error' || garmin.status === 'auth_error') { note = 'Garmin sync failed. See the Sync tab.'; failed = true; }
   } catch (e) {
-    note = e instanceof TypeError ? 'You appear to be offline.' : e.message;
+    note = e.offline || e instanceof TypeError ? 'You appear to be offline.' : e.message;
     failed = true;
   }
   try {
@@ -372,7 +375,7 @@ async function refreshData() {
     // Don't pull the user back if they have moved to a form or the story meanwhile.
     if (canRefresh()) await render();
   } catch (e) {
-    if (!failed) { note = e instanceof TypeError ? 'You appear to be offline.' : e.message; failed = true; }
+    if (!failed) { note = e.offline || e instanceof TypeError ? 'You appear to be offline.' : e.message; failed = true; }
   }
   state.refreshing = false;
   button()?.classList.remove('spinning');
@@ -449,8 +452,13 @@ function yearPicker(onChange) {
     [...years].sort((a, b) => b - a).map((y) => h('option', { value: y, selected: y === state.year }, y)));
 }
 
+// A problem in words, announced to screen readers. When the cause is the connection or the server, not what was typed,
+// the page can be loaded again with one tap.
 function showError(where, err) {
-  where.replaceChildren(h('div', { class: 'notice err' }, err.message || String(err)));
+  const retryable = err?.offline || err instanceof TypeError || err?.status >= 500;
+  where.replaceChildren(h('div', { class: `notice err${retryable ? ' row' : ''}`, role: 'alert' },
+    h('span', { class: retryable ? 'grow' : '' }, (err instanceof TypeError ? 'You appear to be offline. Check your connection and try again.' : err?.message) || String(err)),
+    retryable ? h('button', { type: 'button', class: 'quiet', onclick: () => render() }, 'Try again') : null));
 }
 
 // ---------- views ----------
