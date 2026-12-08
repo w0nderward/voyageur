@@ -1301,6 +1301,22 @@ const PROFILE_TABS = [['account', 'Account'], ['appearance', 'Appearance'], ['pr
 // /profile alone is the menu; each tab is one page of it.
 const profileTab = () => { const t = new URLSearchParams(location.search).get('tab'); return PROFILE_TABS.some(([k]) => k === t) ? t : 'menu'; };
 
+// Getting started and the guides for each service, in one place.
+function viewGuides() {
+  const step = (n, title, text, href, link) => h('li', {}, h('strong', {}, title), ' ', text, ' ', href ? h('a', { href, onclick: nav }, link) : null);
+  shell(h('div', {}, h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('h1', {}, 'Guides'),
+    h('div', { class: 'stack page-stack narrow' },
+      h('div', { class: 'card stack' }, h('h2', {}, 'Getting started'),
+        h('ol', { class: 'bullets' },
+          step(1, 'Connect where your data lives.', 'Garmin, Apple Health, Strava and more.', '/profile?tab=connections', 'Open Connections'),
+          step(2, 'Set a goal.', 'Steps, sleep, workouts or weight.', '/profile?tab=goals', 'Open Goals'),
+          step(3, 'Log your day.', 'The Journal fills in what it can see and nudges your scores.', '/journal', 'Open the Journal'),
+          step(4, 'Pick what is on your tab bar.', 'Everything else stays one tap away under More.', '/more', 'Customize'))),
+      h('div', { class: 'card stack' }, h('h2', {}, 'Guides for each service'),
+        h('p', { class: 'small muted' }, 'Services that cannot sign in directly have a step-by-step guide.'),
+        h('ul', { class: 'plain' }, Object.entries(GUIDES).map(([k, g]) => h('li', {}, h('a', { href: `/profile?tab=connections&c=${k}`, onclick: nav }, `${g.icon} ${g.name}`), h('span', { class: 'muted small' }, ` · ${g.sub}`)))),
+        h('p', { class: 'small' }, 'Apple Health sends data through a Shortcut on your iPhone. ', h('a', { href: '/profile?tab=connections', onclick: nav }, 'Open Connections'), ' and choose Apple Health for the steps.')))));
+}
 // Recent releases, newest first.
 async function viewWhatsNew() {
   const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
@@ -1434,7 +1450,7 @@ async function viewProfile() {
         group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
           row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes'), row('/more', 'more', 'Customize your tab bar', 'Choose which pages sit on the bar')]),
         group('Data', [row('/profile?tab=connections', 'sync', 'Connections', 'Add or remove services'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
-        group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/about', 'list', 'About this server', 'Who runs it, privacy, what friends see, report a problem'), row('/wrapped', 'gift', 'Year in review')]),
+        group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), row('/wrapped', 'gift', 'Year in review')]),
         signOut,
       ];
     },
@@ -1940,6 +1956,7 @@ function render() {
   if (state.route === '/journey') return viewJourney(activityContext());
   if (state.route === '/about') return viewAbout(activityContext());
   if (state.route === '/whats-new') return viewWhatsNew();
+  if (state.route === '/guides') return viewGuides();
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
   if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }

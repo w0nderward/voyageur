@@ -8,6 +8,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.1] - 2026-12-08
 
 ### Added
+- **Cardio and Muscular on Activities.** Two cards compare this week with your usual week (the average of the four before it) and show your usual range with a word for it: Detraining, Easing off, Maintaining, Building or Overreaching. Tap one for what it means and how to improve it.
+- **Tap a goal card to learn about it.** Steps, Sleep and Weight open an explainer with a Mayo Clinic link. Tap the month name on Activities for the whole month; the page also has a Guides page (Profile, Guides) for getting started and each service.
 - **Profile is a menu.** Profile opens as grouped lists (General, Data, Resources) and each row opens one page: Account, Appearance (light or dark, color theme, app icon), Preferences, Goals and shoes, Connections, Data and export. There is a new What's new page with recent releases.
 - **The week on Activities, and a day menu on Today.** Activities opens with the week and a dot on every day you trained; tap a day to open it, or the month name for the calendar. The date on Today is a menu: pick an earlier day, or any date, to open it.
 - **Learn more on score popups.** Sleep, Stress, Recovery and Strain link to a Mayo Clinic page on the same topic. Scores that are Voyageur's own calculation say so.

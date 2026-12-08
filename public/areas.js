@@ -13,7 +13,7 @@ export const AREAS = {
 export const NAV_KEYS = Object.keys(AREAS);
 export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
 
-const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more', '/about': 'more' };
+const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more', '/about': 'more', '/whats-new': 'profile', '/guides': 'profile' };
 export function areaOf(route) {
   if (route === '/') return 'today';
   if (route.startsWith('/activities/')) return 'activity';
