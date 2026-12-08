@@ -5,7 +5,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
-## [0.8.17] - 2026-12-08
+## [0.9.0] - 2026-12-08
 
 ### Added
 - **A bell with your notifications.** It sits in the top corner of every page with a red count of what is new. Tap it to see friend requests (with Accept and Deny right there), kudos and comments on your workouts, friends joining your challenges, challenge invitations (with Join) and how you placed when a challenge ends. Admins also see sync failures, accounts that need to reconnect Garmin, new members and a newer release if you have pressed Check for updates. Opening the list clears the count. Nothing new is stored per notification: they are worked out from kudos, comments, requests and challenges that already exist.
