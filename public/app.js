@@ -1015,8 +1015,9 @@ function renderApple(card, src) {
   }
 
   fill(card, 
-    h('h2', {}, 'Apple Health', src.activityRecords.apple || src.dailyRecords.apple ? h('span', { class: 'badge apple' }, 'Has data') : null),
-    h('p', { class: 'small' }, 'Web apps can’t read Apple Health directly, so import the export file from the Health app. It is read on your phone; only summaries and workout routes are uploaded.'),
+    h('h2', {}, 'Apple Health history', src.activityRecords.apple || src.dailyRecords.apple ? h('span', { class: 'badge apple' }, 'Has data') : null),
+    h('p', { class: 'small' }, 'Use this to bring in your past Apple Health data, once. Import the export file from the Health app. It is read on your phone; only summaries and workout routes are uploaded.'),
+    h('p', { class: 'small muted' }, 'To keep adding new Health data every day, use the Shortcuts in “Automatic Apple Health sync” below.'),
     h('ol', { class: 'steps small' },
       h('li', {}, 'Open the Health app, tap your picture (top right).'),
       h('li', {}, 'Tap “Export All Health Data”, then “Save to Files”.'),
