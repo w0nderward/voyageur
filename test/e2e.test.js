@@ -231,10 +231,12 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}` } })).status, 200);
   assert.equal((await (await b.fetch('/api/shortcut-link')).json()).url, `https://www.icloud.com/shortcuts/${'a1'.repeat(16)}`);
   assert.match((await (await b.fetch('/api/admin/shortcut-link', { method: 'PUT', json: { url: '' } })).json()).url, /^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}$/, 'removing the custom link falls back to the built-in one');
-  // Strava, Google Health and Oura: the admin adds the app, the person gets a sign-in link.
+  // Strava: each person adds their own app (never the admin for them), then gets a sign-in link.
   assert.equal((await b.fetch('/api/providers/strava/connect', { method: 'POST', json: {} })).status, 400, 'not set up yet');
-  assert.equal((await b.fetch('/api/admin/oauth/strava', { method: 'PUT', json: { clientId: 'only-an-id' } })).status, 400, 'both id and secret are needed');
-  assert.equal((await b.fetch('/api/admin/oauth/strava', { method: 'PUT', json: { clientId: 'abc123', clientSecret: 'shh456' } })).status, 200);
+  assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: 'only-an-id' } })).status, 400, 'both id and secret are needed');
+  assert.equal((await b.fetch('/api/admin/oauth/strava', { method: 'PUT', json: { clientId: 'abc123', clientSecret: 'shh456' } })).status, 400, 'an admin cannot set a per-person app');
+  assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: 'abc123', clientSecret: 'shh456' } })).status, 200);
+  assert.equal((await b.fetch('/api/providers/google_health/app', { method: 'PUT', json: { clientId: 'abc123', clientSecret: 'shh456' } })).status, 400, 'Google Health is the admin\'s');
   const stravaSources = await (await b.fetch('/api/sources')).json();
   assert.equal(stravaSources.providers.find((x) => x.key === 'strava').configured, true);
   assert.equal(JSON.stringify(stravaSources).includes('shh456'), false, 'the secret is never sent back');
@@ -244,7 +246,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(bad.status, 302);
   assert.match(bad.headers.get('location'), /oauth=failed/);
   assert.equal((await b.fetch('/api/providers/nothing/connect', { method: 'POST', json: {} })).status, 404);
-  assert.equal((await b.fetch('/api/admin/oauth/strava', { method: 'PUT', json: { clientId: '', clientSecret: '' } })).status, 200);
+  assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: '', clientSecret: '' } })).status, 200);
   assert.equal(run.sources, 'garmin,apple');
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 

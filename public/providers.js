@@ -1,5 +1,6 @@
 // Strava, Google Health and Oura: one card each in Profile → Connections.
-// An admin adds the service's client ID and secret once; each person then signs in to their own account.
+// Google Health: an admin adds one app for the whole server. Strava, Oura and Polar: each person adds their own
+// app's client ID and secret (kept for them alone), then signs in to their own account.
 export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍', polar: '❄️' };
 
 export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWhen, isAdmin, info, reload, copy }) {
@@ -9,8 +10,9 @@ export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWh
   const idInput = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Client ID', 'aria-label': `${info.label} client ID` });
   const secretInput = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Client secret', 'aria-label': `${info.label} client secret` });
   const saveApp = h('button', { class: 'primary', onclick: async () => {
-    try { await api(`/api/admin/oauth/${info.key}`, { method: 'PUT', body: { clientId: idInput.value, clientSecret: secretInput.value } }); reload(); } catch (e) { showError(msg, e); }
+    try { await api(appUrl, { method: 'PUT', body: { clientId: idInput.value, clientSecret: secretInput.value } }); reload(); } catch (e) { showError(msg, e); }
   } }, 'Save');
+  const appUrl = info.shared ? `/api/admin/oauth/${info.key}` : `/api/providers/${info.key}/app`;
   const adminForm = () => h('div', { class: 'stack' },
     h('p', { class: 'small' }, info.help),
     h('p', { class: 'small' }, 'Redirect address: ', h('code', {}, info.redirectUri), ' ',
@@ -18,7 +20,7 @@ export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWh
     h('p', { class: 'small' }, h('a', { href: info.setupUrl, target: '_blank', rel: 'noopener' }, `Open the ${info.label} developer page`)),
     idInput, secretInput,
     h('div', { class: 'row' }, saveApp),
-    h('p', { class: 'muted tiny' }, 'The secret is stored encrypted on this server. Never paste it anywhere else.'));
+    h('p', { class: 'muted tiny' }, info.shared ? 'The secret is stored encrypted on this server. Never paste it anywhere else.' : 'Only you can use this. It is stored encrypted on this server and nobody else, including the admin, can see or change it. Never paste it anywhere else.'));
   const status = info.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : info.status === 'error' ? h('span', { class: 'badge err' }, 'Last sync failed') : info.connected ? h('span', { class: 'badge ok' }, 'Connected') : null;
   const purge = h('input', { type: 'checkbox', id: `purge-${info.key}` });
   const act = (full) => async (e) => {
@@ -50,16 +52,18 @@ export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWh
   } else if (info.configured) {
     body.push(h('p', { class: 'small' }, `Sign in to ${info.label} and allow Voyageur to read your workouts and daily data. It cannot change anything.`));
     body.push(h('div', { class: 'row' }, h('button', { class: 'primary', onclick: connect }, `Connect ${info.label}`)));
-  } else if (isAdmin) {
+  } else if (isAdmin || !info.shared) {
     body.push(adminForm());
   } else {
     body.push(h('p', { class: 'small' }, `${info.label} is not set up on this server yet. Ask the admin to add it in Profile → Connections.`));
   }
-  if (isAdmin && info.configured) {
-    body.push(h('details', {}, h('summary', { class: 'small muted' }, `${info.label} app settings (admin)`), adminForm(),
+  if (info.configured && (isAdmin || !info.shared)) {
+    body.push(h('details', {}, h('summary', { class: 'small muted' }, info.shared ? `${info.label} app settings (admin)` : `Your ${info.label} app`),
+      info.shared ? null : h('p', { class: 'small' }, 'Client ID: ', h('code', {}, info.clientId || '')),
+      adminForm(),
       h('div', { class: 'row' }, h('button', { class: 'danger', onclick: async () => {
-        if (!confirm(`Remove the ${info.label} app from this server? Everyone will have to connect again.`)) return;
-        try { await api(`/api/admin/oauth/${info.key}`, { method: 'PUT', body: { clientId: '', clientSecret: '' } }); reload(); } catch (err) { showError(msg, err); }
+        if (!confirm(info.shared ? `Remove the ${info.label} app from this server? Everyone will have to connect again.` : `Remove your ${info.label} app? This also disconnects ${info.label}. Data already synced stays.`)) return;
+        try { await api(appUrl, { method: 'PUT', body: { clientId: '', clientSecret: '' } }); reload(); } catch (err) { showError(msg, err); }
       } }, 'Remove the app'))));
   }
   fill(card, h('h2', {}, info.label, status), ...body, msg);

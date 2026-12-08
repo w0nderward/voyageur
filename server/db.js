@@ -485,6 +485,16 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, provider)
   );
   `,
+  // v: each person's own Strava, Oura and Polar app (client id + secret). Sealed, and only ever read for that user.
+  `
+  CREATE TABLE provider_apps (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    creds_enc TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, provider)
+  );
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

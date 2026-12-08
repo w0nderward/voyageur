@@ -313,11 +313,12 @@ export const PROVIDERS = {
     authExtra: { approval_prompt: 'auto' },
     scopeSep: ',',
     setup: 'https://www.strava.com/settings/api',
-    help: 'Strava only lets people with a paid Strava subscription create an API app, so this needs an admin with a subscription. In Strava, open Settings → My API Application and create an app. Set Authorization Callback Domain to the address you open Voyageur at (for example voyageur.example.com). A new Strava app starts with room for one athlete (yourself); after you set it up, open the Strava API settings page and upgrade it to 10 athletes, which needs no review. More than 10 needs Strava to approve it. Anything you sync from COROS, Suunto, Polar, Wahoo or Zwift to Strava comes through here too.',
+    help: 'You make your own Strava app, which needs a paid Strava subscription. In Strava, open Settings → My API Application and create an app. Set Authorization Callback Domain to the address you open Voyageur at (for example voyageur.example.com). Paste its client ID and secret here, then connect. Anything you sync from COROS, Suunto, Polar, Wahoo or Zwift to Strava comes through here too.',
     pull: pullStrava,
   },
   google_health: {
     label: 'Google Health (Fitbit)',
+    shared: true,
     authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
     token: 'https://oauth2.googleapis.com/token',
     scope: [
@@ -339,7 +340,7 @@ export const PROVIDERS = {
     authExtra: {},
     tokenAuth: 'basic',
     setup: 'https://admin.polaraccesslink.com',
-    help: 'At admin.polaraccesslink.com sign in with your Polar Flow account, create a client, enable exercise data, and add the redirect address shown below as the authorization redirect URL. Polar only keeps about the last 30 days of workouts available, so history before you connect cannot be fetched. It reads workouts only.',
+    help: 'You make your own client. At admin.polaraccesslink.com sign in with your Polar Flow account, create a client, enable exercise data, and add the redirect address shown below as the authorization redirect URL. Polar only keeps about the last 30 days of workouts available, so history before you connect cannot be fetched. It reads workouts only.',
     afterAuth: registerPolar,
     pull: pullPolar,
   },
@@ -351,7 +352,7 @@ export const PROVIDERS = {
     authExtra: {},
     scopeSep: ' ',
     setup: 'https://cloud.ouraring.com/oauth/applications',
-    help: 'At cloud.ouraring.com/oauth/applications create an application and add the redirect address shown below. An Oura application can connect 10 people before Oura has to approve it, and a Gen3 or Ring 4 needs an active Oura membership.',
+    help: 'You make your own app. At cloud.ouraring.com/oauth/applications create an application and add the redirect address shown below. You need an Oura account; a Gen3 or Ring 4 also needs an active Oura membership to have any data.',
     pull: pullOura,
   },
 };
@@ -374,26 +375,46 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     metaGet: db.prepare('SELECT v FROM meta WHERE k = ?'),
     metaSet: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
     metaDel: db.prepare('DELETE FROM meta WHERE k = ?'),
+    appGet: db.prepare('SELECT creds_enc FROM provider_apps WHERE user_id = ? AND provider = ?'),
+    appSet: db.prepare(`INSERT INTO provider_apps (user_id, provider, creds_enc, created_at) VALUES (?,?,?,?)
+      ON CONFLICT(user_id, provider) DO UPDATE SET creds_enc = excluded.creds_enc`),
+    appDel: db.prepare('DELETE FROM provider_apps WHERE user_id = ? AND provider = ?'),
   };
 
   const redirectUri = (p) => `${cfg.appUrl}/api/oauth/${p}/callback`;
   const known = (p) => { if (!PROVIDERS[p]) { const e = new Error('Unknown service'); e.status = 404; throw e; } return PROVIDERS[p]; };
 
-  function appCredentials(p) {
-    const row = q.metaGet.get(`oauth:${p}`);
-    if (!row) return null;
-    try { return JSON.parse(sealer.open(row.v, `oauth:${p}`)); } catch { return null; }
+  // Google Health uses one app for the whole server (an admin adds it). Every other service uses
+  // the app each person registers themselves, kept sealed for that person only: nobody else can
+  // read, replace or remove it, and one person's app never affects anyone else's.
+  const isShared = (p) => !!PROVIDERS[p].shared;
+  function appCredentials(p, userId) {
+    try {
+      if (isShared(p)) {
+        const row = q.metaGet.get(`oauth:${p}`);
+        return row ? JSON.parse(sealer.open(row.v, `oauth:${p}`)) : null;
+      }
+      const row = userId ? q.appGet.get(userId, p) : null;
+      return row ? JSON.parse(sealer.open(row.creds_enc, `oauthapp:${p}:${userId}`)) : null;
+    } catch { return null; }
   }
-  function setApp(p, clientId, clientSecret) {
+  function setApp(p, clientId, clientSecret, userId = null) {
     known(p);
-    if (!clientId && !clientSecret) { q.metaDel.run(`oauth:${p}`); return false; }
-    q.metaSet.run(`oauth:${p}`, sealer.seal(JSON.stringify({ clientId, clientSecret }), `oauth:${p}`));
+    const clearing = !clientId && !clientSecret;
+    if (isShared(p)) {
+      if (clearing) { q.metaDel.run(`oauth:${p}`); return false; }
+      q.metaSet.run(`oauth:${p}`, sealer.seal(JSON.stringify({ clientId, clientSecret }), `oauth:${p}`));
+      return true;
+    }
+    if (!userId) throw Object.assign(new Error(`${PROVIDERS[p].label} uses each person's own app`), { status: 400 });
+    if (clearing) { q.appDel.run(userId, p); q.remove.run(userId, p); return false; } // its sign-in belonged to that app
+    q.appSet.run(userId, p, sealer.seal(JSON.stringify({ clientId, clientSecret }), `oauthapp:${p}:${userId}`), now());
     return true;
   }
 
-  async function tokenRequest(p, params) {
-    const cred = appCredentials(p);
-    if (!cred) throw new Error(`${PROVIDERS[p].label} is not set up on this server yet`);
+  async function tokenRequest(p, params, userId) {
+    const cred = appCredentials(p, userId);
+    if (!cred) throw new Error(`${PROVIDERS[p].label} is not set up yet`);
     const basic = PROVIDERS[p].tokenAuth === 'basic';
     const res = await fetchImpl(PROVIDERS[p].token, {
       method: 'POST',
@@ -417,8 +438,8 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
 
   function startAuth(userId, p) {
     const def = known(p);
-    const cred = appCredentials(p);
-    if (!cred) throw Object.assign(new Error(`${def.label} is not set up on this server yet. An admin adds it in Profile → Connections.`), { status: 400 });
+    const cred = appCredentials(p, userId);
+    if (!cred) throw Object.assign(new Error(isShared(p) ? `${def.label} is not set up on this server yet. An admin adds it in Profile → Connections.` : `Add your own ${def.label} app first.`), { status: 400 });
     for (const [k, v] of states) if (v.until < Date.now()) states.delete(k);
     const state = randomBytes(24).toString('base64url');
     states.set(state, { userId, provider: p, until: Date.now() + 10 * 60_000 });
@@ -434,7 +455,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     states.delete(state);
     if (!st || st.userId !== userId || st.provider !== p || st.until < Date.now()) throw Object.assign(new Error('That sign-in expired. Try connecting again.'), { status: 400 });
     if (typeof code !== 'string' || !code || code.length > 2000) throw Object.assign(new Error('No sign-in code came back.'), { status: 400 });
-    const body = await tokenRequest(p, { grant_type: 'authorization_code', code, redirect_uri: redirectUri(p) });
+    const body = await tokenRequest(p, { grant_type: 'authorization_code', code, redirect_uri: redirectUri(p) }, userId);
     const tokens = toTokens(body);
     if (PROVIDERS[p].afterAuth) await PROVIDERS[p].afterAuth({ fetchImpl, token: tokens.access_token, userId });
     q.upsert.run(userId, p, sealer.seal(JSON.stringify(tokens), `oauth:${p}:${userId}`), now());
@@ -445,7 +466,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     let tokens = JSON.parse(sealer.open(acct.tokens_enc, `oauth:${p}:${userId}`));
     if (tokens.expires_at - 60 > now()) return tokens.access_token;
     if (!tokens.refresh_token) throw new ProviderAuthError('Sign in again');
-    const body = await tokenRequest(p, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token });
+    const body = await tokenRequest(p, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token }, userId);
     tokens = toTokens(body, tokens);
     q.tokens.run(sealer.seal(JSON.stringify(tokens), `oauth:${p}:${userId}`), userId, p);
     return tokens.access_token;
@@ -517,7 +538,9 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     return PROVIDER_KEYS.map((p) => ({
       key: p,
       label: PROVIDERS[p].label,
-      configured: !!appCredentials(p),
+      shared: isShared(p),
+      configured: !!appCredentials(p, userId),
+      clientId: isShared(p) ? null : appCredentials(p, userId)?.clientId || null,
       connected: !!mine[p],
       status: mine[p]?.status || null,
       last_error: mine[p]?.last_error || null,
@@ -550,5 +573,5 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     setInterval(tick, 15 * 60_000).unref();
   }
 
-  return { listFor, setApp, hasApp: (p) => !!appCredentials(p), startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
+  return { listFor, setApp, startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
 }

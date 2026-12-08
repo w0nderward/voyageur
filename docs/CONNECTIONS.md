@@ -1,7 +1,11 @@
 # Strava, Google Health (Fitbit), Oura and Polar
 
-Voyageur can pull workouts and daily readings from these services. An admin adds each service's app once
-(Profile → Connections → the service → Manage); then everyone signs in to their own account.
+Voyageur can pull workouts and daily readings from these services. **Strava, Oura and Polar:** each person
+makes their own app on the service and pastes its Client ID and Secret into Profile → Connections → the
+service, then signs in. Your app is yours alone: it is stored encrypted, nobody else (the admin included)
+can use, see or change it, and adding or removing yours never affects anyone else. **Google Health:** an admin
+adds one app for the whole server, then everyone signs in to their own account.
+Every app uses the same redirect address, shown on its card.
 
 Voyageur stores the client secret and each person's tokens encrypted, never in logs. The redirect address to
 register is shown on each card and looks like `https://your-address/api/oauth/strava/callback`.
@@ -22,7 +26,7 @@ Reads activity, sleep, steps, resting heart rate, HRV, weight and VO₂ max. Rea
 
 ## Oura
 1. cloud.ouraring.com/oauth/applications: create an application and add the redirect address.
-2. Paste the Client ID and Secret into Voyageur, then Connect. An Oura app can connect 10 people before Oura approves it; a Gen3 or Ring 4 needs an active Oura membership.
+2. Paste the Client ID and Secret into Voyageur, then Connect. A Gen3 or Ring 4 needs an active Oura membership.
 Reads workouts, sleep, resting heart rate, HRV, steps and VO₂ max.
 
 ## Polar

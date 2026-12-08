@@ -12,6 +12,7 @@ const quiet = { info() {}, warn() {}, error() {} };
 function setup(fetchImpl) {
   const db = openDb(':memory:');
   db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','s',0)").run();
+  db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (2,'i','t',0)").run();
   const store = createStore(db);
   const providers = createProviders({ cfg, db, store, sealer: makeSealer(Buffer.alloc(32, 7)), log: quiet, priorityFor: () => priorityOf({}), fetchImpl });
   return { db, store, providers };
@@ -88,8 +89,8 @@ test('Connecting Strava: sealed credentials, sign-in link, token exchange, sync'
     throw new Error(`unexpected ${url}`);
   });
   assert.equal(providers.listFor(1).find((p) => p.key === 'strava').configured, false);
-  assert.throws(() => providers.startAuth(1, 'strava'), /not set up/);
-  providers.setApp('strava', 'client123', 'secret456');
+  assert.throws(() => providers.startAuth(1, 'strava'), /own Strava app/);
+  providers.setApp('strava', 'client123', 'secret456', 1);
   assert.equal(JSON.stringify(db.prepare('SELECT * FROM meta').all()).includes('secret456'), false, 'the secret is stored sealed');
   const link = new URL(providers.startAuth(1, 'strava'));
   assert.equal(link.origin + link.pathname, 'https://www.strava.com/oauth/authorize');
@@ -124,7 +125,7 @@ test('An expired token is refreshed, and a refused sign-in asks to connect again
     if (mode === 'deny') return json({ message: 'Authorization Error' }, 401);
     return json([]);
   });
-  providers.setApp('strava', 'c', 's');
+  providers.setApp('strava', 'c', 's', 1);
   await providers.finishAuth(1, 'strava', new URL(providers.startAuth(1, 'strava')).searchParams.get('state'), 'x');
   await idle(providers);
   await providers.syncUser(1, 'strava');
@@ -152,7 +153,7 @@ test('Polar exercises map, and connecting registers the person with Basic client
     if (String(url).endsWith('/v3/exercises')) return json([{ id: 'ab12', start_time: new Date().toISOString().slice(0, 19), start_time_utc_offset: 0, duration: 'PT30M', sport: 'RUNNING' }]);
     throw new Error(`unexpected ${url}`);
   });
-  providers.setApp('polar', 'pid', 'psecret');
+  providers.setApp('polar', 'pid', 'psecret', 1);
   const link = new URL(providers.startAuth(1, 'polar'));
   assert.equal(link.origin + link.pathname, 'https://flow.polar.com/oauth2/authorization');
   await providers.finishAuth(1, 'polar', link.searchParams.get('state'), 'abc');
@@ -162,4 +163,32 @@ test('Polar exercises map, and connecting registers the person with Basic client
   assert.equal(String(token.opts.body).includes('client_secret'), false, 'the secret goes in the Basic header only');
   assert.ok(calls.some((c) => c.url.endsWith('/v3/users') && c.opts.method === 'POST' && c.opts.headers.Authorization === 'Bearer POLAR-TOKEN-XYZ'), 'registered with Polar');
   assert.equal(db.prepare("SELECT COUNT(*) n FROM activity_sources WHERE source = 'polar'").get().n, 1);
+});
+
+test('Each person has their own Strava, Oura and Polar app; Google Health is shared', () => {
+  const { db, providers } = setup(async () => { throw new Error('no network'); });
+  providers.setApp('oura', 'one-id', 'one-secret', 1);
+  const two = providers.listFor(2).find((p) => p.key === 'oura');
+  assert.equal(two.configured, false, 'one person adding an app does not set it up for anyone else');
+  assert.equal(two.clientId, null);
+  assert.throws(() => providers.startAuth(2, 'oura'), /own Oura app/);
+  // The second person adds their own; the first person's is untouched.
+  providers.setApp('oura', 'two-id', 'two-secret', 2);
+  assert.equal(providers.listFor(1).find((p) => p.key === 'oura').clientId, 'one-id');
+  assert.equal(providers.listFor(2).find((p) => p.key === 'oura').clientId, 'two-id');
+  assert.equal(new URL(providers.startAuth(1, 'oura')).searchParams.get('client_id'), 'one-id');
+  assert.equal(new URL(providers.startAuth(2, 'oura')).searchParams.get('client_id'), 'two-id');
+  // Secrets are sealed for the owner: another user's id cannot open them, and they are never listed.
+  const row = db.prepare('SELECT creds_enc FROM provider_apps WHERE user_id = 1 AND provider = ?').get('oura');
+  assert.equal(row.creds_enc.includes('one-secret'), false);
+  assert.equal(JSON.stringify(providers.listFor(1)).includes('one-secret'), false);
+  // Removing one person's app leaves the other's working.
+  providers.setApp('oura', '', '', 2);
+  assert.equal(providers.listFor(2).find((p) => p.key === 'oura').configured, false);
+  assert.equal(providers.listFor(1).find((p) => p.key === 'oura').configured, true);
+  // A per-person service cannot be set up server-wide, and Google Health cannot be set per person.
+  assert.throws(() => providers.setApp('strava', 'a', 'b'), /own app/);
+  providers.setApp('google_health', 'g-id', 'g-secret');
+  assert.equal(providers.listFor(2).find((p) => p.key === 'google_health').configured, true, 'Google Health is set up once for everyone');
+  assert.equal(providers.listFor(2).find((p) => p.key === 'google_health').clientId, null, 'the shared app id is not shown to members');
 });

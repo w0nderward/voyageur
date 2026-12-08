@@ -1398,7 +1398,7 @@ async function viewProfile() {
       const items = [
         { k: 'garmin', group: 'Wearables and apps', icon: '⌚', name: 'Garmin Connect', sub: g.connected ? `Synced ${fmtWhen(g.last_sync_at)}` : 'Not connected', connected: !!g.connected, badge: gStatus, render: renderGarmin },
         ...(src.providers || []).map((x) => ({ k: x.key, group: 'Wearables and apps', icon: SERVICE_ICONS[x.key] || '🔗', name: x.label,
-          sub: x.connected ? (x.running ? 'Syncing now…' : `Synced ${fmtWhen(x.last_sync_at)}`) : x.configured ? 'Not connected' : (u.isAdmin ? 'Add the app to enable' : 'Not set up by the admin'), connected: x.connected,
+          sub: x.connected ? (x.running ? 'Syncing now…' : `Synced ${fmtWhen(x.last_sync_at)}`) : x.configured ? 'Not connected' : (!x.shared ? 'Add your own app to connect' : u.isAdmin ? 'Add the app to enable' : 'Not set up by the admin'), connected: x.connected,
           badge: x.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : x.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null,
           build: () => (providerCard({ h, api, fill, showError, flash, nav, toast, fmtWhen, isAdmin: u.isAdmin, info: x, reload: viewProfile, copy: async (text, note) => { try { await navigator.clipboard.writeText(text); toast(note); } catch { toast('Copy failed. Select it by hand.'); } } })) })),
         ...Object.entries(GUIDES).map(([k, g]) => ({ k, group: 'Other watches and apps', icon: g.icon, name: g.name, sub: g.sub, action: 'How to', build: () => guideCard({ h, nav, guide: g }) })),

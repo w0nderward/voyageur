@@ -1193,18 +1193,32 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       });
     }
 
-    // Strava, Google Health and Oura: the admin adds the app, each person signs in to their own account.
-    const oauthMatch = /^\/api\/(?:providers|oauth|admin\/oauth)\/([a-z_]+)(?:\/(callback|connect|sync))?$/.exec(p);
+    // Google Health: the admin adds one app for everyone. Strava, Oura and Polar: each person adds their own app. Then each person signs in to their own account.
+    const oauthMatch = /^\/api\/(?:providers|oauth|admin\/oauth)\/([a-z_]+)(?:\/(callback|connect|sync|app))?$/.exec(p);
     if (oauthMatch && PROVIDERS[oauthMatch[1]]) {
       const [, key, action] = oauthMatch;
-      if (p.startsWith('/api/admin/oauth/') && m === 'PUT') {
-        const s = requireAdmin(req, { mutate: true });
+      const readApp = async () => {
         const b = await readJson(req, 2048);
         const clientId = typeof b.clientId === 'string' ? b.clientId.trim() : '';
         const clientSecret = typeof b.clientSecret === 'string' ? b.clientSecret.trim() : '';
         if ((clientId || clientSecret) && (!clientId || !clientSecret || clientId.length > 300 || clientSecret.length > 300 || /\s/.test(clientId + clientSecret))) throw new HttpError(400, 'Enter both the client ID and the client secret');
+        return { clientId, clientSecret };
+      };
+      if (p.startsWith('/api/admin/oauth/') && m === 'PUT') {
+        const s = requireAdmin(req, { mutate: true });
+        if (!PROVIDERS[key].shared) throw new HttpError(400, `${PROVIDERS[key].label} uses each person's own app`);
+        const { clientId, clientSecret } = await readApp();
         const set = providers.setApp(key, clientId, clientSecret);
         audit.log('admin.oauth_app', { actor: s.userId, detail: `${key} ${set ? 'set' : 'removed'}`, ip });
+        return send(res, 200, { ok: true, configured: set });
+      }
+      if (p.startsWith('/api/providers/') && action === 'app' && m === 'PUT') {
+        const s = mutating(req);
+        if (PROVIDERS[key].shared) throw new HttpError(400, `${PROVIDERS[key].label} is set up by an admin`);
+        const { clientId, clientSecret } = await readApp();
+        let set;
+        try { set = providers.setApp(key, clientId, clientSecret, s.userId); } catch (e) { throw new HttpError(e.status || 400, e.message); }
+        audit.log('provider.app', { user: s.userId, detail: `${key} ${set ? 'set' : 'removed'}`, ip });
         return send(res, 200, { ok: true, configured: set });
       }
       if (p.startsWith('/api/oauth/') && action === 'callback' && m === 'GET') {

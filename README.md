@@ -191,7 +191,7 @@ to get the route, elevation, heart rate and exact best efforts. Up to 300 are fe
 **Apple Health:** web apps can't read HealthKit, so use the export file (read on the phone, only
 summaries are uploaded) and/or a daily iOS Shortcut. See [docs/APPLE_HEALTH.md](docs/APPLE_HEALTH.md).
 
-**Strava, Google Health (Fitbit), Oura and Polar:** an admin adds each service's app once, then each person signs in. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
+**Strava, Google Health (Fitbit), Oura and Polar:** each person adds their own app's client ID and secret (kept private to them), then signs in. Google Health is the exception: an admin adds one app for everyone. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
 
 **Activity files:** in Profile → Connections, choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
 account export. A file for a workout you already have is matched to it.
