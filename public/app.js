@@ -33,6 +33,7 @@ import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
+import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
 
@@ -275,7 +276,7 @@ const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !sta
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = ['/journal', '/body', '/timeline', '/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
+  const here = ['/journal', '/body', '/nutrition', '/timeline', '/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -1606,6 +1607,7 @@ function render() {
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());
+  if (state.route === '/nutrition') return viewNutrition(activityContext());
   if (state.route === '/timeline') return viewTimeline(activityContext());
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());

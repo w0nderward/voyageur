@@ -7,7 +7,7 @@ import { normalizeSport } from './sports.js';
 import { METRICS } from './store.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const LIMITS = { workouts: 5000, daily: 20000, metrics: 50000, bp: 5000 };
+const LIMITS = { workouts: 5000, daily: 20000, metrics: 50000, bp: 5000, nutrition: 50000 };
 
 const METRIC_ALIASES = {
   steps: ['steps', 1], step_count: ['steps', 1], stepcount: ['steps', 1],
@@ -17,6 +17,17 @@ const METRIC_ALIASES = {
   weight_kg: ['weight_kg', 1], weight: ['weight_kg', 1], body_mass: ['weight_kg', 1], weight_lb: ['weight_kg', 0.45359237],
   vo2max: ['vo2max', 1], vo2_max: ['vo2max', 1],
 };
+
+// Food: each entry is added into its day, so a Shortcut can send every meal or sample it finds. The names are
+// what Apple Health, MyFitnessPal, Cronometer and Lose It use. kJ and pounds-free: energy in kcal, the rest in grams.
+const NUTRITION = {
+  intake_kcal: ['intake_kcal', 'kcal', 'calories', 'calories_in', 'calories_consumed', 'dietary_energy', 'dietary_energy_consumed', 'dietary_calories', 'energy'],
+  protein_g: ['protein_g', 'protein', 'dietary_protein'],
+  carbs_g: ['carbs_g', 'carbs', 'carbohydrates', 'dietary_carbohydrates', 'carbohydrate'],
+  fat_g: ['fat_g', 'fat', 'fat_total', 'dietary_fat', 'dietary_fat_total', 'total_fat'],
+  fiber_g: ['fiber_g', 'fiber', 'fibre', 'dietary_fiber'],
+};
+const NUTRITION_KEY = Object.fromEntries(Object.entries(NUTRITION).flatMap(([metric, names]) => names.map((n) => [n, metric])));
 
 function num(v, min, max) {
   if (v === null || v === undefined || v === '') return null;
@@ -130,7 +141,7 @@ export function normalizeApplePayload(body) {
   for (const d of list('daily')) {
     if (!d || typeof d !== 'object') { out.rejected++; continue; }
     const date = dateOnly(d.date);
-    for (const metric of ['steps', 'resting_hr', 'hrv_sdnn', 'sleep_s', 'weight_kg', 'vo2max']) {
+    for (const metric of ['steps', 'resting_hr', 'hrv_sdnn', 'sleep_s', 'weight_kg', 'vo2max', 'intake_kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g']) {
       if (d[metric] !== undefined && d[metric] !== null) pushDaily(date, metric, d[metric]);
     }
   }
@@ -143,6 +154,31 @@ export function normalizeApplePayload(body) {
     if (!alias || value === null) { out.rejected++; continue; }
     pushDaily(dateOnly(m.date), alias[0], value * alias[1]);
   }
+  // Food, summed per day and nutrient: {date, type, value} samples, or {date, kcal, protein, carbs, fat, fiber} meals.
+  const eaten = new Map();
+  const eat = (date, metric, v) => {
+    const lim = METRICS[metric];
+    const n = num(v, lim.min, lim.max);
+    if (!date || n === null) { out.rejected++; return; }
+    const k = `${date}|${metric}`;
+    eaten.set(k, (eaten.get(k) || 0) + n);
+  };
+  for (const f of list('nutrition')) {
+    if (!f || typeof f !== 'object') { out.rejected++; continue; }
+    const date = dateOnly(f.date);
+    if (f.type !== undefined) {
+      const metric = NUTRITION_KEY[String(f.type).toLowerCase().replace(/[\s-]+/g, '_').slice(0, 40)];
+      if (!metric) { out.rejected++; continue; }
+      eat(date, metric, f.value);
+      continue;
+    }
+    let any = false;
+    for (const [key, metric] of Object.entries(NUTRITION_KEY)) {
+      if (f[key] !== undefined && f[key] !== null && f[key] !== '') { eat(date, metric, f[key]); any = true; }
+    }
+    if (!any) out.rejected++;
+  }
+  for (const [k, v] of eaten) { const [date, metric] = k.split('|'); out.daily.push({ date, metric, value: Math.round(v * 10) / 10 }); }
   // Blood pressure is kept as readings, not daily values, because several can be taken in a day.
   for (const r of list('bp')) {
     const systolic = num(r?.systolic, 50, 260);

@@ -30,6 +30,7 @@ import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { dailyScores, ageOn, biologicalAge, scoreHistory } from './scores.js';
+import { nutritionDays, fueling } from './nutrition.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
 import { createOffsite } from './offsite.js';
@@ -54,7 +55,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -642,6 +643,20 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const activities = q.activitiesRange.all(s.userId, first, today);
         return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90 }) };
       }));
+    }
+
+    // Food eaten per day, the estimated burn, and the longest runs with what was eaten around them.
+    if (p === '/api/nutrition' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 90, 7), 3650);
+      const from = iso(dayNum(today) - Math.max(days, 200));
+      const daily = store.daily(s.userId, from, today, priorityOf(s.settings));
+      const activities = q.activitiesRange.all(s.userId, from, today);
+      const profile = { birthday: s.settings.birthday, birthYear: s.settings.birthYear, sex: s.settings.sex, heightCm: s.settings.heightCm };
+      const out = nutritionDays({ daily, activities, profile, today, days });
+      const hasFood = out.days.some((d) => d.intake_kcal !== null);
+      return send(res, 200, { ...out, hasFood, fueling: fueling({ daily, activities, today, weightKg: out.weightKg }) });
     }
 
     if (p === '/api/history' && m === 'GET') {

@@ -1037,3 +1037,11 @@ table.list td.num { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .hist-list:not([open]) { padding-bottom: .2rem; }
 details.hist-more { padding-top: .4rem; padding-bottom: .4rem; }
 details.hist-more > .card { padding: 0; background: none; border: 0; box-shadow: none; border-radius: 0; margin-top: 0; }
+
+/* Nutrition */
+.stack.tight > * + * { margin-top: .3rem; }
+.row.between { justify-content: space-between; }
+@media (max-width: 560px) {
+  .score-tiles:has(> :nth-child(5)) { grid-template-columns: repeat(2, 1fr); }
+  .score-tiles:has(> :nth-child(5)) > :last-child { grid-column: 1 / -1; }
+}

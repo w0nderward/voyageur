@@ -280,6 +280,10 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const baHist = await (await b.fetch('/api/body-age/history')).json();
   assert.ok(Array.isArray(baHist.points));
   for (const pt of baHist.points) assert.ok(pt.bioAge > 0 && /^\d{4}-\d{2}-\d{2}$/.test(pt.date));
+  const nutri = await (await b.fetch('/api/nutrition?days=30')).json();
+  assert.equal(nutri.days.length, 30);
+  assert.equal(nutri.hasFood, false);
+  assert.ok(Array.isArray(nutri.fueling));
   const scHist = await (await b.fetch('/api/scores/history')).json();
   assert.equal(scHist.days.length, 90);
   for (const k of ['recovery', 'strain', 'sleep', 'stress', 'energy']) assert.ok(k in scHist.days[0]);
