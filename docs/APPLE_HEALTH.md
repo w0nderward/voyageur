@@ -52,6 +52,8 @@ Open the Sync page on your iPhone and follow the numbered steps there:
 4. In the steps section set the **Source** filter to your Apple Watch or iPhone (not both).
 5. Run it once and allow Health access, then make the daily automation (below).
 
+The Sync page also links a second Shortcut for blood pressure readings, set up the same way.
+
 Your copy holds your token, so do not share it. iPhones only import Shortcuts that Apple has signed, and
 a self-hosted server cannot sign them, which is why the Shortcut is an iCloud link and not a file.
 Admins who want their own version can paste its iCloud link under **Use a different Shortcut link**.
