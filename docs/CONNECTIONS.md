@@ -1,0 +1,31 @@
+# Strava, Google Health (Fitbit) and Oura
+
+Voyageur can pull workouts and daily readings from these services. An admin adds each service's app once
+(Profile → Connections → the service → Manage); then everyone signs in to their own account.
+
+Voyageur stores the client secret and each person's tokens encrypted, never in logs. The redirect address to
+register is shown on each card and looks like `https://your-address/api/oauth/strava/callback`.
+
+## Strava (also covers COROS, Suunto, Polar, Wahoo, Zwift)
+Anything those apps send to Strava comes through here, so this is the way in for COROS and Suunto, which do not
+offer personal API access of their own.
+1. Strava → Settings → My API Application. Create an app; Authorization Callback Domain is your Voyageur address.
+2. Paste the Client ID and Client Secret into Voyageur. Then press Connect Strava.
+Note: a new Strava app can connect one athlete until Strava approves it.
+
+## Google Health (Fitbit, Pixel Watch)
+1. Google Cloud Console: create a project, enable the Google Health API, make an OAuth client of type Web application, and add the redirect address.
+2. Publish the app (it may stay unverified, up to 100 users). In Testing mode Google ends the sign-in every 7 days.
+3. Paste the Client ID and Secret into Voyageur, then Connect. Fitbit accounts must be moved to a Google account first.
+Reads activity, sleep, steps, resting heart rate, HRV, weight and VO₂ max. Read-only.
+
+## Oura
+1. cloud.ouraring.com/oauth/applications: create an application and add the redirect address.
+2. Paste the Client ID and Secret into Voyageur, then Connect. An Oura app can connect 10 people before Oura approves it; a Gen3 or Ring 4 needs an active Oura membership.
+Reads workouts, sleep, resting heart rate, HRV, steps and VO₂ max.
+
+## How it behaves
+- Each sync runs every few hours. **Sync now** and **Re-sync everything** are on the Sync page.
+- A workout also recorded by Garmin or Apple Health is counted once (same matching as those two). Which source wins
+  follows your priority, with the new services after Garmin and Apple Health.
+- Disconnecting keeps your data unless you tick the box to delete it.

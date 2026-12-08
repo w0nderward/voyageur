@@ -1,0 +1,489 @@
+// Strava, Google Health (Fitbit and Pixel Watch) and Oura, connected with OAuth 2.0.
+// The admin enters one client id and secret per service (kept sealed, like the SMTP password); each person
+// then signs in to their own account. Tokens are stored sealed and refreshed when they run out.
+// Everything here uses node:https through fetch and node:crypto only.
+import { randomBytes } from 'node:crypto';
+import { now } from './db.js';
+import { normalizeSport } from './sports.js';
+import { chunks } from './garmin.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const iso = (d) => d.toISOString().slice(0, 10);
+const num = (v) => (v == null || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+const clamp = (v, max) => (v == null || v < 0 || v > max ? null : v);
+const pad = (n) => String(n).padStart(2, '0');
+const secs = (s) => { const n = parseFloat(String(s ?? '').replace(/s$/, '')); return Number.isFinite(n) ? n : 0; };
+const cleanId = (s) => String(s).replace(/[^\w-]/g, '').slice(0, 60);
+
+export class ProviderAuthError extends Error {}
+
+function localParts(utcSeconds, offsetSeconds) {
+  const d = new Date((utcSeconds + offsetSeconds) * 1000);
+  return { date: iso(d), time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}` };
+}
+
+// ---- Strava -------------------------------------------------------------------------------------------
+
+export function mapStrava(a) {
+  if (!a || a.id == null) return null;
+  const start = Date.parse(a.start_date) / 1000;
+  if (!Number.isFinite(start)) return null;
+  const elapsed = num(a.elapsed_time) || num(a.moving_time) || 0;
+  const local = typeof a.start_date_local === 'string' ? a.start_date_local : null;
+  const type = a.sport_type || a.type || 'other';
+  return {
+    external_id: `st_${cleanId(a.id)}`,
+    rec: {
+      start_utc: Math.round(start),
+      end_utc: Math.round(start) + Math.max(1, Math.round(elapsed)),
+      local_date: local ? local.slice(0, 10) : iso(new Date(start * 1000)),
+      local_time: local && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(local) ? local.slice(11, 16) : null,
+      sport: normalizeSport(type),
+      sport_raw: String(type).slice(0, 80),
+      name: typeof a.name === 'string' ? a.name.slice(0, 120) : null,
+      duration_s: clamp(num(a.moving_time) || elapsed, 7 * 86400),
+      distance_m: clamp(num(a.distance), 2_000_000),
+      elevation_m: clamp(num(a.total_elevation_gain), 30_000),
+      avg_hr: clamp(num(a.average_heartrate), 250),
+      kcal: clamp(num(a.calories), 50_000),
+    },
+  };
+}
+
+async function pullStrava(call, since, until) {
+  const activities = [];
+  const after = Math.floor(Date.parse(`${since}T00:00:00Z`) / 1000);
+  const before = Math.floor(Date.parse(`${until}T00:00:00Z`) / 1000);
+  for (let page = 1; page <= 30; page++) {
+    const list = await call(`https://www.strava.com/api/v3/athlete/activities?after=${after}&before=${before}&per_page=100&page=${page}`);
+    if (!Array.isArray(list) || !list.length) break;
+    for (const a of list) { const m = mapStrava(a); if (m) activities.push(m); }
+    if (list.length < 100) break;
+  }
+  return { activities, daily: [] };
+}
+
+// ---- Oura ---------------------------------------------------------------------------------------------
+
+export function mapOuraWorkout(w) {
+  if (!w || w.id == null) return null;
+  const start = Date.parse(w.start_datetime) / 1000;
+  const end = Date.parse(w.end_datetime) / 1000;
+  if (!Number.isFinite(start)) return null;
+  const duration = Number.isFinite(end) && end > start ? Math.round(end - start) : null;
+  return {
+    external_id: `ou_${cleanId(w.id)}`,
+    rec: {
+      start_utc: Math.round(start),
+      end_utc: Math.round(start) + Math.max(1, duration || 1),
+      local_date: typeof w.start_datetime === 'string' ? w.start_datetime.slice(0, 10) : iso(new Date(start * 1000)),
+      local_time: typeof w.start_datetime === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(w.start_datetime) ? w.start_datetime.slice(11, 16) : null,
+      sport: normalizeSport(w.activity),
+      sport_raw: String(w.activity || 'other').slice(0, 80),
+      name: typeof w.label === 'string' ? w.label.slice(0, 120) : null,
+      duration_s: clamp(duration, 7 * 86400),
+      distance_m: clamp(num(w.distance), 2_000_000),
+      elevation_m: null,
+      avg_hr: null,
+      kcal: clamp(num(w.calories), 50_000),
+    },
+  };
+}
+
+export function mapOuraDaily(kind, items) {
+  const out = [];
+  const push = (date, metric, value) => { if (date && value != null && Number.isFinite(value)) out.push({ date, metric, value }); };
+  if (kind === 'sleep') {
+    const total = new Map();
+    for (const s of items) {
+      if (!s?.day || s.type === 'deleted') continue;
+      total.set(s.day, (total.get(s.day) || 0) + (num(s.total_sleep_duration) || 0));
+      if (s.type === 'long_sleep') {
+        push(s.day, 'hrv_rmssd', num(s.average_hrv));
+        push(s.day, 'resting_hr', num(s.lowest_heart_rate));
+      }
+    }
+    for (const [day, sec] of total) if (sec > 0) push(day, 'sleep_s', sec);
+  } else if (kind === 'activity') {
+    for (const a of items) push(a?.day, 'steps', num(a?.steps));
+  } else if (kind === 'vo2') {
+    for (const v of items) push(v?.day, 'vo2max', num(v?.vo2_max));
+  }
+  return out;
+}
+
+async function ouraAll(call, path, since, until) {
+  const out = [];
+  let next = null;
+  for (let i = 0; i < 40; i++) {
+    const url = `https://api.ouraring.com/v2/usercollection/${path}?start_date=${since}&end_date=${until}${next ? `&next_token=${encodeURIComponent(next)}` : ''}`;
+    const r = await call(url);
+    if (Array.isArray(r?.data)) out.push(...r.data);
+    next = r?.next_token || null;
+    if (!next) break;
+  }
+  return out;
+}
+
+async function pullOura(call, since, until, warn) {
+  const activities = [];
+  const daily = [];
+  const run = async (label, fn) => { try { await fn(); } catch (e) { if (e instanceof ProviderAuthError) throw e; warn(`${label}: ${e.message}`); } };
+  await run('workouts', async () => { for (const w of await ouraAll(call, 'workout', since, until)) { const m = mapOuraWorkout(w); if (m) activities.push(m); } });
+  await run('sleep', async () => { daily.push(...mapOuraDaily('sleep', await ouraAll(call, 'sleep', since, until))); });
+  await run('steps', async () => { daily.push(...mapOuraDaily('activity', await ouraAll(call, 'daily_activity', since, until))); });
+  await run('vo2', async () => { daily.push(...mapOuraDaily('vo2', await ouraAll(call, 'vO2_max', since, until))); });
+  return { activities, daily };
+}
+
+// ---- Google Health ------------------------------------------------------------------------------------
+
+const camel = (t) => t.replace(/-(\w)/g, (_, c) => c.toUpperCase());
+const gDate = (d) => (d && d.year ? `${d.year}-${pad(d.month)}-${pad(d.day)}` : null);
+
+export function mapGoogleExercise(dp) {
+  const e = dp?.exercise;
+  const iv = e?.interval;
+  if (!iv) return null;
+  const start = Date.parse(iv.startTime) / 1000;
+  const end = Date.parse(iv.endTime) / 1000;
+  if (!Number.isFinite(start)) return null;
+  const off = secs(iv.startUtcOffset);
+  const local = localParts(start, off);
+  const m = e.metricsSummary || {};
+  const id = String(dp.name || dp.dataPointName || '').split('/').pop() || `t${Math.round(start)}`;
+  const type = e.exerciseType || 'other';
+  const duration = secs(e.activeDuration) || (Number.isFinite(end) ? end - start : 0);
+  const mm = (v) => (num(v) == null ? null : num(v) / 1000);
+  return {
+    external_id: `gh_${cleanId(id)}`,
+    rec: {
+      start_utc: Math.round(start),
+      end_utc: Number.isFinite(end) && end > start ? Math.round(end) : Math.round(start) + Math.max(1, Math.round(duration)),
+      local_date: local.date,
+      local_time: local.time,
+      sport: normalizeSport(type),
+      sport_raw: String(type).slice(0, 80),
+      name: typeof e.displayName === 'string' ? e.displayName.slice(0, 120) : null,
+      duration_s: clamp(duration || null, 7 * 86400),
+      distance_m: clamp(mm(m.distanceMillimeters), 2_000_000),
+      elevation_m: clamp(mm(m.elevationGainMillimeters), 30_000),
+      avg_hr: clamp(num(m.averageHeartRateBeatsPerMinute), 250),
+      kcal: clamp(num(m.caloriesKcal), 50_000),
+    },
+  };
+}
+
+export function mapGoogleDaily(kind, dps) {
+  const out = [];
+  const push = (date, metric, value) => { if (date && value != null && Number.isFinite(value)) out.push({ date, metric, value }); };
+  const sampleDay = (s) => {
+    const t = s?.physicalTime ? Date.parse(s.physicalTime) / 1000 : NaN;
+    return Number.isFinite(t) ? localParts(t, secs(s.utcOffset)).date : gDate(s?.civilTime?.date);
+  };
+  if (kind === 'steps') {
+    for (const r of dps) push(gDate(r.civilStartTime?.date), 'steps', num(r.steps?.countSum));
+  } else if (kind === 'sleep') {
+    const total = new Map();
+    for (const dp of dps) {
+      const s = dp?.sleep;
+      if (!s?.interval || s.metadata?.nap) continue;
+      const end = Date.parse(s.interval.endTime) / 1000;
+      if (!Number.isFinite(end)) continue;
+      const day = localParts(end, secs(s.interval.endUtcOffset)).date;
+      const minutes = num(s.summary?.minutesAsleep);
+      if (minutes != null) total.set(day, (total.get(day) || 0) + minutes * 60);
+    }
+    for (const [day, sec] of total) push(day, 'sleep_s', sec);
+  } else if (kind === 'resting') {
+    for (const dp of dps) push(gDate(dp.dailyRestingHeartRate?.date), 'resting_hr', num(dp.dailyRestingHeartRate?.beatsPerMinute));
+  } else if (kind === 'hrv') {
+    for (const dp of dps) push(gDate(dp.dailyHeartRateVariability?.date), 'hrv_rmssd', num(dp.dailyHeartRateVariability?.averageHeartRateVariabilityMilliseconds));
+  } else if (kind === 'weight') {
+    for (const dp of dps) { const g = num(dp.weight?.weightGrams); push(sampleDay(dp.weight?.sampleTime), 'weight_kg', g == null ? null : Math.round(g / 100) / 10); }
+  } else if (kind === 'vo2') {
+    for (const dp of dps) push(sampleDay(dp.vo2Max?.sampleTime), 'vo2max', num(dp.vo2Max?.vo2Max));
+  }
+  return out;
+}
+
+async function pullGoogle(call, since, until, warn) {
+  const base = 'https://health.googleapis.com/v4/users/me/dataTypes';
+  const sinceT = `${since}T00:00:00`;
+  // Lists newest data first or last depending on the type, so a filter is asked for and, if Google
+  // does not accept it, the first pages are read and cut by date here.
+  const list = async (type, field) => {
+    const key = camel(type);
+    const size = type === 'exercise' || type === 'sleep' ? 25 : 1000;
+    const pull = async (filter) => {
+      const out = [];
+      let token = '';
+      for (let i = 0; i < 40; i++) {
+        const q = `page_size=${size}${filter ? `&filter=${encodeURIComponent(filter)}` : ''}${token ? `&page_token=${encodeURIComponent(token)}` : ''}`;
+        const r = await call(`${base}/${type}/dataPoints?${q}`);
+        out.push(...(r?.dataPoints || []));
+        token = r?.nextPageToken || '';
+        if (!token) break;
+      }
+      return out;
+    };
+    try { return await pull(`${key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}.${field} >= "${sinceT}"`); } catch (e) {
+      if (e instanceof ProviderAuthError || e.status !== 400) throw e;
+      return pull(null);
+    }
+  };
+  const activities = [];
+  const daily = [];
+  const run = async (label, fn) => { try { await fn(); } catch (e) { if (e instanceof ProviderAuthError) throw e; warn(`${label}: ${e.message}`); } };
+  await run('exercise', async () => { for (const dp of await list('exercise', 'interval.civil_start_time')) { const m = mapGoogleExercise(dp); if (m && m.rec.local_date >= since) activities.push(m); } });
+  await run('steps', async () => {
+    for (const [from, to] of chunks(since, until, 90)) {
+      const d = (s) => { const [y, m, dd] = s.split('-').map(Number); return { date: { year: y, month: m, day: dd }, time: { hours: 0, minutes: 0, seconds: 0, nanos: 0 } }; };
+      const r = await call(`${base}/steps/dataPoints:dailyRollUp`, { method: 'POST', body: { range: { start: d(from), end: d(to) }, windowSizeDays: 1, dataSourceFamily: 'users/me/dataSourceFamilies/all-sources' } });
+      daily.push(...mapGoogleDaily('steps', r?.rollupDataPoints || []));
+    }
+  });
+  await run('sleep', async () => { daily.push(...mapGoogleDaily('sleep', await list('sleep', 'interval.civil_end_time'))); });
+  await run('resting heart rate', async () => { daily.push(...mapGoogleDaily('resting', (await list('daily-resting-heart-rate', 'date')).filter((d) => (gDate(d.dailyRestingHeartRate?.date) || '') >= since))); });
+  await run('HRV', async () => { daily.push(...mapGoogleDaily('hrv', (await list('daily-heart-rate-variability', 'date')).filter((d) => (gDate(d.dailyHeartRateVariability?.date) || '') >= since))); });
+  await run('weight', async () => { daily.push(...mapGoogleDaily('weight', await list('weight', 'sample_time.physical_time')).filter((d) => d.date >= since)); });
+  await run('VO2 max', async () => { daily.push(...mapGoogleDaily('vo2', await list('vo2-max', 'sample_time.physical_time')).filter((d) => d.date >= since)); });
+  return { activities, daily };
+}
+
+// ---- The services -------------------------------------------------------------------------------------
+
+export const PROVIDERS = {
+  strava: {
+    label: 'Strava',
+    authorize: 'https://www.strava.com/oauth/authorize',
+    token: 'https://www.strava.com/oauth/token',
+    scope: 'read,activity:read_all',
+    authExtra: { approval_prompt: 'auto' },
+    scopeSep: ',',
+    setup: 'https://www.strava.com/settings/api',
+    help: 'In Strava, open Settings → My API Application and create an app. Set Authorization Callback Domain to the address you open Voyageur at (for example voyageur.example.com). A new Strava app can connect one athlete until Strava approves it, so one person per server unless you apply. Anything you sync from COROS, Suunto, Polar, Wahoo or Zwift to Strava comes through here too.',
+    pull: pullStrava,
+  },
+  google_health: {
+    label: 'Google Health (Fitbit)',
+    authorize: 'https://accounts.google.com/o/oauth2/v2/auth',
+    token: 'https://oauth2.googleapis.com/token',
+    scope: [
+      'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly',
+      'https://www.googleapis.com/auth/googlehealth.sleep.readonly',
+      'https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly',
+    ].join(' '),
+    authExtra: { access_type: 'offline', prompt: 'consent' },
+    scopeSep: ' ',
+    setup: 'https://developers.google.com/health/setup',
+    help: 'In Google Cloud Console create a project, enable the Google Health API and make an OAuth client of type Web application. Add the redirect address shown below. Then publish the app (it can stay unverified, up to 100 users): in Testing mode Google ends the sign-in every 7 days. Fitbit accounts must be moved to a Google account first.',
+    pull: pullGoogle,
+  },
+  oura: {
+    label: 'Oura',
+    authorize: 'https://cloud.ouraring.com/oauth/authorize',
+    token: 'https://api.ouraring.com/oauth/token',
+    scope: 'email personal daily heartrate workout session',
+    authExtra: {},
+    scopeSep: ' ',
+    setup: 'https://cloud.ouraring.com/oauth/applications',
+    help: 'At cloud.ouraring.com/oauth/applications create an application and add the redirect address shown below. An Oura application can connect 10 people before Oura has to approve it, and a Gen3 or Ring 4 needs an active Oura membership.',
+    pull: pullOura,
+  },
+};
+
+export const PROVIDER_KEYS = Object.keys(PROVIDERS);
+
+export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetchImpl = fetch }) {
+  const running = new Set();
+  const states = new Map(); // sign-in attempts in progress: state -> { userId, provider, until }
+  const q = {
+    account: db.prepare('SELECT * FROM provider_accounts WHERE user_id = ? AND provider = ?'),
+    accounts: db.prepare('SELECT provider, status, last_error, last_sync_at, last_full_sync_at FROM provider_accounts WHERE user_id = ?'),
+    upsert: db.prepare(`INSERT INTO provider_accounts (user_id, provider, tokens_enc, status, created_at) VALUES (?,?,?,'new',?)
+      ON CONFLICT(user_id, provider) DO UPDATE SET tokens_enc = excluded.tokens_enc, status = 'new', last_error = NULL`),
+    tokens: db.prepare('UPDATE provider_accounts SET tokens_enc = ? WHERE user_id = ? AND provider = ?'),
+    status: db.prepare('UPDATE provider_accounts SET status = ?, last_error = ?, last_sync_at = COALESCE(?, last_sync_at), last_full_sync_at = COALESCE(?, last_full_sync_at) WHERE user_id = ? AND provider = ?'),
+    remove: db.prepare('DELETE FROM provider_accounts WHERE user_id = ? AND provider = ?'),
+    due: db.prepare(`SELECT user_id, provider FROM provider_accounts WHERE status != 'auth_error' AND (last_sync_at IS NULL OR last_sync_at < ?)`),
+    log: db.prepare('INSERT INTO sync_log (user_id, source, at, ok, summary) VALUES (?,?,?,?,?)'),
+    metaGet: db.prepare('SELECT v FROM meta WHERE k = ?'),
+    metaSet: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
+    metaDel: db.prepare('DELETE FROM meta WHERE k = ?'),
+  };
+
+  const redirectUri = (p) => `${cfg.appUrl}/api/oauth/${p}/callback`;
+  const known = (p) => { if (!PROVIDERS[p]) { const e = new Error('Unknown service'); e.status = 404; throw e; } return PROVIDERS[p]; };
+
+  function appCredentials(p) {
+    const row = q.metaGet.get(`oauth:${p}`);
+    if (!row) return null;
+    try { return JSON.parse(sealer.open(row.v, `oauth:${p}`)); } catch { return null; }
+  }
+  function setApp(p, clientId, clientSecret) {
+    known(p);
+    if (!clientId && !clientSecret) { q.metaDel.run(`oauth:${p}`); return false; }
+    q.metaSet.run(`oauth:${p}`, sealer.seal(JSON.stringify({ clientId, clientSecret }), `oauth:${p}`));
+    return true;
+  }
+
+  async function tokenRequest(p, params) {
+    const cred = appCredentials(p);
+    if (!cred) throw new Error(`${PROVIDERS[p].label} is not set up on this server yet`);
+    const res = await fetchImpl(PROVIDERS[p].token, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({ client_id: cred.clientId, client_secret: cred.clientSecret, ...params }).toString(),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.access_token) {
+      const msg = String(body.error_description || body.error || body.message || `HTTP ${res.status}`).slice(0, 200);
+      if (res.status === 400 || res.status === 401 || /invalid_grant|invalid_client/.test(msg)) throw new ProviderAuthError(msg);
+      throw new Error(msg);
+    }
+    return body;
+  }
+  const toTokens = (body, old = {}) => ({
+    access_token: body.access_token,
+    refresh_token: body.refresh_token || old.refresh_token || null,
+    expires_at: body.expires_at ? Number(body.expires_at) : now() + (Number(body.expires_in) || 3600),
+  });
+
+  function startAuth(userId, p) {
+    const def = known(p);
+    const cred = appCredentials(p);
+    if (!cred) throw Object.assign(new Error(`${def.label} is not set up on this server yet. An admin adds it in Profile → Connections.`), { status: 400 });
+    for (const [k, v] of states) if (v.until < Date.now()) states.delete(k);
+    const state = randomBytes(24).toString('base64url');
+    states.set(state, { userId, provider: p, until: Date.now() + 10 * 60_000 });
+    const url = new URL(def.authorize);
+    const params = { client_id: cred.clientId, redirect_uri: redirectUri(p), response_type: 'code', scope: def.scope, state, ...def.authExtra };
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+    return url.toString();
+  }
+
+  async function finishAuth(userId, p, state, code) {
+    known(p);
+    const st = states.get(state);
+    states.delete(state);
+    if (!st || st.userId !== userId || st.provider !== p || st.until < Date.now()) throw Object.assign(new Error('That sign-in expired. Try connecting again.'), { status: 400 });
+    if (typeof code !== 'string' || !code || code.length > 2000) throw Object.assign(new Error('No sign-in code came back.'), { status: 400 });
+    const body = await tokenRequest(p, { grant_type: 'authorization_code', code, redirect_uri: redirectUri(p) });
+    const tokens = toTokens(body);
+    q.upsert.run(userId, p, sealer.seal(JSON.stringify(tokens), `oauth:${p}:${userId}`), now());
+    syncUser(userId, p, { full: true });
+  }
+
+  async function accessToken(userId, p, acct) {
+    let tokens = JSON.parse(sealer.open(acct.tokens_enc, `oauth:${p}:${userId}`));
+    if (tokens.expires_at - 60 > now()) return tokens.access_token;
+    if (!tokens.refresh_token) throw new ProviderAuthError('Sign in again');
+    const body = await tokenRequest(p, { grant_type: 'refresh_token', refresh_token: tokens.refresh_token });
+    tokens = toTokens(body, tokens);
+    q.tokens.run(sealer.seal(JSON.stringify(tokens), `oauth:${p}:${userId}`), userId, p);
+    return tokens.access_token;
+  }
+
+  async function syncUser(userId, p, { full = false } = {}) {
+    const def = known(p);
+    const id = `${userId}:${p}`;
+    if (running.has(id)) return { skipped: 'already running' };
+    const acct = q.account.get(userId, p);
+    if (!acct) return { skipped: 'not connected' };
+    running.add(id);
+    q.status.run('syncing', null, null, null, userId, p);
+    const warnings = [];
+    try {
+      let token = await accessToken(userId, p, acct);
+      const call = async (url, { method = 'GET', body } = {}) => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const res = await fetchImpl(url, {
+            method,
+            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+            body: body ? JSON.stringify(body) : undefined,
+            signal: AbortSignal.timeout(30_000),
+          });
+          if (res.status === 401 && attempt === 0) {
+            const fresh = q.account.get(userId, p);
+            const t = JSON.parse(sealer.open(fresh.tokens_enc, `oauth:${p}:${userId}`));
+            t.expires_at = 0; // force a refresh
+            q.tokens.run(sealer.seal(JSON.stringify(t), `oauth:${p}:${userId}`), userId, p);
+            token = await accessToken(userId, p, q.account.get(userId, p));
+            continue;
+          }
+          if (res.status === 429) { await sleep(Math.min(30_000, 2000 * (attempt + 1))); continue; }
+          if (res.status === 401) throw new ProviderAuthError(`${def.label} refused the sign-in. Connect it again.`);
+          const text = await res.text();
+          if (!res.ok) throw Object.assign(new Error(`${def.label} answered HTTP ${res.status}${text ? `: ${text.slice(0, 120)}` : ''}`), { status: res.status });
+          return text ? JSON.parse(text) : {};
+        }
+        throw new Error(`${def.label} is busy. Try again later.`);
+      };
+      const today = new Date();
+      const until = iso(new Date(today.getTime() + 86400_000));
+      const firstRun = !acct.last_full_sync_at;
+      const since = full || firstRun
+        ? iso(new Date(today.getTime() - cfg.garminHistoryDays * 86400_000))
+        : iso(new Date((acct.last_sync_at || now()) * 1000 - 3 * 86400_000));
+      const data = await def.pull(call, since, until, (m) => warnings.push(m));
+      const counts = store.ingest(userId, p, priorityFor(userId), data);
+      const t = now();
+      q.status.run('ok', warnings.length ? `Some data was skipped: ${warnings.join('; ').slice(0, 250)}` : null, t, full || firstRun ? t : null, userId, p);
+      const summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched other sources, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
+      q.log.run(userId, p, t, 1, summary);
+      log.info(`${p} sync user=${userId}: ${summary}`);
+      return { ok: true, summary, counts };
+    } catch (e) {
+      const authFail = e instanceof ProviderAuthError;
+      const msg = String(e.message).slice(0, 300);
+      q.status.run(authFail ? 'auth_error' : 'error', msg, now(), null, userId, p);
+      q.log.run(userId, p, now(), 0, msg);
+      log.warn(`${p} sync user=${userId} failed: ${msg}`);
+      return { ok: false, error: msg };
+    } finally {
+      running.delete(id);
+    }
+  }
+
+  function listFor(userId) {
+    const mine = Object.fromEntries(q.accounts.all(userId).map((a) => [a.provider, a]));
+    return PROVIDER_KEYS.map((p) => ({
+      key: p,
+      label: PROVIDERS[p].label,
+      configured: !!appCredentials(p),
+      connected: !!mine[p],
+      status: mine[p]?.status || null,
+      last_error: mine[p]?.last_error || null,
+      last_sync_at: mine[p]?.last_sync_at || null,
+      running: running.has(`${userId}:${p}`),
+      redirectUri: redirectUri(p),
+      setupUrl: PROVIDERS[p].setup,
+      help: PROVIDERS[p].help,
+    }));
+  }
+
+  function disconnect(userId, p, { purge = false } = {}) {
+    known(p);
+    q.remove.run(userId, p);
+    if (purge) store.deleteSource(userId, p, priorityFor(userId));
+  }
+
+  function startScheduler() {
+    db.prepare("UPDATE provider_accounts SET status = CASE WHEN last_sync_at IS NULL THEN 'new' ELSE 'ok' END WHERE status = 'syncing'").run();
+    if (!cfg.garminSyncHours) return;
+    const tick = async () => {
+      const cutoff = now() - cfg.garminSyncHours * 3600;
+      for (const { user_id, provider } of q.due.all(cutoff)) {
+        if (!PROVIDERS[provider]) continue;
+        await syncUser(user_id, provider);
+        await sleep(5000);
+      }
+    };
+    setTimeout(tick, 45_000 + Math.random() * 30_000).unref();
+    setInterval(tick, 15 * 60_000).unref();
+  }
+
+  return { listFor, setApp, hasApp: (p) => !!appCredentials(p), startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
+}

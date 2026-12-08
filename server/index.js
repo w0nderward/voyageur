@@ -11,6 +11,7 @@ import { openDb, now, fillTrackStats } from './db.js';
 import { createAuth, escapeHtml } from './auth.js';
 import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
+import { createProviders, PROVIDERS } from './providers.js';
 import { normalizeApplePayload } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
@@ -242,6 +243,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const fillStats = () => { try { if (fillTrackStats(db)) setTimeout(fillStats, 20).unref(); } catch (e) { log?.error?.('track stats', e); } };
   setTimeout(fillStats, 200).unref();
   const sync = createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor });
+  const providers = createProviders({ cfg, db, store, sealer, log, priorityFor });
   const phone = createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor, ...pushOptions });
 
   const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
@@ -528,11 +530,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }
       let reprioritise = false;
       if (b.priority !== undefined) {
-        if (!Array.isArray(b.priority) || b.priority.length !== SOURCES.length || !SOURCES.every((x) => b.priority.includes(x))) {
-          throw new HttpError(400, `priority must list ${SOURCES.join(' and ')}`);
+        if (!Array.isArray(b.priority) || !b.priority.length || b.priority.length > SOURCES.length || new Set(b.priority).size !== b.priority.length || !b.priority.every((x) => SOURCES.includes(x))) {
+          throw new HttpError(400, `priority must list some of ${SOURCES.join(', ')}`);
         }
-        reprioritise = JSON.stringify(b.priority) !== JSON.stringify(priorityOf(s.settings));
-        next.priority = b.priority;
+        const ordered = priorityOf({ priority: b.priority }); // sources left out go last
+        reprioritise = JSON.stringify(ordered) !== JSON.stringify(priorityOf(s.settings));
+        next.priority = ordered;
       }
       q.saveSettings.run(JSON.stringify(next), s.userId);
       audit.log('settings.changed', { user: s.userId, detail: Object.keys(b).join(', '), ip });
@@ -1182,11 +1185,55 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const acct = q.garminAcct.get(s.userId);
       return send(res, 200, {
         garmin: acct ? { connected: true, ...acct, running: sync.isRunning(s.userId) } : { connected: false },
+        providers: providers.listFor(s.userId),
         activityRecords: Object.fromEntries(q.sourceCounts.all(s.userId).map((r) => [r.source, r.n])),
         dailyRecords: Object.fromEntries(q.dailyCounts.all(s.userId).map((r) => [r.source, { n: r.n, latest: r.latest }])),
         merged: q.mergedCount.get(s.userId).n,
         log: q.syncLog.all(s.userId),
       });
+    }
+
+    // Strava, Google Health and Oura: the admin adds the app, each person signs in to their own account.
+    const oauthMatch = /^\/api\/(?:providers|oauth|admin\/oauth)\/([a-z_]+)(?:\/(callback|connect|sync))?$/.exec(p);
+    if (oauthMatch && PROVIDERS[oauthMatch[1]]) {
+      const [, key, action] = oauthMatch;
+      if (p.startsWith('/api/admin/oauth/') && m === 'PUT') {
+        const s = requireAdmin(req, { mutate: true });
+        const b = await readJson(req, 2048);
+        const clientId = typeof b.clientId === 'string' ? b.clientId.trim() : '';
+        const clientSecret = typeof b.clientSecret === 'string' ? b.clientSecret.trim() : '';
+        if ((clientId || clientSecret) && (!clientId || !clientSecret || clientId.length > 300 || clientSecret.length > 300 || /\s/.test(clientId + clientSecret))) throw new HttpError(400, 'Enter both the client ID and the client secret');
+        const set = providers.setApp(key, clientId, clientSecret);
+        audit.log('admin.oauth_app', { actor: s.userId, detail: `${key} ${set ? 'set' : 'removed'}`, ip });
+        return send(res, 200, { ok: true, configured: set });
+      }
+      if (p.startsWith('/api/oauth/') && action === 'callback' && m === 'GET') {
+        const s = requireSession(req);
+        const back = (note) => res.writeHead(302, { Location: `/profile?tab=connections&c=${key}${note}`, 'Cache-Control': 'no-store' }).end();
+        if (url.searchParams.get('error')) return back('&oauth=denied');
+        try { await providers.finishAuth(s.userId, key, url.searchParams.get('state'), url.searchParams.get('code')); } catch (e) { log.warn(`${key} sign-in failed: ${e.message}`); return back(`&oauth=failed`); }
+        audit.log('provider.connected', { user: s.userId, detail: key, ip });
+        return back('&oauth=ok');
+      }
+      if (p.startsWith('/api/providers/') && action === 'connect' && m === 'POST') {
+        const s = mutating(req);
+        try { return send(res, 200, { url: providers.startAuth(s.userId, key) }); } catch (e) { throw new HttpError(e.status || 400, e.message); }
+      }
+      if (p.startsWith('/api/providers/') && action === 'sync' && m === 'POST') {
+        const s = mutating(req);
+        if (!providers.listFor(s.userId).find((x) => x.key === key)?.connected) throw new HttpError(400, `${PROVIDERS[key].label} is not connected`);
+        if (!limits.manualSync.take(`u${s.userId}`)) throw new HttpError(429, 'Too many manual syncs. Try again later.');
+        const b = await readJson(req, 1024).catch(() => ({}));
+        providers.syncUser(s.userId, key, { full: b.full === true });
+        return send(res, 202, { ok: true });
+      }
+      if (p.startsWith('/api/providers/') && !action && m === 'DELETE') {
+        const s = mutating(req);
+        const purge = url.searchParams.get('purge') === '1';
+        providers.disconnect(s.userId, key, { purge });
+        audit.log('provider.disconnected', { user: s.userId, detail: `${key}${purge ? ' and deleted its data' : ''}`, ip });
+        return send(res, 200, { ok: true });
+      }
     }
 
     if (p === '/api/garmin' && m === 'PUT') {
@@ -1658,7 +1705,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   }
 
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
-  return { server, db, sync, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
+  return { server, db, sync, providers, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
@@ -1671,6 +1718,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   const app = createApp(cfg);
   app.sync.startScheduler();
+  app.providers.startScheduler();
   app.notifier.start();
   app.phone.start();
   app.startBackups();

@@ -471,6 +471,20 @@ const MIGRATIONS = [
   CREATE TABLE password_resets (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
   CREATE INDEX password_resets_user ON password_resets(user_id);
   `,
+  // v: sign-ins to Strava, Google Health and Oura. Tokens are sealed; the admin's app id and secret live in meta.
+  `
+  CREATE TABLE provider_accounts (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    tokens_enc TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'new',
+    last_error TEXT,
+    last_sync_at INTEGER,
+    last_full_sync_at INTEGER,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, provider)
+  );
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

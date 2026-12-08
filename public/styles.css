@@ -1229,3 +1229,7 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .conn-row .btn.small { padding: .4rem .9rem; min-height: 0; font-size: .9rem; border-radius: 999px; }
 a.back { display: inline-block; padding: .3rem 0; font-weight: 600; }
 .card:empty { display: none; }
+
+.badge.strava { color: var(--strava, #d8541f); }
+.badge.google_health { color: var(--garmin); }
+.badge.oura { color: var(--apple); }

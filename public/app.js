@@ -34,6 +34,7 @@ import { onThisDayCard } from './insights.js';
 import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
+import { providerCard, SERVICE_ICONS } from './providers.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
@@ -136,9 +137,14 @@ const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
 const fmtWhen = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 function sourceBadge(sources) {
   const all = String(sources || '').split(',').filter(Boolean);
-  const synced = all.filter((x) => x === 'garmin' || x === 'apple');
+  const SERVICES = { strava: 'Strava', google_health: 'Google Health', oura: 'Oura' };
+  const synced = all.filter((x) => x === 'garmin' || x === 'apple' || SERVICES[x]);
   const list = synced.length ? synced : all;
-  if (list.includes('garmin') && list.includes('apple')) return h('span', { class: 'badge both', title: 'Recorded by both, counted once' }, 'Garmin + Apple');
+  if (list.length > 1 && list.every((x) => x === 'garmin' || x === 'apple' || SERVICES[x])) {
+    const label = list.map((x) => (x === 'garmin' ? 'Garmin' : x === 'apple' ? 'Apple' : SERVICES[x])).join(' + ');
+    return h('span', { class: 'badge both', title: 'Recorded by more than one source, counted once' }, label);
+  }
+  if (SERVICES[list[0]]) return h('span', { class: `badge ${list[0]}` }, SERVICES[list[0]]);
   if (list[0] === 'garmin') return h('span', { class: 'badge garmin' }, 'Garmin');
   if (list[0] === 'apple') return h('span', { class: 'badge apple' }, 'Apple');
   if (list[0] === 'manual') return h('span', { class: 'badge' }, 'Manual');
@@ -821,7 +827,7 @@ async function drawDuplicates(card) {
   if (!r.items.length) return card.replaceChildren();
   const msg = h('div', { role: 'status' });
   const brief = (x) => `${fmtDate(x.local_date)}${x.local_time ? ` at ${x.local_time}` : ''} · ${x.name || SPORT_LABEL[x.sport] || x.sport}${x.distance_m ? ` · ${fmtDist(x.distance_m, 1)}` : ''}${x.duration_s ? ` · ${Math.round(x.duration_s / 60)} min` : ''}`;
-  const names = { garmin: 'Garmin', apple: 'Apple Health', manual: 'By hand', file: 'File' };
+  const names = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', manual: 'By hand', file: 'File' };
   const row = ({ a, b }) => h('li', { class: 'dup' },
     h('div', { class: 'dup-pair' }, [a, b].map((x) => h('div', {}, h('a', { href: `/activities/${x.id}`, onclick: nav }, brief(x)), h('div', { class: 'muted tiny' }, String(x.sources || '').split(',').filter(Boolean).map((s) => names[s] || s).join(' + '))))),
     h('div', { class: 'dup-actions' },
@@ -861,6 +867,10 @@ function drawSources(card, src) {
     e.target.disabled = true;
     try { await api('/api/garmin/sync', { method: 'POST', body: full ? { full: true } : {} }); toast(full ? 'Re-syncing everything…' : 'Syncing…'); setTimeout(viewSync, 800); } catch (err) { showError(msg, err); e.target.disabled = false; }
   };
+  const syncService = async (key, full, e) => {
+    e.target.disabled = true;
+    try { await api(`/api/providers/${key}/sync`, { method: 'POST', body: full ? { full: true } : {} }); toast(full ? 'Re-syncing everything…' : 'Syncing…'); setTimeout(viewSync, 800); } catch (err) { showError(msg, err); e.target.disabled = false; }
+  };
   const status = g.status === 'ok' ? h('span', { class: 'badge ok' }, 'OK') : g.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Key rejected') : g.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null;
   fill(card, h('h2', {}, 'Last synced'),
     h('div', { class: 'src-row' },
@@ -868,6 +878,12 @@ function drawSources(card, src) {
       h('div', { class: 'small' }, g.connected ? (g.running ? 'Syncing now…' : `Synced ${fmtWhen(g.last_sync_at)}`) : 'Not connected', g.last_error ? h('div', { class: 'notice err small' }, g.last_error) : null),
       g.connected ? h('div', { class: 'row' }, h('button', { class: 'small', disabled: g.running, onclick: run(false) }, 'Sync now'), h('button', { class: 'small', disabled: g.running, onclick: run(true) }, 'Re-sync everything'))
         : h('a', { class: 'btn small', href: '/profile?tab=connections', onclick: nav }, 'Connect')),
+    (src.providers || []).filter((x) => x.connected).map((x) => h('div', { class: 'src-row' },
+      h('div', {}, h('span', { class: `badge ${x.key}` }, x.label), ' ', x.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : x.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : x.status === 'ok' ? h('span', { class: 'badge ok' }, 'OK') : null),
+      h('div', { class: 'small' }, x.running ? 'Syncing now…' : `Synced ${fmtWhen(x.last_sync_at)}`, x.last_error ? h('div', { class: 'notice err small' }, x.last_error) : null),
+      h('div', { class: 'row' },
+        h('button', { class: 'small', disabled: x.running, onclick: (e) => syncService(x.key, false, e) }, 'Sync now'),
+        h('button', { class: 'small', disabled: x.running, onclick: (e) => syncService(x.key, true, e) }, 'Re-sync everything')))),
     h('div', { class: 'src-row' },
       h('div', {}, h('span', { class: 'badge apple' }, 'Apple Health')),
       h('div', { class: 'small' }, applePresent ? `Last data ${src.dailyRecords.apple?.latest ? fmtDate(src.dailyRecords.apple.latest) : '—'}${ap ? ` · received ${fmtWhen(ap.at)}` : ''}` : 'No data yet',
@@ -893,7 +909,7 @@ async function viewSync() {
   try { src = await api('/api/sources'); } catch (e) { return showError(sourcesCard, e); }
   drawSources(sourcesCard, src);
   const drawLog = (src) => fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
-    h('td', {}, h('span', { class: `badge ${l.source}` }, l.source === 'garmin' ? 'Garmin' : 'Apple')),
+    h('td', {}, h('span', { class: `badge ${l.source}` }, ({ garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura' })[l.source] || l.source)),
     h('td', { class: 'small' }, h('div', {}, l.summary || ''), h('div', { class: 'muted' }, fmtWhen(l.at))),
     h('td', { class: 'r' }, h('span', { class: `badge ${l.ok ? 'ok' : 'err'}` }, l.ok ? 'OK' : 'Error')))))) : h('p', { class: 'muted' }, 'No syncs yet.'));
   drawLog(src);
@@ -1302,7 +1318,7 @@ async function viewProfile() {
   const confirmBox = h('input', { type: 'text', placeholder: 'Type DELETE', autocomplete: 'off' });
   const actionLabel = (a) => ({
     login: 'Signed in', logout: 'Signed out', 'login.blocked': 'Sign-in blocked (account disabled)', 'settings.changed': 'Changed settings',
-    'garmin.connected': 'Connected Garmin', 'garmin.disconnected': 'Disconnected Garmin', 'apple.imported': 'Imported Apple Health',
+    'provider.connected': 'Connected a service', 'provider.disconnected': 'Disconnected a service', 'garmin.connected': 'Connected Garmin', 'garmin.disconnected': 'Disconnected Garmin', 'apple.imported': 'Imported Apple Health',
     'apple.deleted': 'Deleted Apple Health data', 'token.created': 'Created a Shortcut token', 'token.revoked': 'Revoked a Shortcut token',
     'session.revoked': 'Signed out a device', 'admin.bootstrap': 'Became admin (first user)',
     'login.failed': 'Failed sign-in attempt', 'password.changed': 'Changed password', 'password.set': 'Set a password', 'password.failed': 'Wrong current password',
@@ -1381,16 +1397,20 @@ async function viewProfile() {
       const gStatus = g.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Key rejected') : g.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null;
       const items = [
         { k: 'garmin', group: 'Wearables and apps', icon: '⌚', name: 'Garmin Connect', sub: g.connected ? `Synced ${fmtWhen(g.last_sync_at)}` : 'Not connected', connected: !!g.connected, badge: gStatus, render: renderGarmin },
+        ...(src.providers || []).map((x) => ({ k: x.key, group: 'Wearables and apps', icon: SERVICE_ICONS[x.key] || '🔗', name: x.label,
+          sub: x.connected ? (x.running ? 'Syncing now…' : `Synced ${fmtWhen(x.last_sync_at)}`) : x.configured ? 'Not connected' : (u.isAdmin ? 'Add the app to enable' : 'Not set up by the admin'), connected: x.connected,
+          badge: x.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : x.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null,
+          build: () => (providerCard({ h, api, fill, showError, flash, nav, toast, fmtWhen, isAdmin: u.isAdmin, info: x, reload: viewProfile, copy: async (text, note) => { try { await navigator.clipboard.writeText(text); toast(note); } catch { toast('Copy failed. Select it by hand.'); } } })) })),
         { k: 'shortcuts', group: 'Wearables and apps', icon: '⚡', name: 'Apple Health Shortcuts', sub: ap ? `Last data received ${fmtWhen(ap.at)}` : 'Not set up', connected: !!ap, render: (c) => renderShortcut(c) },
-        { k: 'hae', group: 'Wearables and apps', icon: '📲', name: 'Health Auto Export', sub: 'An app that sends Health data in the background', render: (c) => c.replaceWith(haeCard()) },
+        { k: 'hae', group: 'Wearables and apps', icon: '📲', name: 'Health Auto Export', sub: 'An app that sends Health data in the background', build: () => haeCard() },
         { k: 'apple', group: 'Import', icon: '❤️', name: 'Apple Health history', sub: applePresent ? `${src.activityRecords.apple || 0} workouts, ${src.dailyRecords.apple?.n || 0} daily values` : 'Bring in your past data, once', connected: !!applePresent, render: renderApple },
         { k: 'files', group: 'Import', icon: '📁', name: 'Activity files', sub: 'GPX, TCX, FIT or a Strava ZIP', render: renderFiles },
         { k: 'tokens', group: 'Access', icon: '🔑', name: 'API tokens', sub: 'Tokens that let Shortcuts and apps send data', render: (c) => renderApiKeys(c) },
       ];
       const pick = items.find((x) => x.k === new URLSearchParams(location.search).get('c'));
       if (pick) {
-        const card = h('div', { class: 'card stack' });
-        pick.render(card, src);
+        let card = pick.build ? pick.build() : null;
+        if (!card) { card = h('div', { class: 'card stack' }); pick.render(card, src); }
         return [h('a', { class: 'back', href: '/profile?tab=connections', onclick: nav }, '‹ Connections'), card];
       }
       const groups = [...new Set(items.map((x) => x.group))];
