@@ -315,7 +315,7 @@ function shell(content) {
         h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: nav }, tabIcon('more'), h('span', {}, 'More'))),
       REFRESHABLE.includes(state.route) ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state)),
-    h('aside', { class: 'side', 'aria-label': 'All pages' },
+    h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       SIDE.map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
       h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
     h('main', { class: 'page' }, content),
@@ -424,6 +424,23 @@ function go(path) {
   state.route = path.split(/[?#]/)[0];
   render();
 }
+// A row of tabs wider than the screen scrolls: show where it continues, and start with the current tab in view.
+function tidyTabs() {
+  for (const nav of document.querySelectorAll('nav.subtabs')) {
+    if (nav.dataset.fade) continue;
+    nav.dataset.fade = '1';
+    const edge = () => {
+      nav.classList.toggle('fade-l', nav.scrollLeft > 4);
+      nav.classList.toggle('fade-r', nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 4);
+    };
+    nav.addEventListener('scroll', edge, { passive: true });
+    const on = nav.querySelector('[aria-current="page"]');
+    if (on) nav.scrollLeft = on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+    edge();
+  }
+}
+new MutationObserver(() => requestAnimationFrame(tidyTabs)).observe(document.body, { childList: true, subtree: true });
+
 window.addEventListener('popstate', () => { state.route = location.pathname; render(); });
 
 function yearPicker(onChange) {

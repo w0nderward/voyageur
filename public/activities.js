@@ -152,7 +152,7 @@ function sourceView(c, d, src) {
     src.duration_s ? ['Time', clock(src.duration_s)] : null,
     pace(c, { ...src, sport: src.sport }),
     src.elevation_m != null ? ['Climb', c.fmtElev(src.elevation_m)] : null,
-    src.avg_hr ? ['Average heart rate', `${Math.round(src.avg_hr)} bpm`] : null,
+    src.avg_hr ? ['Avg heart rate', `${Math.round(src.avg_hr)} bpm`] : null,
     src.kcal ? ['Energy', `${Math.round(src.kcal).toLocaleString()} kcal`] : null,
   ].filter(Boolean);
   const first = pts[0];
@@ -270,7 +270,7 @@ export async function viewActivity(c, id) {
     a.duration_s ? ['Time', clock(a.duration_s)] : null,
     pace(c, a),
     a.elevation_m != null ? ['Climb', c.fmtElev(a.elevation_m)] : null,
-    a.avg_hr ? ['Average heart rate', `${Math.round(a.avg_hr)} bpm`] : null,
+    a.avg_hr ? ['Avg heart rate', `${Math.round(a.avg_hr)} bpm`] : null,
     a.kcal ? ['Energy', `${Math.round(a.kcal).toLocaleString()} kcal`] : null,
     a.effort ? ['Effort', `${a.effort} of 10`] : null,
   ].filter(Boolean);

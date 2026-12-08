@@ -5,6 +5,16 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-08
+
+### Fixed
+- **Desktop: Activities and Home were squeezed.** The new sidebar and the old side panels shared a name, so the panels sat on top of the sidebar and the main column shrank to a sliver. Pages now use two columns until the screen is wide enough for three.
+- **Rows of tabs that scroll fade at the edge** they continue past and open with the current tab in view, instead of cutting a word in half.
+- **Page titles start at the same height** on every page, with or without a button beside them.
+- **"How did it feel?" fits five choices on one row**, notes boxes fill their card, and the training plan form no longer cuts off its fields.
+- **Compare with nothing chosen** explains what to do instead of showing "Activity not found".
+- **Heart rate labels** no longer wrap to three lines on an activity, and the profile picture placeholder is readable.
+
 ## [0.9.1] - 2026-12-08
 
 ### Added

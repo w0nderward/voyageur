@@ -411,7 +411,7 @@ export async function viewPlan(c) {
     const name = h('input', { type: 'text', maxlength: 80, required: true });
     const date = h('input', { type: 'date', required: true, min: addDays(todayIso(), 14) });
     const dist = h('select', {}, RACE.map(([label, m]) => h('option', { value: m }, label)));
-    const goal = h('input', { type: 'text', placeholder: 'h:mm:ss (optional)' });
+    const goal = h('input', { type: 'text', placeholder: 'h:mm:ss' });
     const priority = h('select', { 'aria-label': 'Importance' }, h('option', { value: 'A' }, 'A race (main goal)'), h('option', { value: 'B' }, 'B race (tune-up)'));
     return h('div', { class: 'card stack' }, h('h2', {}, 'Add a race'), h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault();
@@ -425,7 +425,7 @@ export async function viewPlan(c) {
       const race = { name: name.value, date: date.value, distance_m: Number(dist.value), goal_s: goalS, priority: priority.value, ...(date.value >= addDays(first, 14) ? { start: first } : {}) };
       chosen = races.length;
       await send('/api/races', 'PUT', { races: [...races.map(plain), race] });
-    } }, h('div', { class: 'form-grid' }, field(h, 'Race', name), field(h, 'Date', date), field(h, 'Distance', dist), field(h, 'Goal time', goal), field(h, 'Importance', priority)),
+    } }, h('div', { class: 'form-grid' }, field(h, 'Race', name), field(h, 'Date', date), field(h, 'Distance', dist), field(h, 'Goal time (optional)', goal), field(h, 'Importance', priority)),
     h('button', { class: 'primary', type: 'submit' }, 'Add race')));
   }
 

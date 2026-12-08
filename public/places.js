@@ -71,6 +71,11 @@ export async function viewCompare(c) {
   const body = loading(h);
   c.shell(h('div', {}, h('h1', {}, 'Compare'), areaTabs(c, '/compare'), body));
   const params = new URLSearchParams(location.search);
+  if (!params.get('a') || !params.get('b')) {
+    return c.fill(body, h('div', { class: 'card stack' }, h('h2', {}, 'Put two workouts side by side'),
+      h('p', { class: 'muted' }, 'Open any workout and use Compare near the bottom to pick another. You get both sets of numbers and both routes together.'),
+      h('div', { class: 'row' }, h('a', { class: 'btn', href: '/activities', onclick: nav }, 'Choose a workout'))));
+  }
   let pair;
   try { pair = await Promise.all(['a', 'b'].map((k) => c.api(`/api/activities/${Number(params.get(k))}`))); } catch (e) { return c.showError(body, e); }
   const [a, b] = pair.map((x) => x.activity);
