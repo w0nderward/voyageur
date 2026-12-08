@@ -303,6 +303,12 @@ test('the journal ticks habits it can see in your data, and remembers when you u
 test('logged habits nudge Recovery, Sleep and Strain a little, each on its own line and with a cap', () => {
   assert.equal(recoveryNudge({}), null);
   assert.equal(recoveryNudge({ water: 3 }), null, 'a few cups of water counts for nothing');
+  // Being ill, nicotine and high soreness pull Recovery down; a hot or noisy room pulls Sleep down; the rest only feed the patterns.
+  assert.equal(recoveryNudge({ ill: true }).points, -3);
+  assert.equal(sleepNudge({ ill: true, room_disturbed: true }).points, -5);
+  assert.equal(recoveryNudge({ soreness: 3 }), null, 'mild soreness counts for nothing');
+  assert.equal(recoveryNudge({ soreness: 4 }).points, -1);
+  assert.equal(recoveryNudge({ nap: true, sauna: true, headache: true, supplements: true }), null, 'habits with no evidence-backed nudge stay out of the scores');
   assert.deepEqual(recoveryNudge({ alcohol: 2, late_caffeine: true, sunlight: true }).points, -3.5);
   assert.equal(recoveryNudge({ alcohol: 9, late_caffeine: true, late_meal: true, screens_late: true, stressful_day: true, travel: true }).points, -6, 'capped at 6');
   assert.equal(sleepNudge({ alcohol: 5, late_caffeine: true, screens_late: true }).points, -10, 'capped at 10');

@@ -11,18 +11,38 @@ const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const validDate = (d) => DATE_RE.test(d) && Number.isFinite(Date.parse(`${d}T00:00:00Z`)) && d >= '1990-01-01' && d <= '2100-12-31';
 
 // What can go in the journal. A count is a number of the unit shown, a flag is yes or no.
+// Each habit sits in a group on the Journal page. Only some of them nudge your scores (see journal-scores.js):
+// the rest are there so the patterns on "What your nights say" can pick them up.
+export const GROUPS = [['daytime', 'Daytime'], ['body', 'How your body feels'], ['recovery', 'Recovery'], ['evening', 'Evening'], ['life', 'Life']];
 export const HABITS = [
-  { key: 'water', label: 'Water', kind: 'count', unit: 'cups', max: 40, on: 8 },
-  { key: 'alcohol', label: 'Alcohol', kind: 'count', unit: 'drinks', max: 30, on: 1 },
-  { key: 'caffeine', label: 'Caffeine', kind: 'count', unit: 'cups', max: 20, on: 1 },
-  { key: 'late_caffeine', label: 'Caffeine after 2 pm', kind: 'flag' },
-  { key: 'late_meal', label: 'Late meal', kind: 'flag' },
-  { key: 'screens_late', label: 'Screens before bed', kind: 'flag' },
-  { key: 'sunlight', label: 'Morning daylight', kind: 'flag' },
-  { key: 'stretching', label: 'Stretching or mobility', kind: 'flag' },
-  { key: 'meditation', label: 'Meditation', kind: 'flag' },
-  { key: 'travel', label: 'Travel', kind: 'flag' },
-  { key: 'stressful_day', label: 'Stressful day', kind: 'flag' },
+  { key: 'water', label: 'Water', group: 'daytime', kind: 'count', unit: 'cups', max: 40, on: 8 },
+  { key: 'alcohol', label: 'Alcohol', group: 'daytime', kind: 'count', unit: 'drinks', max: 30, on: 1 },
+  { key: 'caffeine', label: 'Caffeine', group: 'daytime', kind: 'count', unit: 'cups', max: 20, on: 1 },
+  { key: 'nicotine', label: 'Nicotine', group: 'daytime', kind: 'flag' },
+  { key: 'added_sugar', label: 'Added sugar', group: 'daytime', kind: 'flag' },
+  { key: 'long_fast', label: 'Fasting window over 14 h', group: 'daytime', kind: 'flag' },
+  { key: 'ill', label: 'Feeling ill', group: 'body', kind: 'flag' },
+  { key: 'soreness', label: 'Muscle soreness', group: 'body', kind: 'count', unit: '0 to 5', max: 5, on: 1 },
+  { key: 'injury', label: 'Injury or pain', group: 'body', kind: 'flag' },
+  { key: 'headache', label: 'Headache', group: 'body', kind: 'flag' },
+  { key: 'poor_appetite', label: 'Poor appetite', group: 'body', kind: 'flag' },
+  { key: 'heavy_legs', label: 'Heavy legs', group: 'body', kind: 'flag' },
+  { key: 'stretching', label: 'Stretching or mobility', group: 'recovery', kind: 'flag' },
+  { key: 'meditation', label: 'Meditation', group: 'recovery', kind: 'flag' },
+  { key: 'nap', label: 'Nap', group: 'recovery', kind: 'flag' },
+  { key: 'sauna', label: 'Sauna', group: 'recovery', kind: 'flag' },
+  { key: 'cold_plunge', label: 'Cold plunge', group: 'recovery', kind: 'flag' },
+  { key: 'massage', label: 'Massage or foam rolling', group: 'recovery', kind: 'flag' },
+  { key: 'late_caffeine', label: 'Caffeine after 2 pm', group: 'evening', kind: 'flag' },
+  { key: 'late_meal', label: 'Late meal', group: 'evening', kind: 'flag' },
+  { key: 'screens_late', label: 'Screens before bed', group: 'evening', kind: 'flag' },
+  { key: 'sleep_aid', label: 'Sleep aid or medication', group: 'evening', kind: 'flag' },
+  { key: 'room_disturbed', label: 'Room too warm or noisy', group: 'evening', kind: 'flag' },
+  { key: 'travel', label: 'Travel', group: 'life', kind: 'flag' },
+  { key: 'stressful_day', label: 'Stressful day', group: 'life', kind: 'flag' },
+  { key: 'long_day_on_feet', label: 'Long day on your feet', group: 'life', kind: 'flag' },
+  { key: 'sunlight', label: 'Morning daylight', group: 'life', kind: 'flag' },
+  { key: 'supplements', label: 'Supplements taken', group: 'life', kind: 'flag' },
 ];
 const HABIT = new Map(HABITS.map((h) => [h.key, h]));
 
@@ -252,7 +272,7 @@ export function createWellbeing({ db }) {
       const dm = daily(s.userId, today);
       const { merge } = withAuto(s.userId, from, today, dm);
       const entries = journalRange(s.userId, from, today).map((e) => merge(e.date, e));
-      return ok({ habits: HABITS, today: merge(today, journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }), recent: entries.slice(-14).reverse(), effects: habitEffects(entries, dm), days: entries.length });
+      return ok({ habits: HABITS, groups: GROUPS, today: merge(today, journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }), recent: entries.slice(-14).reverse(), effects: habitEffects(entries, dm), days: entries.length });
     }
     if (p === '/api/journal/day' && m === 'GET') {
       const s = requireSession(req);

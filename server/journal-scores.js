@@ -8,11 +8,12 @@ const r1 = (v) => Math.round(v * 10) / 10;
 // [label, points for a flag | points per unit, most from this habit, how many units it takes to count]
 const RECOVERY = {
   alcohol: ['Alcohol', -1.5, -4.5], late_caffeine: ['Caffeine after 2 pm', -1.5], late_meal: ['Late meal', -1], screens_late: ['Screens before bed', -1.5],
-  stressful_day: ['Stressful day', -2], travel: ['Travel', -1], sunlight: ['Morning daylight', 1], stretching: ['Stretching or mobility', 1], meditation: ['Meditation', 1], water: ['Water', 0.5, 0.5, 8],
+  stressful_day: ['Stressful day', -2], travel: ['Travel', -1], sunlight: ['Morning daylight', 1], stretching: ['Stretching or mobility', 1], meditation: ['Meditation', 1], ill: ['Feeling ill', -3], nicotine: ['Nicotine', -1], soreness: ['Muscle soreness', -1, undefined, 4], water: ['Water', 0.5, 0.5, 8],
 };
 const SLEEP = {
   alcohol: ['Alcohol', -3, -9], late_caffeine: ['Caffeine after 2 pm', -3], late_meal: ['Late meal', -2], screens_late: ['Screens before bed', -3],
   stressful_day: ['Stressful day', -2], travel: ['Travel', -2], sunlight: ['Morning daylight', 2], stretching: ['Stretching or mobility', 2], meditation: ['Meditation', 2],
+  ill: ['Feeling ill', -2], nicotine: ['Nicotine', -2], room_disturbed: ['Room too warm or noisy', -3],
 };
 const STRAIN = { stressful_day: ['Stressful day', 0.5], travel: ['Travel', 0.3] };
 export const RECOVERY_CAP = 6;
