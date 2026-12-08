@@ -33,6 +33,7 @@ import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
+import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, friendsCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
 
@@ -275,7 +276,7 @@ const canRefresh = () => !!state.me && REFRESHABLE.includes(state.route) && !sta
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 function shell(content) {
-  const here = ['/journal', '/body', '/timeline', '/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
+  const here = ['/journal', '/body', '/nutrition', '/timeline', '/friends', '/challenges', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/heatmap', '/segments', '/compare', '/strength'].includes(state.route) || state.route.startsWith('/activities/') ? '/' : state.route;
   const link = (href, label, icon, cls, short) => h('a', { href, class: cls, 'aria-current': here === href ? 'page' : null, onclick: nav }, icon ? tabIcon(icon) : null,
     short ? [h('span', { class: 'wide-only' }, label), h('span', { class: 'phone-only' }, short)] : h('span', {}, label));
   $app.replaceChildren(
@@ -574,7 +575,7 @@ function sidePanels(side, ctx) {
     h('div', { class: 'card stack' }, h('h2', {}, 'This week'),
       h('div', { class: 'side-stats' }, h('div', {}, h('strong', { class: 'big' }, w.distance_m ? unitless(w.distance_m) : '0'), h('div', { class: 'tiny muted' }, 'Distance')),
         h('div', {}, h('strong', { class: 'big' }, fmtDuration(w.duration_s)), h('div', { class: 'tiny muted' }, 'Time')), h('div', {}, h('strong', { class: 'big' }, String(w.sessions)), h('div', { class: 'tiny muted' }, 'Sessions'))),
-      side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak · ${side.streak.thisWeek} of ${side.streak.goal} sessions this week`) : h('div', { class: 'small muted' }, 'Set a weekly session goal in Profile for a streak.')),
+      side.streak.current || side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak${side.streak.goal ? ` · ${side.streak.thisWeek} of ${side.streak.goal} sessions this week` : ''}`) : h('div', { class: 'small muted' }, 'Any activity in a week starts a streak.')),
     side.latest ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest activity'), h('a', { class: 'row-link', href: `/activities/${side.latest.id}`, onclick: nav }, side.latest.name || SPORT_LABEL[side.latest.sport] || side.latest.sport),
       h('div', { class: 'small muted' }, `${fmtDate(side.latest.local_date)} · ${side.latest.distance_m ? `${fmtDist(side.latest.distance_m, 1)} · ` : ''}${fmtDuration(side.latest.duration_s)}`)) : null,
     side.goals.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Goals'), side.goals.map((g) => h('div', { class: 'small' }, `${g.sport ? SPORT_LABEL[g.sport] : 'All sports'} ${g.metric === 'distance' ? 'distance' : g.metric === 'time' ? 'time' : 'sessions'} per ${g.period}`, h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, (g.done / g.target) * 100).toFixed(1)}%` }))))) : null);
@@ -1606,6 +1607,7 @@ function render() {
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());
+  if (state.route === '/nutrition') return viewNutrition(activityContext());
   if (state.route === '/timeline') return viewTimeline(activityContext());
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());

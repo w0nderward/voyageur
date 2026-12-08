@@ -22,6 +22,12 @@ export const METRICS = {
   weight_kg: { min: 20, max: 400 },
   vo2max: { min: 10, max: 100 },
   stress: { min: 0, max: 100 },
+  // Food eaten that day, from Apple Health or a food app.
+  intake_kcal: { min: 0, max: 30000 },
+  protein_g: { min: 0, max: 1500 },
+  carbs_g: { min: 0, max: 3000 },
+  fat_g: { min: 0, max: 1500 },
+  fiber_g: { min: 0, max: 600 },
 };
 const FIELDS = ['name', 'duration_s', 'distance_m', 'elevation_m', 'avg_hr', 'kcal'];
 const MATCH_WINDOW = 120; // seconds between start times that always counts as the same session

@@ -37,10 +37,18 @@ test('time off protects a streak without adding to it', () => {
   assert.throws(() => parseTimeOff([{ from: '2026-12-09', to: '2026-12-01', kind: 'rest' }]));
 });
 
-test('weekly streak counts weeks that met the goal and excuses weeks off', () => {
-  const on = (...d) => d.map((local_date) => ({ local_date }));
-  const list = on('2026-11-09', '2026-11-10', '2026-11-23', '2026-11-29', '2026-11-30', '2026-12-01');
-  assert.equal(weekStreak(list, 2, '2026-12-04').current, 2);
-  const off = [{ from: '2026-11-16', to: '2026-11-22', kind: 'injury' }];
-  assert.deepEqual([weekStreak(list, 2, '2026-12-04', off).current, weekStreak(list, 2, '2026-12-08', off).current], [3, 3]);
+test('weekly streak follows Strava: any activity of a minute or more in a Monday to Sunday week', () => {
+  const on = (...d) => d.map((local_date) => ({ local_date, duration_s: 1800 }));
+  // One run in each of three weeks keeps it going, whatever the weekly goal is.
+  const list = on('2026-11-09', '2026-11-18', '2026-11-29', '2026-12-01');
+  assert.deepEqual([weekStreak(list, 5, '2026-12-04').current, weekStreak(list, null, '2026-12-04').current], [4, 4]);
+  // The week in progress with nothing yet does not break it.
+  assert.equal(weekStreak(list, 2, '2026-12-09').current, 4);
+  // A whole empty week does, and the best run is kept.
+  const gap = weekStreak(list, 1, '2026-12-16');
+  assert.deepEqual([gap.current, gap.best], [0, 4]);
+  // Under a minute does not count.
+  assert.equal(weekStreak([{ local_date: '2026-12-01', duration_s: 30 }], 1, '2026-12-04').current, 0);
+  const off = [{ from: '2026-11-09', to: '2026-11-15', kind: 'injury' }];
+  assert.equal(weekStreak(on('2026-11-02', '2026-11-18'), 1, '2026-11-19', off).current, 2, 'a week off is excused, it neither breaks nor adds');
 });

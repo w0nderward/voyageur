@@ -30,6 +30,7 @@ import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { dailyScores, ageOn, biologicalAge, scoreHistory } from './scores.js';
+import { nutritionDays, fueling } from './nutrition.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { muscleLoad, EXERCISES, plateCalc } from './muscles.js';
 import { createOffsite } from './offsite.js';
@@ -54,7 +55,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
@@ -130,7 +131,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
-    activityDates: db.prepare('SELECT local_date FROM activities WHERE user_id = ? AND hidden = 0'),
+    activityDates: db.prepare('SELECT local_date, duration_s FROM activities WHERE user_id = ? AND hidden = 0'),
     sameDay: db.prepare('SELECT id, local_date, sport, name, distance_m, duration_s FROM activities WHERE user_id = ? AND hidden = 0 AND substr(local_date, 6) = ? AND local_date < ?'),
     exportTracks: db.prepare('SELECT activity_id, points, efforts FROM activity_tracks WHERE user_id = ?'),
     calendar: db.prepare('SELECT id, local_date, sport, name, duration_s, distance_m FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc'),
@@ -644,12 +645,26 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }));
     }
 
+    // Food eaten per day, the estimated burn, and the longest runs with what was eaten around them.
+    if (p === '/api/nutrition' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 90, 7), 3650);
+      const from = iso(dayNum(today) - Math.max(days, 200));
+      const daily = store.daily(s.userId, from, today, priorityOf(s.settings));
+      const activities = q.activitiesRange.all(s.userId, from, today);
+      const profile = { birthday: s.settings.birthday, birthYear: s.settings.birthYear, sex: s.settings.sex, heightCm: s.settings.heightCm };
+      const out = nutritionDays({ daily, activities, profile, today, days });
+      const hasFood = out.days.some((d) => d.intake_kcal !== null);
+      return send(res, 200, { ...out, hasFood, fueling: fueling({ daily, activities, today, weightKg: out.weightKg }) });
+    }
+
     if (p === '/api/history' && m === 'GET') {
       const s = requireSession(req);
       const metric = url.searchParams.get('metric') || 'steps';
       if (!HISTORY_METRICS.includes(metric)) throw new HttpError(400, 'Unknown metric');
       const days = Math.min(Math.max(Number(url.searchParams.get('days')) || 60, 7), 3650);
-      const from = new Date(Date.now() - days * 86400_000).toISOString().slice(0, 10);
+      const from = new Date(Date.now() - (days - 1) * 86400_000).toISOString().slice(0, 10);
       return send(res, 200, { metric, days: metricHistory(q.historyDaily.all(s.userId, metric, from), priorityFor(s.userId)) });
     }
 

@@ -9,7 +9,7 @@ const MOOD = ['Low', 'Down', 'Okay', 'Good', 'Great'];
 const BAND = { normal: 'Normal', elevated: 'Elevated', stage1: 'High (stage 1)', stage2: 'High (stage 2)', crisis: 'Very high' };
 
 export const healthTabs = (c, current) => c.h('nav', { class: 'subtabs', 'aria-label': 'Health log' },
-  [['/journal', 'Journal'], ['/body', 'Body'], ['/timeline', 'Day']].map(([href, label]) => c.h('a', { href, onclick: c.nav, 'aria-current': current === href ? 'page' : null }, label)));
+  [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition'], ['/timeline', 'Day']].map(([href, label]) => c.h('a', { href, onclick: c.nav, 'aria-current': current === href ? 'page' : null }, label)));
 
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small', role: 'status' }, text)); };

@@ -15,11 +15,11 @@ const gauge = (h, share, tone, middle, small, label) => {
 };
 
 // Make a box open its popup with a tap, Enter or Space.
-export function tappable(el, name, open) {
+export function tappable(el, name, open, hint = 'how it is worked out and how to improve it') {
   el.classList.add('tappable');
   el.setAttribute('role', 'button');
   el.setAttribute('tabindex', '0');
-  el.setAttribute('aria-label', `${name}: how it is worked out and how to improve it`);
+  el.setAttribute('aria-label', `${name}: ${hint}`);
   el.addEventListener('click', open);
   el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   return el;
@@ -66,6 +66,11 @@ export function scoresCard(c, sc) {
   if (sc.bioAge) {
     const bt = tile('Body age', `${sc.bioAge.bioAge}`, sc.bioAge.delta === 0 ? `Same as your ${sc.bioAge.age}` : `${Math.abs(sc.bioAge.delta)} yr ${sc.bioAge.delta < 0 ? 'younger' : 'older'} than ${sc.bioAge.age}`, null);
     tiles.push(tappable(bt, 'Body age', () => bodyAgeDialog(c, sc.bioAge)));
+  }
+  if (sc.nutrition) {
+    const n = sc.nutrition;
+    const macros = [n.protein_g != null ? `${Math.round(n.protein_g)} g protein` : null, n.carbs_g != null ? `${Math.round(n.carbs_g)} g carbs` : null].filter(Boolean).join(' · ');
+    tiles.push(tappable(tile('Food today', Math.round(n.kcal).toLocaleString('en-US'), macros ? `calories · ${macros}` : 'calories eaten', null), 'Nutrition', () => c.go('/nutrition'), 'open the Nutrition page'));
   }
   const sky = h('span', { class: 'small muted sky-line' });
   const card = h('section', { class: 'card scores' },
