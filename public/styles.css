@@ -1214,3 +1214,8 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .dup-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
 @media (min-width: 720px) { .dup { grid-template-columns: 1fr auto; align-items: center; } .dup-pair { grid-template-columns: 1fr 1fr; gap: 1rem; } }
 .dup-actions .btn, .dup-actions button, .dup-list + button { padding: .35rem .75rem; min-height: 0; font-size: .85rem; }
+
+.src-row { display: grid; gap: .4rem; padding: .6rem 0; border-top: 1px solid var(--line); }
+.src-row:first-of-type { border-top: 0; }
+@media (min-width: 720px) { .src-row { grid-template-columns: 9rem 1fr auto; align-items: center; gap: 1rem; } }
+.src-row .row button, .src-row .btn.small { padding: .35rem .75rem; min-height: 0; font-size: .85rem; }

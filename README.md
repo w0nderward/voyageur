@@ -182,7 +182,7 @@ A pull request that changes `server/`, `public/` or `deploy/` without a new vers
 
 ## Syncing
 
-**Garmin:** create a personal API key in Garmin Connect, paste it on the Sync page. Voyageur checks
+**Garmin:** create a personal API key in Garmin Connect, paste it in Profile → Connections. Voyageur checks
 it with Garmin, stores it encrypted, pulls about 3 years of history, then syncs every 6 hours.
 It only makes read requests. For activities with a distance it also downloads the file your watch recorded,
 to get the route, elevation, heart rate and exact best efforts. Up to 300 are fetched per sync, newest first
@@ -191,7 +191,7 @@ to get the route, elevation, heart rate and exact best efforts. Up to 300 are fe
 **Apple Health:** web apps can't read HealthKit, so use the export file (read on the phone, only
 summaries are uploaded) and/or a daily iOS Shortcut. See [docs/APPLE_HEALTH.md](docs/APPLE_HEALTH.md).
 
-**Activity files:** on the Sync page, choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
+**Activity files:** in Profile → Connections, choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
 account export. A file for a workout you already have is matched to it.
 
 ### How duplicates are avoided

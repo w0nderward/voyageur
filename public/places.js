@@ -21,7 +21,7 @@ export async function viewHeatmap(c) {
   c.shell(h('div', {}, h('h1', {}, 'Heatmap'), activityTabs(c, '/heatmap'), body));
   let d;
   try { d = await c.api('/api/heatmap'); } catch (e) { return c.showError(body, e); }
-  if (!d.tracks.length) return c.fill(body, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'Your routes appear here, layered on one map. Garmin sync brings them in; you can also import files on the Sync page.')));
+  if (!d.tracks.length) return c.fill(body, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'Your routes appear here, layered on one map. Garmin sync brings them in; you can also import files in Profile → Connections.')));
   const sports = [...new Set(d.tracks.map((t) => t.sport))];
   const area = h('div');
   const msg = h('p', { class: 'muted small', role: 'status' });

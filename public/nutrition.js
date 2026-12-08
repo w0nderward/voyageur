@@ -14,8 +14,8 @@ function empty(c) {
   return h('div', { class: 'card stack' }, h('h2', {}, 'No food logged yet'),
     h('p', { class: 'muted' }, 'Voyageur reads what your food app writes into Apple Health. MyFitnessPal, Cronometer and Lose It can all do that: switch on Health sharing for nutrition in the food app first.'),
     h('p', {}, 'Then get it here with Health Auto Export: in its Health Metrics automation, add Dietary Energy, Protein, Carbohydrates, Total Fat and Fiber, set the period to the previous 7 days and group by day.'),
-    h('div', { class: 'row' }, h('a', { class: 'btn', href: '/sync', onclick: nav }, 'Set it up on the Sync page')),
-    h('p', { class: 'tiny muted' }, 'Each sample is added into its day, so meals logged all day add up. The Sync page also has the steps for the iOS Shortcut if you prefer that.'));
+    h('div', { class: 'row' }, h('a', { class: 'btn', href: '/profile?tab=connections', onclick: nav }, 'Set it up in Profile → Connections')),
+    h('p', { class: 'tiny muted' }, 'Each sample is added into its day, so meals logged all day add up. Profile → Connections also has the steps for the iOS Shortcut if you prefer that.'));
 }
 
 function tiles(c, d) {
