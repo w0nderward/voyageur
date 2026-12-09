@@ -1173,7 +1173,7 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .journey-card .level-num { font-size: 38px; }
 .journey-card .bar-track { margin-top: .4rem; height: 6px; }
 .journey-line { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
-.goal-chips { display: flex; gap: .5rem; overflow-x: auto; padding: .1rem .1rem .35rem; margin: 0 0 .35rem; scrollbar-width: none; scroll-snap-type: x proximity; }
+.goal-chips { display: flex; gap: .5rem; overflow-x: auto; padding: .1rem; scrollbar-width: none; scroll-snap-type: x proximity; }
 .goal-chips::-webkit-scrollbar { display: none; }
 .goal-chip { flex: none; display: inline-flex; align-items: center; gap: .45rem; padding: .3rem .8rem .3rem .35rem; min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: .85rem; scroll-snap-align: start; cursor: pointer; }
 .goal-chip .ring { width: 28px; height: 28px; }
