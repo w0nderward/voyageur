@@ -195,7 +195,7 @@ test('Health exercise-time minutes are not workouts, and old ones are cleared wi
   const old = (m, ext) => ({ start_utc: 1796169600 + m * 60, end_utc: 1796169660 + m * 60, local_date: '2026-12-01', local_time: '18:00', sport: 'other', sport_raw: 'Exercise Time', distance_m: 1609.344, duration_s: 60 });
   for (let m = 0; m < 3; m++) store.ingest(1, 'apple', P, { activities: [{ external_id: `aw_${m}`, rec: old(m) }] });
   store.ingest(1, 'apple', P, { activities: [{ external_id: 'aw_far', rec: { ...old(0), start_utc: 1796000000, end_utc: 1796000060, local_date: '2026-11-29' } }] });
-  assert.ok(db.prepare("SELECT distance_m FROM activities WHERE sport = 'strength'").get().distance_m > 0);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM activities").get().n, 2);
   assert.equal(store.dropNonWorkouts(() => P, (t) => /^exercise time$/i.test(t)), 4);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1);
   assert.equal(db.prepare("SELECT distance_m FROM activities WHERE sport = 'strength'").get().distance_m, null);
