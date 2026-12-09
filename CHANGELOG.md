@@ -7,6 +7,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.10.8] - 2026-12-08
 
+### Changed
+- The Cardio and Muscular cards on Activities are now a dial of tick marks: green ticks are your usual range and the long white tick is this week, with the number in the middle.
+
 ### Fixed
 - Words no longer break in the middle on a phone (for example Resting and Activity in the Body age table). Table cells and stat values only wrap between words.
 
