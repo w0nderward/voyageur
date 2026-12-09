@@ -28,22 +28,12 @@ export function periodDates(key, today, custom = {}) {
 }
 
 // The dropdown, and two date boxes when "Custom range" is chosen. Changing it opens the Summary for that period.
-export function periodPicker(c, key, custom) {
+export function periodPicker(c, key) {
   const { h } = c;
-  const today = isoOf(new Date());
-  const from = h('input', { type: 'date', value: custom?.from || shiftDays(today, -29), max: today, 'aria-label': 'From' });
-  const to = h('input', { type: 'date', value: custom?.to || today, max: today, 'aria-label': 'To' });
-  const apply = () => { if (from.value && to.value) c.go(`/trends?period=custom&from=${from.value}&to=${to.value}`); };
   const open = (k) => c.go(k === 'year' ? '/trends' : `/trends?period=${k}`);
   const main = [['year', 'Year'], ['month', 'Month'], ['week', 'Week']];
-  const box = h('div', { class: 'row', hidden: key !== 'custom' }, h('label', { class: 'small' }, 'From ', from), h('label', { class: 'small' }, 'To ', to), h('button', { class: 'primary', onclick: apply }, 'Show'));
-  const pill = (k, label) => h('button', { type: 'button', 'aria-pressed': String(k === key), onclick: () => open(k) }, label);
-  // The other ranges sit behind one more pill, so the row stays short.
-  const other = PERIODS.filter(([k]) => !main.some(([m]) => m === k));
-  const more = h('select', { 'aria-label': 'More time frames', class: `more-range${other.some(([k]) => k === key) ? ' on' : ''}`, onchange: (e) => { if (e.target.value === 'custom') box.hidden = false; else if (e.target.value) open(e.target.value); } },
-    h('option', { value: '' }, other.find(([k]) => k === key)?.[1] || 'More'),
-    other.filter(([k]) => k !== key).map(([k, l]) => h('option', { value: k }, l)));
-  return h('div', { class: 'stack period-picker' }, h('div', { class: 'switch period-switch', role: 'group', 'aria-label': 'Time frame' }, main.map(([k, l]) => pill(k, l)), more), box);
+  return h('div', { class: 'stack period-picker' }, h('div', { class: 'switch period-switch', role: 'group', 'aria-label': 'Time frame' },
+    main.map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(k === key), onclick: () => open(k) }, l))));
 }
 
 export async function viewPeriod(c, body, key, custom) {

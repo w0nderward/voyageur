@@ -556,7 +556,7 @@ async function viewDashboard(trends = false) {
     return dayContent(activityContext(), body, chosen, openDay);
   }
   const picker = trends ? periodPicker(activityContext(), period, custom) : null;
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Summary')), trends && period === 'year' ? yearPicker(reload) : null),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Summary')), null),
     homeTabs(activityContext(), trends ? '/trends' : '/'), picker, sides(body)));
   if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
@@ -675,12 +675,12 @@ async function viewDashboard(trends = false) {
         recordsCard ? fold('Records this year', recordsCard) : null,
         bodyBlock ? fold('Body, 30-day averages', bodyBlock) : null,
       ] : [
+      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
+      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
       d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
         h('span', { style: 'font-size:2rem' }, '🎬'),
         h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
         h('span', { class: 'play' }, 'Play ▶')) : null,
-      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
-      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
       isCurrentYear ? startedCard(c) : null,
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
