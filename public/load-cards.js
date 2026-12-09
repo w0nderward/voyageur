@@ -2,53 +2,43 @@
 import { tappable } from './scores.js';
 import { explain } from './explain.js';
 
-const TONE = { Detraining: 'low', 'Easing off': 'fair', Maintaining: 'good', Building: 'good', Overreaching: 'low' };
+const TONE = { Productive: 'good', Maintaining: 'calm', Recovery: 'calm', Detraining: 'low', Strained: 'fair', Overreaching: 'low' };
+const STATUSES = ['Detraining: under 50% of your usual week.', 'Recovery: 50 to 80%, a lighter week.', 'Maintaining: 80 to 100%, enough to hold your fitness.', 'Productive: 100 to 130%, building fitness.', 'Strained: 130 to 150%, more than usual.', 'Overreaching: over 150%, a big jump. Ease off.'];
 const OVERTRAINING = ['https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-signs-of-overtraining/', 'Signs of overtraining'];
 const SPECS = {
   cardio: {
-    title: 'Cardio', word: 'Time training',
-    what: 'The time you spent training in the last 7 days, set against a usual week. The usual week is the average of the 4 weeks before this one, and the usual range runs from your lightest to your heaviest of those weeks.',
-    how: ['Detraining: under 60% of a usual week. Easing off: 60 to 85%. Maintaining: 85 to 115%. Building: 115 to 140%. Overreaching: over 140%.', 'Needs at least two earlier weeks with training in them.'],
-    tips: ['To build, add no more than about 10% to a week, and keep one easy day between hard ones.', 'After an Overreaching week, take an easier one before pushing again.'],
+    title: 'Cardio',
+    what: 'Your training load over the last 7 days. Each workout counts its minutes, weighted up when your heart rate shows a harder effort. Strength, yoga, pilates and stretching are left out. Your usual week is the average of the 4 weeks before this one, and the green range is 80% to 130% of it.',
+    how: [...STATUSES, 'Needs at least two earlier weeks with training in them.'],
+    tips: ['To build, add no more than about 10% to a week, and keep one easy day between hard ones.', 'After a Strained or Overreaching week, take an easier one before pushing again.'],
     learn: OVERTRAINING,
   },
   muscular: {
-    title: 'Muscular', word: 'Hard sets',
-    what: 'The strength sets you logged in the last 7 days, set against a usual week from the 4 weeks before. Only exercises Voyageur recognises count.',
-    how: ['The bands are the same as Cardio: Maintaining is 85 to 115% of a usual week.', 'Needs at least two earlier weeks with strength sessions.'],
-    tips: ['Rest a muscle group for a day between hard sessions.', 'Add sets gradually: a few more per muscle group per week is plenty.'],
+    title: 'Muscular',
+    what: 'The reps you lifted in the last 7 days, from the strength sets Voyageur recognises (a set with no reps recorded counts as 8). Your usual week is the average of the 4 weeks before, and the green range is 80% to 130% of it.',
+    how: [...STATUSES, 'Needs at least two earlier weeks with strength sessions.'],
+    tips: ['Rest a muscle group for a day between hard sessions.', 'Add volume gradually: a few more sets per muscle group per week is plenty.'],
     learn: ['https://www.mayoclinic.org/healthy-lifestyle/fitness/in-depth/strength-training/art-20046670', 'Strength training'],
   },
 };
 
-// A bar under the dial: the green band is your usual range and the dot is this week.
-function rangeBar(h, x) {
-  if (x.low == null) return null;
-  const top = Math.max(x.value, x.high ?? 0, 0.1) * 1.3;
-  const band = h('i', { class: 'lr-band' }); band.style.left = `${(x.low / top) * 100}%`; band.style.width = `${Math.max(2, ((x.high - x.low) / top) * 100)}%`;
-  const dot = h('b', { class: 'lr-dot' }); dot.style.left = `${Math.min(100, (x.value / top) * 100)}%`;
-  return h('div', { class: 'lr-bar', 'aria-hidden': 'true' }, band, dot);
-}
-
-// Half-circle dial of tick marks: green ticks are your usual range, the long white tick is this week.
-function gauge(h, x, value) {
-  const top = Math.max(x.value, x.high ?? 0, 0.1) * 1.3;
+// Half-circle dial of ticks filled up to this week, with the usual range as a green arc just outside.
+function gauge(h, x) {
+  const top = x.max;
   const n = 41; const cx = 60; const cy = 60;
   const at = Math.min(n - 1, Math.max(0, Math.round((x.value / top) * (n - 1))));
+  const tone = x.status ? TONE[x.status] : 'none';
   let ticks = '';
   for (let i = 0; i < n; i++) {
     const a = Math.PI * (1 - i / (n - 1));
-    const v = (i / (n - 1)) * top;
-    const usual = x.low != null && v >= x.low && v <= x.high;
     const r1 = i === at ? 38 : 44; const r2 = 54;
-    ticks += `<line class="lg-t${usual ? ' usual' : ''}${i === at ? ' now' : ''}" x1="${(cx + Math.cos(a) * r1).toFixed(1)}" y1="${(cy - Math.sin(a) * r1).toFixed(1)}" x2="${(cx + Math.cos(a) * r2).toFixed(1)}" y2="${(cy - Math.sin(a) * r2).toFixed(1)}"/>`;
+    ticks += `<line class="lg-t${i <= at ? ' on' : ''}${i === at ? ' now' : ''}" x1="${(cx + Math.cos(a) * r1).toFixed(1)}" y1="${(cy - Math.sin(a) * r1).toFixed(1)}" x2="${(cx + Math.cos(a) * r2).toFixed(1)}" y2="${(cy - Math.sin(a) * r2).toFixed(1)}"/>`;
   }
-  const el = h('div', { class: 'load-gauge', role: 'img', 'aria-label': x.low != null ? `This week ${x.value} ${x.unit}, usual range ${x.low} to ${x.high}` : `This week ${x.value} ${x.unit}` });
-  // The usual range again as a green arc just outside the ticks.
   const pt = (v) => { const a = Math.PI * (1 - Math.min(1, Math.max(0, v / top))); return `${(cx + Math.cos(a) * 59).toFixed(1)} ${(cy - Math.sin(a) * 59).toFixed(1)}`; };
   const outer = x.low != null ? `<path class="lg-outer" d="M ${pt(x.low)} A 59 59 0 0 1 ${pt(x.high)}" fill="none"/>` : '';
+  const el = h('div', { class: `load-gauge ${tone}`, role: 'img', 'aria-label': x.low != null ? `Load ${x.value}, usual range ${x.low} to ${x.high}` : `Load ${x.value}` });
   el.innerHTML = `<svg viewBox="-6 -6 132 70" aria-hidden="true">${outer}${ticks}</svg>`;
-  el.append(h('div', { class: 'lg-val' }, h('strong', {}, value.num), h('span', { class: 'small muted' }, value.unit)));
+  el.append(h('div', { class: 'lg-val' }, h('strong', {}, String(x.value))));
   return el;
 }
 
@@ -58,12 +48,13 @@ export function loadCards(c) {
   c.api('/api/load-cards').then((d) => {
     const cards = ['cardio', 'muscular'].map((k) => {
       const x = d[k]; const sp = SPECS[k];
-      const value = x.unit === 'h' ? `${x.value} h` : `${x.value} sets`;
-      const el = h('div', { class: 'card load-card' }, h('div', { class: 'small muted' }, sp.title),
-        gauge(h, x, { num: String(x.value), unit: x.unit === 'h' ? 'hours' : 'sets' }),
-        x.status ? h('span', { class: `chip-status ${TONE[x.status]}` }, x.status) : h('span', { class: 'tiny muted' }, 'Needs a few weeks of history'),
-        rangeBar(h, x), x.low != null ? h('div', { class: 'tiny muted' }, `Usual ${x.low} to ${x.high} ${x.unit}`) : null);
-      return tappable(el, sp.title, () => explain(c, { title: sp.title, headline: x.status ? `${value} this week · ${x.status}` : `${value} this week`, what: sp.what, how: sp.how, tips: sp.tips, learn: sp.learn, range: x.low != null ? { ...x, unit: x.unit } : null }), 'what it means and how to improve it');
+      const el = h('div', { class: 'card load-card' },
+        h('div', { class: 'row tight' }, h('strong', { class: 'grow' }, sp.title), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+        x.status ? h('div', { class: `load-word ${TONE[x.status]}` }, x.status) : h('div', { class: 'small muted' }, 'Needs a few weeks of history'),
+        gauge(h, x),
+        h('div', { class: 'lg-ends tiny muted', 'aria-hidden': 'true' }, h('span', {}, '0'), h('span', {}, String(x.max))),
+        x.low != null ? h('div', { class: 'small lg-usual-text' }, h('span', { class: 'lg-swatch', 'aria-hidden': 'true' }), h('span', { class: 'muted' }, 'Usual: '), h('strong', {}, `${x.low} – ${x.high}`)) : null);
+      return tappable(el, sp.title, () => explain(c, { title: sp.title, headline: x.status ? `${x.value} this week · ${x.status}` : `${x.value} this week`, what: sp.what, how: sp.how, tips: sp.tips, learn: sp.learn, range: x.low != null ? { low: x.low, high: x.high, usual: x.usual, value: x.value, unit: 'load' } : null }), 'what it means and how to improve it');
     });
     c.fill(box, ...cards);
   }).catch(() => { /* the cards are optional */ });

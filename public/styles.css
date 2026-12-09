@@ -1701,13 +1701,18 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .load-gauge { position: relative; max-width: 170px; margin: .25rem auto 0; }
 .load-gauge svg { width: 100%; display: block; }
 .lg-t { stroke: var(--surface-2); stroke-width: 2.2; stroke-linecap: round; }
-.lg-t.usual { stroke: var(--good, #4cc38a); }
+.load-gauge { --lg: var(--muted); }
+.load-gauge.good { --lg: var(--good, #4cc38a); } .load-gauge.calm { --lg: #9aa8ff; } .load-gauge.fair { --lg: var(--sun); } .load-gauge.low { --lg: var(--danger); }
+.lg-t.on { stroke: var(--lg); }
 .lg-t.now { stroke: var(--text); stroke-width: 3.2; }
 .lg-val { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; line-height: 1.05; }
 .lg-val strong { display: block; font-size: 1.9rem; font-variant-numeric: tabular-nums; }
 .load-card { text-align: center; }
-.load-card > .small { text-align: left; }
-.lr-bar { position: relative; height: 8px; margin: .6rem .25rem .3rem; border-radius: 4px; background: var(--surface-2); }
-.lr-band { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--good, #4cc38a); }
-.lr-dot { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--surface); border: 3px solid var(--text); box-sizing: border-box; }
+.load-card .row { text-align: left; }
+.load-word { font-size: 1.25rem; font-weight: 600; text-align: left; color: var(--muted); }
+.load-word.good { color: var(--good, #4cc38a); } .load-word.calm { color: #9aa8ff; } .load-word.fair { color: var(--sun); } .load-word.low { color: var(--danger); }
+.lg-ends { display: flex; justify-content: space-between; padding: 0 .6rem; }
+.lg-usual-text { display: flex; align-items: center; justify-content: center; gap: .4rem; margin-top: .35rem; }
+.lg-swatch { width: 18px; height: 6px; border-radius: 3px; background: var(--good, #4cc38a); }
 .lg-outer { stroke: var(--good, #4cc38a); stroke-width: 2.6; stroke-linecap: round; }
+.load-card > .small.muted { text-align: left; }

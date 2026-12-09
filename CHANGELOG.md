@@ -8,7 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.8] - 2026-12-08
 
 ### Changed
-- The Cardio and Muscular cards on Activities are now a dial of tick marks: green ticks are your usual range and the long white tick is this week, with the number in the middle, a green arc outside the dial and a bar underneath both show your usual range, and the bar has a dot for this week.
+- The Cardio and Muscular cards on Activities now show a training load number with a status from the names training watches use (Detraining, Recovery, Maintaining, Productive, Strained, Overreaching). The dial has a green arc for your usual range. Cardio load is your workout minutes weighted by heart-rate intensity over 7 days. Muscular load is the reps you lifted. Your usual week is the average of the 4 weeks before, and the usual range is 80% to 130% of it.
 
 ### Fixed
 - Words no longer break in the middle on a phone (for example Resting and Activity in the Body age table). Table cells and stat values only wrap between words.

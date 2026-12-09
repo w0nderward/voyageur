@@ -338,20 +338,24 @@ test('logged habits nudge Recovery, Sleep and Strain a little, each on its own l
   assert.equal(hist[1].sleep, scoreHistory({ activities: [], daily, today: TODAY, days: 3 })[1].sleep - 6, 'the morning after is the one that moves');
 });
 
-test('load cards compare this week with the four before it', () => {
-  assert.equal(statusFor(10, 10), 'Maintaining');
-  assert.equal(statusFor(5, 10), 'Detraining');
-  assert.equal(statusFor(8, 10), 'Easing off');
-  assert.equal(statusFor(13, 10), 'Building');
+test('load cards compare this week with the four before it, with training status names', () => {
+  assert.equal(statusFor(10, 10), 'Productive');
+  assert.equal(statusFor(9, 10), 'Maintaining');
+  assert.equal(statusFor(7, 10), 'Recovery');
+  assert.equal(statusFor(4, 10), 'Detraining');
+  assert.equal(statusFor(14, 10), 'Strained');
   assert.equal(statusFor(20, 10), 'Overreaching');
   assert.equal(statusFor(5, 0), null);
   const day = (n) => new Date(Date.UTC(2026, 11, 8) - n * 86400000).toISOString().slice(0, 10);
-  const acts = [0, 1, 8, 9, 15, 16, 22, 23, 29, 30].map((n) => ({ local_date: day(n), duration_s: 3600 }));
+  const acts = [0, 1, 8, 9, 15, 16, 22, 23, 29, 30].map((n) => ({ local_date: day(n), duration_s: 3600, sport: 'running' }));
   const c = loadCards(acts, [], '2026-12-08');
-  assert.equal(c.cardio.value, 2, 'two hours in the last 7 days');
-  assert.equal(c.cardio.usual, 2);
-  assert.equal(c.cardio.status, 'Maintaining');
-  assert.equal(c.cardio.low, 2);
+  assert.equal(c.cardio.value, 120, 'two one-hour sessions is 120 minutes of load without a heart rate');
+  assert.equal(c.cardio.usual, 120);
+  assert.equal(c.cardio.status, 'Productive');
+  assert.deepEqual([c.cardio.low, c.cardio.high], [96, 156], 'optimal is 80% to 130% of a usual week');
+  assert.ok(c.cardio.max >= c.cardio.high);
   assert.equal(loadCards(acts.slice(0, 4), [], '2026-12-08').cardio.status, null, 'not enough history for a usual week');
   assert.equal(c.muscular.status, null, 'no strength sessions, no muscular card');
+  const lifts = [0, 8, 15].map((n) => ({ date: day(n), sets: [{ exercise: 'Bench press', sets: 3, reps: 10 }] }));
+  assert.equal(loadCards([], lifts, '2026-12-08').muscular.value, 30, 'three sets of ten reps');
 });
