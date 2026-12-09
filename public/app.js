@@ -612,24 +612,49 @@ async function viewDashboard(trends = false) {
     };
     paintTotals();
 
-    fill(body,
-      ...(trends ? [
-      totalsMount,
-      isCurrentYear ? recap : null,
-      h('div', { class: 'grid cols-2' },
-        h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { dates: weeks.map((w) => w.start), labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
-            describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
-          h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
-        h('div', { class: 'card' }, h('h3', {}, 'Distance by month'), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months, y: `Distance (${mi() ? 'mi' : 'km'})`, x: 'Month',
-          describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
-      h('div', { class: 'grid cols-2' },
-        sportsCard(d.bySport),
-        records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'Indoor cardio not counted'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
+    // Trends: one big number and one chart, a strip to switch what it shows, where it came from, then the rest folded away.
+    const MET = {
+      distance_m: ['Distance', (v) => fmtDist(v, 0), (v) => (mi() ? v / 1609.344 : v / 1000), `Distance (${mi() ? 'mi' : 'km'})`],
+      sessions: ['Sessions', (v) => v.toLocaleString(), (v) => v, 'Sessions'],
+      duration_s: ['Time', fmtHours, (v) => v / 3600, 'Hours'],
+    };
+    let metric = 'distance_m';
+    try { const m = localStorage.getItem('vy-trend'); if (MET[m]) metric = m; } catch { /* no storage */ }
+    const heroBox = h('div', { class: 'card stack trends-hero' });
+    const drawHero = () => {
+      const [name, fmt, scale, yTitle] = MET[metric];
+      const prev = ytd?.[metric];
+      c.fill(heroBox,
+        h('div', { class: 'tiny muted' }, `${name} ${isCurrentYear ? 'so far in' : 'in'} ${d.year}`),
+        h('div', { class: 'trends-big' }, fmt(t[metric])),
+        prev ? h('div', { class: 'small muted' }, vsLast(t[metric], prev, fmt)) : null,
+        barChart(d.byMonth.map((m) => scale(m[metric])), { labels: months, y: yTitle, x: 'Month',
+          describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmt(d.byMonth[i][metric])}` }),
+        h('div', { class: 'trends-stats', role: 'group', 'aria-label': 'Show on the chart' },
+          Object.entries(MET).map(([k, [label, f]]) => h('button', { type: 'button', class: 'trend-stat', 'aria-pressed': String(k === metric), onclick: () => { metric = k; try { localStorage.setItem('vy-trend', k); } catch { /* no storage */ } drawHero(); heroBox.querySelector('[aria-pressed="true"]')?.focus(); } },
+            h('span', { class: 'tiny muted' }, label), h('strong', {}, f(t[k])))),
+          h('div', { class: 'trend-stat plain' }, h('span', { class: 'tiny muted' }, 'Active days'), h('strong', {}, t.active_days.toLocaleString()))));
+    };
+    drawHero();
+    // Where it came from: the top sports as one bar.
+    const shareBy = t.distance_m > 0 ? 'distance_m' : 'duration_s';
+    const ranked = Object.entries(d.bySport).filter(([, v]) => v[shareBy] > 0).sort((x, y) => y[1][shareBy] - x[1][shareBy]);
+    const restShare = ranked.slice(3).reduce((n, [, v]) => n + v[shareBy], 0);
+    const total = ranked.reduce((n, [, v]) => n + v[shareBy], 0) || 1;
+    const parts = [...ranked.slice(0, 3).map(([k, v]) => [SPORT_LABEL[k] || k, v[shareBy]]), ...(restShare ? [['Other', restShare]] : [])];
+    const pct = (v) => Math.round((v / total) * 100);
+    const sportShare = parts.length ? h('div', { class: 'card stack' },
+      h('div', { class: 'tiny muted' }, `Where it came from, by ${shareBy === 'distance_m' ? 'distance' : 'time'}`),
+      h('div', { class: 'share-bar', role: 'img', 'aria-label': parts.map(([k, v]) => `${k} ${pct(v)} percent`).join(', ') },
+        parts.map(([, v], i) => h('i', { class: `sh-${i}`, style: `width:${((v / total) * 100).toFixed(1)}%` }))),
+      h('div', { class: 'share-key small' }, parts.map(([k, v], i) => h('span', {}, h('i', { class: `dot sh-${i}`, 'aria-hidden': 'true' }), `${k} ${pct(v)}%`)))) : null;
+    const fold = (title, ...kids) => h('details', { class: 'card fold' }, h('summary', {}, title), h('div', { class: 'stack fold-body' }, ...kids));
+    const recordsCard = records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'Indoor cardio not counted'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
           const r = d.records[k];
           const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
           return h('li', {}, h('a', { href: `/activities/${r.id}`, onclick: nav }, h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`)), h('strong', { class: 'num' }, v), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
-        }))) : null),
-      Object.keys(d.body).length ? section(c, 'Body', h('span', { class: 'muted small' }, '30-day averages'),
+        }))) : null;
+    const bodyBlock = Object.keys(d.body).length ? section(c, 'Body', h('span', { class: 'muted small' }, '30-day averages'),
         h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
           const b = d.body[k];
           const srcs = Object.keys(b.sources);
@@ -640,7 +665,15 @@ async function viewDashboard(trends = false) {
             lineChart(b.series, { height: 64, ...axisOf(k) }),
             h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
             srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
-        }))) : null,
+        }))) : null;
+    fill(body,
+      ...(trends ? [
+        heroBox,
+        sportShare,
+        fold('All stats', totalsMount, recap),
+        fold('Sports', sportsCard(d.bySport)),
+        recordsCard ? fold('Records this year', recordsCard) : null,
+        bodyBlock ? fold('Body, 30-day averages', bodyBlock) : null,
       ] : [
       d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
         h('span', { style: 'font-size:2rem' }, '🎬'),

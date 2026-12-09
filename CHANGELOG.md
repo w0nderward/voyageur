@@ -13,7 +13,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - Goals are now small chips in a row at the top of Summary. Tap one for its streak, last 7 days, Freeze today and See every day.
 - The More tab now opens as a pop-up card above the tab bar instead of a new page. "Customize your tab bar" is a link inside it.
 - The Journey card is smaller and sits right under the chips.
-- New Trends tab next to Summary. It holds the year totals, charts, sports, records and body tiles, with the time frame and year pickers. Summary keeps your day and gets a small Trends card.
+- New Trends tab next to Summary: one big number and chart (tap Distance, Sessions or Time to switch it), a bar of where it came from, and All stats, Sports, Records and Body folded below. Summary keeps your day and gets a small Trends card.
 
 ## [0.10.6] - 2026-12-08
 
