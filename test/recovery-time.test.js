@@ -93,7 +93,7 @@ test('each ring can be any option, with its own goal', () => {
   const acts = [{ local_date: '2026-12-08', duration_s: 3000, distance_m: 6000, kcal: 450, elevation_m: 120 }, { local_date: '2026-12-08', duration_s: 600, distance_m: 0, kcal: 50, elevation_m: 0 }];
   const r = ringsFor({ activities: acts, daily: { '2026-12-08': { sleep_s: { value: 8 * 3600 } } }, date: '2026-12-08', strain: 3, target: null,
     settings: { rings: [{ metric: 'distance', goal: 3000 }, { metric: 'calories', goal: null }, { metric: 'sleep' }] }, entry: { sauna: true, stretching: true } });
-  assert.deepEqual(r.rings.map((x) => [x.id, x.slot, x.value, x.goal, x.closed]), [['distance', 0, 6000, 3000, true], ['calories', 1, 500, 300, true], ['sleep', 2, 8, 7.5, true]]);
+  assert.deepEqual(r.rings.map((x) => [x.id, x.slot, x.value, x.goal, x.closed]), [['distance', 0, 6000, 3000, true], ['calories_all', 1, 500, 500, true], ['sleep', 2, 8, 7.5, true]]);
   assert.equal(r.all, true);
   const more = ringsFor({ activities: acts, daily: {}, date: '2026-12-08', strain: 0, target: null, settings: { rings: [{ metric: 'workouts' }, { metric: 'climb' }, { metric: 'rest' }] }, entry: { sauna: true, stretching: true, mood: 3 } });
   assert.deepEqual(more.rings.map((x) => [x.id, x.value]), [['workouts', 2], ['climb', 120], ['rest', 2]]);
@@ -107,7 +107,8 @@ test('the other ring options read the right things', () => {
   const acts = [{ local_date: day, sport: 'run', duration_s: 1800, avg_hr: 150, distance_m: 5000, kcal: 300, elevation_m: 0 }, { local_date: day, sport: 'strength', duration_s: 2400, avg_hr: 100, kcal: 150, elevation_m: 0 }];
   const daily = { [day]: { active_kcal: { value: 640 }, protein_g: { value: 120 }, intake_kcal: { value: 2100 }, weight_kg: { value: 70 } } };
   const read = (metric, extra = {}) => ringsFor({ activities: acts, daily, date: day, strain: 0, target: null, settings: { rings: [{ metric }, { metric: 'move' }, { metric: 'steps' }] }, ...extra }).rings[0];
-  assert.equal(read('calories_all').value, 640);
+  assert.equal(read('calories_all').value, 640, 'all-day active energy wins when it is larger');
+  assert.equal(ringsFor({ activities: acts, daily: {}, date: day, strain: 0, target: null, settings: { rings: [{ metric: 'calories_all' }, { metric: 'move' }, { metric: 'steps' }] } }).rings[0].value, 450, 'with no all-day figure, workout calories stand in');
   assert.equal(read('protein').closed, true);
   assert.equal(read('food').value, 1);
   assert.equal(read('weigh').value, 1);

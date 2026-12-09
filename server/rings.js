@@ -13,9 +13,8 @@ export const RING_OPTIONS = {
   move: { group: 'Activity', label: 'Move', kind: 'min', def: MOVE_DEFAULT_MIN, about: 'Minutes of workouts' },
   strain: { group: 'Activity', label: 'Strain', kind: 'strain', def: STRAIN_FALLBACK, about: 'Reach the effort that suits today’s Recovery' },
   steps: { group: 'Activity', label: 'Steps', kind: 'steps', def: STEPS_DEFAULT, about: 'Steps for the day' },
-  calories_all: { group: 'Activity', label: 'Active calories', kind: 'kcal', def: 500, about: 'Calories burned from moving all day, not only in workouts' },
+  calories_all: { group: 'Activity', label: 'Active calories', kind: 'kcal', def: 500, about: 'Calories burned from moving: your all-day active energy when Garmin, Oura or Apple Health sends it, otherwise the calories from your workouts' },
   distance: { group: 'Activity', label: 'Distance', kind: 'dist', def: 5000, about: 'Distance covered in workouts' },
-  calories: { group: 'Activity', label: 'Workout calories', kind: 'kcal', def: 300, about: 'Calories burned in workouts' },
   workouts: { group: 'Activity', label: 'Workouts', kind: 'count', def: 1, about: 'Number of workouts' },
   active: { group: 'Activity', label: 'Active day', kind: 'count', def: 1, about: 'Any workout at all' },
   longest: { group: 'Activity', label: 'Longest workout', kind: 'min', def: 45, about: 'Your longest single workout, in minutes' },
@@ -52,9 +51,9 @@ const READ = {
   move: ({ day }) => Math.round(sum(day, (a) => a.duration_s) / 60),
   strain: ({ strain }) => round1(strain || 0),
   steps: ({ daily, date }) => Math.round(dailyOf(daily, date, 'steps') || 0),
-  calories_all: ({ daily, date }) => Math.round(dailyOf(daily, date, 'active_kcal') || 0),
+  // All-day active energy already includes workouts, so take the larger of the two rather than adding them.
+  calories_all: ({ day, daily, date }) => Math.round(Math.max(dailyOf(daily, date, 'active_kcal') || 0, sum(day, (a) => a.kcal))),
   distance: ({ day }) => Math.round(sum(day, (a) => a.distance_m)),
-  calories: ({ day }) => Math.round(sum(day, (a) => a.kcal)),
   workouts: ({ day }) => day.length,
   active: ({ day }) => (day.length ? 1 : 0),
   longest: ({ day }) => Math.round(Math.max(0, ...day.map((a) => a.duration_s || 0)) / 60),
@@ -90,7 +89,8 @@ const GOAL = {
 export function ringConfig(settings = {}) {
   const set = Array.isArray(settings.rings) ? settings.rings : [];
   return DEFAULT_RINGS.map((fallback, i) => {
-    const c = set[i];
+    // Workout calories was folded into Active calories.
+    const c = set[i]?.metric === 'calories' ? { ...set[i], metric: 'calories_all' } : set[i];
     return c && RING_OPTIONS[c.metric] ? { metric: c.metric, goal: c.goal > 0 ? c.goal : null } : { metric: fallback, goal: null };
   });
 }
