@@ -338,11 +338,10 @@ const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true'
 
 // Pages with no tab of their own light up the tab of the area they belong to, or More.
 const SIDE = [
-  [null, [['today', '/', 'Overview', 'home'], ['trends', '/trends', 'Trends', 'chart']]],
+  [null, [['today', '/', 'Overview', 'home']]],
   ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
   ['Health', [['journal', '/journal', 'Journal', 'list'], ['body', '/body', 'Body', 'heart'], ['nutrition', '/nutrition', 'Nutrition', 'chart']]],
   ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
-  ['Journey', [['journey', '/journey', 'Journey', 'trophy']]],
   ['Account', [['sync', '/sync', 'Sync', 'sync'], ['profile', '/profile', 'Profile', 'profile']]],
 ];
 let lastUnreadAt = 0;

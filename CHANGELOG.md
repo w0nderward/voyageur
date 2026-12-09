@@ -14,6 +14,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - Nutrition is redesigned: a calorie dial, protein, carbs and fat goals with grams left, dot grids you can switch between grams and percent, a net energy bar, day-by-day navigation, and trend cards that open the full charts.
 - The Cardio and Muscular cards on Activities are gauges: the needle is this week and the green arc is your usual range. Tap one for the explanation.
 - Today has a Nutrition card (calories against your target, protein, carbs and fat) and a Health monitor (resting heart rate, HRV and sleep against your own usual range). Each opens its page.
+- Journey is no longer listed in More or the side menu. Open it from the Journey card on Today.
+- Trends is no longer listed in More or the side menu, since the Trends card on Today opens it. You can still pin it to the tab bar.
 - The This week card moved off Today into Trends. Trends now has an Against a year ago card for the week, month and year, and the week view also shows your usual week.
 - Health is split up: Journal, Body and Nutrition are each their own page, with no tab strip. They live under More and you can pin any of them. The default tab bar is Today, Activity, Friends and Plan, and a saved Health tab is dropped.
 - Health no longer has a separate Day screen. Tap a day anywhere and you get the Today view for that date.

@@ -15,7 +15,7 @@ export function viewMore(c) {
   const msg = h('div', { role: 'status' });
 
   function drawLinks() {
-    const rest = Object.keys(AREAS).filter((k) => !pinned().includes(k) && (k !== 'journey' || c.settings().game !== false));
+    const rest = Object.keys(AREAS).filter((k) => !pinned().includes(k) && (k !== 'journey' || c.settings().game !== false) && k !== 'trends' && k !== 'journey');
     c.fill(links,
       rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
       row('/wrapped', 'gift', 'Year in review', 'Your Wrapped'),
@@ -74,7 +74,7 @@ export function openMore(c) {
   const go = (e) => { pop.close(); c.nav(e); };
   const row = (href, icon, label, hint) => h('a', { class: 'more-row', href, onclick: go },
     c.icon(icon), h('span', { class: 'grow' }, h('span', { class: 'more-label' }, label), h('span', { class: 'tiny muted' }, hint)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'));
-  const rest = Object.keys(AREAS).filter((k) => !c.me().settings.nav.includes(k) && (k !== 'journey' || c.settings().game !== false));
+  const rest = Object.keys(AREAS).filter((k) => !c.me().settings.nav.includes(k) && (k !== 'journey' || c.settings().game !== false) && k !== 'trends' && k !== 'journey');
   pop = openModal(c, 'more-title', 'More',
     h('div', { class: 'more-list' },
       rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
