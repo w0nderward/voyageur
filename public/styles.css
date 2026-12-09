@@ -1783,3 +1783,7 @@ table.list tr.row-click { cursor: pointer; } table.list tr.row-click:hover td { 
 .form-grid input[type="date"], .form-grid input[type="time"] { min-width: 0; max-width: 100%; min-height: 44px; text-align: left; -webkit-appearance: none; appearance: none; }
 .more-fields > summary { cursor: pointer; color: var(--muted); padding: .4rem 0; }
 .more-fields[open] > summary { margin-bottom: .5rem; }
+
+.calendar-fold > summary { cursor: pointer; font-weight: 700; }
+.calendar-fold[open] > summary { margin-bottom: .6rem; }
+.pager.row { align-items: center; justify-content: space-between; gap: .5rem; margin-top: .6rem; }

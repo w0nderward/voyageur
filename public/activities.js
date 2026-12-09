@@ -377,11 +377,9 @@ export async function removedList(c, where) {
     h('ul', { class: 'plain' }, r.items.map((a) => h('li', {}, h('a', { href: `/activities/${a.id}`, onclick: c.nav }, `${c.fmtDate(a.local_date)} · ${a.name || c.sports[a.sport] || a.sport}`))))));
 }
 
-export async function viewCalendar(c) {
+// The year as a heat map, with a month and its days below, drawn into `body`.
+async function drawCalendar(c, body, year) {
   const { h, nav } = c;
-  const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Calendar'), c.yearPicker(() => viewCalendar(c))), activityTabs(c, '/calendar'), body));
-  const year = c.year();
   let r;
   try { r = await c.api(`/api/calendar?year=${year}`); } catch (e) { return c.showError(body, e); }
   const days = new Map();
@@ -441,4 +439,18 @@ export async function viewCalendar(c) {
   c.fill(body, monthBox, dayBox,
     h('div', { class: 'card' }, h('h2', {}, `${year} at a glance`), heat,
       h('p', { class: 'muted small' }, `${days.size} active days. Darker means more time.`)));
+}
+
+// The calendar, folded away under the list. It loads when first opened.
+export function calendarSection(c) {
+  const { h } = c;
+  let year = new Date().getFullYear();
+  const body = h('div', { class: 'stack' });
+  const load = () => { body.replaceChildren(skeleton(h, 'page')); drawCalendar(c, body, year); };
+  const years = new Set([year, ...(c.me().years || [])]);
+  const pick = h('select', { 'aria-label': 'Year', onchange: (e) => { year = Number(e.target.value); load(); } },
+    [...years].sort((a, b) => b - a).map((y) => h('option', { value: y, selected: y === year }, y)));
+  const box = h('details', { class: 'card calendar-fold' }, h('summary', {}, 'Calendar'), h('div', { class: 'stack' }, h('div', { class: 'row' }, pick), body));
+  box.addEventListener('toggle', () => { if (box.open && !body.childElementCount) load(); });
+  return box;
 }

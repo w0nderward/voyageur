@@ -1107,7 +1107,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/activities/cards' && m === 'GET') {
       const s = requireSession(req);
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset), url.searchParams.get('source') || '', tagParam(url)));
+      return send(res, 200, feed.own(s.userId, yearParam(url), String(url.searchParams.get('sport') || ''), Math.trunc(offset), url.searchParams.get('source') || '', tagParam(url), Math.max(1, Math.min(50, Math.trunc(Number(url.searchParams.get('per'))) || 12))));
     }
     // The small panels beside the activity list: this week, your streak, the latest workout, goals and the plan.
     if (p === '/api/side' && m === 'GET') {

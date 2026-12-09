@@ -3,7 +3,7 @@
 export const AREAS = {
   today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day and the latest scores', views: [] },
   trends: { label: 'Trends', icon: 'chart', home: '/trends', hint: 'Your year, month and week in charts', views: [] },
-  activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, progress, records', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']] },
+  activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, progress and strength', views: [['/activities', 'List'], ['/progress', 'Progress'], ['/strength', 'Strength']] },
   journal: { label: 'Journal', icon: 'list', home: '/journal', hint: 'Daily habits, mood and notes', views: [] },
   body: { label: 'Body', icon: 'heart', home: '/body', hint: 'Weight, blood pressure and measurements', views: [] },
   nutrition: { label: 'Nutrition', icon: 'chart', home: '/nutrition', hint: 'Calories, macros and net energy', views: [] },

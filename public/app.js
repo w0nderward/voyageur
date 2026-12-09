@@ -50,7 +50,7 @@ import { confirmLeave, hasUnsaved } from './guard.js';
 import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
-import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
+import { activityTabs, viewActivity, calendarSection, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
 import { viewJourney, journeyCard, startedCard } from './journey.js';
@@ -61,7 +61,7 @@ import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { onThisDayCard } from './insights.js';
-import { viewHeatmap, viewSegments, viewCompare } from './places.js';
+import { viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { providerCard, guideCard, GUIDES, SERVICE_ICONS } from './providers.js';
@@ -339,7 +339,7 @@ const reviewDismissed = (year) => { try { return localStorage.getItem(`vy.review
 
 const SIDE = [
   [null, [['today', '/', 'Overview', 'home']]],
-  ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
+  ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
   ['Health', [['journal', '/journal', 'Journal', 'list'], ['body', '/body', 'Body', 'heart'], ['nutrition', '/nutrition', 'Nutrition', 'chart']]],
   ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
   ['Account', [['sync', '/sync', 'Sync', 'sync'], ['profile', '/profile', 'Profile', 'profile']]],
@@ -724,7 +724,7 @@ function sidePanels(side, ctx) {
 }
 
 // The other ways of looking at your activities, one row instead of seven tabs.
-const EXPLORE = [['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']];
+const EXPLORE = [['/progress', 'Progress'], ['/strength', 'Strength']];
 const exploreRow = () => h('nav', { class: 'explore-row', 'aria-label': 'Explore your activities' }, EXPLORE.map(([href, label]) => h('a', { href, onclick: nav }, label)));
 
 async function viewActivities() {
@@ -771,7 +771,7 @@ async function viewActivities() {
       mine ? h('div', { class: 'filter-top' }, search, filterBtn) : null,
       mine ? panel : null,
       h('div', { class: 'row filter-bar' }, who, mine ? null : sportSel, h('span', { class: 'spacer' }), mine ? choose : null, mine ? null : views), bar,
-      mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
+      mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? calendarSection(ctx) : null, mine ? removed : null))));
   if (mine) { removedList(ctx, removed); api('/api/filters').then((r) => { filters = r.filters; drawSaved(); }).catch(() => { /* optional */ }); }
 
   async function load(reset) {
@@ -1537,7 +1537,7 @@ async function viewProfile() {
           h('div', { class: 'grow' }, h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null), h('p', { class: 'muted small' }, u.email || '')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
         group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
           row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes'), row('/more', 'more', 'Customize your tab bar', 'Choose which pages sit on the bar')]),
-        group('Data', [row('/profile?tab=connections', 'sync', 'Connections', 'Add or remove services'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
+        group('Data', [row('/profile?tab=connections', 'sync', 'Connections', 'Add or remove services'), row('/records', 'gift', 'Records', 'Your personal bests'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
         group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), row('/wrapped', 'gift', 'Year in review')]),
         signOut,
       ];
@@ -2050,7 +2050,7 @@ function render() {
   if (state.route === '/month') { history.replaceState({}, '', '/trends?period=month'); state.route = '/trends'; return render(); }
   if (state.route === '/trends') return viewDashboard(true);
   if (state.route === '/history') return viewHistory(activityContext());
-  if (state.route === '/calendar') return viewCalendar(activityContext());
+  if (state.route === '/calendar') return go('/activities');
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());
   if (state.route === '/nutrition') return viewNutrition(activityContext());
@@ -2061,8 +2061,6 @@ function render() {
     state.route = '/';
     return render();
   }
-  if (state.route === '/heatmap') return viewHeatmap(activityContext());
-  if (state.route === '/segments') return viewSegments(activityContext());
   if (state.route === '/compare') return viewCompare(activityContext());
   if (state.route === '/strength') return viewStrength(activityContext());
   if (state.route.startsWith('/activities/')) return viewActivity(activityContext(), state.route.split('/')[2]);
