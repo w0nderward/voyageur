@@ -79,7 +79,7 @@ const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
 const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
-export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'journey', 'plan', 'sync', 'profile'];
+export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
 export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
 const navOf = (settings) => (Array.isArray(settings?.nav) && settings.nav.length && settings.nav.every((k) => NAV_KEYS.includes(k)) ? settings.nav : NAV_DEFAULT);
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
@@ -782,7 +782,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const first = all.reduce((x, a) => (!x || a.local_date < x ? a.local_date : x), null);
       const r = parseRange(url.searchParams.get('from'), url.searchParams.get('to'), today, first);
       if (r.error) throw new HttpError(400, r.error);
-      return send(res, 200, { ...rangeReview(all, r.from, r.to, today), trimmed: r.trimmed });
+      return send(res, 200, { ...rangeReview(all, r.from, r.to, today, url.searchParams.get('unit')), trimmed: r.trimmed });
     }
 
     // Body age at the end of each week for the last year, worked out the same way as today's, from what was known then.

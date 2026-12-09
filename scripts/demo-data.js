@@ -9,6 +9,17 @@ const db = openDb(process.env.DATA_DIR || './data');
 const store = createStore(db);
 const uid = db.prepare(`INSERT INTO users (iss, sub, email, name, is_admin, created_at) VALUES ('dev','dev-user','dev@localhost','Dev User',1,0)
   ON CONFLICT(iss, sub) DO UPDATE SET name = name RETURNING id`).get().id;
+// Goals for the demo person, so the goal chips on Summary have something to show. Only fills in what is not set yet.
+function demoGoals() {
+  const row = db.prepare('SELECT settings FROM users WHERE id = ?').get(uid);
+  let st = {};
+  try { st = JSON.parse(row?.settings || '{}'); } catch { st = {}; }
+  const fill = { stepGoal: 10000, sleepGoalH: 7.5, weeklyGoal: 4, weightGoalKg: 78, moveGoalMin: 45 };
+  for (const [k, v] of Object.entries(fill)) if (st[k] == null) st[k] = v;
+  if (!Array.isArray(st.goals) || !st.goals.length) st.goals = [{ sport: 'running', metric: 'distance', period: 'year', target: 1_000_000 }, { sport: null, metric: 'sessions', period: 'month', target: 16 }];
+  db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(st), uid);
+}
+if (process.argv.includes('--goals')) { demoGoals(); process.exit(0); }
 const P = ['garmin', 'apple'];
 let seed = 42;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -59,3 +70,4 @@ const g1 = store.ingest(uid, 'garmin', P, { activities: garminActs, daily: mapDa
 const g2 = store.ingest(uid, 'apple', P, normalizeApplePayload({ workouts: appleWorkouts, daily: appleDaily }));
 console.log('Garmin:', g1, 'Apple:', g2);
 db.close();
+demoGoals();

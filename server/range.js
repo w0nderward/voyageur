@@ -19,7 +19,7 @@ export function parseRange(from, to, today, first) {
   return { from, to, trimmed: asked !== from };
 }
 
-export function rangeReview(activities, from, to, today) {
+export function rangeReview(activities, from, to, today, unitOverride) {
   const start = dayNum(from);
   const days = dayNum(to) - start + 1;
   const inside = (list, a, b) => list.filter((x) => x.local_date >= a && x.local_date <= b);
@@ -31,7 +31,7 @@ export function rangeReview(activities, from, to, today) {
   const prev = first && first < from ? { from: prevFrom, to: prevTo, ...totals(inside(activities, prevFrom, prevTo)) } : null;
 
   // Bars: one per day for short stretches, per week for a few months, per month beyond that.
-  const unit = days <= 62 ? 'day' : days <= 400 ? 'week' : 'month';
+  const unit = ['day', 'week', 'month'].includes(unitOverride) ? unitOverride : days <= 62 ? 'day' : days <= 400 ? 'week' : 'month';
   const keyOf = (date) => {
     if (unit === 'day') return date;
     if (unit === 'month') return `${date.slice(0, 7)}-01`;

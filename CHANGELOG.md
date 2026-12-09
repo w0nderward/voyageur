@@ -9,13 +9,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Changed
 - The time frame on Trends is a Year / Month / Week switch, and the year drop-down is gone.
-- Summary now starts with the Journey card, then the goal chips, then Year in review.
+- The demo data for `npm run preview` now has step, sleep, workout, distance and weight goals, so the goal chips aren't empty.
+- Summary now starts with the goal chips, then the Journey card, then Year in review.
 - What's new no longer sits on Summary. It shows up in Notifications as one item; tap it to read the changes in a pop-up. You can turn it off in Profile under Preferences.
 - `npm run preview` restarts itself when the server code changes and keeps you signed in across restarts.
 - Goals are now small chips in a row at the top of Summary. Tap one for its streak, last 7 days, Freeze today and See every day.
 - The More tab now opens as a pop-up card above the tab bar instead of a new page. "Customize your tab bar" is a link inside it.
 - The Journey card is smaller and sits right under the chips.
-- New Trends tab next to Summary: one big number and chart (tap Distance, Sessions or Time to switch it), a bar of where it came from, and All stats, Sports, Records and Body folded below. Summary keeps your day and gets a small Trends card.
+- New Trends page. It's the same layout for Year, Month and Week: one big number and chart (tap Distance, Sessions or Time to switch it), a bar of where it came from, and All stats, Sports, Highlights and Body folded below. It lives under More (or pin it to the tab bar), and Summary gets a small Trends card.
 
 ## [0.10.6] - 2026-12-08
 
