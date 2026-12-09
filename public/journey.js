@@ -252,17 +252,3 @@ export function startedCard(c) {
   return card;
 }
 
-// "What's new": changes since the last version this person saw. Shown once, then marked as seen.
-export function whatsNewCard(c) {
-  const { h, api } = c;
-  const card = h('div', { class: 'card stack whats-new', hidden: true });
-  const seen = (v) => api('/api/settings', { method: 'PUT', body: { seenVersion: v } }).then(() => { c.settings().seenVersion = v; }).catch(() => {});
-  api('/api/whats-new').then((d) => {
-    if (!d.entries.length) { if (!c.settings().seenVersion) seen(d.version); return; }
-    card.hidden = false;
-    c.fill(card, h('h2', {}, '🆕 What’s new'),
-      d.entries.map((e) => h('div', { class: 'stack' }, h('h3', {}, `Version ${e.version}`), h('ul', { class: 'bullets' }, e.items.map((t) => h('li', {}, t))))),
-      h('div', {}, h('button', { class: 'primary', onclick: () => { card.hidden = true; seen(d.version); } }, 'Got it')));
-  }).catch(() => {});
-  return card;
-}

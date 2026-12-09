@@ -442,6 +442,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           heightCm: Number.isFinite(s.settings.heightCm) ? s.settings.heightCm : null,
           cycleTracking: s.settings.cycleTracking === true,
           homeWeather: s.settings.homeWeather === true,
+          whatsNew: s.settings.whatsNew !== false,
         },
         years: q.years.all(s.userId).map((r) => Number(r.y)),
       });
@@ -476,6 +477,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.heightCm !== undefined) {
         if (b.heightCm !== null && !(typeof b.heightCm === 'number' && b.heightCm >= 100 && b.heightCm <= 250)) throw new HttpError(400, 'Height must be between 100 and 250 cm');
         if (b.heightCm === null) delete next.heightCm; else next.heightCm = Math.round(b.heightCm * 10) / 10;
+      }
+      if (b.whatsNew !== undefined) {
+        if (typeof b.whatsNew !== 'boolean') throw new HttpError(400, 'whatsNew must be true or false');
+        next.whatsNew = b.whatsNew;
       }
       if (b.homeWeather !== undefined) {
         if (typeof b.homeWeather !== 'boolean') throw new HttpError(400, 'homeWeather must be true or false');
@@ -633,6 +638,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/whats-new' && m === 'GET') {
       const s = requireSession(req);
       if (url.searchParams.get('all') === '1') return send(res, 200, { version: VERSION, entries: changelog.slice(0, 8) });
+      if (s.settings.whatsNew === false) return send(res, 200, { version: VERSION, entries: [] });
       const seen = s.settings.seenVersion;
       const joined = db.prepare('SELECT created_at FROM users WHERE id = ?').get(s.userId)?.created_at || 0;
       if (!seen && joined > Math.floor(Date.now() / 1000) - 86400) return send(res, 200, { version: VERSION, entries: [] });

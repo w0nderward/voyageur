@@ -52,7 +52,7 @@ import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
-import { viewJourney, journeyCard, startedCard, whatsNewCard } from './journey.js';
+import { viewJourney, journeyCard, startedCard } from './journey.js';
 import { viewAbout } from './about.js';
 import { shortcutGuide } from './shortcut-guide.js';
 import { friendCards, ownCards } from './feed.js';
@@ -648,7 +648,6 @@ async function viewDashboard(trends = false) {
         h('span', { class: 'play' }, 'Play ▶')) : null,
       isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
       isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
-      isCurrentYear ? whatsNewCard(c) : null,
       isCurrentYear ? startedCard(c) : null,
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
@@ -1460,6 +1459,7 @@ async function viewProfile() {
           h('div', { class: 'row' }, sexSel, h('button', { onclick: () => save({ sex: sexSel.value || null }) }, 'Save'))),
         h('label', { class: 'field' }, h('span', {}, `Height in ${imperial ? 'inches' : 'cm'} (for body age; optional)`),
           h('div', { class: 'row' }, heightIn, h('button', { onclick: saveHeight }, 'Save'))),
+        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.whatsNew !== false, onchange: (e) => { save({ whatsNew: e.target.checked }); state.news = undefined; } }), 'Tell me about new features in Notifications'),
         h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.homeWeather === true, onchange: (e) => save({ homeWeather: e.target.checked }) }), 'Show the weather on the Overview'),
         h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
         h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
