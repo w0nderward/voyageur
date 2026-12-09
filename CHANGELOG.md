@@ -8,7 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.7] - 2026-12-08
 
 ### Changed
-- Tap a Body card on Trends for a larger view with its own Year / Month / Week switch, starting on the time frame you picked on Trends.
+- Tap a Body card on Trends for a larger view with its own Year / Month / Week switch, starting on the time frame you picked on Trends. A More menu there has the other ranges (last 7 days, last month, last 12 months, all time) and a custom range.
 - The Body section on Trends follows the Year / Month / Week you pick. The per-card 1M / 3M / 6M / All buttons are gone, and an odd last card spans the full width.
 - The time frame on Trends is a Year / Month / Week switch, and the year drop-down is gone.
 - The demo data for `npm run preview` now has step, sleep, workout, distance and weight goals, so the goal chips aren't empty.

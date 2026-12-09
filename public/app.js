@@ -44,7 +44,7 @@ function syncThemeColor() {
   });
 }
 applyAccent(savedAccent());
-import { periodPicker, periodDates } from './range.js';
+import { periodPicker, periodDates, PERIODS } from './range.js';
 import { openModal, tappable } from './scores.js';
 import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
@@ -552,23 +552,36 @@ function bodyWindow(b, from, to) {
   return { inside, days, avg: mean(inside.map(([, v]) => v)), prev: mean(b.series.filter(([day]) => day >= prevFrom && day < from).map(([, v]) => v)) };
 }
 
-// A larger view of one body card, with its own time frame that starts where Trends is.
+// A larger view of one body card, with its own time frame that starts where Trends is. "More" has the other ranges.
 function bodyDetail(k, meta, b, start) {
   let key = start;
+  let series = b.series;
+  const custom = { from: '', to: '' };
   const box = h('div', { class: 'stack' });
+  const other = PERIODS.filter(([p]) => !['year', 'month', 'week'].includes(p));
+  const bounds = () => (key === 'custom' ? { from: custom.from || localDate(), to: custom.to || localDate() } : periodDates(key, localDate()));
   const draw = () => {
-    const { from, to } = periodDates(key, localDate());
-    const v = bodyWindow(b, from, to);
+    const { from, to } = bounds();
+    const v = bodyWindow({ ...b, series }, from, to);
     const srcs = Object.keys(b.sources);
+    const from_ = h('input', { type: 'date', value: custom.from, max: localDate(), 'aria-label': 'From' });
+    const to_ = h('input', { type: 'date', value: custom.to, max: localDate(), 'aria-label': 'To' });
+    const more = h('select', { 'aria-label': 'More time frames', class: `more-range${other.some(([p]) => p === key) || key === 'custom' ? ' on' : ''}`, onchange: (e) => { if (e.target.value) { key = e.target.value; draw(); } } },
+      h('option', { value: '' }, other.find(([p]) => p === key)?.[1] || (key === 'custom' ? 'Custom range' : 'More')),
+      other.filter(([p]) => p !== key).map(([p, l]) => h('option', { value: p }, l)));
     fill(box,
       h('div', { class: 'switch period-switch', role: 'group', 'aria-label': 'Time frame' },
-        [['year', 'Year'], ['month', 'Month'], ['week', 'Week']].map(([p, l]) => h('button', { type: 'button', 'aria-pressed': String(p === key), onclick: () => { key = p; draw(); } }, l))),
+        [['year', 'Year'], ['month', 'Month'], ['week', 'Week']].map(([p, l]) => h('button', { type: 'button', 'aria-pressed': String(p === key), onclick: () => { key = p; draw(); } }, l)), more),
+      key === 'custom' ? h('div', { class: 'row' }, h('label', { class: 'small' }, 'From ', from_), h('label', { class: 'small' }, 'To ', to_),
+        h('button', { class: 'primary', onclick: () => { if (from_.value && to_.value) { custom.from = from_.value; custom.to = to_.value; draw(); } } }, 'Show')) : null,
       v ? h('div', { class: 'trends-big' }, meta.fmt(v.avg)) : h('p', { class: 'muted' }, 'No readings in this time frame.'),
-      v ? delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }) : null,
+      v && v.prev != null && key !== 'all' ? delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }) : null,
       v && v.inside.length > 1 ? lineChart(v.inside, { height: 170, range: false, ...axisOf(k) }) : null,
       h('div', { class: 'row' }, h('a', { class: 'small', href: `/history?metric=${k}`, onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Every day →'), srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])));
   };
   draw();
+  // The cards only carry this year, so the longer ranges need the whole history.
+  api(`/api/history?metric=${k}&days=3650`).then((r) => { series = [...r.days].reverse().map((x) => [x.date, x.value]); if (box.isConnected) draw(); }).catch(() => {});
   return openModal({ h }, 'body-title', meta.label, box);
 }
 
