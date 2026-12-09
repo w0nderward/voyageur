@@ -14,7 +14,7 @@ export const AREAS = {
   profile: { label: 'Profile', icon: 'profile', home: '/profile', hint: 'Account, preferences, goals, data', views: [] },
 };
 export const NAV_KEYS = Object.keys(AREAS);
-export const NAV_DEFAULT = ['today', 'activity', 'journal', 'friends'];
+export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
 
 const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more', '/about': 'more', '/whats-new': 'profile', '/guides': 'profile' };
 export function areaOf(route) {
@@ -55,6 +55,6 @@ export function areaTabs({ h, nav }, current) {
 // Keeps a saved choice honest: known pages only, no repeats, 1 to 4 of them.
 export function cleanNav(list) {
   const seen = new Set();
-  const out = (Array.isArray(list) ? list : []).map((k) => (k === 'health' ? 'journal' : k)).filter((k) => NAV_KEYS.includes(k) && !seen.has(k) && seen.add(k)).slice(0, 4);
+  const out = (Array.isArray(list) ? list : []).filter((k) => k !== 'health').filter((k) => NAV_KEYS.includes(k) && !seen.has(k) && seen.add(k)).slice(0, 4);
   return out.length ? out : NAV_DEFAULT;
 }

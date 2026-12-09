@@ -80,10 +80,10 @@ const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline',
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
 export const NAV_KEYS = ['today', 'activity', 'journal', 'body', 'nutrition', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
-export const NAV_DEFAULT = ['today', 'activity', 'journal', 'friends'];
-// Health was split into Journal, Body and Nutrition; a saved Health tab becomes Journal.
+export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
+// Health was split into Journal, Body and Nutrition, which live under More; a saved Health tab is dropped.
 const navOf = (settings) => {
-  const nav = Array.isArray(settings?.nav) ? [...new Set(settings.nav.map((k) => (k === 'health' ? 'journal' : k)))] : [];
+  const nav = Array.isArray(settings?.nav) ? [...new Set(settings.nav.filter((k) => k !== 'health'))] : [];
   return nav.length && nav.every((k) => NAV_KEYS.includes(k)) ? nav : NAV_DEFAULT;
 };
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
@@ -1006,6 +1006,25 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, moveGoalMin = null, calorieGoal = null, proteinGoalG = null, carbsGoalG = null, fatGoalG = null, goals = [] } = s.settings;
       const activities = q.allActivities.all(s.userId);
       return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, moveGoalMin, calorieGoal, proteinGoalG, carbsGoalG, fatGoalG, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
+    }
+    // Resting heart rate, HRV and sleep today against your own usual range over the last 30 days.
+    if (p === '/api/monitor' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const t = dayNum(today);
+      const daily = store.daily(s.userId, iso(t - 40), today, priorityOf(s.settings));
+      const one = (key, label, unit, metrics, worseWhen) => {
+        const metric = metrics.find((mm) => daily[today]?.[mm]?.value != null);
+        if (!metric) return null;
+        const value = daily[today][metric].value;
+        const before = Array.from({ length: 30 }, (_, i) => daily[iso(t - 1 - i)]?.[metric]?.value).filter((v) => v != null);
+        if (before.length < 7) return { key, label, unit, value, status: null };
+        const mean = before.reduce((a, b) => a + b, 0) / before.length;
+        const sd = Math.max(Math.sqrt(before.reduce((a, b) => a + (b - mean) ** 2, 0) / before.length), Math.abs(mean) * 0.04);
+        const z = (value - mean) / sd;
+        return { key, label, unit, value, mean, low: mean - sd, high: mean + sd, z: Math.max(-2, Math.min(2, z)), status: Math.abs(z) <= 1 ? 'normal' : z < 0 ? 'lower' : 'higher', worse: Math.abs(z) > 1 && ((z > 0) === (worseWhen === 'higher')) };
+      };
+      return send(res, 200, { items: [one('resting_hr', 'RHR', 'bpm', ['resting_hr'], 'higher'), one('hrv', 'HRV', 'ms', ['hrv_rmssd', 'hrv_sdnn'], 'lower'), one('sleep', 'Sleep', 'h', ['sleep_s'], 'lower')].filter(Boolean) });
     }
     if (p === '/api/own-records' && m === 'GET') {
       const s = requireSession(req);

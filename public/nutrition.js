@@ -87,10 +87,10 @@ function fuel(c, d) {
 }
 
 // ---------------------------------------------------------------- the screen
-const MACRO = [['fat_g', 'Fat', 'fat', 9], ['carbs_g', 'Carbs', 'carbs', 4], ['protein_g', 'Protein', 'protein', 4]];
+export const MACRO = [['fat_g', 'Fat', 'fat', 9], ['carbs_g', 'Carbs', 'carbs', 4], ['protein_g', 'Protein', 'protein', 4]];
 
 // What each day is measured against: your own goals from Profile, else sensible defaults from your weight and burn.
-function targetsFor(d, day) {
+export function targetsFor(d, day) {
   const g = d.goals || {};
   const kcal = g.calorieGoal ?? day?.out_kcal ?? null;
   const protein = g.proteinGoalG ?? (d.weightKg ? Math.round(d.weightKg * 1.6) : kcal ? Math.round((kcal * 0.25) / 4) : null);
@@ -99,7 +99,7 @@ function targetsFor(d, day) {
   return { kcal, fat_g: fat, carbs_g: carbs, protein_g: protein, own: { kcal: g.calorieGoal != null } };
 }
 
-const dialSvg = (frac, over) => {
+export const dialSvg = (frac, over) => {
   const cx = 150; const cy = 105; const r = 84; const n = 72; let out = '';
   for (let i = 0; i < n; i++) {
     const a = ((-210 + i * (240 / (n - 1))) * Math.PI) / 180;
@@ -111,13 +111,13 @@ const miniRing = (frac, cls) => {
   const r = 8; const C = 2 * Math.PI * r;
   return `<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><circle class="nm-track" cx="11" cy="11" r="8"/><circle class="nm-fill ${cls}" cx="11" cy="11" r="8" stroke-dasharray="${(C * Math.min(1, frac)).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 11 11)"/></svg>`;
 };
-const dots = (frac, cls) => {
+export const dots = (frac, cls) => {
   let out = '';
   const fill = Math.round(Math.min(1, frac) * 80);
   for (let k = 0; k < 80; k++) out += `<circle class="nd-dot ${cls}${k < fill ? ' on' : ''}" cx="${(k % 10) * 10 + 5}" cy="${(7 - Math.floor(k / 10)) * 10 + 5}" r="3.2"/>`;
   return `<svg viewBox="0 0 100 80" aria-hidden="true">${out}</svg>`;
 };
-const html = (h, tag, cls, markup) => { const el = h(tag, { class: cls }); el.innerHTML = markup; return el; };
+export const html = (h, tag, cls, markup) => { const el = h(tag, { class: cls }); el.innerHTML = markup; return el; };
 
 export async function viewNutrition(c) {
   const { h } = c;
@@ -216,4 +216,24 @@ export async function viewNutrition(c) {
       h('p', { class: 'tiny muted' }, 'Food comes from Apple Health. Days with nothing logged are left blank, not counted as zero.'));
   };
   paint();
+}
+
+// Today's food on the Today page: calories against the target, and protein, carbs and fat as dot grids.
+export function nutritionCard(c) {
+  const { h } = c;
+  const box = h('div');
+  c.api(`/api/nutrition?today=${localDate()}&days=7`).then((d) => {
+    const day = d.days.find((x) => x.date === localDate());
+    if (!d.hasFood || !day || day.intake_kcal === null) return;
+    const t = targetsFor(d, day);
+    const frac = t.kcal ? day.intake_kcal / t.kcal : 0;
+    const card = h('div', { class: 'card nutcard' },
+      h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Today’s food'), h('span', { class: 'muted' }, '›')),
+      h('div', { class: 'nutcard-body' },
+        h('div', { class: 'nutcard-dial' }, html(h, 'div', 'nd-svg', dialSvg(Math.min(1, frac), t.kcal ? day.intake_kcal > t.kcal : false)),
+          h('div', { class: 'nutcard-kcal' }, h('strong', {}, num(day.intake_kcal)), h('div', { class: 'tiny muted' }, t.kcal ? `of ${num(t.kcal)} cal` : 'calories'))),
+        h('div', { class: 'nutcard-dots' }, MACRO.slice().reverse().map(([k, label, cls]) => h('div', { class: 'nut-dotcol' }, h('strong', { class: `nm-label ${cls}` }, day[k] === null ? '–' : `${Math.round(day[k])} g`), html(h, 'div', '', dots(t[k] ? (day[k] ?? 0) / t[k] : 0, cls)), h('div', { class: 'tiny muted' }, label))))));
+    c.fill(box, h('h2', { class: 'section-title' }, 'Nutrition'), tappable(card, 'Nutrition', () => c.go('/nutrition'), 'the nutrition page'));
+  }).catch(() => { /* optional */ });
+  return box;
 }

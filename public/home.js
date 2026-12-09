@@ -1,4 +1,6 @@
 // The Home dashboard: today at a glance, goals, then the year.
+import { nutritionCard } from './nutrition.js';
+import { monitorCard } from './monitor.js';
 import { kindLabel } from './kinds.js';
 import { scoresCard, scoreDialog, tappable, openModal } from './scores.js';
 import { explain } from './explain.js';
@@ -126,7 +128,7 @@ export function goalChips(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), h('div', { class: 'dash-hero' }, ready(c, d))];
+  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), h('div', { class: 'dash-hero' }, ready(c, d)), nutritionCard(c), monitorCard(c)];
 }
 
 export function totalsPanel(c, year, stats, note) {

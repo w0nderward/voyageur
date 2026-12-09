@@ -263,11 +263,11 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.ok(Number.isFinite(withMax.scores.strain.value), 'strain is a number');
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { maxHr: null } })).status, 200);
   // The tab bar can be rearranged: 1 to 4 known pages, no repeats. Notifications answer for a person with nothing new.
-  assert.deepEqual((await (await b.fetch('/api/me')).json()).settings.nav, ['today', 'activity', 'journal', 'friends']);
+  assert.deepEqual((await (await b.fetch('/api/me')).json()).settings.nav, ['today', 'activity', 'friends', 'plan']);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: ['plan', 'today'] } })).status, 200);
   assert.deepEqual((await (await b.fetch('/api/me')).json()).settings.nav, ['plan', 'today']);
-  for (const bad of [[], ['today', 'today'], ['nope'], ['today', 'activity', 'journal', 'friends', 'plan']]) assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: bad } })).status, 400);
-  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: ['today', 'activity', 'journal', 'friends'] } })).status, 200);
+  for (const bad of [[], ['today', 'today'], ['nope'], ['today', 'activity', 'friends', 'plan', 'journey']]) assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: bad } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { nav: ['today', 'activity', 'friends', 'plan'] } })).status, 200);
   const bell = await (await b.fetch('/api/notifications')).json();
   assert.ok(Array.isArray(bell.items) && Number.isInteger(bell.unread));
   assert.deepEqual(await (await b.fetch('/api/notifications?count=1')).json(), { unread: bell.unread });

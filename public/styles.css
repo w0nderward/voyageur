@@ -1703,3 +1703,20 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .lg-needle { stroke: var(--text); } .lg-hub { fill: var(--text); }
 .nut-bars i, .nut-stack i { min-width: 0 !important; min-height: 0 !important; width: auto; }
 .nut-bars i { flex: 1 1 0; }
+
+/* Today: nutrition card and health monitor */
+.section-title { margin: 1rem 0 .25rem; }
+.nutcard-body { display: grid; grid-template-columns: 40% 1fr; gap: .75rem; align-items: center; }
+.nutcard-dial { position: relative; }
+.nutcard-dial .nd-svg svg { width: 100%; height: auto; }
+.nutcard-kcal { position: absolute; left: 0; right: 0; top: 40%; text-align: center; line-height: 1.1; }
+.nutcard-kcal strong { font-size: 1.5rem; }
+.nutcard-dots { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.mon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.mon-tile { position: relative; display: grid; gap: .15rem; padding-right: 3rem; }
+.mon-value { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mon-status { color: var(--good, #4cc38a); }
+.mon-tile.warn .mon-status { color: #e8863c; } .mon-tile.note .mon-status { color: #e8b64c; }
+.mon-bar { position: absolute; right: .9rem; top: .9rem; bottom: .9rem; width: 12px; border-radius: 6px; background: var(--surface-2); }
+.mon-bar b { position: absolute; left: 0; right: 0; top: 25%; bottom: 25%; border-radius: 6px; background: var(--good, #4cc38a); opacity: .75; }
+.mon-bar i { position: absolute; left: -3px; width: 18px; height: 18px; margin-bottom: -9px; border-radius: 50%; border: 3px solid var(--text); background: var(--surface); box-sizing: border-box; }
