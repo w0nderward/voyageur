@@ -1,5 +1,6 @@
 import { areaTabs } from './areas.js';
 import { skeleton } from './skeleton.js';
+import { ringsCard } from './rings.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -218,13 +219,11 @@ async function cycle(c, body) {
 }
 
 // ---------------------------------------------------------------- day view
-export async function viewTimeline(c) {
+// Everything recorded on one day: its scores and rings, the body readings, the events and the journal.
+// The Day page and the Summary page (when a past day is chosen at the top) both show this.
+export async function dayContent(c, body, want, goTo) {
   const { h, nav } = c;
-  const params = new URLSearchParams(location.search);
-  const want = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : localDate();
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
-  const go = (date) => (e) => { e.preventDefault(); history.pushState({}, '', `/timeline?date=${date}`); c.render(); };
-  c.shell(h('div', {}, h('h1', {}, 'Day'), healthTabs(c, '/timeline'), body));
+  const go = (date) => (e) => { e.preventDefault(); goTo(date); };
   let d;
   try { d = await c.api(`/api/timeline?date=${want}&today=${localDate()}`); } catch (e) { return c.showError(body, e); }
   const sc = d.scores;
@@ -250,12 +249,22 @@ export async function viewTimeline(c) {
     h('div', { class: 'dash-head' }, h('a', { class: 'btn small', href: `/timeline?date=${shift(want, -1)}`, onclick: go(shift(want, -1)), 'aria-label': 'Previous day' }, '‹'),
       h('h2', {}, want === localDate() ? 'Today' : c.fmtDate(want)),
       want < localDate() ? h('a', { class: 'btn small', href: `/timeline?date=${shift(want, 1)}`, onclick: go(shift(want, 1)), 'aria-label': 'Next day' }, '›') : h('span', {})),
+    sc.rings ? ringsCard(c, sc.rings, { xp: want === localDate() }) : null,
     h('div', { class: 'card pinned' }, pin.map(([l, v]) => h('div', {}, h('div', { class: 'tiny muted' }, l), h('div', { class: 'score-value' }, v)))),
     d.timeOff ? h('div', { class: 'notice' }, `${{ rest: 'Rest', illness: 'Illness', injury: 'Injury' }[d.timeOff.kind]} day${d.timeOff.note ? `: ${d.timeOff.note}` : ''}`) : null,
     bits.length ? h('div', { class: 'card' }, h('div', { class: 'timeline-body' }, bits.map(([l, v]) => h('div', {}, h('div', { class: 'tiny muted' }, l), h('div', {}, v))))) : null,
     h('div', { class: 'card stack' }, h('h2', {}, 'Events'), items.length ? h('ul', { class: 'plain timeline' }, items.map((x) => x.node)) : h('p', { class: 'muted' }, 'Nothing recorded this day.')),
     j ? h('div', { class: 'card stack' }, h('h2', {}, 'Journal'), h('p', { class: 'small' }, [j.mood ? `Mood ${MOOD[j.mood - 1].toLowerCase()}` : null, ...Object.entries(j.habits).map(([k, v]) => (v === true ? k.replace(/_/g, ' ') : `${k.replace(/_/g, ' ')} ${v}`))].filter(Boolean).join(' · ')), j.note ? h('p', {}, j.note) : null, h('a', { class: 'small', href: '/journal', onclick: nav }, 'Edit in the journal'))
       : h('div', { class: 'card row' }, h('span', { class: 'grow muted' }, 'Nothing in the journal for this day.'), h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Open journal')));
+}
+
+export async function viewTimeline(c) {
+  const { h } = c;
+  const params = new URLSearchParams(location.search);
+  const want = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : localDate();
+  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
+  c.shell(h('div', {}, h('h1', {}, 'Day'), healthTabs(c, '/timeline'), body));
+  return dayContent(c, body, want, (date) => { history.pushState({}, '', `/timeline?date=${date}`); c.render(); });
 }
 
 // ---------------------------------------------------------------- how a workout felt

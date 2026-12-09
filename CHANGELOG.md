@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.4] - 2026-12-08
+
+### Fixed
+- **Picking a day at the top of Summary now shows that day.** The date in the header changes and the page shows that day's rings, scores, body readings, workouts and journal, with ‹ › to move between days and "Today" to come back. Rings also show on the Day page.
+
 ## [0.10.3] - 2026-12-08
 
 ### Fixed
