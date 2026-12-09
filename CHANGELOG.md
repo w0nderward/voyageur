@@ -8,7 +8,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.5] - 2026-12-08
 
 ### Added
-- **Customizable rings.** Tap Customize on the rings card to make each of the three rings any of ten things: Move (workout minutes), Strain, Steps, Distance, Calories, Workouts, Climb, Sleep, Rest habits or a Journal entry. Each ring can have its own goal, and Reset brings back Move, Strain and Steps.
+- **Customizable rings.** Each of the three rings can be any of 27 things, in four groups. Activity: Move, Strain, Steps, Active calories (all day), Distance, Workout calories, Workouts, Active day, Longest workout, Variety, Climb, Strength and Hard minutes. Body: Sleep, Sleep score, Recovery, Calm (stress at or under a goal) and Weigh-in. Food: Protein and Food log. Habits: Water, Meditation, Rest, Journal, Caffeine cutoff, Alcohol-free and Screens off. Each ring can have its own goal, and Reset brings back Move, Strain and Steps.
+- **Month view for your rings.** Tap the rings card to see a month of rings, tap a day to open that day on Summary, and use Edit rings & goals in the same pop-up to change what each ring counts.
+- **Active calories for the whole day.** A new daily number from Garmin's daily summary, Oura, and Apple Health (send daily active energy from a Shortcut as `active_kcal`).
 
 ## [0.10.4] - 2026-12-08
 

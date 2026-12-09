@@ -131,15 +131,38 @@ export function biologicalAge({ birthYear, birthday, sex, heightCm, daily, activ
 
 // Everything the home screen shows, in one place.
 // `journal` maps a date to the habits logged that day (or is null when the person turned that off).
-// The rings for one day, worked out from what was known on that day.
-function ringsOn({ activities, daily, date, maxHr, settings, journal }) {
+// The rings for one day, worked out from what was known on that day. `strength` maps a date to its strength sessions.
+function ringsOn({ activities, daily, date, maxHr, settings, journal, strength = null }) {
   const before = journal?.[iso(dayNum(date) - 1)] || null;
   const rec = readiness(activities, daily, date, before);
   const strain = strainOn(activities, date, maxHr, journal?.[date] || null);
-  return ringsFor({ activities, daily, date, strain: strain.value, target: strainTarget(rec && !rec.pending ? rec.score : null, strain.value), settings, entry: journal?.[date] || null });
+  const sig = {
+    recovery: rec && !rec.pending ? rec.score : null,
+    sleepScore: sleepScore(daily, date, settings.sleepGoalH || 8, before)?.score ?? null,
+    stress: stressScore(daily, date)?.value ?? null,
+    strength: strength?.[date] || 0,
+    maxHr,
+  };
+  return ringsFor({ activities, daily, date, strain: strain.value, target: strainTarget(sig.recovery, strain.value), settings, entry: journal?.[date] || null, sig });
 }
 
-export function dailyScores({ activities, daily, today, maxHr, settings = {}, journal = null, now = null }) {
+const ringOptions = () => Object.entries(RING_OPTIONS).map(([id, o]) => ({ id, group: o.group, label: o.label, kind: o.kind, def: o.def, low: !!o.low, about: o.about }));
+
+// How each day of a month went, for the month view: which rings closed and how far each one got.
+export function ringsMonth({ activities, daily, month, today, maxHr, settings = {}, journal = null, strength = null }) {
+  const out = [];
+  const [y, m] = month.split('-').map(Number);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  for (let d = 1; d <= days; d++) {
+    const date = `${month}-${String(d).padStart(2, '0')}`;
+    if (date > today) { out.push({ date, future: true }); continue; }
+    const r = ringsOn({ activities, daily, date, maxHr, settings, journal, strength });
+    out.push({ date, closed: r.closed, all: r.all, extra: r.extra, rings: r.rings.map((x) => ({ id: x.id, slot: x.slot, pct: Math.round(x.pct * 100) / 100, closed: x.closed })) });
+  }
+  return { month, days: out, config: ringConfig(settings), options: ringOptions() };
+}
+
+export function dailyScores({ activities, daily, today, maxHr, settings = {}, journal = null, now = null, strength = null }) {
   const before = journal?.[iso(dayNum(today) - 1)] || null;
   const rec = readiness(activities, daily, today, before);
   const recovery = rec && !rec.pending ? rec : null;
@@ -147,7 +170,7 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
   const sleep = sleepScore(daily, today, settings.sleepGoalH || 8, before);
   const stress = stressScore(daily, today);
   const energy = energyBank({ recovery: recovery?.score ?? null, sleep: sleep?.score ?? null, stress: stress?.value ?? null, strain: strain.value });
-  const todayRings = ringsOn({ activities, daily, date: today, maxHr, settings, journal });
+  const todayRings = ringsOn({ activities, daily, date: today, maxHr, settings, journal, strength });
   return {
     nutrition: daily[today]?.intake_kcal ? { kcal: daily[today].intake_kcal.value, protein_g: daily[today].protein_g?.value ?? null, carbs_g: daily[today].carbs_g?.value ?? null, fat_g: daily[today].fat_g?.value ?? null } : null,
     recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level, parts: recovery.parts } : { pending: true }) : null,
@@ -156,7 +179,7 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
     ready: now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: settings.sleepGoalH || 8 }),
     sleep, stress, energy,
     // Today's rings and whether each of the last seven days closed all three.
-    rings: { ...todayRings, config: ringConfig(settings), options: Object.entries(RING_OPTIONS).map(([id, o]) => ({ id, label: o.label, kind: o.kind, def: o.def, about: o.about })), week: Array.from({ length: 7 }, (_, i) => { const d = iso(dayNum(today) - 6 + i); const r = i === 6 ? todayRings : ringsOn({ activities, daily, date: d, maxHr, settings, journal }); return { date: d, closed: r.closed, all: r.all, extra: r.extra }; }) },
+    rings: { ...todayRings, config: ringConfig(settings), options: ringOptions(), week: Array.from({ length: 7 }, (_, i) => { const d = iso(dayNum(today) - 6 + i); const r = i === 6 ? todayRings : ringsOn({ activities, daily, date: d, maxHr, settings, journal, strength }); return { date: d, closed: r.closed, all: r.all, extra: r.extra }; }) },
     bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, sex: settings.sex, heightCm: settings.heightCm, daily, activities, today }),
   };
 }

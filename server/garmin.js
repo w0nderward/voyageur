@@ -121,6 +121,7 @@ export function mapDaily(kind, payload) {
     if (kind === 'daily') {
       push(date, 'resting_hr', first(r, 'heartRate.restingValue', 'restingHeartRate', 'currentDayRestingHeartRate'));
       push(date, 'steps', first(r, 'movement.steps.value', 'totalSteps'));
+      push(date, 'active_kcal', first(r, 'activeKilocalories', 'wellnessActiveKilocalories', 'calories.active'));
       const st = first(r, 'stress.avgLevel', 'averageStressLevel');
       if (st != null && st > 0) push(date, 'stress', st);
     } else if (kind === 'sleep') {

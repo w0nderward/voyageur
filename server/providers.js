@@ -105,7 +105,7 @@ export function mapOuraDaily(kind, items) {
     }
     for (const [day, sec] of total) if (sec > 0) push(day, 'sleep_s', sec);
   } else if (kind === 'activity') {
-    for (const a of items) push(a?.day, 'steps', num(a?.steps));
+    for (const a of items) { push(a?.day, 'steps', num(a?.steps)); push(a?.day, 'active_kcal', num(a?.active_calories)); }
   } else if (kind === 'vo2') {
     for (const v of items) push(v?.day, 'vo2max', num(v?.vo2_max));
   }

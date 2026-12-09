@@ -1502,3 +1502,21 @@ circle.rg-2, i.rg-2 { stroke: hsl(196 80% 54%); background: hsl(196 80% 54%); }
 .rings-svg circle.rg-fill.lap1 { filter: brightness(1.25) saturate(.9); }
 .rings-svg circle.rg-fill.lap2 { filter: brightness(1.5) saturate(.8); }
 .rings-svg circle.rg-fill.lap3 { filter: brightness(1.75) saturate(.7); }
+
+/* Rings month view */
+.rings-card.tappable { cursor: pointer; }
+.rings-modal { max-width: 26rem; }
+.stack.tight { gap: .2rem; }
+.rm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .25rem; }
+.rm-head { text-align: center; }
+.rm-day { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .2rem 0; border: 1px solid transparent; border-radius: .6rem; background: none; color: inherit; font: inherit; min-width: 0; }
+button.rm-day { cursor: pointer; }
+button.rm-day:hover { background: var(--surface-2); }
+.rm-day.today { border-color: var(--accent); }
+.rm-day.all .rm-n { color: var(--accent); font-weight: 700; }
+.rm-day.future { opacity: .35; }
+.rm-n { font-size: .72rem; }
+.rings-mini { width: 2.1rem; height: 2.1rem; }
+.rings-mini circle { fill: none; stroke-width: 12; }
+.rings-mini circle.rg-0, .rings-mini circle.rg-1, .rings-mini circle.rg-2 { background: none; }
+.center { text-align: center; }

@@ -101,3 +101,33 @@ test('each ring can be any option, with its own goal', () => {
   assert.deepEqual(ringConfig({ rings: [{ metric: 'bogus' }] }).map((c) => c.metric), ['move', 'strain', 'steps'], 'unknown choices fall back to the usual rings');
   assert.ok(Object.keys(RING_OPTIONS).length >= 10);
 });
+
+test('the other ring options read the right things', () => {
+  const day = '2026-12-08';
+  const acts = [{ local_date: day, sport: 'run', duration_s: 1800, avg_hr: 150, distance_m: 5000, kcal: 300, elevation_m: 0 }, { local_date: day, sport: 'strength', duration_s: 2400, avg_hr: 100, kcal: 150, elevation_m: 0 }];
+  const daily = { [day]: { active_kcal: { value: 640 }, protein_g: { value: 120 }, intake_kcal: { value: 2100 }, weight_kg: { value: 70 } } };
+  const read = (metric, extra = {}) => ringsFor({ activities: acts, daily, date: day, strain: 0, target: null, settings: { rings: [{ metric }, { metric: 'move' }, { metric: 'steps' }] }, ...extra }).rings[0];
+  assert.equal(read('calories_all').value, 640);
+  assert.equal(read('protein').closed, true);
+  assert.equal(read('food').value, 1);
+  assert.equal(read('weigh').value, 1);
+  assert.equal(read('longest').value, 40);
+  assert.equal(read('variety').value, 2);
+  assert.equal(read('active').value, 1);
+  assert.equal(read('strength', { sig: { strength: 0 } }).value, 1, 'a strength workout counts');
+  assert.equal(read('strength', { sig: { strength: 3 } }).value, 3, 'and so do logged strength sessions');
+  assert.equal(read('zone', { sig: { maxHr: 190 } }).value, 30, 'only the run is above 70% of max');
+  assert.equal(read('recovery', { sig: { recovery: 72 } }).closed, true);
+  assert.equal(read('sleep_score', { sig: { sleepScore: 70 } }).closed, false);
+  assert.equal(read('water', { entry: { water: 9 } }).closed, true);
+  assert.equal(read('meditation', { entry: { meditation: true } }).value, 1);
+  assert.equal(read('caffeine', { entry: { water: 2 } }).closed, true);
+  assert.equal(read('caffeine', { entry: { late_caffeine: true } }).closed, false);
+  assert.equal(read('caffeine', { entry: null }).closed, false, 'nothing logged cannot prove it');
+  assert.equal(read('alcohol', { entry: { alcohol: 2 } }).closed, false);
+  assert.equal(read('screens', { entry: { water: 1 } }).closed, true);
+  const calm = read('calm', { sig: { stress: 30 } });
+  assert.deepEqual([calm.closed, calm.pct], [true, 1]);
+  assert.equal(read('calm', { sig: { stress: 80 } }).closed, false);
+  assert.deepEqual([read('calm', { sig: {} }).value, read('calm', { sig: {} }).closed], [null, false], 'no stress reading means not closed');
+});

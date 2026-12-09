@@ -17,6 +17,8 @@ const METRIC_ALIASES = {
   sleep_s: ['sleep_s', 1], sleep_seconds: ['sleep_s', 1], sleep_min: ['sleep_s', 60], sleep_minutes: ['sleep_s', 60], sleep_h: ['sleep_s', 3600], sleep_hours: ['sleep_s', 3600],
   weight_kg: ['weight_kg', 1], weight: ['weight_kg', 1], body_mass: ['weight_kg', 1], weight_lb: ['weight_kg', 0.45359237],
   vo2max: ['vo2max', 1], vo2_max: ['vo2max', 1],
+  // Active energy for the whole day (what Apple's Move ring counts).
+  active_kcal: ['active_kcal', 1], active_energy: ['active_kcal', 1], active_calories: ['active_kcal', 1], activeenergyburned: ['active_kcal', 1], active_energy_burned: ['active_kcal', 1], move: ['active_kcal', 1],
 };
 
 // Food: each entry is added into its day, so a Shortcut can send every meal or sample it finds. The names are
@@ -240,7 +242,7 @@ export function normalizeApplePayload(body) {
   for (const d of list('daily')) {
     if (!d || typeof d !== 'object') { out.rejected++; continue; }
     const date = dateOnly(d.date);
-    for (const metric of ['steps', 'resting_hr', 'hrv_sdnn', 'sleep_s', 'weight_kg', 'vo2max', 'intake_kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g']) {
+    for (const metric of ['steps', 'resting_hr', 'hrv_sdnn', 'sleep_s', 'weight_kg', 'vo2max', 'active_kcal', 'intake_kcal', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g']) {
       if (d[metric] !== undefined && d[metric] !== null) pushDaily(date, metric, d[metric]);
     }
   }

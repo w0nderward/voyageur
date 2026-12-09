@@ -6,35 +6,77 @@ export const STEPS_DEFAULT = 10000;
 const STRAIN_FALLBACK = 4; // when there is not enough to work out Recovery
 
 // Every ring can be any one of these. `kind` tells the app how to show it; values and goals are kept in
-// base units (minutes, steps, meters, kcal, a count, hours), and the app converts to miles, feet and so on.
+// base units (minutes, steps, meters, kcal, grams, a count, hours), and the app converts to miles, feet and so on.
+// `low` marks a ring where staying under the goal is the aim (it needs a reading to count).
 export const RING_OPTIONS = {
-  move: { label: 'Move', kind: 'min', def: MOVE_DEFAULT_MIN, about: 'Minutes of workouts' },
-  strain: { label: 'Strain', kind: 'strain', def: STRAIN_FALLBACK, about: 'Reach the effort that suits today’s Recovery' },
-  steps: { label: 'Steps', kind: 'steps', def: STEPS_DEFAULT, about: 'Steps for the day' },
-  distance: { label: 'Distance', kind: 'dist', def: 5000, about: 'Distance covered in workouts' },
-  calories: { label: 'Calories', kind: 'kcal', def: 300, about: 'Calories burned in workouts' },
-  workouts: { label: 'Workouts', kind: 'count', def: 1, about: 'Number of workouts' },
-  climb: { label: 'Climb', kind: 'elev', def: 100, about: 'Elevation gained in workouts' },
-  sleep: { label: 'Sleep', kind: 'hours', def: 7.5, about: 'Hours slept, against your sleep goal' },
-  rest: { label: 'Rest', kind: 'count', def: 1, about: 'Rest habits ticked in the Journal (sauna, stretching…)' },
-  journal: { label: 'Journal', kind: 'count', def: 1, about: 'Write a Journal entry' },
+  // Movement
+  move: { group: 'Activity', label: 'Move', kind: 'min', def: MOVE_DEFAULT_MIN, about: 'Minutes of workouts' },
+  strain: { group: 'Activity', label: 'Strain', kind: 'strain', def: STRAIN_FALLBACK, about: 'Reach the effort that suits today’s Recovery' },
+  steps: { group: 'Activity', label: 'Steps', kind: 'steps', def: STEPS_DEFAULT, about: 'Steps for the day' },
+  calories_all: { group: 'Activity', label: 'Active calories', kind: 'kcal', def: 500, about: 'Calories burned from moving all day, not only in workouts' },
+  distance: { group: 'Activity', label: 'Distance', kind: 'dist', def: 5000, about: 'Distance covered in workouts' },
+  calories: { group: 'Activity', label: 'Workout calories', kind: 'kcal', def: 300, about: 'Calories burned in workouts' },
+  workouts: { group: 'Activity', label: 'Workouts', kind: 'count', def: 1, about: 'Number of workouts' },
+  active: { group: 'Activity', label: 'Active day', kind: 'count', def: 1, about: 'Any workout at all' },
+  longest: { group: 'Activity', label: 'Longest workout', kind: 'min', def: 45, about: 'Your longest single workout, in minutes' },
+  variety: { group: 'Activity', label: 'Variety', kind: 'count', def: 2, about: 'Different kinds of workout in a day' },
+  climb: { group: 'Activity', label: 'Climb', kind: 'elev', def: 100, about: 'Elevation gained in workouts' },
+  strength: { group: 'Activity', label: 'Strength', kind: 'count', def: 1, about: 'Strength sessions' },
+  zone: { group: 'Activity', label: 'Hard minutes', kind: 'min', def: 20, about: 'Workout minutes at a hard heart rate (average above 70% of your maximum)' },
+  // Body
+  sleep: { group: 'Body', label: 'Sleep', kind: 'hours', def: 7.5, about: 'Hours slept, against your sleep goal' },
+  sleep_score: { group: 'Body', label: 'Sleep score', kind: 'score', def: 80, about: 'Sleep score for the night' },
+  recovery: { group: 'Body', label: 'Recovery', kind: 'score', def: 67, about: 'Start the day with a Recovery score at or above your goal' },
+  calm: { group: 'Body', label: 'Calm', kind: 'score', def: 40, low: true, about: 'Keep average stress at or under your goal (needs stress data)' },
+  weigh: { group: 'Body', label: 'Weigh-in', kind: 'count', def: 1, about: 'Log your weight' },
+  // Food
+  protein: { group: 'Food', label: 'Protein', kind: 'g', def: 100, about: 'Grams of protein eaten' },
+  food: { group: 'Food', label: 'Food log', kind: 'count', def: 1, about: 'Log what you ate' },
+  // Habits from the Journal
+  water: { group: 'Habits', label: 'Water', kind: 'cups', def: 8, about: 'Cups of water logged in the Journal' },
+  meditation: { group: 'Habits', label: 'Meditation', kind: 'count', def: 1, about: 'Meditation ticked in the Journal' },
+  rest: { group: 'Habits', label: 'Rest', kind: 'count', def: 1, about: 'Rest habits ticked in the Journal (sauna, stretching…)' },
+  journal: { group: 'Habits', label: 'Journal', kind: 'count', def: 1, about: 'Write a Journal entry' },
+  caffeine: { group: 'Habits', label: 'Caffeine cutoff', kind: 'count', def: 1, about: 'A Journal entry with no caffeine after 2 pm' },
+  alcohol: { group: 'Habits', label: 'Alcohol-free', kind: 'count', def: 1, about: 'A Journal entry with no alcohol' },
+  screens: { group: 'Habits', label: 'Screens off', kind: 'count', def: 1, about: 'A Journal entry with no screens before bed' },
 };
 export const DEFAULT_RINGS = ['move', 'strain', 'steps'];
 
 const round1 = (n) => Math.round(n * 10) / 10;
-// What each option counts on a day, and its goal when you have not set one.
+const sum = (list, f) => list.reduce((n, a) => n + (f(a) || 0), 0);
+const has = (entry) => !!(entry && Object.keys(entry).length);
+const dailyOf = (daily, date, key) => { const v = daily?.[date]?.[key]?.value; return v == null ? null : v; };
+// What each option counts on a day. `sig` holds readings worked out elsewhere: recovery, sleepScore, stress, strength, maxHr.
 const READ = {
-  move: ({ day }) => Math.round(day.reduce((n, a) => n + (a.duration_s || 0), 0) / 60),
+  move: ({ day }) => Math.round(sum(day, (a) => a.duration_s) / 60),
   strain: ({ strain }) => round1(strain || 0),
-  steps: ({ daily, date }) => Math.round(daily?.[date]?.steps?.value || 0),
-  distance: ({ day }) => Math.round(day.reduce((n, a) => n + (a.distance_m || 0), 0)),
-  calories: ({ day }) => Math.round(day.reduce((n, a) => n + (a.kcal || 0), 0)),
+  steps: ({ daily, date }) => Math.round(dailyOf(daily, date, 'steps') || 0),
+  calories_all: ({ daily, date }) => Math.round(dailyOf(daily, date, 'active_kcal') || 0),
+  distance: ({ day }) => Math.round(sum(day, (a) => a.distance_m)),
+  calories: ({ day }) => Math.round(sum(day, (a) => a.kcal)),
   workouts: ({ day }) => day.length,
-  climb: ({ day }) => Math.round(day.reduce((n, a) => n + (a.elevation_m || 0), 0)),
-  sleep: ({ daily, date }) => round1((daily?.[date]?.sleep_s?.value || 0) / 3600),
+  active: ({ day }) => (day.length ? 1 : 0),
+  longest: ({ day }) => Math.round(Math.max(0, ...day.map((a) => a.duration_s || 0)) / 60),
+  variety: ({ day }) => new Set(day.map((a) => a.sport)).size,
+  climb: ({ day }) => Math.round(sum(day, (a) => a.elevation_m)),
+  strength: ({ day, sig }) => Math.max(sig.strength || 0, day.filter((a) => a.sport === 'strength').length),
+  zone: ({ day, sig }) => (sig.maxHr ? Math.round(sum(day.filter((a) => a.avg_hr >= 0.7 * sig.maxHr), (a) => a.duration_s) / 60) : 0),
+  sleep: ({ daily, date }) => round1((dailyOf(daily, date, 'sleep_s') || 0) / 3600),
+  sleep_score: ({ sig }) => sig.sleepScore ?? 0,
+  recovery: ({ sig }) => sig.recovery ?? 0,
+  calm: ({ sig }) => (sig.stress == null ? null : Math.round(sig.stress)),
+  weigh: ({ daily, date }) => (dailyOf(daily, date, 'weight_kg') != null ? 1 : 0),
+  protein: ({ daily, date }) => Math.round(dailyOf(daily, date, 'protein_g') || 0),
+  food: ({ daily, date }) => (dailyOf(daily, date, 'intake_kcal') > 0 ? 1 : 0),
   // `entry` is that day's habit map from the Journal (habit name to ticked or a number).
+  water: ({ entry }) => Number(entry?.water) || 0,
+  meditation: ({ entry }) => (entry?.meditation ? 1 : 0),
   rest: ({ entry }) => Object.keys(REST_HABITS).filter((k) => entry?.[k]).length,
-  journal: ({ entry }) => (entry && Object.keys(entry).length ? 1 : 0),
+  journal: ({ entry }) => (has(entry) ? 1 : 0),
+  caffeine: ({ entry }) => (has(entry) && !entry.late_caffeine ? 1 : 0),
+  alcohol: ({ entry }) => (has(entry) && !(Number(entry.alcohol) > 0) ? 1 : 0),
+  screens: ({ entry }) => (has(entry) && !entry.screens_late ? 1 : 0),
 };
 const GOAL = {
   move: (st) => st.moveGoalMin,
@@ -54,16 +96,18 @@ export function ringConfig(settings = {}) {
 }
 
 // The three rings for one day. `strain` is that day's strain value and `target` its strainTarget (or null);
-// `entry` is that day's Journal habits.
-export function ringsFor({ activities, daily, date, strain, target, settings = {}, entry = null }) {
+// `entry` is that day's Journal habits and `sig` holds readings such as recovery, sleep score and stress.
+export function ringsFor({ activities, daily, date, strain, target, settings = {}, entry = null, sig = {} }) {
   const day = activities.filter((a) => a.local_date === date);
   const rings = ringConfig(settings).map((cfg, slot) => {
     const opt = RING_OPTIONS[cfg.metric];
-    const value = READ[cfg.metric]({ day, daily, date, strain, entry });
+    const value = READ[cfg.metric]({ day, daily, date, strain, entry, sig });
     const goal = cfg.goal ?? GOAL[cfg.metric]?.(settings, target) ?? opt.def;
     return { id: cfg.metric, slot, label: opt.label, kind: opt.kind, value, goal, custom: cfg.goal != null,
       // 1 is closed, 2 is a second lap, and so on up to 10.
-      pct: goal ? Math.min(10, value / goal) : 0, closed: goal > 0 && value >= goal };
+      // A "low" ring (like Calm) closes by staying at or under its goal, and only when there is a reading.
+      pct: opt.low ? (value == null ? 0 : value <= goal ? 1 : goal / value) : goal ? Math.min(10, value / goal) : 0,
+      closed: opt.low ? value != null && value <= goal : goal > 0 && value >= goal };
   });
   // Each lap past the first (double, triple, quadruple) on a ring is worth a little more, up to three extra laps per ring.
   const extra = rings.reduce((n, r) => n + Math.min(EXTRA_LAPS_MAX, Math.max(0, Math.floor(r.pct + 1e-9) - 1)), 0);
