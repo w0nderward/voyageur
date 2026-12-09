@@ -10,6 +10,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ### Changed
 - Activities is less crowded. Your workouts are compact cards with a small route drawing, two key numbers and your effort, and the whole card opens the workout (rows in the compact table do too). The seven tabs are now one Explore row of Calendar, Progress, Records, Heatmap, Segments and Strength, and those pages show a way back instead of the tabs. The Detailed and Compact switch moved under Filters.
 - The month popup on the week strip is gone. It never filtered the list; tapping a day opens that day.
+- When one source holds two recordings of the same workout, its buttons say which is which (the app or device that wrote it, and the start time) instead of both reading Apple Health.
 
 ### Added
 - An Effort slider (1 to 10) in How did it feel?, between the feel buttons and the note. It saves with the same Save button and stays Not set until you move it.

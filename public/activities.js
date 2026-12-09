@@ -125,13 +125,19 @@ function sourcePicker(c, d, focus, combined, charts) {
   const { h } = c;
   if (!d.sources.length) return null;
   const withRoute = d.sources.filter((s) => d.tracks?.[s.source]);
-  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), SOURCE_NAMES[s.source] || s.source]), ...(withRoute.length > 1 ? [['overlay', 'Compare routes']] : [])];
+  // Two recordings from one source (say Health holding a copy from the watch and one from Garmin Connect) say which is which.
+  const nameOf = (s) => {
+    const base = SOURCE_NAMES[s.source] || s.source;
+    if (d.sources.filter((x) => x.source === s.source).length < 2) return base;
+    return `${base} · ${[s.origin, s.local_time ? s.local_time.slice(0, 5) : null].filter(Boolean).join(' ') || 'copy'}`;
+  };
+  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), nameOf(s)]), ...(withRoute.length > 1 ? [['overlay', 'Compare routes']] : [])];
   const bar = h('div', { class: 'row', role: 'group', 'aria-label': 'Show this activity from' });
   const pick = (key) => {
     bar.replaceChildren(...choices.map(([k, label]) => h('button', { type: 'button', class: `chip${k === key ? ' on' : ''}`, 'aria-pressed': String(k === key), onclick: () => pick(k) }, label)));
     if (key === 'overlay') {
       focus.replaceChildren(...[h('p', { class: 'muted small' }, 'Every route that came in, drawn on one map so you can see where they agree.'),
-        mapCard(h, withRoute.map((s) => d.tracks[s.source].points), '', '', withRoute.map((s) => SOURCE_NAMES[s.source] || s.source))].filter(Boolean));
+        mapCard(h, withRoute.map((s) => d.tracks[s.source].points), '', '', withRoute.map((s) => nameOf(s)))].filter(Boolean));
       charts.replaceChildren();
       return;
     }
