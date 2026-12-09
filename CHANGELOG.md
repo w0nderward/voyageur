@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.8] - 2026-12-08
+
+### Fixed
+- The bottom tab bar could drift down while scrolling on iPhone. It now sits on its own layer, pinned to the bottom.
+
 ## [0.10.7] - 2026-12-08
 
 ### Added
