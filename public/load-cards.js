@@ -21,6 +21,15 @@ const SPECS = {
   },
 };
 
+// A bar under the dial: the green band is your usual range and the dot is this week.
+function rangeBar(h, x) {
+  if (x.low == null) return null;
+  const top = Math.max(x.value, x.high ?? 0, 0.1) * 1.3;
+  const band = h('i', { class: 'lr-band' }); band.style.left = `${(x.low / top) * 100}%`; band.style.width = `${Math.max(2, ((x.high - x.low) / top) * 100)}%`;
+  const dot = h('b', { class: 'lr-dot' }); dot.style.left = `${Math.min(100, (x.value / top) * 100)}%`;
+  return h('div', { class: 'lr-bar', 'aria-hidden': 'true' }, band, dot);
+}
+
 // Half-circle dial of tick marks: green ticks are your usual range, the long white tick is this week.
 function gauge(h, x, value) {
   const top = Math.max(x.value, x.high ?? 0, 0.1) * 1.3;
@@ -50,7 +59,7 @@ export function loadCards(c) {
       const el = h('div', { class: 'card load-card' }, h('div', { class: 'small muted' }, sp.title),
         gauge(h, x, { num: String(x.value), unit: x.unit === 'h' ? 'hours' : 'sets' }),
         x.status ? h('span', { class: `chip-status ${TONE[x.status]}` }, x.status) : h('span', { class: 'tiny muted' }, 'Needs a few weeks of history'),
-        x.low != null ? h('div', { class: 'tiny muted' }, `Usual ${x.low} to ${x.high} ${x.unit}`) : null);
+        rangeBar(h, x), x.low != null ? h('div', { class: 'tiny muted' }, `Usual ${x.low} to ${x.high} ${x.unit}`) : null);
       return tappable(el, sp.title, () => explain(c, { title: sp.title, headline: x.status ? `${value} this week · ${x.status}` : `${value} this week`, what: sp.what, how: sp.how, tips: sp.tips, learn: sp.learn, range: x.low != null ? { ...x, unit: x.unit } : null }), 'what it means and how to improve it');
     });
     c.fill(box, ...cards);

@@ -1707,3 +1707,6 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .lg-val strong { display: block; font-size: 1.9rem; font-variant-numeric: tabular-nums; }
 .load-card { text-align: center; }
 .load-card > .small { text-align: left; }
+.lr-bar { position: relative; height: 8px; margin: .6rem .25rem .3rem; border-radius: 4px; background: var(--surface-2); }
+.lr-band { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--good, #4cc38a); }
+.lr-dot { position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--surface); border: 3px solid var(--text); box-sizing: border-box; }
