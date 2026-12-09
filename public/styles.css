@@ -1735,10 +1735,3 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .eb-segs i { flex: 1; border-radius: 2px; background: var(--surface); }
 .eb-segs i.on { background: var(--sun); }
 .energy-bar.high .eb-segs i.on { background: var(--accent); } .energy-bar.low .eb-segs i.on { background: var(--danger); }
-
-/* iOS can let a fixed bar drift while the page scrolls. Give it its own layer and pin it to the visual bottom. */
-@media (max-width: 640px) {
-  nav.tabs { position: fixed; bottom: calc(.6rem + env(safe-area-inset-bottom)); -webkit-transform: translate3d(0, 0, 0); transform: translate3d(0, 0, 0); will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
-}
-html { height: 100%; }
-body { min-height: 100%; }
