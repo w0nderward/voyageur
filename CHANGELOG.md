@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.10] - 2026-12-09
+
+### Changed
+- When one source holds two recordings of the same workout, its buttons say which is which (the app or device that wrote it, and the start time) instead of both reading Apple Health.
+
 ## [0.10.9] - 2026-12-09
 
 ### Changed
