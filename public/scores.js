@@ -45,6 +45,30 @@ function weatherChip(c, card, slot) {
   }).catch(() => {});
 }
 
+// Energy Bank as a segmented bar under the gauges.
+function energyBar(c, sc) {
+  const { h } = c;
+  const e = sc.energy;
+  if (!e) return null;
+  const n = 40; const on = Math.round((e.value / 100) * n);
+  const bar = h('div', { class: `energy-bar ${e.level}`, role: 'img', 'aria-label': `Energy Bank ${e.value} percent` },
+    h('span', { class: 'eb-bolt', 'aria-hidden': 'true' }, '⚡'),
+    h('div', { class: 'eb-segs', 'aria-hidden': 'true' }, Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '' }))),
+    h('strong', {}, `${e.value}%`));
+  return tappable(bar, 'Energy Bank', () => scoreDialog(c, 'energy', sc), 'what is in it');
+}
+
+function hardDayDialog(c, sc) {
+  const { h } = c;
+  const x = sc.hardDay;
+  return openModal(c, 'hard-day', 'Readiness for a hard day',
+    h('div', { class: 'trends-big' }, x ? `${x.score} of 100` : 'Not available yet'),
+    x ? h('p', { class: 'muted' }, x.level === 'good' ? 'Your body is ready for a hard session.' : x.level === 'fair' ? 'A moderate session is fine. Save the hardest effort for later.' : 'Take it easy today.') : null,
+    h('p', { class: 'small' }, 'It starts from your Recovery score. It drops up to 20 points when the last two days were hard (an average Strain above 4 of 10), and adds 5 after two easy days.'),
+    x ? h('table', { class: 'list small' }, h('tbody', {}, [['Recovery', String(x.recovery)], ['Strain, last two days (average)', `${x.load} of 10`]].map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', { class: 'r' }, v))))) : null,
+    h('p', { class: 'tiny muted' }, 'A rule of thumb for planning, not medical advice.'));
+}
+
 export function scoresCard(c, sc, rings = null, { title = 'Today', past = false } = {}) {
   const { h, nav } = c;
   if (!sc) return null;
@@ -57,11 +81,12 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
   const sleep = sc.sleep
     ? gauge(h, sc.sleep.score / 100, 'sleep', hm(sc.sleep.seconds), `score ${sc.sleep.score}`, `Sleep ${hm(sc.sleep.seconds)} hours, score ${sc.sleep.score} out of 100`)
     : gauge(h, 0, 'none', '–', 'no data', 'No sleep recorded yet');
+  const hd = sc.hardDay;
+  const hard = hd ? gauge(h, hd.score / 100, hd.level, String(hd.score), 'of 100', `Readiness for a hard day ${hd.score} out of 100`) : gauge(h, 0, 'none', '–', 'no data', 'Readiness for a hard day is not available yet');
   const cap = (text, tone) => h('div', { class: `g-cap ${tone || ''}` }, text);
   const tile = (title, value, sub, share, tone) => h('div', { class: 'score-tile' }, h('div', { class: 'tiny muted' }, title), h('div', { class: 'score-value' }, value),
     share == null ? null : h('div', { class: `meter ${tone || ''}`, role: 'presentation' }, h('i', { style: `width:${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` })), h('div', { class: 'tiny muted' }, sub));
   const tiles = [];
-  if (sc.energy) tiles.push(tappable(tile('Energy Bank', `${sc.energy.value}`, sc.energy.level === 'high' ? 'Plenty left' : sc.energy.level === 'medium' ? 'Some left' : 'Running low', sc.energy.value / 100, sc.energy.level), 'Energy Bank', () => scoreDialog(c, 'energy', sc)));
   if (sc.stress) tiles.push(tappable(tile('Stress', sc.stress.label, sc.stress.derived ? `${sc.stress.value} of 100, estimated` : `${sc.stress.value} of 100`, sc.stress.value / 100, sc.stress.value >= 51 ? 'low' : ''), 'Stress', () => scoreDialog(c, 'stress', sc)));
   if (sc.bioAge) {
     const bt = tile('Body age', `${sc.bioAge.bioAge}`, sc.bioAge.delta === 0 ? `Same as your ${sc.bioAge.age}` : `${Math.abs(sc.bioAge.delta)} yr ${sc.bioAge.delta < 0 ? 'younger' : 'older'} than ${sc.bioAge.age}`, null);
@@ -78,7 +103,9 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
     h('div', { class: 'gauges' },
       tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
       tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
-      tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc))),
+      tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc)),
+      tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc))),
+    energyBar(c, sc),
     rings,
     readyLines(c, sc),
     tiles.length ? h('div', { class: 'score-tiles' }, tiles) : null,

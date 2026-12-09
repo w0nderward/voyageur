@@ -13,6 +13,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ### Changed
 - Nutrition is redesigned: a calorie dial, protein, carbs and fat goals with grams left, dot grids you can switch between grams and percent, a net energy bar, day-by-day navigation, and trend cards that open the full charts.
 - The Cardio and Muscular cards on Activities are gauges: the needle is this week and the green arc is your usual range. Tap one for the explanation.
+- Today has four gauges across: Recovery, Strain, Sleep and a new Ready score for a hard day. Ready starts from Recovery, loses up to 20 points after two hard days and gains 5 after two easy ones.
+- Energy Bank is now a segmented bar under the gauges instead of a tile.
 - The year in review now appears from December 15 to the end of the year and goes away on New Year's Day. The banner on Today can be dismissed, and Year in review stays in the More menu and side menu for that whole window.
 - Profile → Goals can work out your calorie, protein, carb and fat goals from your height, weight, activity and what you want to do (lose weight, lose fat and keep muscle, maintain, or build muscle). The numbers follow Mayo Clinic guidance: about 500 calories a day less to lose weight, and 1.2 to 1.5 g of protein per kg for people who exercise.
 - The separate Readiness card on Today is gone. It was the Recovery score shown twice, and tapping Recovery still shows the same breakdown.
