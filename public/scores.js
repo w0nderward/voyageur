@@ -74,7 +74,7 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
   }
   const sky = h('span', { class: 'small muted sky-line' });
   const card = h('section', { class: 'card scores' },
-    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), sky), past ? null : h('a', { class: 'small', href: '/timeline', onclick: nav }, 'Day view →')),
+    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), sky), ),
     h('div', { class: 'gauges' },
       tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
       tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),

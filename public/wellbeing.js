@@ -2,6 +2,7 @@ import { areaTabs } from './areas.js';
 import { skeleton } from './skeleton.js';
 import { ringsCard } from './rings.js';
 import { scoresCard } from './scores.js';
+import { autoSection } from './day-auto.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -71,6 +72,7 @@ export async function viewJournal(c) {
     };
     c.fill(form, h('div', { class: 'dash-head' }, h('h2', {}, date === localDate() ? 'Today' : c.fmtDate(date)), day), strip,
       h('div', { class: 'journal-grid' }, d.groups.map(groupSection)),
+      autoSection(c, entry, date, () => go(date)),
       h('div', {}, h('div', { class: 'small muted' }, 'Mood'), moods), field(h, 'Note', note),
       h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
         try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value, off: Object.keys(auto).filter((k) => habits[k] !== true) } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
@@ -226,7 +228,8 @@ export async function dayContent(c, body, want, goTo) {
   const { h, nav } = c;
   const go = (date) => (e) => { e.preventDefault(); goTo(date); };
   let d;
-  try { d = await c.api(`/api/timeline?date=${want}&today=${localDate()}`); } catch (e) { return c.showError(body, e); }
+  let je = null;
+  try { [d, je] = await Promise.all([c.api(`/api/timeline?date=${want}&today=${localDate()}`), c.api(`/api/journal/day?date=${want}`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
   const sc = d.scores;
   const bits = [];
   const b = d.body;
@@ -246,25 +249,17 @@ export async function dayContent(c, body, want, goTo) {
   ].sort((x, y) => x.at.localeCompare(y.at));
   const j = d.journal;
   c.fill(body,
-    h('div', { class: 'dash-head' }, h('a', { class: 'btn small', href: `/timeline?date=${shift(want, -1)}`, onclick: go(shift(want, -1)), 'aria-label': 'Previous day' }, '‹'),
+    h('div', { class: 'dash-head' }, h('a', { class: 'btn small', href: `/?date=${shift(want, -1)}`, onclick: go(shift(want, -1)), 'aria-label': 'Previous day' }, '‹'),
       h('h2', {}, want === localDate() ? 'Today' : c.fmtDate(want)),
-      want < localDate() ? h('a', { class: 'btn small', href: `/timeline?date=${shift(want, 1)}`, onclick: go(shift(want, 1)), 'aria-label': 'Next day' }, '›') : h('span', {})),
+      want < localDate() ? h('a', { class: 'btn small', href: `/?date=${shift(want, 1)}`, onclick: go(shift(want, 1)), 'aria-label': 'Next day' }, '›') : h('span', {})),
     // The same Today card as Summary, filled with that day's readings.
     scoresCard(c, sc, sc.rings ? ringsCard(c, sc.rings, { embed: true, xp: want === localDate() }) : null, { title: want === localDate() ? 'Today' : 'Scores', past: want !== localDate() }),
+    je ? autoSection(c, je, want, () => dayContent(c, body, want, goTo)) : null,
     d.timeOff ? h('div', { class: 'notice' }, `${{ rest: 'Rest', illness: 'Illness', injury: 'Injury' }[d.timeOff.kind]} day${d.timeOff.note ? `: ${d.timeOff.note}` : ''}`) : null,
     bits.length ? h('div', { class: 'card' }, h('div', { class: 'timeline-body' }, bits.map(([l, v]) => h('div', {}, h('div', { class: 'tiny muted' }, l), h('div', {}, v))))) : null,
     h('div', { class: 'card stack' }, h('h2', {}, 'Events'), items.length ? h('ul', { class: 'plain timeline' }, items.map((x) => x.node)) : h('p', { class: 'muted' }, 'Nothing recorded this day.')),
     j ? h('div', { class: 'card stack' }, h('h2', {}, 'Journal'), h('p', { class: 'small' }, [j.mood ? `Mood ${MOOD[j.mood - 1].toLowerCase()}` : null, ...Object.entries(j.habits).map(([k, v]) => (v === true ? k.replace(/_/g, ' ') : `${k.replace(/_/g, ' ')} ${v}`))].filter(Boolean).join(' · ')), j.note ? h('p', {}, j.note) : null, h('a', { class: 'small', href: '/journal', onclick: nav }, 'Edit in the journal'))
       : h('div', { class: 'card row' }, h('span', { class: 'grow muted' }, 'Nothing in the journal for this day.'), h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Open journal')));
-}
-
-export async function viewTimeline(c) {
-  const { h } = c;
-  const params = new URLSearchParams(location.search);
-  const want = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : localDate();
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('h1', {}, 'Day'), healthTabs(c, '/timeline'), body));
-  return dayContent(c, body, want, (date) => { history.pushState({}, '', `/timeline?date=${date}`); c.render(); });
 }
 
 // ---------------------------------------------------------------- how a workout felt

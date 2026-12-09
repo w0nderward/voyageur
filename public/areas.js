@@ -4,7 +4,7 @@ export const AREAS = {
   today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day and the latest scores', views: [] },
   trends: { label: 'Trends', icon: 'chart', home: '/trends', hint: 'Your year, month and week in charts', views: [] },
   activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, progress, records', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']] },
-  health: { label: 'Health', icon: 'heart', home: '/journal', hint: 'Journal, body, nutrition, your day', views: [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition'], ['/timeline', 'Day']] },
+  health: { label: 'Health', icon: 'heart', home: '/journal', hint: 'Journal, body and nutrition', views: [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition']] },
   friends: { label: 'Friends', icon: 'friends', home: '/friends', hint: 'Friends, challenges, compare', views: [['/friends', 'Friends'], ['/challenges', 'Challenges'], ['/compare', 'Compare'], ['/friends/people', 'Find people']] },
   journey: { label: 'Journey', icon: 'trophy', home: '/journey', hint: 'Levels, badges, weekly quests and the friends league', views: [] },
   plan: { label: 'Plan', icon: 'plan', home: '/plan', hint: 'Goals, races and the training week', views: [] },

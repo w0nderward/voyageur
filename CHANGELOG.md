@@ -7,7 +7,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.10.7] - 2026-12-08
 
+### Added
+- Optional calorie, protein, carb and fat goals in Profile → Goals. Without them, targets are estimated from your weight and what you burn.
+
 ### Changed
+- Nutrition is redesigned: a calorie dial, protein, carbs and fat goals with grams left, dot grids you can switch between grams and percent, a net energy bar, day-by-day navigation, and trend cards that open the full charts.
+- The Cardio and Muscular cards on Activities are gauges: the needle is this week and the green arc is your usual range. Tap one for the explanation.
+- Health no longer has a separate Day screen. Tap a day anywhere and you get the Today view for that date.
+- Journal and past days show an Automatic section (steps, cardio, strength, zone 2, sleep, calm, food, protein) worked out from synced data. Tap a row to see the numbers, or override it by hand.
 - Close your rings now sits inside the Today card, under Recovery, Strain and Sleep, with the effort and readiness lines below it, so there is one card for how today is going.
 - Color themes are retuned one by one with deeper, calmer backgrounds, brighter accents and a richer year in review banner. Sky keeps its look. Silver is lighter and cooler with a faint metal sheen.
 - Profile Preferences, the data priority choice and Emails each have one Save changes button at the bottom instead of a Save beside each setting.

@@ -145,17 +145,21 @@ export function goalSettings(c) {
     const sleep = input(g.sleepGoalH, 'e.g. 7.5');
     const move = input(g.moveGoalMin, 'default 30');
     const weekly = input(g.weeklyGoal, 'e.g. 3');
+    const kcal = input(g.calorieGoal, 'default: what you burn');
+    const protein = input(g.proteinGoalG, 'default: 1.6 g per kg');
+    const carbs = input(g.carbsGoalG, 'default: from calories');
+    const fat = input(g.fatGoalG, 'default: from calories');
     const weight = input(shownWeight, 'optional');
     const read = (el) => { const t = el.value.trim().replace(/\s/g, ''); return t ? Number(t) : null; };
     const decimal = (el) => { const t = el.value.trim().replace(',', '.'); return t ? Number(t) : null; };
     c.fill(box, h('div', { class: 'card stack' }, h('h2', {}, 'Daily and weekly goals'),
       h('form', { class: 'stack', onsubmit: async (e) => {
         e.preventDefault();
-        const patch = { stepGoal: steps.value.trim() ? read({ value: steps.value.replace(/[,.]/g, '') }) : null, sleepGoalH: decimal(sleep), weeklyGoal: read(weekly), moveGoalMin: read(move) };
+        const patch = { stepGoal: steps.value.trim() ? read({ value: steps.value.replace(/[,.]/g, '') }) : null, sleepGoalH: decimal(sleep), weeklyGoal: read(weekly), moveGoalMin: read(move), calorieGoal: read(kcal), proteinGoalG: read(protein), carbsGoalG: read(carbs), fatGoalG: read(fat) };
         if (weight.value !== shownWeight) { const n = decimal(weight); patch.weightGoalKg = n === null ? null : Math.round((lb ? n / 2.20462 : n) * 100) / 100; }
         if (Object.values(patch).some(Number.isNaN)) return c.showError(msg, new Error('Use numbers only'));
         try { await c.api('/api/settings', { method: 'PUT', body: patch }); load('Goals saved.'); } catch (x) { c.showError(msg, x); }
-      } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, 'Move ring (minutes a day)', move), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
+      } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, 'Move ring (minutes a day)', move), field(h, 'Calories a day', kcal), field(h, 'Protein (g a day)', protein), field(h, 'Carbs (g a day)', carbs), field(h, 'Fat (g a day)', fat), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
       h('p', { class: 'muted small' }, 'Leave a box empty to turn that goal off.'), h('button', { class: 'primary', type: 'submit' }, 'Save goals'), msg)),
     goalsCard(c, g.goals, () => load(), { edit: true }),
     ownRecordsCard(c));

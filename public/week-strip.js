@@ -37,7 +37,7 @@ export function weekStrip(c) {
         h('div', { class: 'dash-head' }, h('strong', {}, first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })), h('span', { class: 'row' },
           h('button', { type: 'button', class: 'quiet', 'aria-label': 'Earlier month', onclick: () => { ym = shiftMonth(ym, -1); paint(); } }, '‹'),
           h('button', { type: 'button', class: 'quiet', 'aria-label': 'Later month', disabled: shiftMonth(ym, 1) > today.slice(0, 7), onclick: () => { ym = shiftMonth(ym, 1); paint(); } }, '›'))),
-        h('div', { class: 'month-grid' }, heads.map((x) => h('span', { class: 'tiny muted' }, x)), cells.map((dt) => (dt === null ? h('span', {}) : h('a', { class: `day-pick${dt === today ? ' on' : ''}`, href: `/timeline?date=${dt}`, 'aria-label': `${c.fmtDate(dt)}${set.has(dt) ? ', you trained' : ''}`, onclick: (e) => { dlg.close(); nav(e); } },
+        h('div', { class: 'month-grid' }, heads.map((x) => h('span', { class: 'tiny muted' }, x)), cells.map((dt) => (dt === null ? h('span', {}) : h('a', { class: `day-pick${dt === today ? ' on' : ''}`, href: `/?date=${dt}`, 'aria-label': `${c.fmtDate(dt)}${set.has(dt) ? ', you trained' : ''}`, onclick: (e) => { dlg.close(); nav(e); } },
           h('strong', {}, String(Number(dt.slice(8)))), h('span', { class: `dot${set.has(dt) ? ' on' : ''}`, 'aria-hidden': 'true' }))))),
         h('p', { class: 'small' }, h('a', { href: '/calendar', onclick: (e) => { dlg.close(); nav(e); } }, 'Open the full-year calendar')));
     };

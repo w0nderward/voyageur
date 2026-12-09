@@ -68,7 +68,7 @@ import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { providerCard, guideCard, GUIDES, SERVICE_ICONS } from './providers.js';
 import { todaySection, goalChips } from './home.js';
-import { viewJournal, viewBody, viewTimeline, dayContent } from './wellbeing.js';
+import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
@@ -340,7 +340,7 @@ const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true'
 const SIDE = [
   [null, [['today', '/', 'Overview', 'home'], ['trends', '/trends', 'Trends', 'chart']]],
   ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
-  ['Health', [['health', '/journal', 'Journal', 'list'], ['health', '/body', 'Body', 'heart'], ['health', '/nutrition', 'Nutrition', 'chart'], ['health', '/timeline', 'Day', 'cal']]],
+  ['Health', [['health', '/journal', 'Journal', 'list'], ['health', '/body', 'Body', 'heart'], ['health', '/nutrition', 'Nutrition', 'chart']]],
   ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
   ['Journey', [['journey', '/journey', 'Journey', 'trophy']]],
   ['Account', [['sync', '/sync', 'Sync', 'sync'], ['profile', '/profile', 'Profile', 'profile']]],
@@ -2046,7 +2046,13 @@ function render() {
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());
   if (state.route === '/nutrition') return viewNutrition(activityContext());
-  if (state.route === '/timeline') return viewTimeline(activityContext());
+  if (state.route === '/timeline') {
+    // The day page now lives on Today: keep old links working.
+    const d = new URLSearchParams(location.search).get('date');
+    history.replaceState({}, '', d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d < localDate() ? `/?date=${d}` : '/');
+    state.route = '/';
+    return render();
+  }
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());
   if (state.route === '/compare') return viewCompare(activityContext());

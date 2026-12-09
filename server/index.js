@@ -368,6 +368,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const topHr = db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?');
   const histRows = db.prepare('SELECT a.id, a.local_date AS date, t.hr_hist FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ? AND t.hr_hist IS NOT NULL');
   const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = topHr.get(s.userId)?.top || 0; return top >= 150 ? { value: top, estimated: true } : null; })());
+  // Seconds in heart rate zone 2 on one day, or null when there is no maximum heart rate or no heart rate detail.
+  function zone2On(s, date) {
+    const max = maxHrOf(s);
+    if (!max) return null;
+    const rows = histRows.all(s.userId, date).filter((r) => r.date === date);
+    if (!rows.length) return null;
+    return rows.reduce((t, r) => t + zonesFromHist(JSON.parse(r.hr_hist), max.value)[1], 0);
+  }
   function zonesSince(s, activities, from) {
     const max = maxHrOf(s);
     const seconds = [0, 0, 0, 0, 0];
@@ -494,6 +502,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.cycleTracking !== undefined) {
         if (typeof b.cycleTracking !== 'boolean') throw new HttpError(400, 'cycleTracking must be true or false');
         next.cycleTracking = b.cycleTracking;
+      }
+      for (const [key, lo, hi, label] of [['calorieGoal', 500, 10000, 'calorie'], ['proteinGoalG', 10, 500, 'protein'], ['carbsGoalG', 10, 1500, 'carb'], ['fatGoalG', 10, 500, 'fat']]) {
+        if (b[key] === undefined) continue;
+        if (b[key] !== null && !(Number.isInteger(b[key]) && b[key] >= lo && b[key] <= hi)) throw new HttpError(400, `A ${label} goal is a whole number from ${lo} to ${hi}`);
+        if (b[key] === null) delete next[key]; else next[key] = b[key];
       }
       if (b.nickname !== undefined) {
         if (typeof b.nickname !== 'string' || b.nickname.length > 40) throw new HttpError(400, 'Nickname must be text up to 40 characters');
@@ -710,7 +723,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, plateCalc(num('target', 0), num('bar', 20), plates.length ? plates : undefined) || { ok: false, side: [], left: 0, total: 0 });
     }
 
-    if (await wellbeing.route(req, res, url, { send, requireSession, mutating, todayOf: localToday, daily: (u, t) => store.daily(u, '0000-01-01', t, priorityFor(u)) })) return;
+    if (await wellbeing.route(req, res, url, { send, requireSession, mutating, todayOf: localToday, daily: (u, t) => store.daily(u, '0000-01-01', t, priorityFor(u)), zone2: (s, date) => zone2On(s, date) })) return;
 
     // ?part=core is the year's figures, quick to build. ?part=extras is everything that reads the whole history
     // (today's scores, streaks, goals), so the page can show the first while the second is still being worked out.
@@ -842,7 +855,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const profile = { birthday: s.settings.birthday, birthYear: s.settings.birthYear, sex: s.settings.sex, heightCm: s.settings.heightCm };
       const out = nutritionDays({ daily, activities, profile, today, days });
       const hasFood = out.days.some((d) => d.intake_kcal !== null);
-      return send(res, 200, { ...out, hasFood, fueling: fueling({ daily, activities, today, weightKg: out.weightKg }) });
+      const sg = s.settings;
+      return send(res, 200, { ...out, hasFood, goals: { calorieGoal: sg.calorieGoal ?? null, proteinGoalG: sg.proteinGoalG ?? null, carbsGoalG: sg.carbsGoalG ?? null, fatGoalG: sg.fatGoalG ?? null }, fueling: fueling({ daily, activities, today, weightKg: out.weightKg }) });
     }
 
     if (p === '/api/history' && m === 'GET') {
@@ -985,9 +999,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
-      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, moveGoalMin = null, goals = [] } = s.settings;
+      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, moveGoalMin = null, calorieGoal = null, proteinGoalG = null, carbsGoalG = null, fatGoalG = null, goals = [] } = s.settings;
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, moveGoalMin, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
+      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, moveGoalMin, calorieGoal, proteinGoalG, carbsGoalG, fatGoalG, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
     }
     if (p === '/api/own-records' && m === 'GET') {
       const s = requireSession(req);

@@ -1649,3 +1649,55 @@ dialog.modal.more-pop > .stack > p, dialog.modal.more-pop a.small { display: blo
 :root[data-accent] .wrapped-banner { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 52%, #0b1012), color-mix(in srgb, var(--accent) 26%, #0b1012)); }
 
 dialog.modal.unsaved .row { margin-top: 1rem; }
+
+/* Automatic habits on a day */
+.auto-list { display: grid; gap: .5rem; }
+.auto-row { display: flex; align-items: center; gap: .65rem; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--surface); }
+.auto-emoji { font-size: 1.25rem; width: 1.6rem; text-align: center; }
+.auto-state { width: 1.5rem; height: 1.5rem; border-radius: 50%; display: grid; place-items: center; font-size: .85rem; font-weight: 700; flex: none; }
+.auto-state.ok { background: var(--accent); color: var(--bg); }
+.auto-state.no { background: color-mix(in srgb, var(--danger) 85%, var(--bg)); color: var(--bg); }
+.auto-state.ring { background: conic-gradient(var(--accent) calc(var(--p) * 1%), color-mix(in srgb, var(--muted) 25%, transparent) 0); -webkit-mask: radial-gradient(circle, transparent 55%, #000 57%); mask: radial-gradient(circle, transparent 55%, #000 57%); }
+
+/* Nutrition screen */
+.nut-nav { display: flex; align-items: center; justify-content: space-between; }
+.nut-nav button { min-width: 44px; min-height: 44px; font-size: 1.4rem; }
+.nut-dial { position: relative; text-align: center; padding-bottom: .75rem; }
+.nd-svg svg { width: 100%; max-width: 320px; height: auto; display: block; margin: 0 auto; }
+.nd-tick { stroke: var(--surface-2); stroke-width: 3; stroke-linecap: round; }
+.nd-tick.on { stroke: var(--accent); }
+.nd-tick.on.over { stroke: var(--warn, #e0a030); }
+.nd-center { position: absolute; left: 0; right: 0; top: 4.2rem; }
+.nd-big { font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.nd-foot { display: flex; justify-content: space-between; padding: 0 .5rem; }
+.nut-macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.nut-macro { display: grid; gap: .15rem; justify-items: start; }
+.nm-track { fill: none; stroke: var(--surface-2); stroke-width: 3; }
+.nm-fill { fill: none; stroke-width: 3; stroke-linecap: round; }
+.nm-fill.fat, .nd-dot.fat.on, .nut-stack .fat { stroke: #e8b64c; fill: #e8b64c; }
+.nm-fill.carbs, .nd-dot.carbs.on, .nut-stack .carbs { stroke: #5aa9e6; fill: #5aa9e6; }
+.nm-fill.protein, .nd-dot.protein.on, .nut-stack .protein { stroke: var(--accent); fill: var(--accent); }
+.nm-fill { fill: none !important; }
+.nm-label.fat { color: #e8b64c; } .nm-label.carbs { color: #5aa9e6; } .nm-label.protein { color: var(--accent); }
+.nut-dots { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; }
+.nut-dotcol { display: grid; gap: .25rem; justify-items: center; text-align: center; }
+.nut-dotcol svg { width: 100%; max-width: 90px; }
+.nd-dot { fill: var(--surface-2); }
+.nut-net { position: relative; height: 12px; border-radius: 6px; background: linear-gradient(90deg, #5aa9e6, var(--accent) 50%, #e8b64c); }
+.nut-net i { position: absolute; top: -4px; width: 4px; height: 20px; margin-left: -2px; border-radius: 2px; background: var(--text); }
+.nut-scale { display: flex; justify-content: space-between; }
+.nut-inout { display: grid; text-align: right; }
+.nut-title { margin: .5rem 0 0; }
+.nut-trend { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.nut-bars { display: flex; align-items: flex-end; gap: 3px; height: 44px; width: 90px; }
+.nut-bars i { flex: 1; background: var(--accent); border-radius: 2px; }
+.nut-bars i.empty { background: var(--surface-2); }
+.nut-bars.net i { background: #e8b64c; }
+.nut-stack { display: flex; width: 90px; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; }
+.nut-stack i { display: block; }
+.nut-stack i.fat { background: #e8b64c; } .nut-stack i.carbs { background: #5aa9e6; } .nut-stack i.protein { background: var(--accent); }
+.nut-bars, .nut-stack { flex: none; }
+.nut-trend > div:first-child { min-width: 0; }
+.load-gauge svg { width: 100%; max-width: 150px; display: block; margin: .25rem auto 0; }
+.lg-track { stroke: var(--surface-2); } .lg-usual { stroke: var(--good, #4cc38a); }
+.lg-needle { stroke: var(--text); } .lg-hub { fill: var(--text); }
