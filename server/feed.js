@@ -76,9 +76,9 @@ export function createFeed({ db, friends, social }) {
       const last = shown[shown.length - 1];
       return { items: shown.map((a) => card(a, viewer)), next: rows.length > PAGE ? `${last.start_utc}-${last.id}` : null, friends: q.friendIds.all(viewer).length, days: FEED_DAYS };
     },
-    own(userId, year, sport, offset, source = '', tag = '') {
-      const rows = q.own.all(userId, `${year}-01-01`, `${year}-12-31`, sport, PAGE + 1, offset, ...sourcePair(source), tag);
-      return { items: rows.slice(0, PAGE).map((a) => card(a, userId)), more: rows.length > PAGE };
+    own(userId, year, sport, offset, source = '', tag = '', per = PAGE) {
+      const rows = q.own.all(userId, `${year}-01-01`, `${year}-12-31`, sport, per + 1, offset, ...sourcePair(source), tag);
+      return { items: rows.slice(0, per).map((a) => card(a, userId)), more: rows.length > per };
     },
     // A picture, for its owner or a friend who is shown that activity and its pictures.
     photo(viewer, token) {

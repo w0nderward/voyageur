@@ -127,27 +127,43 @@ export function ownCard(c, a) {
       stats.length ? h('dl', { class: 'oc-stats' }, stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value)))) : null));
 }
 
-// Your own activities as cards, a page at a time.
+// Your own activities as cards, five to a page, with Prev and Next (or a swipe) to move between pages.
 export function ownCards(c, { year, sport, source = '', tag = '' }) {
   const { h } = c;
+  const PER = 5;
   const box = h('div', { class: 'feed' }, skeleton(h, 'feed'));
   const cards = h('div', { class: 'own-list' });
   const msg = h('div', { role: 'alert' });
-  let offset = 0;
-  const more = h('button', { onclick: () => load() }, 'Show more');
-  async function load() {
-    more.disabled = true;
+  const pager = h('div', { class: 'pager row' });
+  let page = 0;
+  let more = false;
+  let drawn = false;
+  const go = (n) => load(n);
+  async function load(n) {
     let r;
-    try { r = await c.api(`/api/activities/cards?year=${year}&sport=${encodeURIComponent(sport)}&source=${source}&tag=${encodeURIComponent(tag)}&offset=${offset}`); } catch (e) { more.disabled = false; return c.showError(offset ? msg : box, e); }
-    const first = !offset;
-    offset += r.items.length;
-    cards.append(...r.items.map((a) => ownCard(c, a)));
-    more.disabled = false;
-    more.hidden = !r.more;
-    if (!first) return;
-    if (!offset) return c.fill(box, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
-    c.fill(box, cards, msg, h('div', {}, more));
+    try { r = await c.api(`/api/activities/cards?year=${year}&sport=${encodeURIComponent(sport)}&source=${source}&tag=${encodeURIComponent(tag)}&offset=${n * PER}&per=${PER}`); } catch (e) { return c.showError(drawn ? msg : box, e); }
+    if (!r.items.length && n > 0) return load(n - 1);
+    if (!r.items.length) return c.fill(box, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
+    page = n;
+    more = r.more;
+    cards.replaceChildren(...r.items.map((a) => ownCard(c, a)));
+    pager.hidden = page === 0 && !more;
+    pager.replaceChildren(
+      h('button', { type: 'button', class: 'small', disabled: page === 0, 'aria-label': 'Previous page', onclick: () => go(page - 1) }, '‹ Prev'),
+      h('span', { class: 'grow tiny muted pager-dots', role: 'status' }, `Page ${page + 1}`),
+      h('button', { type: 'button', class: 'small', disabled: !more, 'aria-label': 'Next page', onclick: () => go(page + 1) }, 'Next ›'));
+    msg.replaceChildren();
+    if (!drawn) { drawn = true; c.fill(box, cards, msg, pager); }
   }
-  load();
+  // Swipe left or right on the list to change page.
+  let x0 = null;
+  cards.addEventListener('touchstart', (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  cards.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    x0 = null;
+    if (Math.abs(dx) > 60 && (dx < 0 ? more : page > 0)) go(page + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+  load(0);
   return box;
 }

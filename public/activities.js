@@ -93,7 +93,7 @@ function activityForm(c, a, { adding }) {
     return out;
   }
   // distance is typed in km or miles; the server stores metres.
-  const submit = h('button', { class: 'primary', type: 'submit' }, adding ? 'Add activity' : 'Save changes');
+  const submit = adding ? h('button', { class: 'primary', type: 'submit' }, 'Add') : h('button', { class: 'primary', type: 'submit' }, 'Save changes');
   return h('form', { class: 'stack', onsubmit: async (e) => {
     e.preventDefault();
     submit.disabled = true;
@@ -109,12 +109,19 @@ function activityForm(c, a, { adding }) {
       }
     } catch (x) { c.showError(msg, x); submit.disabled = false; }
   } },
-  h('div', { class: 'form-grid' },
-    adding ? [field('Date', date), field('Start time', time)] : null,
+  adding ? h('div', { class: 'stack' },
+    field('Type', sport), field('Name', name),
+    h('div', { class: 'form-grid two' }, field('Date', date), field('Start time', time)),
+    h('div', { class: 'form-grid two' }, field('Time', duration), field(`Distance (${c.mi() ? 'miles' : 'km'})`, distance)),
+    h('details', { class: 'more-fields' }, h('summary', {}, 'More details'),
+      h('div', { class: 'stack' }, h('div', { class: 'form-grid two' }, field(`Climb (${c.mi() ? 'feet' : 'metres'})`, climb), field('Effort', effort)),
+        field('Tags (separate with commas)', tags), field('Private notes', notes))))
+  : [h('div', { class: 'form-grid' },
     field('Name', name), field('Type', sport),
     field(`Distance (${c.mi() ? 'miles' : 'km'})`, distance), field('Time', duration),
     field(`Climb (${c.mi() ? 'feet' : 'metres'})`, climb), field('Effort', effort)),
-  field('Tags (separate with commas)', tags), field('Private notes', notes), msg, h('div', { class: 'row' }, submit));
+  field('Tags (separate with commas)', tags), field('Private notes', notes)],
+  msg, h('div', { class: 'row' }, adding ? h('button', { type: 'button', class: 'quiet', onclick: () => c.go('/activities') }, 'Cancel') : null, h('span', { class: 'spacer' }), submit));
 }
 
 // Every figure we hold about an activity: what was used, what each source reported, and what the route adds.
@@ -125,13 +132,19 @@ function sourcePicker(c, d, focus, combined, charts) {
   const { h } = c;
   if (!d.sources.length) return null;
   const withRoute = d.sources.filter((s) => d.tracks?.[s.source]);
-  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), SOURCE_NAMES[s.source] || s.source]), ...(withRoute.length > 1 ? [['overlay', 'Compare routes']] : [])];
+  // Two recordings from one source (say Health holding a copy from the watch and one from Garmin Connect) say which is which.
+  const nameOf = (s) => {
+    const base = SOURCE_NAMES[s.source] || s.source;
+    if (d.sources.filter((x) => x.source === s.source).length < 2) return base;
+    return `${base} · ${[s.origin, s.local_time ? s.local_time.slice(0, 5) : null].filter(Boolean).join(' ') || 'copy'}`;
+  };
+  const choices = [['all', 'Combined'], ...d.sources.map((s, i) => [String(i), nameOf(s)]), ...(withRoute.length > 1 ? [['overlay', 'Compare routes']] : [])];
   const bar = h('div', { class: 'row', role: 'group', 'aria-label': 'Show this activity from' });
   const pick = (key) => {
     bar.replaceChildren(...choices.map(([k, label]) => h('button', { type: 'button', class: `chip${k === key ? ' on' : ''}`, 'aria-pressed': String(k === key), onclick: () => pick(k) }, label)));
     if (key === 'overlay') {
       focus.replaceChildren(...[h('p', { class: 'muted small' }, 'Every route that came in, drawn on one map so you can see where they agree.'),
-        mapCard(h, withRoute.map((s) => d.tracks[s.source].points), '', '', withRoute.map((s) => SOURCE_NAMES[s.source] || s.source))].filter(Boolean));
+        mapCard(h, withRoute.map((s) => d.tracks[s.source].points), '', '', withRoute.map((s) => nameOf(s)))].filter(Boolean));
       charts.replaceChildren();
       return;
     }
@@ -301,7 +314,7 @@ export async function viewActivity(c, id) {
   const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
   const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activities');
   if (id === 'new') {
-    c.shell(h('div', {}, back, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
+    c.shell(h('div', {}, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
     return;
   }
   c.shell(h('div', {}, back, body));
@@ -364,11 +377,9 @@ export async function removedList(c, where) {
     h('ul', { class: 'plain' }, r.items.map((a) => h('li', {}, h('a', { href: `/activities/${a.id}`, onclick: c.nav }, `${c.fmtDate(a.local_date)} · ${a.name || c.sports[a.sport] || a.sport}`))))));
 }
 
-export async function viewCalendar(c) {
+// The year as a heat map, with a month and its days below, drawn into `body`.
+async function drawCalendar(c, body, year) {
   const { h, nav } = c;
-  const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('div', { class: 'section-title' }, h('h1', {}, 'Calendar'), c.yearPicker(() => viewCalendar(c))), activityTabs(c, '/calendar'), body));
-  const year = c.year();
   let r;
   try { r = await c.api(`/api/calendar?year=${year}`); } catch (e) { return c.showError(body, e); }
   const days = new Map();
@@ -428,4 +439,18 @@ export async function viewCalendar(c) {
   c.fill(body, monthBox, dayBox,
     h('div', { class: 'card' }, h('h2', {}, `${year} at a glance`), heat,
       h('p', { class: 'muted small' }, `${days.size} active days. Darker means more time.`)));
+}
+
+// The calendar, folded away under the list. It loads when first opened.
+export function calendarSection(c) {
+  const { h } = c;
+  let year = new Date().getFullYear();
+  const body = h('div', { class: 'stack' });
+  const load = () => { body.replaceChildren(skeleton(h, 'page')); drawCalendar(c, body, year); };
+  const years = new Set([year, ...(c.me().years || [])]);
+  const pick = h('select', { 'aria-label': 'Year', onchange: (e) => { year = Number(e.target.value); load(); } },
+    [...years].sort((a, b) => b - a).map((y) => h('option', { value: y, selected: y === year }, y)));
+  const box = h('details', { class: 'card calendar-fold' }, h('summary', {}, 'Calendar'), h('div', { class: 'stack' }, h('div', { class: 'row' }, pick), body));
+  box.addEventListener('toggle', () => { if (box.open && !body.childElementCount) load(); });
+  return box;
 }

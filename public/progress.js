@@ -2,6 +2,7 @@ import { areaTabs } from './areas.js';
 // Goals, race plans, training load, recovery trends, records, achievements and email choices.
 import { fitnessCard, weightCard, zonesCard } from './insights.js';
 import { skeleton } from './skeleton.js';
+import { loadCards } from './load-cards.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Hours' };
@@ -44,7 +45,7 @@ export function goalsCard(c, goals, reload, { edit = false } = {}) {
   const target = h('input', { type: 'text', inputmode: 'decimal', required: true });
   return h('div', { class: 'card stack' }, h('h2', {}, edit ? 'Training goals' : 'Goals'),
     goals.length ? goals.map((g, i) => h('div', { class: 'goal' },
-      h('div', { class: 'row' }, h('strong', { class: 'grow' }, `${g.sport ? c.sports[g.sport] : 'All sports'} · ${METRIC[g.metric].toLowerCase()} ${PERIOD[g.period]}`),
+      h('div', { class: 'row' }, h('strong', { class: 'grow' }, `${g.sport ? (c.sports[g.sport] || g.sport) : 'All sports'} · ${METRIC[g.metric].toLowerCase()} ${PERIOD[g.period]}`),
         !edit ? null : h('button', { class: 'quiet', 'aria-label': 'Delete goal', onclick: () => { if (confirm('Delete this goal?')) save(plain.filter((_, k) => k !== i)); } }, '✕')),
       bar(h, g.done / g.target),
       h('div', { class: 'small' }, `${amount(c, g.metric, g.done)} of ${amount(c, g.metric, g.target)} · `,
@@ -208,7 +209,7 @@ function timeOffCard(c, list, reload) {
 export async function viewProgress(c) {
   const { h } = c;
   const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), c.sides(body)));
+  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), loadCards(c), c.sides(body)));
   let d;
   try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
   const reload = () => viewProgress(c);
@@ -244,7 +245,7 @@ export async function viewRecords(c) {
   const { predictCard, trendsCard, zonesCard, baselinesCard, routesCard } = await import('./analysis.js');
   const { h, nav } = c;
   const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), homeTabs(c, '/records'), c.sides(body)));
+  c.shell(h('div', {}, h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), c.sides(body)));
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
   const r = d.records;

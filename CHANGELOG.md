@@ -5,6 +5,17 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.10] - 2026-12-09
+
+### Changed
+- Tidier spacing under the Activities list and between the dials and Goals on Progress. Add an activity ends with an Add button again.
+- The Activities page is just the title, the Explore row, search and your workouts. The week strip and the Cardio and Muscular dials are gone from it; the dials now sit at the top of Progress. The Add button is a round plus.
+- Add an activity is tidier: type, name, date and time, duration and distance up front, the rest under More details. It has a Cancel button and a round plus to add.
+- Your workouts show five to a page with Prev and Next (or swipe). The calendar is a fold-away section under the list instead of its own page.
+- Records moved to your Profile menu.
+- Removed the Heatmap and Segments pages (the Explore row now lists Progress and Strength).
+- When one source holds two recordings of the same workout, its buttons say which is which (the app or device that wrote it, and the start time) instead of both reading Apple Health.
+
 ## [0.10.9] - 2026-12-09
 
 ### Changed
