@@ -2,6 +2,7 @@ import { areaTabs } from './areas.js';
 // Goals, race plans, training load, recovery trends, records, achievements and email choices.
 import { fitnessCard, weightCard, zonesCard } from './insights.js';
 import { skeleton } from './skeleton.js';
+import { loadCards } from './load-cards.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Hours' };
@@ -208,7 +209,7 @@ function timeOffCard(c, list, reload) {
 export async function viewProgress(c) {
   const { h } = c;
   const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), c.sides(body)));
+  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), loadCards(c), c.sides(body)));
   let d;
   try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
   const reload = () => viewProgress(c);

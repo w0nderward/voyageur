@@ -49,8 +49,6 @@ import { openModal, tappable } from './scores.js';
 import { confirmLeave, hasUnsaved } from './guard.js';
 import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
-import { weekStrip } from './week-strip.js';
-import { loadCards } from './load-cards.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
@@ -768,7 +766,7 @@ async function viewActivities() {
   const countFilters = () => { const n = [state.sport, state.from, state.tag].filter(Boolean).length; filterBtn.replaceChildren('Filters', n ? h('span', { class: 'filter-count' }, String(n)) : ''); };
   countFilters();
   if (mine && (state.sport || state.from || state.tag)) { panel.hidden = false; filterBtn.setAttribute('aria-expanded', 'true'); }
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), exploreRow(), weekStrip(ctx), loadCards(ctx),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary plus-btn', href: '/activities/new', onclick: nav, 'aria-label': 'Add an activity' }, '+')), exploreRow(),
     sides(h('div', {},
       mine ? h('div', { class: 'filter-top' }, search, filterBtn) : null,
       mine ? panel : null,

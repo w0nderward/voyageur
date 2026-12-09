@@ -93,7 +93,7 @@ function activityForm(c, a, { adding }) {
     return out;
   }
   // distance is typed in km or miles; the server stores metres.
-  const submit = h('button', { class: 'primary', type: 'submit' }, adding ? 'Add activity' : 'Save changes');
+  const submit = adding ? h('button', { class: 'primary plus-btn', type: 'submit', 'aria-label': 'Add activity' }, '+') : h('button', { class: 'primary', type: 'submit' }, 'Save changes');
   return h('form', { class: 'stack', onsubmit: async (e) => {
     e.preventDefault();
     submit.disabled = true;
@@ -109,12 +109,19 @@ function activityForm(c, a, { adding }) {
       }
     } catch (x) { c.showError(msg, x); submit.disabled = false; }
   } },
-  h('div', { class: 'form-grid' },
-    adding ? [field('Date', date), field('Start time', time)] : null,
+  adding ? h('div', { class: 'stack' },
+    field('Type', sport), field('Name', name),
+    h('div', { class: 'form-grid two' }, field('Date', date), field('Start time', time)),
+    h('div', { class: 'form-grid two' }, field('Time', duration), field(`Distance (${c.mi() ? 'miles' : 'km'})`, distance)),
+    h('details', { class: 'more-fields' }, h('summary', {}, 'More details'),
+      h('div', { class: 'stack' }, h('div', { class: 'form-grid two' }, field(`Climb (${c.mi() ? 'feet' : 'metres'})`, climb), field('Effort', effort)),
+        field('Tags (separate with commas)', tags), field('Private notes', notes))))
+  : [h('div', { class: 'form-grid' },
     field('Name', name), field('Type', sport),
     field(`Distance (${c.mi() ? 'miles' : 'km'})`, distance), field('Time', duration),
     field(`Climb (${c.mi() ? 'feet' : 'metres'})`, climb), field('Effort', effort)),
-  field('Tags (separate with commas)', tags), field('Private notes', notes), msg, h('div', { class: 'row' }, submit));
+  field('Tags (separate with commas)', tags), field('Private notes', notes)],
+  msg, h('div', { class: 'row' }, adding ? h('button', { type: 'button', class: 'quiet', onclick: () => c.go('/activities') }, 'Cancel') : null, h('span', { class: 'spacer' }), submit));
 }
 
 // Every figure we hold about an activity: what was used, what each source reported, and what the route adds.
@@ -307,7 +314,7 @@ export async function viewActivity(c, id) {
   const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
   const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activities');
   if (id === 'new') {
-    c.shell(h('div', {}, back, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
+    c.shell(h('div', {}, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
     return;
   }
   c.shell(h('div', {}, back, body));

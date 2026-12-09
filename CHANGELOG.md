@@ -8,6 +8,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.10] - 2026-12-09
 
 ### Changed
+- The Activities page is just the title, the Explore row, search and your workouts. The week strip and the Cardio and Muscular dials are gone from it; the dials now sit at the top of Progress. The Add button is a round plus.
+- Add an activity is tidier: type, name, date and time, duration and distance up front, the rest under More details. It has a Cancel button and a round plus to add.
 - When one source holds two recordings of the same workout, its buttons say which is which (the app or device that wrote it, and the start time) instead of both reading Apple Health.
 
 ## [0.10.9] - 2026-12-09

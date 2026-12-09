@@ -1776,3 +1776,10 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .explore-row a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 .9rem; border-radius: 20px; background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
 .explore-row a:hover { background: var(--accent-soft); }
 table.list tr.row-click { cursor: pointer; } table.list tr.row-click:hover td { background: var(--accent-soft); }
+
+/* Add an activity, and the round plus button */
+.plus-btn { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; min-width: 48px; padding: 0; border-radius: 50%; font-size: 1.9rem; font-weight: 400; line-height: 1; text-decoration: none; }
+.form-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid input[type="date"], .form-grid input[type="time"] { min-width: 0; max-width: 100%; min-height: 44px; text-align: left; -webkit-appearance: none; appearance: none; }
+.more-fields > summary { cursor: pointer; color: var(--muted); padding: .4rem 0; }
+.more-fields[open] > summary { margin-bottom: .5rem; }
