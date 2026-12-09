@@ -1,5 +1,6 @@
 // The Journey page: levels, badges, this week's quests and a league of friends, built from stored activities.
-import { xpFor, levelInfo, badgeFamilies, questsFor, mondayOf, QUEST_XP } from './game.js';
+import { xpFor, levelInfo, badgeFamilies, questsFor, mondayOf, QUEST_XP, applyComeback, streakWithFreezes, FRAMES, titleFor } from './game.js';
+import { ROUTE_LIST, tripProgress } from './trips.js';
 
 export function createJourney({ db, friends }) {
   const q = {
@@ -22,7 +23,7 @@ export function createJourney({ db, friends }) {
   function scored(userId, { excludePrivate = false } = {}) {
     const maxHr = maxHrOf(userId);
     const hist = new Map(q.hists.all(userId).map((r) => { try { return [r.id, JSON.parse(r.hr_hist)]; } catch { return [r.id, null]; } }));
-    return q.acts.all(userId).filter((a) => !(excludePrivate && a.private)).map((a) => ({ ...a, ...xpFor(a, { hist: hist.get(a.id), maxHr }) }));
+    return applyComeback(q.acts.all(userId).filter((a) => !(excludePrivate && a.private)).map((a) => ({ ...a, ...xpFor(a, { hist: hist.get(a.id), maxHr }) })));
   }
   const sum = (list) => list.reduce((s, a) => s + a.xp, 0);
 
@@ -40,12 +41,17 @@ export function createJourney({ db, friends }) {
       return {
         maxHr: maxHrOf(userId),
         level: levelInfo(total),
+        title: titleFor(levelInfo(total).level),
+        frames: FRAMES.map((f) => ({ ...f, unlocked: levelInfo(total).level >= f.level })),
+        trip: tripProgress(settingsOf(userId).trip, rows),
+        routes: ROUTE_LIST,
         week_xp: sum(thisWeek) + weekBonus,
         quest_bonus: bonus,
         method: { hr: rows.filter((a) => a.method === 'hr').length, time: rows.filter((a) => a.method === 'time').length },
-        recent: rows.slice(-6).reverse().map((a) => ({ id: a.id, date: a.local_date, sport: a.sport, name: a.name, xp: a.xp, method: a.method })),
+        recent: rows.slice(-6).reverse().map((a) => ({ id: a.id, date: a.local_date, sport: a.sport, name: a.name, xp: a.xp, method: a.method, comeback: a.comeback || null })),
         ...(lite ? {} : { badges: badgeFamilies(rows, today) }),
         quests: { week, items: quests },
+        streak: streakWithFreezes(rows, today, { goal: settingsOf(userId).weeklyGoal, timeOff: settingsOf(userId).timeOff || [] }),
       };
     },
 

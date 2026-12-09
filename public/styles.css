@@ -1400,3 +1400,68 @@ a.set-head { color: var(--text); text-decoration: none; align-items: center; }
 .badge-tier { flex-wrap: nowrap; }
 .badge-list + .row, .card .switch[aria-label='Badge kind'] { width: 100%; }
 .switch[aria-label='Badge kind'] button { flex: 1; white-space: nowrap; }
+
+/* virtual journey and frames */
+.trip-pick { text-align: left; display: block; width: 100%; }
+.trip-map { width: 100%; height: auto; }
+.trip-road { stroke: var(--surface-2); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.trip-done { stroke: var(--accent); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.trip-stop { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+.trip-stop.on { fill: var(--accent); stroke: var(--accent); }
+.trip-me { fill: var(--text); stroke: var(--accent); stroke-width: 3; }
+.frames { flex-wrap: wrap; gap: .5rem; }
+.frame-pick { display: grid; justify-items: center; gap: .25rem; padding: .5rem .6rem; min-width: 4.5rem; }
+.frame-pick.on { background: var(--accent-soft); }
+.frame-pick:disabled { opacity: .5; }
+.frame-sample { width: 34px; height: 34px; border-radius: 50%; background: var(--surface-2); display: block; }
+html[data-frame="trail"] .top-avatar .avatar, html[data-frame="trail"] .profile-head .avatar, .frame-sample.trail { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #7cb342; }
+html[data-frame="bronze"] .top-avatar .avatar, html[data-frame="bronze"] .profile-head .avatar, .frame-sample.bronze { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #cd7f32; }
+html[data-frame="silver"] .top-avatar .avatar, html[data-frame="silver"] .profile-head .avatar, .frame-sample.silver { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #c0c7d1; }
+html[data-frame="gold"] .top-avatar .avatar, html[data-frame="gold"] .profile-head .avatar, .frame-sample.gold { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #f4c430, 0 0 10px 3px #f4c43066; }
+html[data-frame="aurora"] .top-avatar .avatar, html[data-frame="aurora"] .profile-head .avatar, .frame-sample.aurora { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #7ee8fa, 0 0 12px 4px #a78bfa88; }
+html[data-frame="summit"] .top-avatar .avatar, html[data-frame="summit"] .profile-head .avatar, .frame-sample.summit { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px #fff, 0 0 14px 5px #f97316aa; }
+
+/* A color theme retints the whole app, not only the accent: the background, cards, lines and text all take its color.
+   Green is the plain default and keeps the original palette. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent] {
+    --bg: color-mix(in srgb, var(--accent) 15%, #040505);
+    --surface: color-mix(in srgb, var(--accent) 21%, #090a0a);
+    --surface-2: color-mix(in srgb, var(--accent) 29%, #0d0f0e);
+    --line: color-mix(in srgb, var(--accent) 36%, #101212);
+    --text: color-mix(in srgb, var(--accent) 9%, #f6f6f6);
+    --muted: color-mix(in srgb, var(--accent) 38%, #a6a6a6);
+    --bar: color-mix(in srgb, var(--surface) 86%, transparent);
+  }
+  :root:not([data-theme="light"])[data-accent="black"] { --bg: #000; --surface: #0b0b0b; --surface-2: #171717; --line: #2b2b2b; --text: #f4f4f4; --muted: #a0a0a0; --bar: rgb(10 10 10 / 86%); }
+}
+:root[data-theme="dark"][data-accent] {
+  --bg: color-mix(in srgb, var(--accent) 15%, #040505);
+  --surface: color-mix(in srgb, var(--accent) 21%, #090a0a);
+  --surface-2: color-mix(in srgb, var(--accent) 29%, #0d0f0e);
+  --line: color-mix(in srgb, var(--accent) 36%, #101212);
+  --text: color-mix(in srgb, var(--accent) 9%, #f6f6f6);
+  --muted: color-mix(in srgb, var(--accent) 38%, #a6a6a6);
+  --bar: color-mix(in srgb, var(--surface) 86%, transparent);
+}
+:root[data-theme="dark"][data-accent="black"] { --bg: #000; --surface: #0b0b0b; --surface-2: #171717; --line: #2b2b2b; --text: #f4f4f4; --muted: #a0a0a0; --bar: rgb(10 10 10 / 86%); }
+:root[data-theme="light"][data-accent] {
+  --bg: color-mix(in srgb, var(--accent) 14%, #fbfbfb);
+  --surface: color-mix(in srgb, var(--accent) 4%, #ffffff);
+  --surface-2: color-mix(in srgb, var(--accent) 17%, #f4f4f4);
+  --line: color-mix(in srgb, var(--accent) 26%, #ececec);
+  --text: color-mix(in srgb, var(--accent) 22%, #0c0c0c);
+  --muted: color-mix(in srgb, var(--accent) 40%, #555555);
+  --bar: color-mix(in srgb, var(--surface) 84%, transparent);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"])[data-accent] {
+    --bg: color-mix(in srgb, var(--accent) 14%, #fbfbfb);
+    --surface: color-mix(in srgb, var(--accent) 4%, #ffffff);
+    --surface-2: color-mix(in srgb, var(--accent) 17%, #f4f4f4);
+    --line: color-mix(in srgb, var(--accent) 26%, #ececec);
+    --text: color-mix(in srgb, var(--accent) 22%, #0c0c0c);
+    --muted: color-mix(in srgb, var(--accent) 40%, #555555);
+    --bar: color-mix(in srgb, var(--surface) 84%, transparent);
+  }
+}

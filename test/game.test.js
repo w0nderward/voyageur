@@ -126,3 +126,23 @@ test('badges come in week, month, year and lifetime kinds, and period badges can
   assert.equal(by['life.date.xmas'].earned_at, null);
   assert.equal(allBadges([act({ local_date: '2026-12-25' })], '2026-12-30').find((b) => b.id === 'life.date.xmas').earned_at, '2026-12-25');
 });
+
+test('a comeback doubles the first workout after a week away, and freezes hold a streak', async () => {
+  const { applyComeback, streakWithFreezes } = await import('../server/game.js');
+  const rows = [act({ id: 1, local_date: '2026-11-01', xp: 50 }), act({ id: 2, local_date: '2026-11-03', xp: 50 }), act({ id: 3, local_date: '2026-11-20', xp: 60 }), act({ id: 4, local_date: '2026-11-21', xp: 60 })];
+  const out = applyComeback(rows);
+  assert.deepEqual(out.map((r) => r.xp), [50, 50, 120, 60], 'only the first workout back is doubled');
+  assert.equal(out[2].comeback, 60);
+  assert.equal(applyComeback([act({ id: 1, local_date: '2026-11-01', xp: 50 }), act({ id: 2, local_date: '2026-11-08', xp: 50 })])[1].xp, 50, 'a gap of seven days is not yet a week off');
+  // Two workouts a week for 4 weeks earns a freeze; a missed week then spends it.
+  const w = (date, id) => act({ id, local_date: date });
+  const weeks = [['2026-10-05', '2026-10-06'], ['2026-10-12', '2026-10-13'], ['2026-10-19', '2026-10-20'], ['2026-10-26', '2026-10-27']].flat().map(w);
+  const four = streakWithFreezes(weeks, '2026-11-03');
+  assert.deepEqual([four.run, four.tokens], [4, 1]);
+  const missed = streakWithFreezes(weeks, '2026-11-10'); // the week of 2 Nov had nothing, and has ended
+  assert.deepEqual([missed.run, missed.tokens, missed.used], [4, 0, ['2026-11-02']], 'the freeze held the streak');
+  const lost = streakWithFreezes(weeks, '2026-11-17'); // another empty week and no freeze left
+  assert.equal(lost.run, 0);
+  const rest = streakWithFreezes(weeks, '2026-11-10', { timeOff: [{ from: '2026-11-02', to: '2026-11-08', kind: 'illness' }] });
+  assert.deepEqual([rest.run, rest.tokens], [4, 1], 'a week of illness neither breaks the streak nor spends a freeze');
+});
