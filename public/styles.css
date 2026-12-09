@@ -1573,5 +1573,5 @@ dialog.modal.more-pop > .stack > p, dialog.modal.more-pop a.small { display: blo
 .dash-body > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* Rings sit inside the Today card, under the three gauges. */
-.rings-embed { display: flex; flex-direction: column; gap: .75rem; padding-top: 1rem; border-top: 1px solid var(--line, var(--border)); }
+.rings-embed { display: flex; flex-direction: column; gap: .75rem; }
 .rings-embed .dash-head h3 { margin: 0; font-size: 1.05rem; }

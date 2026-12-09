@@ -8,7 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.7] - 2026-12-08
 
 ### Changed
-- Close your rings now sits inside the Today card, under Recovery, Strain and Sleep, so there is one card for how today is going.
+- Close your rings now sits inside the Today card, under Recovery, Strain and Sleep, with the effort and readiness lines below it, so there is one card for how today is going.
 - Tap any stat on Trends (Sessions, Distance, Time, Climbing, Active days) or the sports bar for a bigger view with how it compares, its best stretch and a by-sport breakdown. The This week card on Summary opens a day-by-day view.
 - Tap a Body card on Trends for a larger view with its own Year / Month / Week switch, starting on the time frame you picked on Trends. A More menu there has the other ranges (last 7 days, last month, last 12 months, all time) and a custom range.
 - The Body section on Trends follows the Year / Month / Week you pick. The per-card 1M / 3M / 6M / All buttons are gone, and an odd last card spans the full width.
