@@ -11,6 +11,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - The Cardio and Muscular cards on Activities now show a training load number with a status from the names training watches use (Detraining, Recovery, Maintaining, Productive, Strained, Overreaching). The dial has a green arc for your usual range. Cardio load is your workout minutes weighted by heart-rate intensity over 7 days. Muscular load is the reps you lifted. Your usual week is the average of the 4 weeks before, and the usual range is 80% to 130% of it.
 
 ### Added
+- If Garmin sends a perceived-effort rating for a workout, it fills the workout's Effort (1 to 10) when you haven't set one yourself. Your own rating is never replaced.
 - After a Garmin sync, the sync log notes which fields on your newest activity look like an effort rating (for example perceived exertion or how it felt), so we can tell whether Garmin sends them. Only the field names and their values are listed, nothing else.
 
 ### Fixed

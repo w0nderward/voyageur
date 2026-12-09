@@ -93,6 +93,15 @@ export function effortHints(a) {
   return { fields: keys.length, hits: hit.map(([k, v]) => `${k.slice(0, 40)}=${v == null ? 'null' : String(v).slice(0, 20)}`) };
 }
 
+// Garmin's perceived-effort rating as a whole number from 1 to 10, or null. Connect shows 1 to 10 and
+// (as far as we can tell) stores it in tens, so anything above 10 is divided down.
+export function effortOf(a) {
+  const v = Number(a?.directWorkoutRpe ?? a?.workoutRpe ?? a?.rpe);
+  if (!Number.isFinite(v) || v <= 0) return null;
+  const n = Math.round(v > 10 ? v / 10 : v);
+  return n >= 1 && n <= 10 ? n : null;
+}
+
 export function mapActivity(a) {
   if (!a || a.activityId == null) return null;
   const start = garminUtc(a);
@@ -117,6 +126,7 @@ export function mapActivity(a) {
       elevation_m: clamp(first(a, 'elevationGain'), 30_000),
       avg_hr: clamp(first(a, 'averageHR', 'avgHr'), 250),
       kcal: clamp(first(a, 'calories'), 50_000),
+      effort: effortOf(a),
     },
   };
 }

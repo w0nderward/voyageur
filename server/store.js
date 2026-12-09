@@ -94,6 +94,7 @@ export function createStore(db) {
     edits: db.prepare('SELECT edits FROM activities WHERE id = ?'),
     own: db.prepare('SELECT * FROM activities WHERE id = ? AND user_id = ?'),
     setTags: db.prepare('UPDATE activities SET tags = ? WHERE id = ?'),
+    setEffortIfNone: db.prepare('UPDATE activities SET effort = ?, updated_at = ? WHERE id = ? AND effort IS NULL'),
     setEdits: db.prepare('UPDATE activities SET edits = ?, notes = ?, effort = ?, updated_at = ? WHERE id = ?'),
     setTrack: db.prepare(`INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)
       ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at, source = 'file'`),
@@ -152,6 +153,11 @@ export function createStore(db) {
       pick('avg_hr'), pick('kcal'), sources, sport, kind, now(), activityId);
   }
 
+  // A rating from the watch's service only fills an empty effort; one you set yourself is never replaced.
+  function fillEffort(activityId, effort) {
+    if (Number.isInteger(effort) && effort >= 1 && effort <= 10) q.setEffortIfNone.run(effort, now(), activityId);
+  }
+
   // rec: { start_utc, end_utc, local_date, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal }
   function upsertActivity(userId, source, externalId, rec, priority, batch = null) {
     const data = JSON.stringify(rec);
@@ -163,6 +169,7 @@ export function createStore(db) {
       for (const [k, v] of Object.entries(rec)) if (v !== null && v !== undefined) merged[k] = v;
       q.updateLink.run(JSON.stringify(merged), now(), link.id);
       recompute(link.activity_id, priority);
+      fillEffort(link.activity_id, merged.effort);
       return { activityId: link.activity_id, action: 'updated' };
     }
     let best = null;
@@ -185,6 +192,7 @@ export function createStore(db) {
     }
     q.insertLink.run(userId, activityId, source, externalId, data, now(), batch);
     recompute(activityId, priority);
+    fillEffort(activityId, rec.effort);
     return { activityId, action };
   }
 

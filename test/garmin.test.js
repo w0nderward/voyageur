@@ -8,3 +8,13 @@ test('effort hints list only fields that look like an effort rating', () => {
   assert.deepEqual(h.hits, ['directWorkoutRpe=70', 'directWorkoutFeel=100']);
   assert.equal(effortHints(null), null);
 });
+
+test('Garmin effort ratings become 1 to 10, or nothing', async () => {
+  const { effortOf, mapActivity } = await import('../server/garmin.js');
+  assert.equal(effortOf({ directWorkoutRpe: 70 }), 7);
+  assert.equal(effortOf({ directWorkoutRpe: 100 }), 10);
+  assert.equal(effortOf({ directWorkoutRpe: 6 }), 6);
+  assert.equal(effortOf({ directWorkoutRpe: 0 }), null);
+  assert.equal(effortOf({}), null);
+  assert.equal(mapActivity({ activityId: 1, startTimeGMT: '2026-12-08 12:00:00', directWorkoutRpe: 50 }).rec.effort, 5);
+});
