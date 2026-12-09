@@ -1168,9 +1168,21 @@ body.shared { display: grid; place-items: start center; padding: 1.5rem 1rem; }
 .level-fill { stroke: var(--accent); }
 .level-num { fill: currentColor; font-size: 34px; font-weight: 700; }
 .journey-card { display: block; color: inherit; text-decoration: none; }
-.journey-card .level-ring { width: 56px; height: 56px; }
+.journey-card { padding: .6rem .85rem; }
+.journey-card .level-ring { width: 36px; height: 36px; }
 .journey-card .level-num { font-size: 38px; }
-.journey-card .bar-track { margin-top: .5rem; }
+.journey-card .bar-track { margin-top: .4rem; height: 6px; }
+.journey-line { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.goal-chips { display: flex; gap: .5rem; overflow-x: auto; padding: .1rem .1rem .35rem; margin: 0 0 .35rem; scrollbar-width: none; scroll-snap-type: x proximity; }
+.goal-chips::-webkit-scrollbar { display: none; }
+.goal-chip { flex: none; display: inline-flex; align-items: center; gap: .45rem; padding: .3rem .8rem .3rem .35rem; min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: .85rem; scroll-snap-align: start; cursor: pointer; }
+.goal-chip .ring { width: 28px; height: 28px; }
+.goal-chip .ring circle { stroke-width: 9; }
+.goal-chip .chip-icon { width: 28px; text-align: center; }
+.goal-chip b { font-weight: 600; }
+.goal-chip .muted { font-size: .8rem; }
+.goal-chip.low { border-color: var(--warn); }
+.goal-chips-empty { display: block; margin-bottom: .5rem; }
 .journey-head .big { font-size: 1.6rem; font-weight: 700; margin: .1rem 0; }
 .quest { display: grid; gap: .35rem; }
 .quest.done .grow { text-decoration: line-through; opacity: .7; }
@@ -1519,3 +1531,5 @@ button.rm-day:hover { background: var(--surface-2); }
 .rings-mini circle { fill: none; stroke-width: 12; }
 .rings-mini circle.rg-0, .rings-mini circle.rg-1, .rings-mini circle.rg-2 { background: none; }
 .center { text-align: center; }
+
+.dash-goal .linkish { margin-right: .9rem; }

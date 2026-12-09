@@ -64,7 +64,7 @@ import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { providerCard, guideCard, GUIDES, SERVICE_ICONS } from './providers.js';
-import { todaySection, totalsPanel, section, sportFilter } from './home.js';
+import { todaySection, goalChips, totalsPanel, section, sportFilter } from './home.js';
 import { viewJournal, viewBody, viewTimeline, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
@@ -615,12 +615,13 @@ async function viewDashboard() {
         h('span', { style: 'font-size:2rem' }, '🎬'),
         h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
         h('span', { class: 'play' }, 'Play ▶')) : null,
+      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
+      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
       isCurrentYear ? whatsNewCard(c) : null,
       isCurrentYear ? startedCard(c) : null,
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
       isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
-      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
       totalsMount,
       isCurrentYear ? recap : null,
       h('div', { class: 'grid cols-2' },

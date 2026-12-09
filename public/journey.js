@@ -224,8 +224,9 @@ export function journeyCard(c) {
     const done = d.quests.items.filter((q) => q.done).length;
     card.hidden = false;
     card.replaceChildren(h('div', { class: 'row' }, ring(h, d.level.level, d.level.into / d.level.span),
-      h('div', { class: 'grow' }, h('h2', {}, 'Journey'), h('p', { class: 'small' }, `Level ${d.level.level} · ${d.week_xp.toLocaleString()} XP this week`),
-        h('p', { class: 'muted small' }, `${done} of ${d.quests.items.length} quests done`))), bar(h, d.level.into, d.level.span, `${d.level.into} of ${d.level.span} XP to the next level`));
+      h('div', { class: 'grow' }, h('div', { class: 'journey-line' }, h('strong', {}, `Journey · Level ${d.level.level}`), h('span', { class: 'muted small' }, `${d.week_xp.toLocaleString()} XP this week`)),
+        h('div', { class: 'muted tiny' }, `${done} of ${d.quests.items.length} quests done · ${d.level.span - d.level.into} XP to level ${d.level.level + 1}`)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+      bar(h, d.level.into, d.level.span, `${d.level.into} of ${d.level.span} XP to the next level`));
   }).catch(() => {});
   return card;
 }

@@ -5,6 +5,12 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.7] - 2026-12-08
+
+### Changed
+- Goals are now small chips in a row at the top of Summary. Tap one for its streak, last 7 days, Freeze today and See every day.
+- The Journey card is smaller and sits right under the chips.
+
 ## [0.10.6] - 2026-12-08
 
 ### Fixed

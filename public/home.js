@@ -1,6 +1,6 @@
 // The Home dashboard: today at a glance, goals, then the year.
 import { kindLabel } from './kinds.js';
-import { scoresCard, scoreDialog, tappable } from './scores.js';
+import { scoresCard, scoreDialog, tappable, openModal } from './scores.js';
 import { explain } from './explain.js';
 import { ringsCard } from './rings.js';
 const NS = 'http://www.w3.org/2000/svg';
@@ -118,33 +118,45 @@ function streak(c, s, o, reload) {
     o.metric ? h('a', { class: 'small', href: `/history?metric=${o.metric}`, onclick: c.nav }, 'See every day →') : null, msg]);
 }
 
-function goals(c, d, reload) {
+// Goals as small chips. Each chip opens the full card (streak, 7-day dots, freeze) in a pop-up.
+export function goalChips(c, d, reload) {
   const { h, nav } = c;
   const lb = c.mi();
   const w = d.weekly;
   const kg = (v) => `${(lb ? v * 2.20462 : v).toFixed(1)} ${lb ? 'lb' : 'kg'}`;
   const amount = (m, v) => (m === 'distance' ? c.fmtDist(v, 0) : m === 'time' ? `${Math.round(v / 360) / 10} h` : `${Math.round(v * 10) / 10}`);
-  const cards = [
-    explained(c, streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload), 'steps'),
-    explained(c, streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload), 'sleep'),
-    !w.goal ? (w.best ? goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
-      'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]) : null) : goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${w.thisWeek}/${w.goal}`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
-      'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]),
-    d.goals.map((g) => goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${Math.floor(Math.min(1, g.done / g.target) * 100)}%`, { tone: g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low' }),
-      `${g.sport ? c.sports[g.sport] : 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`, amount(g.metric, g.done),
-      [`of ${amount(g.metric, g.target)}`, `${g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(g.metric, g.expected - g.done)} behind pace`} · ${plural(g.daysLeft, 'day')} left`])),
-    !d.weight.goal ? null : explained(c, goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
-      [d.weight.reached ? 'You are at your goal' : d.weight.latest ? `${kg(Math.abs(d.weight.goal - d.weight.latest))} to your goal of ${kg(d.weight.goal)}` : `Goal ${kg(d.weight.goal)}`,
-        d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]), 'weight'),
-  ].flat().filter(Boolean);
-  return h('section', {}, heading(h, 'Goals', h('a', { class: 'small', href: '/profile', onclick: nav }, cards.length ? 'Edit in Profile' : null)),
-    cards.length ? h('div', { class: 'dash-goals' }, cards)
-      : h('div', { class: 'card row' }, h('p', { class: 'muted grow' }, 'Set step, sleep, workout, distance or weight goals to follow them here.'), h('a', { class: 'btn primary', href: '/profile', onclick: nav }, 'Set goals in Profile')));
+  const pct = (v, t) => Math.floor(Math.min(1, (v || 0) / t) * 100);
+  const items = [];
+  const add = (title, share, short, tone, card) => { if (card) items.push({ title, share, short, tone, card }); };
+  if (d.steps?.goal) add('Steps', (d.steps.today || 0) / d.steps.goal, `${num(d.steps.current)} d`, '', streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload));
+  if (d.sleep?.goal) add('Sleep', (d.sleep.today || 0) / d.sleep.goal, `${num(d.sleep.current)} d`, '', streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload));
+  if (w.goal) add('Workouts', w.thisWeek / w.goal, `${w.thisWeek} / ${w.goal}`, '', goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${pct(w.thisWeek, w.goal)}%`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
+    'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
+  else if (w.best) add('Weekly', w.thisWeek ? 1 : 0, `${num(w.current)} wk`, '', goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
+    'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
+  for (const g of d.goals) {
+    const tone = g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low';
+    const name = `${g.sport ? c.sports[g.sport] : 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`;
+    add(g.sport ? c.sports[g.sport] : MEASURE[g.metric][0].toUpperCase() + MEASURE[g.metric].slice(1), g.done / g.target, `${pct(g.done, g.target)}%`, tone,
+      goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${pct(g.done, g.target)}%`, { tone }), name, amount(g.metric, g.done),
+        [`of ${amount(g.metric, g.target)}`, `${g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(g.metric, g.expected - g.done)} behind pace`} · ${plural(g.daysLeft, 'day')} left`]));
+  }
+  if (d.weight.goal) {
+    const left = d.weight.latest ? Math.abs(d.weight.goal - d.weight.latest) : null;
+    add('Weight', null, d.weight.reached ? 'At goal' : left != null ? `${kg(left)} to go` : 'No readings', '', explained(c, goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
+      [d.weight.reached ? 'You are at your goal' : left != null ? `${kg(left)} to your goal of ${kg(d.weight.goal)}` : `Goal ${kg(d.weight.goal)}`,
+        d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]), 'weight'));
+  }
+  if (!items.length) return h('a', { class: 'goal-chips-empty small', href: '/profile', onclick: nav }, 'Set step, sleep, workout, distance or weight goals to follow them here →');
+  const chip = (it) => h('button', { type: 'button', class: `goal-chip ${it.tone}`, 'aria-haspopup': 'dialog', onclick: () => openModal(c, 'goal-title', it.title, it.card, h('p', { class: 'small' }, h('a', { href: '/profile', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Edit goals in Profile'))) },
+    it.share == null ? h('span', { class: 'chip-icon', 'aria-hidden': 'true' }, '⚖️') : ring(h, it.share, '', { tone: it.tone, label: `${pct(it.share, 1)} percent` }),
+    h('b', {}, it.title), h('span', { class: 'muted' }, it.short));
+  return h('div', { class: 'goal-chips', role: 'group', 'aria-label': 'Your goals' }, items.map(chip));
 }
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [ringsCard(c, d.scores?.rings), scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack)), goals(c, d, reload)];
+  return [ringsCard(c, d.scores?.rings), scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack))];
 }
 
 export function totalsPanel(c, year, stats, note) {
