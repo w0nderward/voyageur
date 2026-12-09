@@ -2,17 +2,24 @@
 // Usage: npm run preview   (then open the address it prints)
 import { spawnSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const port = process.env.PORT || '3919';
 const dir = process.env.PREVIEW_DIR || './.preview-data';
 const flags = ['--disable-warning=ExperimentalWarning'];
-const env = { ...process.env, DATA_DIR: dir, PORT: port, DEV_LOGIN: '1', ALLOW_INSECURE_HTTP: '1', APP_URL: `http://127.0.0.1:${port}`, SECRET_KEY: randomBytes(32).toString('base64') };
+// The server restarts by itself whenever its code changes, so there is no stopping and starting while you try changes.
+const watch = ['--watch', '--watch-path=./server', '--watch-path=./package.json', '--watch-preserve-output'];
+const env = { ...process.env, DATA_DIR: dir, PORT: port, DEV_LOGIN: '1', ALLOW_INSECURE_HTTP: '1', APP_URL: `http://127.0.0.1:${port}`, SECRET_KEY: '' };
 if (!existsSync(`${dir}/voyageur.db`) && !existsSync(`${dir}`)) {
   console.log('Making demo data…');
   spawnSync(process.execPath, [...flags, 'scripts/demo-data.js'], { env, stdio: 'inherit' });
 }
-console.log(`\nOpen http://127.0.0.1:${port}/auth/login  (Ctrl+C to stop)\n`);
-const child = spawn(process.execPath, [...flags, 'server/index.js'], { env, stdio: 'inherit' });
+// The key is kept with the demo data so a restart does not sign you out.
+mkdirSync(dir, { recursive: true });
+const keyFile = `${dir}/.preview-key`;
+if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32).toString('base64'));
+env.SECRET_KEY = readFileSync(keyFile, 'utf8').trim();
+console.log(`\nOpen http://127.0.0.1:${port}/auth/login  (Ctrl+C to stop). It restarts when the code changes.\n`);
+const child = spawn(process.execPath, [...flags, ...watch, 'server/index.js'], { env, stdio: 'inherit' });
 child.on('exit', (code) => process.exit(code ?? 0));
 process.on('SIGINT', () => child.kill('SIGINT'));

@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.7] - 2026-12-08
 
 ### Changed
+- `npm run preview` restarts itself when the server code changes and keeps you signed in across restarts.
 - Goals are now small chips in a row at the top of Summary. Tap one for its streak, last 7 days, Freeze today and See every day.
 - The More tab now opens as a pop-up card above the tab bar instead of a new page. "Customize your tab bar" is a link inside it.
 - The Journey card is smaller and sits right under the chips.
