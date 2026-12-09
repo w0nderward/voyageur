@@ -179,7 +179,8 @@ export async function viewJourney(c) {
       bar(h, L.into, L.span, `${L.into} of ${L.span} XP to the next level`),
       h('p', { class: 'muted small' }, d.maxHr
         ? `XP comes from your heart rate zones${d.method.time ? `. ${d.method.time} workout${d.method.time === 1 ? '' : 's'} with no heart rate use time and effort instead` : ''}. Harder minutes earn more.`
-        : 'XP comes from minutes and how hard that kind of workout usually is. Record heart rate and set a maximum in Profile to count zones instead.')),
+        : 'XP comes from minutes and how hard that kind of workout usually is. Record heart rate and set a maximum in Profile to count zones instead.'),
+      h('p', { class: 'muted small' }, `Rings: close one for 10 XP, two for 25, all three for 50. All three on days in a row adds 10% for each day, up to double. Each extra lap past 100% on a ring adds 5 XP (up to three laps per ring).${d.rings.run ? ` You are on ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)}).` : ''} ${d.rings.xp.toLocaleString()} XP from rings so far.`)),
 
     h('div', { class: 'card stack' }, h('h2', {}, 'This week’s quests'),
       h('p', { class: 'muted small' }, 'Set from what you have been doing lately, so they are within reach. Each one finished earns 75 XP. Rest days never count against you.'),

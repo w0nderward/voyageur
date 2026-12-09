@@ -24,10 +24,16 @@ export function ringsCard(c, rings) {
     });
   const label = rings.rings.map((r) => `${r.label} ${Math.round(r.pct * 100)} percent`).join(', ');
   const letter = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' });
+  const xp = h('p', { class: 'tiny muted rings-xp' }, '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap');
+  c.api('/api/game?lite=1').then((d) => {
+    if (!d.enabled || !d.rings) return;
+    xp.textContent = `${d.rings.today ? `+${d.rings.today} XP today` : '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap'}${d.rings.run ? ` · 🔥 ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)})` : ''}`;
+  }).catch(() => {});
   return h('section', { class: 'card rings-card' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, rings.all ? 'Rings closed 🎉' : 'Close your rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed today`)),
       h('a', { class: 'small', href: '/progress', onclick: nav }, 'Goals →')),
     h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, svg,
       h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: WHAT[r.id] }, h('i', { class: `rg-dot rg-${r.id}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))),
-    h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('span', { class: `rg-day${d.all ? ' all' : ''}`, title: `${d.date}: ${d.closed} of 3 closed` }, h('i', {}, d.all ? '✓' : String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))));
+    h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('span', { class: `rg-day${d.all ? ' all' : ''}`, title: `${d.date}: ${d.closed} of 3 closed` }, h('i', {}, d.all ? '✓' : String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))),
+    xp);
 }

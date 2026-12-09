@@ -70,3 +70,20 @@ test('a ring keeps counting past 100 percent', () => {
   assert.equal(r.rings[0].pct, 3);
   assert.equal(r.rings[0].closed, true);
 });
+
+import { ringXp } from '../server/rings.js';
+test('ring XP grows with rings closed, and days of all three in a row multiply it', () => {
+  const r = ringXp([{ date: '2026-12-05', closed: 1 }, { date: '2026-12-06', closed: 2 }, { date: '2026-12-07', closed: 3 }, { date: '2026-12-08', closed: 3 }], '2026-12-08');
+  assert.deepEqual(r.byDate, { '2026-12-05': 10, '2026-12-06': 25, '2026-12-07': 50, '2026-12-08': 55 });
+  assert.deepEqual([r.total, r.run, r.mult], [140, 2, 1.1]);
+  const gap = ringXp([{ date: '2026-12-01', closed: 3 }, { date: '2026-12-03', closed: 3 }], '2026-12-08');
+  assert.deepEqual([gap.byDate['2026-12-03'], gap.run], [50, 0], 'a missed day starts the run again, and an old run is no longer live');
+  const long = ringXp(Array.from({ length: 14 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, closed: 3 })), '2026-11-14');
+  assert.equal(long.byDate['2026-11-14'], 100, 'the multiplier stops at double');
+});
+
+test('extra laps past 100 percent earn extra XP, up to three per ring', () => {
+  const r = ringsFor({ activities: [{ local_date: '2026-12-08', duration_s: 300 * 60 }], daily: { '2026-12-08': { steps: { value: 20000 } } }, date: '2026-12-08', strain: 0, target: null, settings: { moveGoalMin: 30, stepGoal: 10000 } });
+  assert.equal(r.extra, 3 + 1, 'move is 10 laps (3 count), steps is 2 laps (1 extra)');
+  assert.equal(ringXp([{ date: '2026-12-08', closed: 2, extra: 4 }], '2026-12-08').total, 25 + 20);
+});

@@ -714,7 +714,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
             readiness: readiness(recent, recentDaily, today, journal?.[iso(dayNum(today) - 1)] || null),
-            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal, now: Math.floor(Date.now() / 1000) }),
+            scores: (() => { const sc = dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal, now: Math.floor(Date.now() / 1000) }); journey.recordRings(s.userId, sc.rings.week); return sc; })(),
             onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
             review: reviewWindow(year, today),
           });
