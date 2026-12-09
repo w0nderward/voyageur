@@ -149,7 +149,7 @@ export function createStore(db) {
     let kind = edits.kind !== undefined ? edits.kind : (finalSport === sport ? autoKind : '');
     if (!KINDS[finalSport]?.[kind]) kind = '';
     q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, top.local_time ?? null, finalSport, top.sport_raw ?? null,
-      value('name', pick('name')), value('duration_s', pick('duration_s')), value('distance_m', pick('distance_m')), value('elevation_m', pick('elevation_m')),
+      value('name', pick('name')), value('duration_s', pick('duration_s')), value('distance_m', ['strength', 'yoga'].includes(sport) ? null : pick('distance_m')), value('elevation_m', pick('elevation_m')),
       pick('avg_hr'), pick('kcal'), sources, sport, kind, now(), activityId);
   }
 
@@ -437,6 +437,25 @@ export function createStore(db) {
       const rows = db.prepare('SELECT id, user_id FROM activities WHERE kind IS NULL').all();
       if (!rows.length) return 0;
       tx(db, () => { for (const r of rows) recompute(r.id, priorityFor(r.user_id)); });
+      return rows.length;
+    },
+
+    // Clears out recordings that were never workouts (Health's exercise-time minutes), and the activities they
+    // made on their own. What is left is worked out again, so a stray distance goes with them.
+    dropNonWorkouts(priorityFor, isJunk) {
+      const rows = db.prepare("SELECT id, user_id, activity_id, data FROM activity_sources WHERE source = 'apple'").all()
+        .filter((r) => { try { return isJunk(String(JSON.parse(r.data).sport_raw || '').trim()); } catch { return false; } });
+      if (!rows.length) return 0;
+      tx(db, () => {
+        const del = db.prepare('DELETE FROM activity_sources WHERE id = ?');
+        for (const r of rows) del.run(r.id);
+        const users = new Set(rows.map((r) => r.user_id));
+        for (const u of users) {
+          db.prepare("UPDATE activities SET hidden = 1 WHERE user_id = ? AND id NOT IN (SELECT activity_id FROM activity_sources WHERE user_id = ?) AND (edits IS NOT NULL OR notes IS NOT NULL OR effort IS NOT NULL)").run(u, u);
+          db.prepare('DELETE FROM activities WHERE user_id = ? AND hidden = 0 AND id NOT IN (SELECT activity_id FROM activity_sources WHERE user_id = ?)').run(u, u);
+        }
+        for (const id of new Set(rows.map((r) => r.activity_id))) if (q.links.all(id).length) recompute(id, priorityFor(rows.find((r) => r.activity_id === id).user_id));
+      });
       return rows.length;
     },
 

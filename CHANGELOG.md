@@ -15,6 +15,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - After a Garmin sync, the sync log notes which fields on your newest activity look like an effort rating (for example perceived exertion or how it felt), so we can tell whether Garmin sends them. Only the field names and their values are listed, nothing else.
 
 ### Fixed
+- Health's minute-by-minute "Exercise Time" totals were being stored as workouts, each with a made-up one-mile distance. They piled onto real activities as dozens of extra "Apple Health" source buttons and gave strength workouts a distance. They are now ignored when they arrive, and the ones already stored are cleared when the server starts.
+- Strength and yoga workouts never show a distance unless you set one yourself.
 - Today's four gauges, the Energy Bank bar, the nutrition card and the health monitor lost their styling in an earlier edit and showed up unstyled. Restored.
 - Words no longer break in the middle on a phone (for example Resting and Activity in the Body age table). Table cells and stat values only wrap between words.
 
