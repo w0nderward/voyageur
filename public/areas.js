@@ -13,6 +13,8 @@ export const AREAS = {
   sync: { label: 'Sync', icon: 'sync', home: '/sync', hint: 'Last synced, resync, data health', views: [] },
   profile: { label: 'Profile', icon: 'profile', home: '/profile', hint: 'Account, preferences, goals, data', views: [] },
 };
+// The year in review shows from December 15 to the end of the year, then goes away.
+export const reviewOn = (d = new Date()) => d.getMonth() === 11 && d.getDate() >= 15;
 export const NAV_KEYS = Object.keys(AREAS);
 export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
 

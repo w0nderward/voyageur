@@ -22,8 +22,10 @@ test('a day that has not synced yet is waited for, and the best streak is kept',
   assert.equal(stepStreak({}, undefined, '2026-12-10'), null);
 });
 
-test('a year in review is open only in December of that year', () => {
-  assert.equal(reviewOpen(2026, '2026-12-01'), true);
+test('a year in review is open from December 15 to the end of that year', () => {
+  assert.equal(reviewOpen(2026, '2026-12-01'), false);
+  assert.equal(reviewOpen(2026, '2026-12-14'), false);
+  assert.equal(reviewOpen(2026, '2026-12-15'), true);
   assert.equal(reviewOpen(2026, '2026-12-31'), true);
   assert.equal(reviewOpen(2026, '2026-11-30'), false);
   assert.equal(reviewOpen(2026, '2027-01-01'), false);

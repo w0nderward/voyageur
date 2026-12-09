@@ -72,7 +72,7 @@ import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
-import { AREAS, areaOf, areaHref, cleanNav } from './areas.js';
+import { AREAS, areaOf, areaHref, cleanNav, reviewOn } from './areas.js';
 import { bell, refreshUnread } from './notifications.js';
 import { viewMore, openMore } from './more.js';
 
@@ -337,6 +337,8 @@ const canRefresh = () => !!state.me && state.route !== '/activities/new' && !sta
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 // Pages with no tab of their own light up the tab of the area they belong to, or More.
+const reviewDismissed = (year) => { try { return localStorage.getItem(`vy.review.${year}`) === '1'; } catch { return false; } };
+
 const SIDE = [
   [null, [['today', '/', 'Overview', 'home']]],
   ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
@@ -369,7 +371,7 @@ function shell(content) {
       h('a', { class: 'top-avatar', href: '/profile', 'aria-label': 'Profile', 'aria-current': state.route === '/profile' ? 'page' : null, onclick: nav }, pic(state.me.user.id, (state.me.user.name || state.me.user.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''), 'avatar'))),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       SIDE.filter(([, items]) => gameOn || items[0][0] !== 'journey').map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
-      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), side('/about', 'About this server', 'list'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
+      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), reviewOn() ? side('/wrapped', 'Year in review', 'gift') : null, side('/about', 'About this server', 'list'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
     h('main', { class: 'page' }, content),
   );
   if (Date.now() - lastUnreadAt > 15_000) { lastUnreadAt = Date.now(); refreshUnread(activityContext(), state); }
@@ -654,10 +656,15 @@ async function viewDashboard(trends = false) {
     fill(body,
       isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
       isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
-      d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
-        h('span', { style: 'font-size:2rem' }, '🎬'),
-        h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-        h('span', { class: 'play' }, 'Play ▶')) : null,
+      d.review && !reviewDismissed(d.year) ? (() => {
+        const row = h('div', { class: 'wrapped-wrap' },
+          h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+            h('span', { style: 'font-size:2rem' }, '🎬'),
+            h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+            h('span', { class: 'play' }, 'Play ▶')),
+          h('button', { class: 'wrapped-x', type: 'button', 'aria-label': 'Dismiss your year in review', onclick: () => { try { localStorage.setItem(`vy.review.${d.year}`, '1'); } catch { /* no storage */ } row.remove(); } }, '×'));
+        return row;
+      })() : null,
       isCurrentYear ? startedCard(c) : null,
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,

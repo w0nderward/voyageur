@@ -1,5 +1,5 @@
 // More: every page that is not pinned to the tab bar, and the controls for choosing what is pinned.
-import { AREAS, NAV_DEFAULT, areaHref } from './areas.js';
+import { AREAS, NAV_DEFAULT, areaHref, reviewOn } from './areas.js';
 import { watch } from './guard.js';
 import { openModal } from './scores.js';
 
@@ -18,7 +18,7 @@ export function viewMore(c) {
     const rest = Object.keys(AREAS).filter((k) => !pinned().includes(k) && (k !== 'journey' || c.settings().game !== false) && k !== 'trends' && k !== 'journey');
     c.fill(links,
       rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
-      row('/wrapped', 'gift', 'Year in review', 'Your Wrapped'),
+      reviewOn() ? row('/wrapped', 'gift', 'Year in review', 'Your Wrapped') : null,
       row('/about', 'list', 'About this server', 'Who runs it, what friends see, report a problem'),
       admin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null);
   }
@@ -78,7 +78,7 @@ export function openMore(c) {
   pop = openModal(c, 'more-title', 'More',
     h('div', { class: 'more-list' },
       rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
-      row('/wrapped', 'gift', 'Year in review', 'Your Wrapped'),
+      reviewOn() ? row('/wrapped', 'gift', 'Year in review', 'Your Wrapped') : null,
       row('/about', 'list', 'About this server', 'Who runs it, what friends see, report a problem'),
       admin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null),
     h('a', { class: 'small', href: '/more', onclick: go }, 'Customize your tab bar'));
