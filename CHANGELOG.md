@@ -9,6 +9,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Changed
 - Close your rings now sits inside the Today card, under Recovery, Strain and Sleep, with the effort and readiness lines below it, so there is one card for how today is going.
+- Color themes are retuned one by one with deeper, calmer backgrounds, brighter accents and a richer year in review banner. Sky keeps its look. Silver is lighter and cooler with a faint metal sheen.
 - Pick how the rings look on Today in Profile → Preferences: classic, big ring with percentages, progress bars, or a compact ring with a week streak.
 - Looking at a past day now shows the same Today card, with Recovery, Strain, Sleep and rings for that day.
 - Tap any stat on Trends (Sessions, Distance, Time, Climbing, Active days) or the sports bar for a bigger view with how it compares, its best stretch and a by-sport breakdown. The This week card on Summary opens a day-by-day view.
