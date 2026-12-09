@@ -1456,6 +1456,8 @@ async function viewProfile() {
           h('div', { class: 'row' }, sexSel, h('button', { onclick: () => save({ sex: sexSel.value || null }) }, 'Save'))),
         h('label', { class: 'field' }, h('span', {}, `Height in ${imperial ? 'inches' : 'cm'} (for body age; optional)`),
           h('div', { class: 'row' }, heightIn, h('button', { onclick: saveHeight }, 'Save'))),
+        h('div', {}, h('div', { class: 'small muted' }, 'Rings layout on Today'),
+          ...[['classic', 'Classic: rings with details'], ['ring', 'Big ring with percentages'], ['bars', 'Progress bars'], ['compact', 'Compact: small ring and a week streak']].map(([k, t]) => radio('ringsStyle', k, (st.ringsStyle || 'classic') === k, t, () => save({ ringsStyle: k })))),
         h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.whatsNew !== false, onchange: (e) => { save({ whatsNew: e.target.checked }); state.news = undefined; } }), 'Tell me about new features in Notifications'),
         h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.homeWeather === true, onchange: (e) => save({ homeWeather: e.target.checked }) }), 'Show the weather on the Overview'),
         h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),

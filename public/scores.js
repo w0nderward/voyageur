@@ -45,7 +45,7 @@ function weatherChip(c, card, slot) {
   }).catch(() => {});
 }
 
-export function scoresCard(c, sc, rings = null) {
+export function scoresCard(c, sc, rings = null, { title = 'Today', past = false } = {}) {
   const { h, nav } = c;
   if (!sc) return null;
   const rec = sc.recovery;
@@ -74,7 +74,7 @@ export function scoresCard(c, sc, rings = null) {
   }
   const sky = h('span', { class: 'small muted sky-line' });
   const card = h('section', { class: 'card scores' },
-    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, 'Today'), sky), h('a', { class: 'small', href: '/timeline', onclick: nav }, 'Day view →')),
+    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), sky), past ? null : h('a', { class: 'small', href: '/timeline', onclick: nav }, 'Day view →')),
     h('div', { class: 'gauges' },
       tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
       tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
@@ -83,8 +83,8 @@ export function scoresCard(c, sc, rings = null) {
     readyLines(c, sc),
     tiles.length ? h('div', { class: 'score-tiles' }, tiles) : null,
     h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps, activity and, with your height saved, weight.' : ' Add your birthday in Profile to see a body age.'),
-    h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
-  weatherChip(c, card, sky);
+    past ? null : h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
+  if (!past) weatherChip(c, card, sky);
   return card;
 }
 

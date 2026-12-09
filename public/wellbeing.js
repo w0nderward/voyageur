@@ -1,6 +1,7 @@
 import { areaTabs } from './areas.js';
 import { skeleton } from './skeleton.js';
 import { ringsCard } from './rings.js';
+import { scoresCard } from './scores.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -236,7 +237,6 @@ export async function dayContent(c, body, want, goTo) {
   if (b.steps) bits.push(['Steps', Math.round(b.steps).toLocaleString('en-US')]);
   if (b.stress) bits.push(['Stress', `${Math.round(b.stress)} of 100`]);
   if (b.weight_kg) bits.push(['Weight', c.mi() ? `${(b.weight_kg * 2.20462).toFixed(1)} lb` : `${b.weight_kg.toFixed(1)} kg`]);
-  const pin = [sc.recovery?.score != null ? ['Recovery', String(sc.recovery.score)] : null, ['Strain', sc.strain.value.toFixed(1)], sc.sleep ? ['Sleep score', String(sc.sleep.score)] : null, sc.energy ? ['Energy', String(sc.energy.value)] : null].filter(Boolean);
   const item = (time, title, sub, href) => h('li', { class: 'tl-item' }, h('span', { class: 'tl-time muted small' }, time || ''), h('div', {}, href ? h('a', { href, onclick: nav }, title) : h('strong', {}, title), sub ? h('div', { class: 'small muted' }, sub) : null));
   const items = [
     ...d.activities.map((a) => ({ at: a.time || '12:00', node: item(a.time, a.name || c.sports[a.sport] || a.sport, [a.distance_m ? c.fmtDist(a.distance_m, 1) : null, a.duration_s ? hm(a.duration_s) : null, a.reflection?.feel ? `Felt ${FEEL[a.reflection.feel - 1].toLowerCase()}` : null].filter(Boolean).join(' · '), `/activities/${a.id}`) })),
@@ -249,8 +249,8 @@ export async function dayContent(c, body, want, goTo) {
     h('div', { class: 'dash-head' }, h('a', { class: 'btn small', href: `/timeline?date=${shift(want, -1)}`, onclick: go(shift(want, -1)), 'aria-label': 'Previous day' }, '‹'),
       h('h2', {}, want === localDate() ? 'Today' : c.fmtDate(want)),
       want < localDate() ? h('a', { class: 'btn small', href: `/timeline?date=${shift(want, 1)}`, onclick: go(shift(want, 1)), 'aria-label': 'Next day' }, '›') : h('span', {})),
-    sc.rings ? ringsCard(c, sc.rings, { xp: want === localDate() }) : null,
-    h('div', { class: 'card pinned' }, pin.map(([l, v]) => h('div', {}, h('div', { class: 'tiny muted' }, l), h('div', { class: 'score-value' }, v)))),
+    // The same Today card as Summary, filled with that day's readings.
+    scoresCard(c, sc, sc.rings ? ringsCard(c, sc.rings, { embed: true, xp: want === localDate() }) : null, { title: want === localDate() ? 'Today' : 'Scores', past: want !== localDate() }),
     d.timeOff ? h('div', { class: 'notice' }, `${{ rest: 'Rest', illness: 'Illness', injury: 'Injury' }[d.timeOff.kind]} day${d.timeOff.note ? `: ${d.timeOff.note}` : ''}`) : null,
     bits.length ? h('div', { class: 'card' }, h('div', { class: 'timeline-body' }, bits.map(([l, v]) => h('div', {}, h('div', { class: 'tiny muted' }, l), h('div', {}, v))))) : null,
     h('div', { class: 'card stack' }, h('h2', {}, 'Events'), items.length ? h('ul', { class: 'plain timeline' }, items.map((x) => x.node)) : h('p', { class: 'muted' }, 'Nothing recorded this day.')),

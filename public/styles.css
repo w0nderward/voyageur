@@ -1575,3 +1575,16 @@ dialog.modal.more-pop > .stack > p, dialog.modal.more-pop a.small { display: blo
 /* Rings sit inside the Today card, under the three gauges. */
 .rings-embed { display: flex; flex-direction: column; gap: .75rem; }
 .rings-embed .dash-head h3 { margin: 0; font-size: 1.05rem; }
+
+/* Rings layouts: big ring, progress bars, compact. */
+.rings-big .rings-svg { width: 9.5rem; height: 9.5rem; }
+.rings-compact .rings-svg { width: 4.5rem; height: 4.5rem; }
+.rings-compact .grow { min-width: 0; display: grid; gap: .5rem; }
+.rings-streak { display: flex; gap: .25rem; }
+.rings-streak i { flex: 1; height: .4rem; border-radius: .2rem; background: var(--line); display: block; }
+.rings-streak i.some { background: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.rings-streak i.all { background: var(--accent); }
+.rings-bars { display: grid; gap: .8rem; }
+.rings-bar { display: grid; gap: .3rem; }
+.rings-bar-head { display: flex; align-items: center; gap: .5rem; }
+.rings-bar .meter i.rg-0 { background: hsl(350 78% 58%); } .rings-bar .meter i.rg-1 { background: hsl(96 62% 50%); } .rings-bar .meter i.rg-2 { background: hsl(196 80% 54%); }

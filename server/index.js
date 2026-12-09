@@ -443,6 +443,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           cycleTracking: s.settings.cycleTracking === true,
           homeWeather: s.settings.homeWeather === true,
           whatsNew: s.settings.whatsNew !== false,
+          ringsStyle: ['classic', 'bars', 'ring', 'compact'].includes(s.settings.ringsStyle) ? s.settings.ringsStyle : 'classic',
         },
         years: q.years.all(s.userId).map((r) => Number(r.y)),
       });
@@ -477,6 +478,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.heightCm !== undefined) {
         if (b.heightCm !== null && !(typeof b.heightCm === 'number' && b.heightCm >= 100 && b.heightCm <= 250)) throw new HttpError(400, 'Height must be between 100 and 250 cm');
         if (b.heightCm === null) delete next.heightCm; else next.heightCm = Math.round(b.heightCm * 10) / 10;
+      }
+      if (b.ringsStyle !== undefined) {
+        if (!['classic', 'bars', 'ring', 'compact'].includes(b.ringsStyle)) throw new HttpError(400, 'ringsStyle must be classic, bars, ring or compact');
+        next.ringsStyle = b.ringsStyle;
       }
       if (b.whatsNew !== undefined) {
         if (typeof b.whatsNew !== 'boolean') throw new HttpError(400, 'whatsNew must be true or false');
