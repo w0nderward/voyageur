@@ -58,7 +58,7 @@ export function createFeed({ db, friends, social }) {
       name: may('name') ? a.name : null,
       distance_m: may('distance') ? a.distance_m : null,
       duration_s: may('time') ? a.duration_s : null,
-      ...(mine ? { elevation_m: a.elevation_m, avg_hr: a.avg_hr, sources: a.sources, tags: a.tags ? a.tags.split(',') : [] } : {}),
+      ...(mine ? { elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, effort: a.effort, sources: a.sources, tags: a.tags ? a.tags.split(',') : [] } : {}),
       route: points ? routeLines(JSON.parse(points), { hide: mine ? 0 : HIDE_M }) : [],
       photos: may('photos') ? q.photos.all(a.id).map((p) => p.token) : [],
       reactions: social.reactions(a.id, a.user_id, viewer),

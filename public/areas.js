@@ -48,6 +48,8 @@ export function areaTabs({ h, nav }, current) {
   const area = AREAS[areaOf(current)];
   if (!area || area.views.length < 2) return null;
   remember(current);
+  // Activity keeps its other views behind one Explore row on the list, so they show a way back instead of a row of tabs.
+  if (areaOf(current) === 'activity') return current === '/activities' ? null : h('a', { class: 'back', href: '/activities', onclick: nav }, '‹ Activities');
   const links = area.views.map(([href, label]) => h('a', { href, onclick: nav, 'aria-current': current === href ? 'page' : null }, label));
   // On a narrow screen the row scrolls, so bring the current view into sight.
   queueMicrotask(() => links.find((a) => a.getAttribute('aria-current'))?.scrollIntoView?.({ inline: 'center', block: 'nearest' }));
