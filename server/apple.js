@@ -72,6 +72,10 @@ function dateOnly(v) {
   return y >= 1990 && y <= 2100 ? d : null;
 }
 
+// Health keeps minute-by-minute totals (exercise, stand and move time) beside real workouts. They are not
+// workouts, and a Shortcut that sends them as one each minute would bury an activity in tiny recordings.
+export const NOT_A_WORKOUT = /^(exercise|stand|move)[\s_-]*(time|minutes?)?$/i;
+
 export function workoutId(rec) {
   return 'aw_' + createHash('sha256').update(`${rec.start_utc}|${rec.end_utc}|${rec.sport}`).digest('hex').slice(0, 32);
 }
@@ -211,6 +215,7 @@ export function normalizeApplePayload(body) {
     const e = parseTime(w.end);
     if (!s || !e || e.utc <= s.utc || e.utc - s.utc > 7 * 86400) { out.rejected++; continue; }
     const rawType = str(w.type, 80) || 'other';
+    if (NOT_A_WORKOUT.test(rawType.trim())) { out.rejected++; continue; }
     const rec = {
       start_utc: s.utc,
       end_utc: e.utc,

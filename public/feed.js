@@ -82,11 +82,56 @@ export function friendCards(c, { sport = '', compact = false } = {}) {
   return box;
 }
 
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+// The shape of a route as a small line drawing, with no map tiles to fetch.
+function sketch(lines) {
+  const pts = lines.flat();
+  if (pts.length < 2) return null;
+  const kx = Math.cos((pts.reduce((t, p) => t + p[0], 0) / pts.length) * Math.PI / 180);
+  const xs = pts.map((p) => p[1] * kx);
+  const ys = pts.map((p) => -p[0]);
+  const x0 = Math.min(...xs); const y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0; const hh = Math.max(...ys) - y0;
+  const W = 92; const H = 76; const P = 9;
+  const k = Math.min((W - 2 * P) / (w || 1), (H - 2 * P) / (hh || 1));
+  const ox = (W - w * k) / 2; const oy = (H - hh * k) / 2;
+  const d = lines.map((line) => line.map((p, i) => `${i ? 'L' : 'M'}${((p[1] * kx - x0) * k + ox).toFixed(1)} ${((-p[0] - y0) * k + oy).toFixed(1)}`).join('')).join('');
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVGNS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('class', 'oc-line');
+  svg.append(path);
+  return svg;
+}
+
+// One of your own activities in the list. The whole card opens the activity.
+export function ownCard(c, a) {
+  const { h, nav } = c;
+  const sport = c.sports[a.sport] || 'Other';
+  const when = `${c.fmtDate(a.local_date)}${a.local_time ? ` · ${a.local_time.slice(0, 5)}` : ''}`;
+  const stats = [
+    a.distance_m ? ['Distance', c.fmtDist(a.distance_m, 2)] : null,
+    a.duration_s ? ['Time', c.fmtDuration(a.duration_s)] : null,
+    rate(c, a),
+    !a.distance_m && a.kcal ? ['Energy', `${Math.round(a.kcal)} kcal`] : null,
+  ].filter(Boolean).slice(0, 2);
+  const drawing = sketch(a.route || []);
+  return h('a', { class: 'own-card', href: `/activities/${a.id}`, onclick: nav },
+    h('div', { class: 'oc-thumb' }, drawing || h('span', { class: 'oc-icon', 'aria-hidden': 'true' }, ICON[a.sport] || ICON.other)),
+    h('div', { class: 'oc-body' },
+      h('div', { class: 'oc-top' }, h('strong', { class: 'oc-title' }, a.name || sport), a.effort ? h('span', { class: 'oc-effort', title: `Effort ${a.effort} of 10` }, `${a.effort}/10`) : null),
+      h('div', { class: 'muted small' }, `${when} · ${sport}`),
+      stats.length ? h('dl', { class: 'oc-stats' }, stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value)))) : null));
+}
+
 // Your own activities as cards, a page at a time.
 export function ownCards(c, { year, sport, source = '', tag = '' }) {
   const { h } = c;
   const box = h('div', { class: 'feed' }, skeleton(h, 'feed'));
-  const cards = h('div', { class: 'feed' });
+  const cards = h('div', { class: 'own-list' });
   const msg = h('div', { role: 'alert' });
   let offset = 0;
   const more = h('button', { onclick: () => load() }, 'Show more');
@@ -96,12 +141,12 @@ export function ownCards(c, { year, sport, source = '', tag = '' }) {
     try { r = await c.api(`/api/activities/cards?year=${year}&sport=${encodeURIComponent(sport)}&source=${source}&tag=${encodeURIComponent(tag)}&offset=${offset}`); } catch (e) { more.disabled = false; return c.showError(offset ? msg : box, e); }
     const first = !offset;
     offset += r.items.length;
-    cards.append(...r.items.map((a) => activityCard(c, a)));
+    cards.append(...r.items.map((a) => ownCard(c, a)));
     more.disabled = false;
     more.hidden = !r.more;
     if (!first) return;
     if (!offset) return c.fill(box, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
-    c.fill(box, cards, msg, h('div', {}, more), h('p', { class: 'muted small' }, 'Map tiles come from OpenStreetMap, which can see the area shown.'));
+    c.fill(box, cards, msg, h('div', {}, more));
   }
   load();
   return box;

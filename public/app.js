@@ -725,6 +725,10 @@ function sidePanels(side, ctx) {
   return [left, right];
 }
 
+// The other ways of looking at your activities, one row instead of seven tabs.
+const EXPLORE = [['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']];
+const exploreRow = () => h('nav', { class: 'explore-row', 'aria-label': 'Explore your activities' }, EXPLORE.map(([href, label]) => h('a', { href, onclick: nav }, label)));
+
 async function viewActivities() {
   const ctx = activityContext();
   const removed = h('div', { class: 'removed' });
@@ -759,16 +763,16 @@ async function viewActivities() {
   const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
     h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
   const yearSel = mine ? yearPicker(() => load(true)) : null;
-  const panel = h('div', { class: 'filter-panel', hidden: true }, h('div', { class: 'filter-grid' }, sportSel, sourceSel, tagSel, yearSel), saved);
+  const panel = h('div', { class: 'filter-panel', hidden: true }, h('div', { class: 'filter-grid' }, sportSel, sourceSel, tagSel, yearSel), mine ? h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Layout'), views) : null, saved);
   const filterBtn = h('button', { type: 'button', class: 'filter-btn', 'aria-expanded': 'false', onclick: () => { panel.hidden = !panel.hidden; filterBtn.setAttribute('aria-expanded', String(!panel.hidden)); } }, 'Filters');
   const countFilters = () => { const n = [state.sport, state.from, state.tag].filter(Boolean).length; filterBtn.replaceChildren('Filters', n ? h('span', { class: 'filter-count' }, String(n)) : ''); };
   countFilters();
   if (mine && (state.sport || state.from || state.tag)) { panel.hidden = false; filterBtn.setAttribute('aria-expanded', 'true'); }
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), activityTabs(ctx, '/activities', { small: mine }), weekStrip(ctx), loadCards(ctx),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary', href: '/activities/new', onclick: nav }, 'Add')), exploreRow(), weekStrip(ctx), loadCards(ctx),
     sides(h('div', {},
       mine ? h('div', { class: 'filter-top' }, search, filterBtn) : null,
       mine ? panel : null,
-      h('div', { class: 'row filter-bar' }, who, mine ? null : sportSel, h('span', { class: 'spacer' }), mine ? choose : null, views), bar,
+      h('div', { class: 'row filter-bar' }, who, mine ? null : sportSel, h('span', { class: 'spacer' }), mine ? choose : null, mine ? null : views), bar,
       mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) { removedList(ctx, removed); api('/api/filters').then((r) => { filters = r.filters; drawSaved(); }).catch(() => { /* optional */ }); }
 
@@ -817,7 +821,7 @@ async function viewActivities() {
     }
     offset += r.items.length;
     for (const a of r.items) {
-      tbody.append(h('tr', {},
+      tbody.append(h('tr', { class: 'row-click', onclick: (e) => { if (!selecting && !e.target.closest('a, button, input, label')) go(`/activities/${a.id}`); } },
         selecting ? h('td', {}, h('input', { type: 'checkbox', class: 'pick', value: a.id, checked: picked.has(a.id), 'aria-label': `Select ${a.name || SPORT_LABEL[a.sport] || a.sport}, ${fmtDate(a.local_date)}`, onchange: (e) => { if (e.target.checked) picked.add(a.id); else picked.delete(a.id); showBar(); } })) : null,
         h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport, kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : '')),
         h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m, 2) : '—'),

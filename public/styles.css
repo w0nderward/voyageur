@@ -1751,3 +1751,28 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .eb-segs i { flex: 1; border-radius: 2px; background: var(--surface); }
 .eb-segs i.on { background: var(--sun); }
 .energy-bar.high .eb-segs i.on { background: var(--accent); } .energy-bar.low .eb-segs i.on { background: var(--danger); }
+
+/* Effort slider in How did it feel? */
+.effort-row { display: grid; gap: .35rem; }
+.effort-range { width: 100%; accent-color: var(--accent); margin: 0; min-height: 32px; }
+.effort-ends { justify-content: space-between; }
+
+/* Activities list: compact cards, and the row that leads to the other views */
+.own-list { display: grid; gap: 10px; }
+.own-card { display: flex; gap: .75rem; align-items: center; padding: .65rem; border-radius: 20px; background: var(--surface); color: inherit; text-decoration: none; min-width: 0; }
+.own-card:hover { background: var(--accent-soft); }
+.oc-thumb { flex: none; width: 92px; height: 76px; border-radius: 14px; background: var(--surface-2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.oc-thumb svg { width: 100%; height: 100%; display: block; }
+.oc-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.oc-icon { font-size: 2rem; }
+.oc-body { flex: 1; min-width: 0; display: grid; gap: .1rem; }
+.oc-top { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; }
+.oc-title { overflow-wrap: anywhere; }
+.oc-effort { flex: none; font-size: .75rem; font-weight: 700; padding: .1rem .5rem; border-radius: 10px; background: var(--accent-soft); color: var(--accent); }
+.oc-stats { display: flex; gap: 1.2rem; margin: .4rem 0 0; }
+.oc-stats dt { font-size: .72rem; color: var(--muted); }
+.oc-stats dd { margin: 0; font-weight: 700; white-space: nowrap; }
+.explore-row { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: none; }
+.explore-row a { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 0 .9rem; border-radius: 20px; background: var(--surface); color: var(--text); text-decoration: none; font-weight: 600; font-size: .9rem; }
+.explore-row a:hover { background: var(--accent-soft); }
+table.list tr.row-click { cursor: pointer; } table.list tr.row-click:hover td { background: var(--accent-soft); }

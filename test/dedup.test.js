@@ -183,3 +183,20 @@ test('each source keeps its own route, and the Apple one never replaces the Garm
   assert.equal(got.tracks.garmin.points[1][4], 2010, 'Garmin keeps its own altitude');
   assert.equal(got.tracks.apple.points[1][3], 2000);
 });
+
+test('Health exercise-time minutes are not workouts, and old ones are cleared with their stray distance', () => {
+  const { db, store } = setup();
+  const minute = (m) => ({ type: 'Exercise Time', start: `2026-12-01 18:0${m}:00 -0600`, end: `2026-12-01 18:0${m + 1}:00 -0600`, distance_m: 1609.344 });
+  const n = normalizeApplePayload({ workouts: [minute(0), minute(1)] });
+  assert.equal(n.activities.length, 0);
+  assert.equal(n.rejected, 2);
+  // Rows stored before the fix: a strength workout from Garmin with three minutes and a mile stuck to it, plus a run of minutes alone.
+  store.ingest(1, 'garmin', P, { activities: [mapActivity({ activityId: 9, startTimeLocal: '2026-12-01 18:00:00', startTimeGMT: '2026-12-02 00:00:00', activityType: { typeKey: 'strength_training' }, duration: 1800, elapsedDuration: 1800 })] });
+  const old = (m, ext) => ({ start_utc: 1796169600 + m * 60, end_utc: 1796169660 + m * 60, local_date: '2026-12-01', local_time: '18:00', sport: 'other', sport_raw: 'Exercise Time', distance_m: 1609.344, duration_s: 60 });
+  for (let m = 0; m < 3; m++) store.ingest(1, 'apple', P, { activities: [{ external_id: `aw_${m}`, rec: old(m) }] });
+  store.ingest(1, 'apple', P, { activities: [{ external_id: 'aw_far', rec: { ...old(0), start_utc: 1796000000, end_utc: 1796000060, local_date: '2026-11-29' } }] });
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM activities").get().n, 2);
+  assert.equal(store.dropNonWorkouts(() => P, (t) => /^exercise time$/i.test(t)), 4);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1);
+  assert.equal(db.prepare("SELECT distance_m FROM activities WHERE sport = 'strength'").get().distance_m, null);
+});

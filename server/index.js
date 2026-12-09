@@ -13,7 +13,7 @@ import { createAuth, escapeHtml } from './auth.js';
 import { createStore, priorityOf, SOURCES } from './store.js';
 import { createGarminClient, createGarminSync } from './garmin.js';
 import { createProviders, PROVIDERS } from './providers.js';
-import { normalizeApplePayload } from './apple.js';
+import { normalizeApplePayload, NOT_A_WORKOUT } from './apple.js';
 import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
@@ -251,6 +251,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     });
   };
   store.fillKinds(priorityFor);
+  try { const n = store.dropNonWorkouts(priorityFor, (t) => NOT_A_WORKOUT.test(t)); if (n) log?.info?.(`Removed ${n} Health exercise-time minutes that were stored as workouts`); } catch (e) { log?.error?.('exercise time clean-up', e); }
   // Older tracks get their stored figures a few at a time, so start-up stays quick.
   const fillStats = () => { try { if (fillTrackStats(db)) setTimeout(fillStats, 20).unref(); } catch (e) { log?.error?.('track stats', e); } };
   setTimeout(fillStats, 200).unref();

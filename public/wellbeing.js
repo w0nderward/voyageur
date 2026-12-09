@@ -263,16 +263,23 @@ export async function dayContent(c, body, want, goTo) {
 }
 
 // ---------------------------------------------------------------- how a workout felt
-export function reflectionCard(c, activityId) {
+export function reflectionCard(c, activityId, effort0 = null) {
   const { h } = c;
   const card = h('div', { class: 'card stack' }, h('h2', {}, 'How did it feel?'), skeleton(h, 'lines'));
   c.api(`/api/reflections/${activityId}`).then((r) => {
     let feel = r.feel;
+    let effort = effort0 > 0 ? effort0 : null;
+    // How hard it was, 1 to 10. It stays "Not set" until the slider is moved.
+    const slider = h('input', { type: 'range', min: 1, max: 10, step: 1, value: effort || 5, class: 'effort-range', 'aria-label': 'Effort, 1 to 10', 'aria-valuetext': effort ? `${effort} of 10` : 'Not set' });
+    const shown = h('strong', {}, effort ? `${effort} / 10` : 'Not set');
+    const clear = h('button', { type: 'button', class: 'quiet small', hidden: !effort, onclick: () => { effort = null; shown.textContent = 'Not set'; clear.hidden = true; slider.setAttribute('aria-valuetext', 'Not set'); } }, 'Clear');
+    slider.addEventListener('input', () => { effort = Number(slider.value); shown.textContent = `${effort} / 10`; clear.hidden = false; slider.setAttribute('aria-valuetext', `${effort} of 10`); });
+    const effortRow = h('div', { class: 'effort-row' }, h('div', { class: 'row tight' }, h('span', { class: 'grow small muted' }, 'Effort'), shown, clear), slider, h('div', { class: 'row effort-ends tiny muted' }, h('span', {}, 'Easy'), h('span', { class: 'spacer' }), h('span', {}, 'All out')));
     const msg = h('div', { role: 'status' });
     const note = h('textarea', { rows: 2, maxlength: 500, placeholder: 'Legs, breathing, anything to remember', 'aria-label': 'Note about how it felt' }, r.note || '');
     c.fill(card, h('h2', {}, 'How did it feel?'),
       h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'How it felt' }, FEEL.map((l, i) => h('label', {}, h('input', { type: 'radio', name: `feel${activityId}`, checked: feel === i + 1, onchange: () => { feel = i + 1; } }), l))),
-      note, h('div', { class: 'row' }, h('button', { onclick: async () => { try { await c.api(`/api/reflections/${activityId}`, { method: 'PUT', body: { feel, note: note.value } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); } } }, 'Save'), msg));
+      effortRow, note, h('div', { class: 'row' }, h('button', { onclick: async () => { try { if (effort !== (effort0 > 0 ? effort0 : null)) { await c.api(`/api/activities/${activityId}`, { method: 'PUT', body: { effort } }); effort0 = effort; } await c.api(`/api/reflections/${activityId}`, { method: 'PUT', body: { feel, note: note.value } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); } } }, 'Save'), msg));
   }).catch(() => card.remove());
   return card;
 }
