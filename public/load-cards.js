@@ -44,7 +44,10 @@ function gauge(h, x, value) {
     ticks += `<line class="lg-t${usual ? ' usual' : ''}${i === at ? ' now' : ''}" x1="${(cx + Math.cos(a) * r1).toFixed(1)}" y1="${(cy - Math.sin(a) * r1).toFixed(1)}" x2="${(cx + Math.cos(a) * r2).toFixed(1)}" y2="${(cy - Math.sin(a) * r2).toFixed(1)}"/>`;
   }
   const el = h('div', { class: 'load-gauge', role: 'img', 'aria-label': x.low != null ? `This week ${x.value} ${x.unit}, usual range ${x.low} to ${x.high}` : `This week ${x.value} ${x.unit}` });
-  el.innerHTML = `<svg viewBox="0 0 120 64" aria-hidden="true">${ticks}</svg>`;
+  // The usual range again as a green arc just outside the ticks.
+  const pt = (v) => { const a = Math.PI * (1 - Math.min(1, Math.max(0, v / top))); return `${(cx + Math.cos(a) * 59).toFixed(1)} ${(cy - Math.sin(a) * 59).toFixed(1)}`; };
+  const outer = x.low != null ? `<path class="lg-outer" d="M ${pt(x.low)} A 59 59 0 0 1 ${pt(x.high)}" fill="none"/>` : '';
+  el.innerHTML = `<svg viewBox="-6 -6 132 70" aria-hidden="true">${outer}${ticks}</svg>`;
   el.append(h('div', { class: 'lg-val' }, h('strong', {}, value.num), h('span', { class: 'small muted' }, value.unit)));
   return el;
 }
