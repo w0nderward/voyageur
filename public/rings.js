@@ -33,7 +33,9 @@ function ringsPopup(c, rings) {
   const opts = rings.options || [];
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const thisMonth = iso(new Date()).slice(0, 7);
-  let month = thisMonth;
+  // Open on the month of the day being looked at.
+  const startMonth = rings.date && rings.date <= iso(new Date()) ? rings.date.slice(0, 7) : thisMonth;
+  let month = startMonth;
   const monthPane = h('div', { class: 'stack' });
   const editPane = h('form', { class: 'stack', method: 'dialog' });
   const error = h('div', { role: 'alert' });
@@ -95,7 +97,7 @@ function ringsPopup(c, rings) {
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => save(null) }, 'Reset'), h('span', { class: 'spacer' }), h('button', { type: 'button', onclick: () => view('month') }, 'Back'), h('button', { class: 'primary', type: 'submit' }, 'Save')));
   }
   paintEdit();
-  popup.openMonth = () => { view('month'); month = thisMonth; paintMonth(); popup.showModal(); };
+  popup.openMonth = () => { view('month'); month = startMonth; paintMonth(); popup.showModal(); };
   popup.openEdit = () => { view('edit'); popup.showModal(); };
   return popup;
 }
@@ -110,7 +112,8 @@ export function ringsCard(c, rings, { xp: showXp = true } = {}) {
     if (!d.enabled || !d.rings) return;
     xp.textContent = `${d.rings.today ? `+${d.rings.today} XP today` : '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap'}${d.rings.run ? ` · 🔥 ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)})` : ''}`;
   }).catch(() => {});
-  const popup = showXp && rings.config ? ringsPopup(c, rings) : null;
+  // The month view and editor are there on past days too, so you can keep moving between days.
+  const popup = rings.config ? ringsPopup(c, rings) : null;
   // Tapping the card opens the month view; the buttons and links inside keep their own jobs.
   const open = (e) => { if (popup && !e.target.closest('button, a, dialog')) popup.openMonth(); };
   return h('section', { class: `card rings-card${popup ? ' tappable' : ''}`, onclick: open, onkeydown: (e) => { if (popup && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popup.openMonth(); } }, ...(popup ? { tabindex: 0, role: 'button', 'aria-label': 'Your rings. Open the month view.' } : {}) },
