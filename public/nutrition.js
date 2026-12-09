@@ -199,7 +199,7 @@ export async function viewNutrition(c) {
     // Trends.
     const last7 = d.days.filter((x) => x.date <= date).slice(-7);
     const avgOf = (k) => avg(last7.map((x) => x[k]).filter((v) => v !== null));
-    const barsMini = (vals, cls) => { const mx = Math.max(...vals.map((v) => Math.abs(v ?? 0)), 1); return h('div', { class: `nut-bars ${cls || ''}`, 'aria-hidden': 'true' }, vals.map((v) => { const i = h('i', { class: v === null ? 'empty' : '' }); i.style.height = `${Math.max(6, Math.round((Math.abs(v ?? 0) / mx) * 100))}%`; return i; })); };
+    const barsMini = (vals, cls) => { const mx = Math.max(...vals.map((v) => Math.abs(v ?? 0)), 1); return h('div', { class: `nut-bars ${cls || ''}`, 'aria-hidden': 'true' }, vals.map((v) => { const i = h('i', { class: v === null ? 'nb-none' : '' }); i.style.height = `${Math.max(6, Math.round((Math.abs(v ?? 0) / mx) * 100))}%`; return i; })); };
     const avgKcal = avgOf('intake_kcal');
     const grams = (k) => avgOf(k) ?? 0;
     const totalG = grams('protein_g') + grams('carbs_g') + grams('fat_g');

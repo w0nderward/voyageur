@@ -1691,7 +1691,7 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .nut-trend { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .nut-bars { display: flex; align-items: flex-end; gap: 3px; height: 44px; width: 90px; }
 .nut-bars i { flex: 1; background: var(--accent); border-radius: 2px; }
-.nut-bars i.empty { background: var(--surface-2); }
+.nut-bars i.nb-none { background: var(--surface-2); }
 .nut-bars.net i { background: #e8b64c; }
 .nut-stack { display: flex; width: 90px; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; }
 .nut-stack i { display: block; }
@@ -1701,3 +1701,5 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .load-gauge svg { width: 100%; max-width: 150px; display: block; margin: .25rem auto 0; }
 .lg-track { stroke: var(--surface-2); } .lg-usual { stroke: var(--good, #4cc38a); }
 .lg-needle { stroke: var(--text); } .lg-hub { fill: var(--text); }
+.nut-bars i, .nut-stack i { min-width: 0 !important; min-height: 0 !important; width: auto; }
+.nut-bars i { flex: 1 1 0; }
