@@ -1485,10 +1485,13 @@ html[data-frame="summit"] .top-avatar .avatar, html[data-frame="summit"] .profil
 .rings-svg circle { fill: none; stroke-width: 11; }
 .rg-track { opacity: .2; }
 .rg-fill { stroke-linecap: round; }
-circle.rg-move, i.rg-move { stroke: hsl(350 78% 58%); background: hsl(350 78% 58%); }
-circle.rg-strain, i.rg-strain { stroke: hsl(96 62% 50%); background: hsl(96 62% 50%); }
-circle.rg-steps, i.rg-steps { stroke: hsl(196 80% 54%); background: hsl(196 80% 54%); }
-.rings-svg circle.rg-move, .rings-svg circle.rg-strain, .rings-svg circle.rg-steps { background: none; }
+circle.rg-0, i.rg-0 { stroke: hsl(350 78% 58%); background: hsl(350 78% 58%); }
+circle.rg-1, i.rg-1 { stroke: hsl(96 62% 50%); background: hsl(96 62% 50%); }
+circle.rg-2, i.rg-2 { stroke: hsl(196 80% 54%); background: hsl(196 80% 54%); }
+.rings-svg circle.rg-0, .rings-svg circle.rg-1, .rings-svg circle.rg-2 { background: none; }
+.ring-row { display: flex; align-items: center; gap: .5rem; }
+.ring-row select { flex: 1; min-width: 0; }
+.ring-row input { width: 6.5rem; flex: none; }
 .rings-list { flex: 1; display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
 .rings-list li { display: flex; align-items: center; gap: .5rem; }
 .rg-dot { width: .7rem; height: .7rem; border-radius: 50%; display: block; flex: none; stroke: none; }

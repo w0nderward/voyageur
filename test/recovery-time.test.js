@@ -87,3 +87,17 @@ test('extra laps past 100 percent earn extra XP, up to three per ring', () => {
   assert.equal(r.extra, 3 + 1, 'move is 10 laps (3 count), steps is 2 laps (1 extra)');
   assert.equal(ringXp([{ date: '2026-12-08', closed: 2, extra: 4 }], '2026-12-08').total, 25 + 20);
 });
+
+import { RING_OPTIONS, ringConfig } from '../server/rings.js';
+test('each ring can be any option, with its own goal', () => {
+  const acts = [{ local_date: '2026-12-08', duration_s: 3000, distance_m: 6000, kcal: 450, elevation_m: 120 }, { local_date: '2026-12-08', duration_s: 600, distance_m: 0, kcal: 50, elevation_m: 0 }];
+  const r = ringsFor({ activities: acts, daily: { '2026-12-08': { sleep_s: { value: 8 * 3600 } } }, date: '2026-12-08', strain: 3, target: null,
+    settings: { rings: [{ metric: 'distance', goal: 3000 }, { metric: 'calories', goal: null }, { metric: 'sleep' }] }, entry: { sauna: true, stretching: true } });
+  assert.deepEqual(r.rings.map((x) => [x.id, x.slot, x.value, x.goal, x.closed]), [['distance', 0, 6000, 3000, true], ['calories', 1, 500, 300, true], ['sleep', 2, 8, 7.5, true]]);
+  assert.equal(r.all, true);
+  const more = ringsFor({ activities: acts, daily: {}, date: '2026-12-08', strain: 0, target: null, settings: { rings: [{ metric: 'workouts' }, { metric: 'climb' }, { metric: 'rest' }] }, entry: { sauna: true, stretching: true, mood: 3 } });
+  assert.deepEqual(more.rings.map((x) => [x.id, x.value]), [['workouts', 2], ['climb', 120], ['rest', 2]]);
+  assert.equal(ringsFor({ activities: [], daily: {}, date: '2026-12-08', strain: 0, target: null, settings: { rings: [{ metric: 'journal' }, { metric: 'move' }, { metric: 'steps' }] }, entry: { mood: 3 } }).rings[0].value, 1);
+  assert.deepEqual(ringConfig({ rings: [{ metric: 'bogus' }] }).map((c) => c.metric), ['move', 'strain', 'steps'], 'unknown choices fall back to the usual rings');
+  assert.ok(Object.keys(RING_OPTIONS).length >= 10);
+});

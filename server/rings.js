@@ -1,22 +1,70 @@
-// Three daily rings: Move (workout minutes), Strain (reach the effort that suits today's Recovery) and Steps.
+// Three daily rings. They start as Move (workout minutes), Strain (reach the effort that suits today's Recovery) and Steps,
+// and each one can be set to any of the options below.
+import { REST_HABITS } from './recovery-time.js';
 export const MOVE_DEFAULT_MIN = 30;
 export const STEPS_DEFAULT = 10000;
 const STRAIN_FALLBACK = 4; // when there is not enough to work out Recovery
 
-// The three rings for one day. `strain` is that day's strain value and `target` its strainTarget (or null).
-export function ringsFor({ activities, daily, date, strain, target, settings = {} }) {
-  const minutes = Math.round(activities.filter((a) => a.local_date === date).reduce((s, a) => s + (a.duration_s || 0), 0) / 60);
-  const moveGoal = settings.moveGoalMin || MOVE_DEFAULT_MIN;
-  const stepGoal = settings.stepGoal || STEPS_DEFAULT;
+// Every ring can be any one of these. `kind` tells the app how to show it; values and goals are kept in
+// base units (minutes, steps, meters, kcal, a count, hours), and the app converts to miles, feet and so on.
+export const RING_OPTIONS = {
+  move: { label: 'Move', kind: 'min', def: MOVE_DEFAULT_MIN, about: 'Minutes of workouts' },
+  strain: { label: 'Strain', kind: 'strain', def: STRAIN_FALLBACK, about: 'Reach the effort that suits today’s Recovery' },
+  steps: { label: 'Steps', kind: 'steps', def: STEPS_DEFAULT, about: 'Steps for the day' },
+  distance: { label: 'Distance', kind: 'dist', def: 5000, about: 'Distance covered in workouts' },
+  calories: { label: 'Calories', kind: 'kcal', def: 300, about: 'Calories burned in workouts' },
+  workouts: { label: 'Workouts', kind: 'count', def: 1, about: 'Number of workouts' },
+  climb: { label: 'Climb', kind: 'elev', def: 100, about: 'Elevation gained in workouts' },
+  sleep: { label: 'Sleep', kind: 'hours', def: 7.5, about: 'Hours slept, against your sleep goal' },
+  rest: { label: 'Rest', kind: 'count', def: 1, about: 'Rest habits ticked in the Journal (sauna, stretching…)' },
+  journal: { label: 'Journal', kind: 'count', def: 1, about: 'Write a Journal entry' },
+};
+export const DEFAULT_RINGS = ['move', 'strain', 'steps'];
+
+const round1 = (n) => Math.round(n * 10) / 10;
+// What each option counts on a day, and its goal when you have not set one.
+const READ = {
+  move: ({ day }) => Math.round(day.reduce((n, a) => n + (a.duration_s || 0), 0) / 60),
+  strain: ({ strain }) => round1(strain || 0),
+  steps: ({ daily, date }) => Math.round(daily?.[date]?.steps?.value || 0),
+  distance: ({ day }) => Math.round(day.reduce((n, a) => n + (a.distance_m || 0), 0)),
+  calories: ({ day }) => Math.round(day.reduce((n, a) => n + (a.kcal || 0), 0)),
+  workouts: ({ day }) => day.length,
+  climb: ({ day }) => Math.round(day.reduce((n, a) => n + (a.elevation_m || 0), 0)),
+  sleep: ({ daily, date }) => round1((daily?.[date]?.sleep_s?.value || 0) / 3600),
+  // `entry` is that day's habit map from the Journal (habit name to ticked or a number).
+  rest: ({ entry }) => Object.keys(REST_HABITS).filter((k) => entry?.[k]).length,
+  journal: ({ entry }) => (entry && Object.keys(entry).length ? 1 : 0),
+};
+const GOAL = {
+  move: (st) => st.moveGoalMin,
+  steps: (st) => st.stepGoal,
+  sleep: (st) => st.sleepGoalH,
   // A rest-day target is low, so the ring never asks for less than a little effort.
-  const strainGoal = target ? Math.max(2, target.low) : STRAIN_FALLBACK;
-  const steps = Math.round(daily?.[date]?.steps?.value || 0);
-  // pct 1 is closed, 2 is a second lap, and so on up to 10.
-  const rings = [
-    { id: 'move', label: 'Move', value: minutes, goal: moveGoal, unit: 'min' },
-    { id: 'strain', label: 'Strain', value: Math.round((strain || 0) * 10) / 10, goal: Math.round(strainGoal * 10) / 10, unit: '' },
-    { id: 'steps', label: 'Steps', value: steps, goal: stepGoal, unit: 'steps' },
-  ].map((r) => ({ ...r, pct: r.goal ? Math.min(10, r.value / r.goal) : 0, closed: r.goal > 0 && r.value >= r.goal }));
+  strain: (st, target) => (target ? round1(Math.max(2, target.low)) : STRAIN_FALLBACK),
+};
+
+// The settings choice for the three rings, with anything unknown replaced by the usual rings.
+export function ringConfig(settings = {}) {
+  const set = Array.isArray(settings.rings) ? settings.rings : [];
+  return DEFAULT_RINGS.map((fallback, i) => {
+    const c = set[i];
+    return c && RING_OPTIONS[c.metric] ? { metric: c.metric, goal: c.goal > 0 ? c.goal : null } : { metric: fallback, goal: null };
+  });
+}
+
+// The three rings for one day. `strain` is that day's strain value and `target` its strainTarget (or null);
+// `entry` is that day's Journal habits.
+export function ringsFor({ activities, daily, date, strain, target, settings = {}, entry = null }) {
+  const day = activities.filter((a) => a.local_date === date);
+  const rings = ringConfig(settings).map((cfg, slot) => {
+    const opt = RING_OPTIONS[cfg.metric];
+    const value = READ[cfg.metric]({ day, daily, date, strain, entry });
+    const goal = cfg.goal ?? GOAL[cfg.metric]?.(settings, target) ?? opt.def;
+    return { id: cfg.metric, slot, label: opt.label, kind: opt.kind, value, goal, custom: cfg.goal != null,
+      // 1 is closed, 2 is a second lap, and so on up to 10.
+      pct: goal ? Math.min(10, value / goal) : 0, closed: goal > 0 && value >= goal };
+  });
   // Each lap past the first (double, triple, quadruple) on a ring is worth a little more, up to three extra laps per ring.
   const extra = rings.reduce((n, r) => n + Math.min(EXTRA_LAPS_MAX, Math.max(0, Math.floor(r.pct + 1e-9) - 1)), 0);
   return { date, rings, closed: rings.filter((r) => r.closed).length, all: rings.every((r) => r.closed), extra };

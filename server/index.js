@@ -43,6 +43,7 @@ import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
 import { dailyScores, ageOn, biologicalAge, scoreHistory } from './scores.js';
+import { RING_OPTIONS } from './rings.js';
 import { nutritionDays, fueling } from './nutrition.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { NUDGING } from './journal-scores.js';
@@ -490,6 +491,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.stepGoal !== undefined) {
         if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
         next.stepGoal = b.stepGoal;
+      }
+      if (b.rings !== undefined) {
+        if (b.rings !== null) {
+          const ok = Array.isArray(b.rings) && b.rings.length === 3 && b.rings.every((r) => r && RING_OPTIONS[r.metric] && (r.goal == null || (typeof r.goal === 'number' && r.goal > 0 && r.goal <= 1e7)))
+            && new Set(b.rings.map((r) => r.metric)).size === 3;
+          if (!ok) throw new HttpError(400, 'Choose three different rings, each with a goal above zero');
+        }
+        next.rings = b.rings === null ? null : b.rings.map((r) => ({ metric: r.metric, goal: r.goal ?? null }));
       }
       if (b.moveGoalMin !== undefined) {
         if (b.moveGoalMin !== null && !(Number.isInteger(b.moveGoalMin) && b.moveGoalMin >= 5 && b.moveGoalMin <= 300)) throw new HttpError(400, 'A move goal is 5 to 300 minutes');

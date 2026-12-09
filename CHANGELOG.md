@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.5] - 2026-12-08
+
+### Added
+- **Customizable rings.** Tap Customize on the rings card to make each of the three rings any of ten things: Move (workout minutes), Strain, Steps, Distance, Calories, Workouts, Climb, Sleep, Rest habits or a Journal entry. Each ring can have its own goal, and Reset brings back Move, Strain and Steps.
+
 ## [0.10.4] - 2026-12-08
 
 ### Fixed

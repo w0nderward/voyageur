@@ -4,7 +4,7 @@ import { dayNum, iso } from './streaks.js';
 import { readiness, sessionLoad } from './insights.js';
 import { sleepNudge, strainNudge } from './journal-scores.js';
 import { readyClock, strainTarget } from './recovery-time.js';
-import { ringsFor } from './rings.js';
+import { ringsFor, ringConfig, RING_OPTIONS } from './rings.js';
 
 const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
@@ -136,7 +136,7 @@ function ringsOn({ activities, daily, date, maxHr, settings, journal }) {
   const before = journal?.[iso(dayNum(date) - 1)] || null;
   const rec = readiness(activities, daily, date, before);
   const strain = strainOn(activities, date, maxHr, journal?.[date] || null);
-  return ringsFor({ activities, daily, date, strain: strain.value, target: strainTarget(rec && !rec.pending ? rec.score : null, strain.value), settings });
+  return ringsFor({ activities, daily, date, strain: strain.value, target: strainTarget(rec && !rec.pending ? rec.score : null, strain.value), settings, entry: journal?.[date] || null });
 }
 
 export function dailyScores({ activities, daily, today, maxHr, settings = {}, journal = null, now = null }) {
@@ -156,7 +156,7 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
     ready: now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: settings.sleepGoalH || 8 }),
     sleep, stress, energy,
     // Today's rings and whether each of the last seven days closed all three.
-    rings: { ...todayRings, week: Array.from({ length: 7 }, (_, i) => { const d = iso(dayNum(today) - 6 + i); const r = i === 6 ? todayRings : ringsOn({ activities, daily, date: d, maxHr, settings, journal }); return { date: d, closed: r.closed, all: r.all, extra: r.extra }; }) },
+    rings: { ...todayRings, config: ringConfig(settings), options: Object.entries(RING_OPTIONS).map(([id, o]) => ({ id, label: o.label, kind: o.kind, def: o.def, about: o.about })), week: Array.from({ length: 7 }, (_, i) => { const d = iso(dayNum(today) - 6 + i); const r = i === 6 ? todayRings : ringsOn({ activities, daily, date: d, maxHr, settings, journal }); return { date: d, closed: r.closed, all: r.all, extra: r.extra }; }) },
     bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, sex: settings.sex, heightCm: settings.heightCm, daily, activities, today }),
   };
 }
