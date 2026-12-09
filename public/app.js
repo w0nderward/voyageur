@@ -65,7 +65,7 @@ import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { providerCard, guideCard, GUIDES, SERVICE_ICONS } from './providers.js';
 import { todaySection, totalsPanel, section, sportFilter } from './home.js';
-import { viewJournal, viewBody, viewTimeline } from './wellbeing.js';
+import { viewJournal, viewBody, viewTimeline, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
@@ -537,11 +537,13 @@ function sportsCard(bySport) {
 }
 
 // Today's date, as a menu: pick an earlier day to open it, or "Pick a date" for any other.
-function dayMenu(label) {
+// Opens the Summary for a past day (or back to today).
+function openDay(date) { history.pushState({}, '', date >= localDate() ? '/' : `/?date=${date}`); render(); }
+function dayMenu(label, viewing = false) {
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const days = Array.from({ length: 7 }, (_, n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; });
-  const go = (date) => { popup.close(); history.pushState({}, '', `/timeline?date=${date}`); render(); };
+  const go = (date) => { popup.close(); openDay(date); };
   // A visible date field in a small pop-up works on every phone; a hidden one cannot be opened on iPhone.
   const picker = h('input', { type: 'date', max: iso(new Date()), value: iso(new Date()), 'aria-label': 'Day' });
   const popup = h('dialog', { class: 'modal', 'aria-labelledby': 'pick-day', onclick: (e) => { if (e.target === popup) popup.close(); } },
@@ -555,6 +557,7 @@ function dayMenu(label) {
       if (v === 'pick') popup.showModal(); else if (v) go(v);
     } },
       h('option', { value: '', selected: true }, label),
+      viewing ? h('option', { value: iso(days[0]) }, 'Today') : null,
       days.slice(1).map((d) => h('option', { value: iso(d) }, d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))),
       h('option', { value: 'pick' }, 'Pick a date…')),
     popup);
@@ -568,6 +571,12 @@ async function viewDashboard() {
   const period = PERIODS.some(([k]) => k === params.get('period')) ? params.get('period') : 'year';
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : undefined);
   const custom = { from: day(params.get('from')), to: day(params.get('to')) };
+  // A past day picked at the top: the whole page shows that day, with its date in the header.
+  const chosen = day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
+  if (chosen) {
+    shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, dayMenu(fmtDate(chosen), true), h('h1', {}, 'Summary'))), homeTabs(activityContext(), '/'), body));
+    return dayContent(activityContext(), body, chosen, openDay);
+  }
   const picker = periodPicker(activityContext(), period, custom);
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, dayMenu(eyebrow), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
     picker, homeTabs(activityContext(), '/'), sides(body)));
