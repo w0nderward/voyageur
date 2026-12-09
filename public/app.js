@@ -181,13 +181,13 @@ function sourceBadge(sources) {
   if (list[0] === 'file') return h('span', { class: 'badge' }, 'File');
   return null;
 }
-function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) => x } = {}) {
+function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) => x, against = 'prior 30 days' } = {}) {
   if (prev == null || cur == null || prev === 0) return h('span', { class: 'delta' }, '');
   const d = cur - prev;
   const good = lowerIsBetter ? d < 0 : d > 0;
-  if (Math.abs(d / prev) < 0.01) return h('span', { class: 'delta' }, 'Steady vs prior 30 days');
+  if (Math.abs(d / prev) < 0.01) return h('span', { class: 'delta' }, `Steady vs ${against}`);
   const cls = neutral ? '' : good ? 'up' : 'down';
-  return h('span', { class: `delta ${cls}` }, `${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} vs prior 30 days`);
+  return h('span', { class: `delta ${cls}` }, `${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} vs ${against}`);
 }
 
 // ---------- charts ----------
@@ -539,19 +539,27 @@ function sportsCard(bySport) {
 
 // Opens the Summary for a past day, or back to today. The rings calendar is how you pick a day.
 function openDay(date) { history.pushState({}, '', date >= localDate() ? '/' : `/?date=${date}`); render(); }
-// The body readings as tiles: 30-day averages with a small chart each.
-function bodyTiles(d) {
+// The body readings as tiles for the stretch on Trends: the average over it, against the same length just before.
+function bodyTiles(d, { from, to, days }) {
+  const mean = (list) => (list.length ? list.reduce((x, y) => x + y, 0) / list.length : null);
+  const before = new Date(`${from}T12:00:00`);
+  before.setDate(before.getDate() - days);
+  const prevFrom = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-${String(before.getDate()).padStart(2, '0')}`;
   return h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
     const b = d.body[k];
+    const inside = b.series.filter(([day]) => day >= from && day <= to);
+    if (!inside.length) return null;
+    const avg = mean(inside.map(([, v]) => v));
+    const prev = mean(b.series.filter(([day]) => day >= prevFrom && day < from).map(([, v]) => v));
     const srcs = Object.keys(b.sources);
     return h('div', { class: 'card tile' },
       h('div', { class: 'dash-label' }, meta.label),
-      h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
-      b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
-      lineChart(b.series, { height: 64, ...axisOf(k) }),
+      h('div', { class: 'dash-value' }, meta.fmt(avg)),
+      delta(avg, prev, { ...meta, fmt: meta.fmt, against: `the ${days} days before` }),
+      inside.length > 1 ? lineChart(inside, { height: 64, range: false, ...axisOf(k) }) : h('p', { class: 'tiny muted' }, 'One reading so far'),
       h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
       srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
-  }));
+  }).filter(Boolean));
 }
 
 async function viewDashboard(trends = false) {

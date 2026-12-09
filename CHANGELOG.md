@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.7] - 2026-12-08
 
 ### Changed
+- The Body section on Trends follows the Year / Month / Week you pick. The per-card 1M / 3M / 6M / All buttons are gone, and an odd last card spans the full width.
 - The time frame on Trends is a Year / Month / Week switch, and the year drop-down is gone.
 - The demo data for `npm run preview` now has step, sleep, workout, distance and weight goals, so the goal chips aren't empty.
 - Summary now starts with the goal chips, then the Journey card, then Year in review.

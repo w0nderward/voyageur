@@ -76,16 +76,17 @@ export async function viewTrends(c, body, key) {
     hl('Farthest', m.highlights.farthest, m.highlights.farthest && c.fmtDist(m.highlights.farthest.distance_m, 1)),
     hl('Most climbing', m.highlights.climb, m.highlights.climb && c.fmtElev(m.highlights.climb.elevation_m))].filter(Boolean);
 
-  // Body figures are 30-day averages, so they are the same whatever the time frame. They load when the fold is opened.
+  // Body figures are averages over the same time frame as everything else. They load when the fold is opened.
   const bodyBox = h('div');
-  const bodyFold = fold('Body, 30-day averages', bodyBox);
+  const bodyFold = fold('Body averages', bodyBox);
   let bodyLoaded = false;
   bodyFold.addEventListener('toggle', async () => {
     if (!bodyFold.open || bodyLoaded) return;
     bodyLoaded = true;
     try {
       const d = await api(`/api/dashboard?year=${year}&today=${today}&part=core`);
-      fill(bodyBox, Object.keys(d.body).length ? c.bodyTiles(d) : h('p', { class: 'muted' }, 'No body readings yet.'));
+      const tiles = Object.keys(d.body).length ? c.bodyTiles(d, { from, to, days: m.days }) : null;
+      fill(bodyBox, tiles?.children.length ? tiles : h('p', { class: 'muted' }, `No body readings ${when}.`));
     } catch (e) { bodyLoaded = false; c.showError(bodyBox, e); }
   });
 
