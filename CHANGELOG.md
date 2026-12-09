@@ -7,6 +7,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.10.9] - 2026-12-09
 
+### Added
+- An Effort slider (1 to 10) in How did it feel?, between the feel buttons and the note. It saves with the same Save button and stays Not set until you move it.
+
 ### Fixed
 - Health's minute-by-minute "Exercise Time" totals were being stored as workouts, each with a made-up one-mile distance. They piled onto real activities as dozens of extra "Apple Health" source buttons and gave strength workouts a distance. They are now ignored when they arrive, and the ones already stored are cleared when the server starts.
 - Strength and yoga workouts never show a distance unless you set one yourself.
