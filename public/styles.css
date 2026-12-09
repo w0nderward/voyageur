@@ -1564,3 +1564,8 @@ dialog.modal.more-pop > .stack > p, dialog.modal.more-pop a.small { display: blo
 .fold-body { padding: 0 1rem 1rem; }
 .fold-body .card, .fold-body .tile { box-shadow: none; }
 .fold-body > .card { border: 0; background: none; padding: 0; }
+
+.period-switch { max-width: 100%; overflow-x: auto; }
+.period-switch button, .period-switch select { min-height: 38px; }
+.period-switch select.more-range { appearance: none; -webkit-appearance: none; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: .82rem; padding: 0 .6rem; }
+.period-switch select.more-range.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgb(0 0 0 / 20%); }

@@ -557,7 +557,7 @@ async function viewDashboard(trends = false) {
   }
   const picker = trends ? periodPicker(activityContext(), period, custom) : null;
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Summary')), trends && period === 'year' ? yearPicker(reload) : null),
-    picker, homeTabs(activityContext(), trends ? '/trends' : '/'), sides(body)));
+    homeTabs(activityContext(), trends ? '/trends' : '/'), picker, sides(body)));
   if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
   let shown = null;
