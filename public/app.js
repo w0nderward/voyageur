@@ -20,11 +20,28 @@ applyTheme(savedTheme());
 
 // The accent color: kept on the account so it follows a person to every device, and on this device so the
 // first paint is already the right color.
-const ACCENT_LIST = [['coral', 'Coral', '#ff8a78'], ['terracotta', 'Terracotta', '#e0916f'], ['amber', 'Amber', '#ffab5e'], ['gold', 'Gold', '#f0d25a'], ['', 'Green', '#5fd38d'], ['mint', 'Mint', '#9ae6c4'], ['teal', 'Teal', '#5fd3d0'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#8fb4ff'], ['indigo', 'Indigo', '#9a9cff'], ['violet', 'Violet', '#b79cff'], ['pink', 'Pink', '#ff8fd0'], ['rose', 'Rose', '#ff8fb0'], ['silver', 'Silver', '#d5dbe0'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#f1f4f2']];
+const ACCENT_LIST = [['coral', 'Coral', '#ff8a78'], ['terracotta', 'Terracotta', '#e0916f'], ['amber', 'Amber', '#ffab5e'], ['gold', 'Gold', '#f0d25a'], ['', 'Green', '#5fd38d'], ['mint', 'Mint', '#9ae6c4'], ['teal', 'Teal', '#5fd3d0'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#8fb4ff'], ['indigo', 'Indigo', '#9a9cff'], ['violet', 'Violet', '#b79cff'], ['pink', 'Pink', '#ff8fd0'], ['rose', 'Rose', '#ff8fb0'], ['silver', 'Silver', '#d5dbe0'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
 const savedAccent = () => { try { return localStorage.getItem('vy-accent') || ''; } catch { return ''; } };
 function applyAccent(a) {
   if (a) document.documentElement.dataset.accent = a; else delete document.documentElement.dataset.accent;
   try { if (a) localStorage.setItem('vy-accent', a); else localStorage.removeItem('vy-accent'); } catch { /* no storage */ }
+}
+// The status bar color follows the page background, so a color theme reaches the very top of the screen.
+function syncThemeColor() {
+  requestAnimationFrame(() => {
+    try {
+      const probe = document.createElement('i');
+      probe.style.cssText = 'position:fixed;width:0;height:0;background:var(--bg)';
+      document.body.append(probe);
+      const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+      const g = cv.getContext('2d', { willReadFrequently: true });
+      g.fillStyle = getComputedStyle(probe).backgroundColor; g.fillRect(0, 0, 1, 1);
+      probe.remove();
+      const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+      const hex = `#${[r, gr, b].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+      for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', hex);
+    } catch { /* keep the default color */ }
+  });
 }
 applyAccent(savedAccent());
 import { viewPeriod, periodPicker, PERIODS } from './range.js';
@@ -328,6 +345,8 @@ const SIDE = [
 let lastUnreadAt = 0;
 function shell(content) {
   if ((state.me.settings.accent || '') !== savedAccent()) applyAccent(state.me.settings.accent || '');
+  syncThemeColor();
+  if (state.me.settings.frame) document.documentElement.dataset.frame = state.me.settings.frame; else delete document.documentElement.dataset.frame;
   const area = areaOf(state.route);
   const gameOn = state.me.settings.game !== false;
   const pinned = cleanNav(state.me.settings.nav).filter((k) => gameOn || k !== 'journey');
@@ -884,8 +903,8 @@ async function drawDuplicates(card) {
       } }, 'Not the same')));
   const SHOWN = 3;
   const list = h('ul', { class: 'plain dup-list' }, r.items.slice(0, SHOWN).map(row));
-  const more = r.items.length > SHOWN ? h('button', { class: 'small', onclick: () => { list.replaceChildren(...r.items.map(row)); more.remove(); } }, `Show all ${r.items.length}`) : null;
-  fill(card, h('h2', {}, `Possible duplicates (${r.items.length})`),
+  const more = r.items.length > SHOWN ? h('button', { class: 'small', onclick: () => { list.replaceChildren(...r.items.map(row)); more.remove(); } }, `Show ${r.items.length === r.total ? 'all ' : ''}${r.items.length}`) : null;
+  fill(card, h('h2', {}, `Possible duplicates (${r.total ?? r.items.length})`),
     h('p', { class: 'small muted' }, 'Each pair looks like one session recorded twice. Put it together to keep one.'),
     list, more, msg);
 }
@@ -1474,7 +1493,7 @@ async function viewProfile() {
           const on = (state.me.settings.accent || '') === v;
           return h('button', { type: 'button', class: `swatch${on ? ' on' : ''}`, role: 'radio', 'aria-checked': String(on), 'aria-label': l, onclick: async () => {
             try { await api('/api/settings', { method: 'PUT', body: { accent: v } }); state.me.settings.accent = v; applyAccent(v); viewProfile(); } catch (x) { showError(msg, x); }
-          } }, h('span', { class: 'dot', style: `background:${c}` }), h('span', {}, l));
+          } }, h('span', { class: 'dot', style: `background:${c}${v === 'black' ? ';border-color:#8a8f8c' : ''}` }), h('span', {}, l));
         })),
         h('p', { class: 'muted small' }, 'The color theme follows you to every device. Good, fair and low score colors stay the same so they always mean the same thing.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'App icon'),

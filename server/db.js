@@ -495,6 +495,24 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, provider)
   );
   `,
+  // v: team challenges (the group pools toward a goal) and one-week duels between two friends.
+  `
+  ALTER TABLE challenges ADD COLUMN kind TEXT NOT NULL DEFAULT 'race';
+  ALTER TABLE challenges ADD COLUMN goal REAL;
+  ALTER TABLE challenges ADD COLUMN from_date TEXT;
+  ALTER TABLE challenges ADD COLUMN to_date TEXT;
+  ALTER TABLE challenges ADD COLUMN opponent_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+  `,
+  // v: how many of the three daily rings were closed on each day, and how many extra laps past 100%, kept so the XP for them never goes down.
+  `
+  CREATE TABLE game_rings (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    closed INTEGER NOT NULL,
+    extra INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, date)
+  );
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

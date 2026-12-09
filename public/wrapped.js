@@ -157,17 +157,17 @@ export function buildSlides(w, f) {
       h('p', { class: 'w-lead w-rise d2' }, `${f.distText(bmD.distance_m)} that month. ${f.distText(D.perWeek_m)} in an average active week.`),
       bars(w.months.map((m) => m.distance_m), { labels: MONTHS.map((m) => m[0]), highlight: bmD.index, x: 'Month', y: 'Distance', top: (v) => f.distText(v) }));
 
-    const paceCard = (label, icon, big, sub) => h('div', { class: 'w-card w-rise' }, h('div', { class: 'w-card-label' }, `${icon} ${label}`), h('div', { class: 'w-card-value' }, big), h('div', { class: 'w-card-sub' }, sub));
+    const paceCard = (label, icon, big, ...subs) => h('div', { class: 'w-card w-rise' }, h('div', { class: 'w-card-label' }, `${icon} ${label}`), h('div', { class: 'w-card-value' }, big), subs.filter(Boolean).map((sub) => h('div', { class: 'w-card-sub' }, sub)));
+    const weekLine = (kind, e) => (e && e.bestWeek ? `Biggest ${kind} week: ${f.distText(e.bestWeek.distance_m)}, week of ${shortDate(e.bestWeek.start)}` : null);
     const cards = [];
     if (D.run && D.run.distance_m >= 1000) {
       const pace = D.run.duration_s / (D.run.distance_m / unitM);
-      cards.push(paceCard('Running', '🏃', `${clock(pace)} /${unit}`, `average pace over ${f.distText(D.run.distance_m)} · longest run ${f.distText(D.run.longest_m)}`));
+      cards.push(paceCard('Running', '🏃', `${clock(pace)} /${unit}`, `average pace over ${f.distText(D.run.distance_m)} · longest run ${f.distText(D.run.longest_m)}`, weekLine('running', D.run)));
     }
     if (D.ride && D.ride.distance_m >= 1000) {
       const speed = (D.ride.distance_m / unitM) / (D.ride.duration_s / 3600);
-      cards.push(paceCard('Cycling', '🚴', `${speed.toFixed(1)} ${mile ? 'mph' : 'km/h'}`, `average speed over ${f.distText(D.ride.distance_m)} · longest ride ${f.distText(D.ride.longest_m)}`));
+      cards.push(paceCard('Cycling', '🚴', `${speed.toFixed(1)} ${mile ? 'mph' : 'km/h'}`, `average speed over ${f.distText(D.ride.distance_m)} · longest ride ${f.distText(D.ride.longest_m)}`, weekLine('riding', D.ride)));
     }
-    if (D.bestWeek) cards.push(paceCard('Biggest distance week', '📅', f.distText(D.bestWeek.distance_m), `week of ${shortDate(D.bestWeek.start)} · ${D.bestWeek.sessions} sessions`));
     if (cards.length) slide(7, h('p', { class: 'w-kicker' }, 'Pace and power'), h('div', { class: 'w-cards' }, cards));
 
     const marks = [100, 250, 500, 1000, 1500, 2000, 3000, 4000, 5000, 7500, 10000].filter((n) => n * unitM <= D.total_m)
@@ -179,7 +179,7 @@ export function buildSlides(w, f) {
           h('span', { style: 'white-space:nowrap' }, `🏁 ${x.n.toLocaleString()}\u00a0${unit}`),
           h('span', { class: 'w-rank-bar' }, h('span', { style: `--w:${Math.max(4, ((x.n * unitM) / D.total_m) * 100).toFixed(1)}%` })),
           h('span', {}, shortDate(x.date))))),
-        h('p', { class: 'w-fine w-rise d4' }, 'The day your running total passed each round number.'));
+        h('p', { class: 'w-fine w-rise d4' }, 'The day your total distance, all sports together, passed each round number.'));
     }
   }
 
@@ -220,6 +220,16 @@ export function buildSlides(w, f) {
     h('p', { class: 'w-lead w-rise d2' }, `${bm.sessions} sessions · ${Math.round(bm.duration_s / 3600)} hours`),
     bars(w.months.map((m) => m.duration_s), { labels: MONTHS.map((m) => m[0]), highlight: bm.index, x: 'Month', y: 'Training time', top: (v) => `${Math.round(v / 3600)} h` }));
 
+  const bw = w.biggestWeek;
+  if (bw && bw.sessions >= 2) {
+    const hot = bw.days.indexOf(Math.max(...bw.days));
+    slide(8,
+      h('p', { class: 'w-kicker' }, 'Your biggest week'),
+      h('h2', { class: 'w-title w-rise' }, `Week of ${shortDate(bw.start)}`),
+      h('p', { class: 'w-lead w-rise d2' }, `${bw.sessions} sessions · ${Math.round(bw.duration_s / 3600)} hours${bw.distance_m > 0 ? ` · ${f.distText(bw.distance_m)}, all sports` : ''}`),
+      bars(bw.days, { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], highlight: hot, x: 'Day of the week', y: 'Training time', top: (v) => `${Math.round((v / 3600) * 10) / 10} h` }));
+  }
+
   const tod = w.timeOfDay && TIME_LABEL[w.timeOfDay.favorite];
   slide(8,
     h('p', { class: 'w-kicker' }, 'Your rhythm'),
@@ -231,8 +241,7 @@ export function buildSlides(w, f) {
     slide(2,
       h('p', { class: 'w-kicker' }, 'Longest streak'),
       h('div', { class: 'w-big' }, count(w.streak.days), h('small', {}, ' days in a row')),
-      h('p', { class: 'w-lead w-rise d2' }, `${shortDate(w.streak.start)} – ${shortDate(w.streak.end)}. No days off. 🔥`),
-      w.biggestWeek ? h('p', { class: 'w-note w-rise d3' }, `Biggest week: ${shortDate(w.biggestWeek.start)}, with ${w.biggestWeek.sessions} sessions, ${Math.round(w.biggestWeek.duration_s / 3600)} hours${w.biggestWeek.distance_m > 0 ? ` and ${f.distText(w.biggestWeek.distance_m)}` : ''}.`) : null);
+      h('p', { class: 'w-lead w-rise d2' }, `${shortDate(w.streak.start)} – ${shortDate(w.streak.end)}. No days off. 🔥`));
   }
 
   const hl = w.highlights;

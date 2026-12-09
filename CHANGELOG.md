@@ -5,6 +5,31 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-08
+
+### Changed
+- **Badges are paged.** Five at a time, with Prev/Next buttons and a swipe on phones, so the list no longer fills the screen.
+- **Levels are lower and much harder to climb.** Each level takes noticeably longer than the last, so a big total lands around level 10 instead of the fifties. Frames and titles unlock at the new levels.
+
+### Added
+- **XP for closing rings.** One ring earns 10 XP, two 25 and all three 50. All three on days in a row adds 10% for each day, up to double, and every extra lap past 100% on a ring adds 5 XP (up to three laps per ring).
+- **Close your rings.** Three rings on Today: Move (workout minutes, 30 by default), Strain (reach the effort that suits today's Recovery) and Steps (your step goal). Rings keep going past 100% with extra laps, and the last seven days sit underneath. With the last seven days underneath. Set the Move goal under Progress → goals.
+- Team challenges (everyone pools toward one goal) and one-week duels against a friend.
+- **Color themes retint the whole app.** Picking a color now changes the background, cards, lines and text, in light and dark, and the status bar at the top of the screen. Black is a true black theme.
+- **Comeback bonus.** The first workout after a week away earns double XP.
+- **Weekly streak with freezes.** Hit your weekly goal to build a streak. Every fourth week in a row earns a freeze (hold up to two), and a freeze covers a missed week on its own. Rest, illness and injury weeks never break it.
+- **Virtual journeys.** Pick the Camino de Santiago, John Muir Trail, Tour du Mont Blanc or Appalachian Trail and your miles carry you along it, with a postcard at each stop.
+- **Rewards.** Levels unlock a title and six frames for your picture. Badges, postcards and your level make a card you can share.
+- **Over 500 badges.** Badges now come in families that climb through tiers (Bronze up to Mythic) for volume, distance, time, climbing, effort, running, riding, swimming, hiking, strength, consistency, habits and a few just for fun. There are **week, month and year badges** that start fresh each period and can be earned again, and **lifetime badges** earned once. Filter by kind and category on the Journey page.
+- **Recovery time for each workout.** A workout page now says how long that session needs, like "About 16 h, ready by Fri 11 PM". Sleep, naps and stretching, meditation, sauna, cold plunge or massage in the Journal shorten it (by up to a third), and feeling ill, sore or injured lengthens it.
+- **Ready for a hard day.** Overview shows when you will be recovered from your last few workouts.
+- **Strain target.** Overview shows the effort that suits today's Recovery, and how much is left to reach it. Tap it for how it is worked out.
+- **Your biggest week** is its own slide in Year in review, with a bar for each day.
+
+### Fixed
+- Year in review: every slide now shows what it is about. The running and cycling cards show the biggest running and riding week instead of one week across all sports, the biggest week by time moved to the biggest month slide, and the milestones slide says it counts all sports.
+- Possible duplicates shows the real number instead of stopping at 10, and only offers two workouts that started within 20 minutes of each other and overlap.
+
 ## [0.10.1] - 2026-12-08
 
 ### Added

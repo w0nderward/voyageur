@@ -1,6 +1,8 @@
 // The Journey: experience points, levels, badges and weekly quests, all worked out from the activities already stored.
 // Nothing here is a reason to train through illness or injury: no daily-streak pressure, and every part can be hidden.
 import { zonesFromHist } from './insights.js';
+import { allBadges, groupFamilies } from './badges.js';
+import { dayNum, iso as isoDay, offDays } from './streaks.js';
 
 // XP per minute in heart rate zones 1 to 5, and for time spent below zone 1.
 const ZONE_XP = [1, 2, 3, 4.5, 6];
@@ -30,11 +32,12 @@ export function xpFor(a, { hist = null, maxHr = null } = {}) {
   return { xp: Math.round((total / 60) * intensityOf(a)), method: 'time' };
 }
 
-// Levels come slowly at first and then take longer: level n starts at 150 x (n-1)^2 XP.
-export const levelAt = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 150)) + 1;
+// Levels start low and climb steeply: level n starts at 1500 x (n-1)^2.5 XP, so each one takes longer than the last.
+const levelStart = (n) => Math.round(1500 * (n - 1) ** 2.5);
+export const levelAt = (xp) => { let n = Math.floor((Math.max(0, xp) / 1500) ** 0.4) + 1; while (levelStart(n + 1) <= xp) n++; while (n > 1 && levelStart(n) > xp) n--; return n; };
 export function levelInfo(xp) {
   const level = levelAt(xp);
-  const from = 150 * (level - 1) ** 2; const to = 150 * level ** 2;
+  const from = levelStart(level); const to = levelStart(level + 1);
   return { level, xp, from, to, into: xp - from, span: to - from };
 }
 
@@ -99,13 +102,17 @@ const BADGES = [
   } },
 ];
 
-export function badgesFor(activities) {
+// The legacy single badges above plus every tiered family in badges.js. `activities` carry their XP when they come from the Journey.
+export function badgesFor(activities, today) {
   const acts = [...activities].sort((a, b) => a.start_utc - b.start_utc);
-  return BADGES.map(({ id, name, emoji, desc, goal, test }) => {
+  const legacy = BADGES.map(({ id, name, emoji, desc, goal, test }) => {
     const r = test(acts);
-    return { id, name, emoji, desc, earned_at: r.at, ...(goal ? { value: Math.min(r.value ?? 0, goal), goal } : {}) };
+    return { id, family: `life.${id}`, name, emoji, desc, period: 'life', cat: 'Milestones', tier: 1, earned_at: r.at, times: r.at ? 1 : 0, now: !!r.at, ...(goal ? { value: Math.min(r.value ?? 0, goal), goal } : {}) };
   });
+  return [...legacy, ...allBadges(acts, today)];
 }
+
+export const badgeFamilies = (activities, today) => groupFamilies(badgesFor(activities, today));
 
 // Three small goals for the week, set from what the person has actually been doing lately, so they are
 // reachable rather than a stretch. A quest done earns bonus XP.
@@ -130,3 +137,50 @@ export function questsFor(activities, weekStart, { planned = 0, xpById = new Map
   ];
   return items.map((q) => ({ ...q, done: q.value >= q.goal, xp: QUEST_XP }));
 }
+
+// The first workout after a week or more away earns double XP: coming back is rewarded, a gap is never punished.
+export const COMEBACK_GAP_DAYS = 8; // the last workout was 8 or more days earlier, so at least a week off
+export function applyComeback(rows) {
+  const sorted = [...rows].sort((a, b) => a.start_utc - b.start_utc);
+  let prev = null;
+  const doubled = new Set();
+  for (const a of sorted) {
+    if (prev && dayNum(a.local_date) - dayNum(prev) >= COMEBACK_GAP_DAYS) doubled.add(a.id);
+    prev = a.local_date;
+  }
+  return rows.map((a) => (doubled.has(a.id) && a.xp > 0 ? { ...a, comeback: a.xp, xp: a.xp * 2 } : a));
+}
+
+// A streak of weeks that hit the goal (the weekly goal in Profile, otherwise two workouts). Every fourth week in a row earns
+// a freeze, up to two held at once. A missed week spends one instead of ending the streak. Weeks mostly marked as rest,
+// illness or injury under time off neither count nor break it, and the current week is never judged before it ends.
+export const FREEZE_EVERY = 4;
+export const FREEZE_MAX = 2;
+export function streakWithFreezes(activities, today, { goal = 0, timeOff = [] } = {}) {
+  const need = Math.max(1, goal || 2);
+  const monday = (d) => { const n = dayNum(d); return n - ((new Date(n * 86400_000).getUTCDay() + 6) % 7); };
+  const counts = new Map();
+  for (const a of activities) if (!(a.duration_s < 60)) counts.set(monday(a.local_date), (counts.get(monday(a.local_date)) || 0) + 1);
+  const thisWeek = monday(today);
+  const off = offDays(timeOff);
+  const excused = (w) => Array.from({ length: 7 }, (_, i) => off.has(w + i)).filter(Boolean).length >= 4;
+  const first = counts.size ? Math.min(...counts.keys()) : thisWeek;
+  let run = 0; let best = 0; let tokens = 0; let toward = 0;
+  const used = [];
+  for (let w = first; w <= thisWeek; w += 7) {
+    if ((counts.get(w) || 0) >= need) {
+      run += 1; toward += 1; best = Math.max(best, run);
+      if (toward >= FREEZE_EVERY) { tokens = Math.min(FREEZE_MAX, tokens + 1); toward = 0; }
+    } else if (w === thisWeek || excused(w)) continue;
+    else if (tokens > 0) { tokens -= 1; used.push(isoDay(w)); } else { run = 0; toward = 0; }
+  }
+  return { run, best, tokens, used: used.slice(-3), need, thisWeek: counts.get(thisWeek) || 0, toNext: FREEZE_EVERY - toward };
+}
+
+// Cosmetic rewards for levels: a ring around your picture, and a title. Nothing here changes any score.
+export const FRAMES = [
+  { id: 'trail', name: 'Trail', level: 2 }, { id: 'bronze', name: 'Bronze', level: 3 }, { id: 'silver', name: 'Silver', level: 4 },
+  { id: 'gold', name: 'Gold', level: 6 }, { id: 'aurora', name: 'Aurora', level: 9 }, { id: 'summit', name: 'Summit', level: 12 },
+];
+const TITLES = [[1, 'Newcomer'], [2, 'Regular'], [4, 'Trail Walker'], [6, 'Pathfinder'], [8, 'Explorer'], [10, 'Summiteer'], [13, 'Legend']];
+export const titleFor = (level) => [...TITLES].reverse().find(([l]) => level >= l)[1];

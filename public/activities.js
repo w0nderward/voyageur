@@ -280,6 +280,22 @@ function allData(c, d) {
     d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, in Profile → Connections.'));
 }
 
+// How long this workout needs to recover from, and what has shortened or lengthened that so far.
+function recoveryCard(c, r) {
+  const { h } = c;
+  if (!r) return null;
+  const when = new Date(r.readyAt * 1000).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' });
+  const parts = [];
+  if (r.off) parts.push(`${r.notes.map((n) => (n === 'sleep' ? 'Sleep' : n === 'a nap' ? 'a nap' : 'rest')).join(', ').replace(/, ([^,]*)$/, ' and $1')} took off ${r.off} h`);
+  if (r.added) parts.push(`feeling unwell added ${r.added} h`);
+  return h('div', { class: 'card stack recovery-card' },
+    h('h2', {}, 'Recovery'),
+    h('div', { class: 'value' }, r.done ? 'Recovered' : `${r.left} h to go`),
+    h('p', { class: 'small' }, r.done ? `About ${r.hours} h after this session, so you were ready by ${when}.` : `About ${r.hours} h for this session, so ready by ${when}.`),
+    parts.length ? h('p', { class: 'small' }, `${parts.join(', ').replace(/^./, (x) => x.toUpperCase())}.`) : h('p', { class: 'small muted' }, 'Sleep, naps and relaxing things like stretching, sauna or a massage shorten it.'),
+    h('p', { class: 'tiny muted' }, 'A rule of thumb from how big the session was, not a medical measure.'));
+}
+
 export async function viewActivity(c, id) {
   const { h, nav } = c;
   const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
@@ -315,6 +331,7 @@ export async function viewActivity(c, id) {
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     sourcePicker(c, d, focus, combined, charts),
     focus,
+    recoveryCard(c, d.recovery),
     a.tags ? tagChips(c, a.tags.split(',')) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     a.hidden ? null : reflectionCard(c, a.id),

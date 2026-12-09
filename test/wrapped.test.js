@@ -97,6 +97,10 @@ test('the distance story: farthest month and week, pace inputs and the running t
   assert.deepEqual([d.bestWeek.start, d.bestWeek.distance_m], ['2025-03-03', 57000]);
   assert.deepEqual([d.run.sessions, d.run.distance_m, d.run.longest_m], [3, 20000, 8000]);
   assert.equal(d.ride.longest_m, 50000);
+  assert.equal(w.biggestWeek.days.length, 7);
+  assert.equal(w.biggestWeek.days.reduce((x, y) => x + y, 0), w.biggestWeek.duration_s, 'the days add up to the week');
+  assert.deepEqual([d.run.bestWeek.start, d.run.bestWeek.distance_m], ['2025-02-24', 13000], 'the running week counts runs only, not the ride');
+  assert.deepEqual([d.ride.bestWeek.start, d.ride.bestWeek.distance_m], ['2025-03-03', 50000]);
   assert.equal(d.cumulative.at(-1)[1], 85000);
   assert.deepEqual(d.cumulative[0], ['2025-03-01', 5000]);
   assert.equal(d.cumulative.length, 5, 'the yoga day adds no distance');

@@ -1,4 +1,4 @@
-// Kudos, comments and monthly challenges between friends.
+// Kudos, comments and challenges between friends: monthly races, team goals and one-week duels.
 // A friend can react only to a workout they are shown, and a challenge shows a member's total only
 // to people who joined it.
 import { now } from './db.js';
@@ -20,7 +20,7 @@ export function createSocial({ db, friends, stepsOf }) {
     comments: db.prepare('SELECT id, user_id, text, created_at FROM comments WHERE activity_id = ? ORDER BY id'),
     comment: db.prepare('SELECT c.id, c.user_id, a.user_id AS owner FROM comments c JOIN activities a ON a.id = c.activity_id WHERE c.id = ?'),
     delComment: db.prepare('DELETE FROM comments WHERE id = ?'),
-    addChallenge: db.prepare('INSERT INTO challenges (creator_id, title, metric, sport, month, created_at) VALUES (?,?,?,?,?,?) RETURNING id'),
+    addChallenge: db.prepare('INSERT INTO challenges (creator_id, title, metric, sport, month, created_at, kind, goal, from_date, to_date, opponent_id) VALUES (?,?,?,?,?,?,?,?,?,?,?) RETURNING id'),
     challenge: db.prepare('SELECT * FROM challenges WHERE id = ?'),
     challenges: db.prepare('SELECT * FROM challenges WHERE month >= ? ORDER BY month DESC, id DESC'),
     created: db.prepare('SELECT COUNT(*) AS n FROM challenges WHERE creator_id = ? AND month >= ?'),
@@ -58,17 +58,24 @@ export function createSocial({ db, friends, stepsOf }) {
     return a;
   }
 
-  const canSee = (viewer, c) => viewer === c.creator_id || friends.areFriends(viewer, c.creator_id);
+  // A duel is between two people and nobody else sees it.
+  const canSee = (viewer, c) => (c.kind === 'duel' ? viewer === c.creator_id || viewer === c.opponent_id : viewer === c.creator_id || friends.areFriends(viewer, c.creator_id));
+  const rangeOf = (c) => [c.from_date || `${c.month}-01`, c.to_date || `${c.month}-31`];
 
   function describe(c, viewer) {
     const members = q.members.all(c.id).map((m) => m.user_id).filter((u) => current(c.creator_id, u) && friends.nameOf(u) !== null);
     const joined = members.includes(viewer);
-    // Steps are shown only here, only as a month total, and only among people who joined.
-    const score = (u) => c.metric === 'steps' ? stepsOf(u, `${c.month}-01`, `${c.month}-31`) : q.range.all(u, `${c.month}-01`, `${c.month}-31`).filter((a) => !c.sport || a.sport === c.sport)
+    const [from, to] = rangeOf(c);
+    // Steps are shown only here, only as a total for the period, and only among people who joined.
+    const score = (u) => c.metric === 'steps' ? stepsOf(u, from, to) : q.range.all(u, from, to).filter((a) => !c.sport || a.sport === c.sport)
       .reduce((s, a) => s + (c.metric === 'sessions' ? 1 : a[METRICS[c.metric]] || 0), 0);
+    const board = joined ? members.map((u) => ({ name: friends.nameOf(u), me: u === viewer, value: score(u) })).sort((a, b) => b.value - a.value) : null;
     return {
-      id: c.id, title: c.title, metric: c.metric, sport: c.sport, month: c.month, creator: friends.nameOf(c.creator_id), mine: c.creator_id === viewer, joined, members: members.length,
-      board: joined ? members.map((u) => ({ name: friends.nameOf(u), me: u === viewer, value: score(u) })).sort((a, b) => b.value - a.value) : null,
+      id: c.id, title: c.title, metric: c.metric, sport: c.sport, month: c.month, kind: c.kind || 'race', from, to: c.to_date || null, goal: c.goal ?? null,
+      creator: friends.nameOf(c.creator_id), opponent: c.opponent_id ? friends.nameOf(c.opponent_id) : null, mine: c.creator_id === viewer, joined, members: members.length,
+      // Only people who joined see what the group has done together.
+      total: board && c.kind === 'team' ? board.reduce((n, r) => n + r.value, 0) : null,
+      board,
     };
   }
 
@@ -92,9 +99,9 @@ export function createSocial({ db, friends, stepsOf }) {
       const d = describe(c, viewer);
       if (!d.joined && c.month >= cur && c.creator_id !== viewer && c.created_at > from) {
         out.push({ type: 'challenge_invite', key: `i${c.id}`, challengeId: c.id, title: c.title, who: d.creator, at: c.created_at });
-      } else if (d.joined && c.month < cur && d.board) {
+      } else if (d.joined && (c.to_date ? c.to_date < new Date().toISOString().slice(0, 10) : c.month < cur) && d.board) {
         const [y, mo] = c.month.split('-').map(Number);
-        const ended = Date.UTC(y, mo, 1) / 1000;
+        const ended = c.to_date ? Date.parse(`${c.to_date}T23:59:59Z`) / 1000 : Date.UTC(y, mo, 1) / 1000;
         if (ended > from) out.push({ type: 'challenge_end', key: `e${c.id}`, challengeId: c.id, title: c.title, place: d.board.findIndex((r) => r.me) + 1, of: d.board.length, at: ended });
       }
     }
@@ -149,13 +156,32 @@ export function createSocial({ db, friends, stepsOf }) {
     if (p === '/api/challenges' && m === 'POST') {
       const s = mutating(req);
       const b = await readJson(req, 2048);
-      const title = clean(b.title, 80);
-      if (!title) throw new HttpError(400, 'Name the challenge');
+      const kind = b.kind === 'team' || b.kind === 'duel' ? b.kind : 'race';
+      let title = clean(b.title, 80);
       if (!(b.metric in METRICS)) throw new HttpError(400, 'Choose what to count');
       if (b.sport !== '' && (!SPORTS.includes(b.sport) || b.metric === 'steps')) throw new HttpError(400, 'Unknown sport');
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(b.month)) || b.month < month) throw new HttpError(400, 'Choose this month or a later one');
-      if (q.created.get(s.userId, month).n >= 10) throw new HttpError(400, 'You already have 10 running challenges');
-      const { id } = q.addChallenge.get(s.userId, title, b.metric, b.sport, b.month, now());
+      let challengeMonth = String(b.month);
+      let goal = null; let from = null; let to = null; let opponent = null;
+      if (kind === 'duel') {
+        // One friend, one week (Monday to Sunday), this one or the next.
+        opponent = Number(b.opponent);
+        if (!Number.isInteger(opponent) || opponent === s.userId || !friends.areFriends(s.userId, opponent)) throw new HttpError(400, 'Choose one of your friends');
+        if (b.metric === 'steps') throw new HttpError(400, 'Duels count workouts, not steps');
+        const t = new Date(); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7) + (b.week === 'next' ? 7 : 0));
+        from = t.toISOString().slice(0, 10); t.setUTCDate(t.getUTCDate() + 6); to = t.toISOString().slice(0, 10);
+        challengeMonth = from.slice(0, 7);
+        title = title || `Duel with ${friends.nameOf(opponent)}`;
+        if (q.created.get(s.userId, month).n >= 10) throw new HttpError(400, 'You already have 10 running challenges');
+      } else {
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(challengeMonth) || challengeMonth < month) throw new HttpError(400, 'Choose this month or a later one');
+        if (q.created.get(s.userId, month).n >= 10) throw new HttpError(400, 'You already have 10 running challenges');
+        if (kind === 'team') {
+          goal = Number(b.goal);
+          if (!(goal > 0 && goal <= 1e9)) throw new HttpError(400, 'Set a goal for the team to reach');
+        }
+      }
+      if (!title) throw new HttpError(400, 'Name the challenge');
+      const { id } = q.addChallenge.get(s.userId, title, b.metric, b.sport, challengeMonth, now(), kind, goal, from, to, opponent);
       q.join.run(id, s.userId, now());
       return ok({ id }, 201);
     }

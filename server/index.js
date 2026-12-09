@@ -1,6 +1,7 @@
 // Voyageur HTTP server. No third-party dependencies: Node's own http, crypto and sqlite.
 import { dataHealth } from './data-health.js';
 import { findDuplicates } from './duplicates.js';
+import { workoutRecovery } from './recovery-time.js';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -26,6 +27,8 @@ import { createJourney } from './journey.js';
 import { createReset } from './reset.js';
 import { loadChangelog, unseen } from './changelog.js';
 import { ACCENTS } from './accents.js';
+import { ROUTES } from './trips.js';
+import { FRAMES } from './game.js';
 import { mondayOf } from './game.js';
 import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
@@ -426,6 +429,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           storyBody: s.settings.storyBody !== false,
           journalScores: s.settings.journalScores !== false,
           accent: ACCENTS.includes(s.settings.accent) ? s.settings.accent : '',
+          frame: FRAMES.some((f) => f.id === s.settings.frame) ? s.settings.frame : '',
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           nav: navOf(s.settings),
           share: sharingOf(s.settings),
@@ -487,6 +491,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
         next.stepGoal = b.stepGoal;
       }
+      if (b.moveGoalMin !== undefined) {
+        if (b.moveGoalMin !== null && !(Number.isInteger(b.moveGoalMin) && b.moveGoalMin >= 5 && b.moveGoalMin <= 300)) throw new HttpError(400, 'A move goal is 5 to 300 minutes');
+        next.moveGoalMin = b.moveGoalMin;
+      }
       if (b.journalScores !== undefined) {
         if (typeof b.journalScores !== 'boolean') throw new HttpError(400, 'Journal scores is on or off');
         if (b.journalScores) delete next.journalScores; else next.journalScores = false;
@@ -494,6 +502,18 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.accent !== undefined) {
         if (b.accent !== '' && !ACCENTS.includes(b.accent)) throw new HttpError(400, 'Pick one of the listed colors');
         if (b.accent) next.accent = b.accent; else delete next.accent;
+      }
+      if (b.trip !== undefined) {
+        if (b.trip === null) delete next.trip;
+        else {
+          if (!ROUTES[b.trip?.route]) throw new HttpError(400, 'Pick one of the listed routes');
+          const start = /^\d{4}-\d{2}-\d{2}$/.test(b.trip.start || '') ? b.trip.start : localToday(url);
+          next.trip = { route: b.trip.route, start };
+        }
+      }
+      if (b.frame !== undefined) {
+        if (b.frame !== '' && !FRAMES.some((f) => f.id === b.frame)) throw new HttpError(400, 'Pick one of the listed frames');
+        if (b.frame) next.frame = b.frame; else delete next.frame;
       }
       if (b.sleepGoalH !== undefined) {
         if (b.sleepGoalH !== null && !(typeof b.sleepGoalH === 'number' && b.sleepGoalH >= 3 && b.sleepGoalH <= 14)) throw new HttpError(400, 'A sleep goal is between 3 and 14 hours');
@@ -572,7 +592,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const planned = plannedDays(s, today).filter((d) => d.date === date);
       return send(res, 200, {
         date, today,
-        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history) }),
+        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history), now: date === today ? Math.floor(Date.now() / 1000) : null }),
         body: Object.fromEntries(['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn', 'steps', 'weight_kg', 'stress'].filter((k) => day[k]).map((k) => [k, day[k].value])),
         activities: acts,
         strength: diary.sessions(s.userId).filter((x) => x.date === date).map((x) => ({ id: x.id, sets: x.sets?.length ?? null })),
@@ -634,7 +654,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       // Sessions the training plan has this week, including days already done.
       const week = mondayOf(today);
       const planned = plansFor(s.userId, s.settings, today).reduce((n, { race, plan }) => n + (race.date < week ? 0 : (plan?.weeks || []).flatMap((w) => w.days).filter((d) => d.type !== 'rest' && !d.skipped && mondayOf(d.date) === week).length), 0);
-      return send(res, 200, { enabled: true, ...journey.own(s.userId, { today, planned }), league: journey.league(s.userId, today) });
+      return send(res, 200, { enabled: true, ...journey.own(s.userId, { today, planned, lite: url.searchParams.get('lite') === '1' }), league: journey.league(s.userId, today) });
     }
     if (p === '/api/weather/week' && m === 'GET') {
       const s = requireSession(req);
@@ -694,7 +714,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
             readiness: readiness(recent, recentDaily, today, journal?.[iso(dayNum(today) - 1)] || null),
-            scores: dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal }),
+            scores: (() => { const sc = dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal, now: Math.floor(Date.now() / 1000) }); journey.recordRings(s.userId, sc.rings.week); return sc; })(),
             onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
             review: reviewWindow(year, today),
           });
@@ -933,9 +953,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
-      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, goals = [] } = s.settings;
+      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, moveGoalMin = null, goals = [] } = s.settings;
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
+      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, moveGoalMin, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
     }
     if (p === '/api/own-records' && m === 'GET') {
       const s = requireSession(req);
@@ -1175,7 +1195,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const s = requireSession(req);
         const found = store.activity(s.userId, id) || missing();
         const max = found.track ? maxHrOf(s) : null;
-        return send(res, 200, { ...found, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
+        // Recovery is only worked out for the last couple of weeks, where the readings still say something.
+        const today = localToday(url);
+        let recovery = null;
+        if (found.activity.local_date >= iso(dayNum(today) - 14) && found.activity.local_date <= today) {
+          const history = store.daily(s.userId, iso(dayNum(found.activity.local_date) - 1), today, priorityOf(s.settings));
+          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8 });
+        }
+        return send(res, 200, { ...found, recovery, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
       if (!am[2] && m === 'PUT') {
         const s = mutating(req);
@@ -1337,7 +1364,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const gone = new Set(db.prepare('SELECT a_id, b_id FROM duplicate_dismissed WHERE user_id = ?').all(s.userId).map((r) => `${r.a_id}:${r.b_id}`));
       const withTrack = new Set(db.prepare('SELECT activity_id FROM activity_tracks WHERE user_id = ?').all(s.userId).map((r) => r.activity_id));
       const brief = (a) => ({ id: a.id, name: a.name, sport: a.sport, local_date: a.local_date, local_time: a.local_time, duration_s: a.duration_s, distance_m: a.distance_m, sources: a.sources, route: withTrack.has(a.id) });
-      return send(res, 200, { items: findDuplicates(q.allActivities.all(s.userId), gone).map(([a, b]) => ({ a: brief(a), b: brief(b) })) });
+      const pairs = findDuplicates(q.allActivities.all(s.userId), gone);
+      return send(res, 200, { total: pairs.length, items: pairs.slice(0, 50).map(([a, b]) => ({ a: brief(a), b: brief(b) })) });
     }
     if (p === '/api/duplicates/dismiss' && m === 'POST') {
       const s = mutating(req);

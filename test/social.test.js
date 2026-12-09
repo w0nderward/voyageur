@@ -64,3 +64,25 @@ test('steps are shared only as a month total, and only after joining a step chal
   await call(bob, 'POST', `/api/challenges/${id}/join`);
   assert.deepEqual((await call(bob, 'GET', '/api/challenges')).body.items[0].board.map((r) => r.value), [4321, 0]);
 });
+
+test('a team challenge pools everyone toward a goal, and a duel is only between two friends', async () => {
+  const { ann, bob, eve, db, call, month } = setup();
+  assert.equal((await call(ann, 'POST', '/api/challenges', { kind: 'team', title: 'Team', metric: 'distance', sport: '', month })).status, 400, 'a team needs a goal');
+  const team = (await call(ann, 'POST', '/api/challenges', { kind: 'team', title: 'Team', metric: 'distance', sport: '', month, goal: 10000 })).body.id;
+  assert.equal((await call(bob, 'GET', '/api/challenges')).body.items[0].total, null, 'the total is only for people who joined');
+  await call(bob, 'POST', `/api/challenges/${team}/join`);
+  const t = (await call(bob, 'GET', '/api/challenges')).body.items[0];
+  assert.deepEqual([t.kind, t.goal, t.total], ['team', 10000, 2000]);
+
+  assert.equal((await call(ann, 'POST', '/api/challenges', { kind: 'duel', metric: 'distance', sport: '', opponent: eve, week: 'this' })).status, 400, 'eve is not a friend');
+  assert.equal((await call(ann, 'POST', '/api/challenges', { kind: 'duel', metric: 'steps', sport: '', opponent: bob, week: 'this' })).status, 400);
+  const duel = (await call(ann, 'POST', '/api/challenges', { kind: 'duel', metric: 'distance', sport: '', opponent: bob, week: 'this' })).body.id;
+  db.prepare('INSERT INTO friendships (user_a, user_b, created_at) VALUES (?,?,0)').run(Math.min(ann, eve), Math.max(ann, eve));
+  const seen = (u) => (call(u, 'GET', '/api/challenges').then((r) => r.body.items.filter((i) => i.kind === 'duel')));
+  assert.equal((await seen(eve)).length, 0, 'a third friend never sees a duel');
+  assert.equal((await call(eve, 'POST', `/api/challenges/${duel}/join`)).status, 404);
+  const mine = (await seen(ann))[0];
+  assert.deepEqual([mine.title, mine.opponent], ['Duel with Bob', 'Bob']);
+  await call(bob, 'POST', `/api/challenges/${duel}/join`);
+  assert.deepEqual((await seen(bob))[0].board.map((r) => [r.name, r.value]), [['Ann', 2000], ['Bob', 0]]);
+});
