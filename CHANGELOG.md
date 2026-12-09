@@ -7,7 +7,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.10.2] - 2026-12-08
 
+### Changed
+- **Levels are lower and much harder to climb.** Each level takes noticeably longer than the last, so a big total lands around level 10 instead of the fifties. Frames and titles unlock at the new levels.
+
 ### Added
+- Team challenges (everyone pools toward one goal) and one-week duels against a friend.
 - **Color themes retint the whole app.** Picking a color now changes the background, cards, lines and text, in light and dark, and the status bar at the top of the screen. Black is a true black theme.
 - **Comeback bonus.** The first workout after a week away earns double XP.
 - **Weekly streak with freezes.** Hit your weekly goal to build a streak. Every fourth week in a row earns a freeze (hold up to two), and a freeze covers a missed week on its own. Rest, illness and injury weeks never break it.

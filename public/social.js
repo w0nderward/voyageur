@@ -42,31 +42,49 @@ export async function viewChallenges(c) {
   const monthName = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   const field = (label, el) => h('label', { class: 'field' }, h('span', {}, label), el);
   const now = new Date();
-  const title = h('input', { type: 'text', maxlength: 80, required: true });
+  const title = h('input', { type: 'text', maxlength: 80 });
   const metric = h('select', {}, Object.entries(METRIC).map(([k, v]) => h('option', { value: k }, v)));
   const sport = h('select', {}, h('option', { value: '' }, 'All sports'), Object.entries(c.sports).map(([k, v]) => h('option', { value: k }, v)));
   metric.addEventListener('change', () => { sport.disabled = metric.value === 'steps'; if (sport.disabled) sport.value = ''; });
   const month = h('select', {}, [0, 1, 2].map((n) => { const x = new Date(now.getFullYear(), now.getMonth() + n, 1); const v = `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`; return h('option', { value: v }, monthName(v)); }));
   const error = h('div', { role: 'alert' });
+  // Race = the usual monthly leaderboard, Team = everyone pools toward one goal, Duel = one friend, one week.
+  const kind = h('select', {}, h('option', { value: 'race' }, 'Race (monthly leaderboard)'), h('option', { value: 'team' }, 'Team goal (everyone adds up)'), h('option', { value: 'duel' }, 'Duel (one friend, one week)'));
+  const goal = h('input', { type: 'number', min: 1, step: 'any' });
+  const opponent = h('select', {}, h('option', { value: '' }, 'Choose a friend'));
+  const week = h('select', {}, h('option', { value: 'this' }, 'This week (Mon–Sun)'), h('option', { value: 'next' }, 'Next week'));
+  const goalField = field('Team goal', goal); const oppField = field('Opponent', opponent); const weekField = field('Week', week); const monthField = field('Month', month);
+  const goalUnit = () => (metric.value === 'distance' ? (c.mi() ? 'mi' : 'km') : metric.value === 'time' ? 'hours' : metric.value === 'steps' ? 'steps' : 'workouts');
+  const toRaw = (v) => (metric.value === 'distance' ? v * (c.mi() ? 1609.344 : 1000) : metric.value === 'time' ? v * 3600 : v);
+  const sync = () => {
+    goalField.hidden = kind.value !== 'team'; oppField.hidden = weekField.hidden = kind.value !== 'duel'; monthField.hidden = kind.value === 'duel';
+    goalField.firstChild.textContent = `Team goal (${goalUnit()})`;
+    if (kind.value === 'duel' && metric.value === 'steps') metric.value = 'distance';
+    for (const o of metric.options) if (o.value === 'steps') o.disabled = kind.value === 'duel';
+  };
+  kind.addEventListener('change', sync); metric.addEventListener('change', sync);
+  c.api('/api/friends').then((f) => { for (const x of f.friends || []) opponent.append(h('option', { value: x.id }, x.name)); }).catch(() => {});
   const create = async (e) => {
     e.preventDefault();
+    if (kind.value === 'duel' && !opponent.value) return c.showError(error, new Error('Choose a friend to duel'));
     if (metric.value === 'steps' && !confirm('You join your own challenge, so your step total for that month is shared with everyone who joins. Continue?')) return;
-    try { await c.api('/api/challenges', { method: 'POST', body: { title: title.value, metric: metric.value, sport: sport.value, month: month.value } }); popup.close(); viewChallenges(c); } catch (x) { c.showError(error, x); }
+    try { await c.api('/api/challenges', { method: 'POST', body: { kind: kind.value, title: title.value, metric: metric.value, sport: sport.value, month: month.value, goal: kind.value === 'team' ? toRaw(Number(goal.value)) : undefined, opponent: kind.value === 'duel' ? Number(opponent.value) : undefined, week: week.value } }); popup.close(); viewChallenges(c); } catch (x) { c.showError(error, x); }
   };
   const form = h('form', { class: 'stack', onsubmit: create },
-    h('div', { class: 'form-grid' }, field('Name', title), field('Count', metric), field('Sport', sport), field('Month', month)),
+    h('div', { class: 'form-grid' }, field('Type', kind), field('Name', title), field('Count', metric), field('Sport', sport), monthField, goalField, oppField, weekField),
     h('p', { class: 'muted small' }, 'Your friends can see it and choose to join. People who join see each other’s names and totals.'),
     error,
     h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { type: 'button', onclick: () => popup.close() }, 'Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Create challenge')));
   // A click on the dimmed area behind the pop-up closes it.
   const popup = h('dialog', { class: 'modal', 'aria-labelledby': 'new-challenge', onclick: (e) => { if (e.target === popup) popup.close(); } },
     h('div', { class: 'stack' }, h('div', { class: 'modal-head' }, h('h2', { id: 'new-challenge' }, 'Start a challenge'), h('button', { type: 'button', class: 'quiet', 'aria-label': 'Close', onclick: () => popup.close() }, '✕')), form));
-  const start = () => { c.fill(error); form.reset(); sport.disabled = false; popup.showModal(); };
+  const start = () => { c.fill(error); form.reset(); sport.disabled = false; sync(); popup.showModal(); };
   c.fill(body, msg,
     d.items.length ? h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { class: 'primary', onclick: start }, 'Start a challenge')) : null,
     d.items.length ? d.items.map((x) => h('div', { class: 'card stack' },
       h('h2', {}, x.title),
-      h('p', { class: 'muted small' }, `${METRIC[x.metric]} · ${x.sport ? c.sports[x.sport] : 'All sports'} · ${monthName(x.month)} · by ${x.mine ? 'you' : x.creator} · ${x.members} joined`),
+      h('p', { class: 'muted small' }, `${METRIC[x.metric]} · ${x.sport ? c.sports[x.sport] : 'All sports'} · ${x.kind === 'duel' ? `${c.fmtDate(x.from)} – ${c.fmtDate(x.to)}` : monthName(x.month)} · ${x.kind === 'duel' ? `duel: ${x.mine ? x.opponent : x.creator}` : `by ${x.mine ? 'you' : x.creator}`} · ${x.members} joined`),
+      x.kind === 'team' && x.goal && x.total != null ? h('div', { class: 'stack' }, h('p', { class: 'small' }, `🤝 Together: ${amount(x.metric, x.total)} of ${amount(x.metric, x.goal)}${x.total >= x.goal ? ' · goal reached 🎉' : ''}`), h('progress', { class: 'team-bar', max: x.goal, value: Math.min(x.total, x.goal) })) : x.kind === 'team' && x.goal ? h('p', { class: 'small muted' }, `Goal: ${amount(x.metric, x.goal)} together`) : null,
       x.board ? h('ol', { class: 'board' }, x.board.map((r) => h('li', { class: r.me ? 'me' : null }, h('span', { class: 'grow' }, r.me ? 'You' : r.name), h('strong', {}, amount(x.metric, r.value)))))
         : h('p', { class: 'small' }, x.metric === 'steps' ? `Friends don’t normally see your steps. Joining shows your step total for ${monthName(x.month)} to everyone in this challenge, including friends of ${x.creator}.` : `Joining shows your ${METRIC[x.metric].toLowerCase()} for this challenge to everyone in it, including friends of ${x.creator}.`),
       h('div', { class: 'row' },

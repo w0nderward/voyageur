@@ -23,9 +23,12 @@ test('heart rate zones set the XP, and time times intensity is the fallback', ()
 
 test('levels get slower and badges are earned on the day that completes them', () => {
   assert.equal(levelInfo(0).level, 1);
-  assert.equal(levelInfo(150).level, 2);
-  assert.equal(levelInfo(600).level, 3);
-  assert.deepEqual([levelInfo(700).from, levelInfo(700).to], [600, 1350]);
+  assert.equal(levelInfo(1499).level, 1);
+  assert.equal(levelInfo(1500).level, 2);
+  assert.equal(levelInfo(48000).level, 5);
+  assert.equal(levelInfo(437000).level, 10, 'a very large total is a double-digit level, not the fifties');
+  const l = levelInfo(10000);
+  assert.deepEqual([l.level, l.from, l.to], [3, 8485, 23383]);
   const acts = [
     act({ local_date: '2026-01-05', distance_m: 5200 }), act({ local_date: '2026-01-06', local_time: '05:30' }),
     act({ local_date: '2026-03-02', sport: 'ride', distance_m: 20000 }), act({ local_date: '2026-03-03' }),

@@ -1465,3 +1465,7 @@ html[data-frame="summit"] .top-avatar .avatar, html[data-frame="summit"] .profil
     --bar: color-mix(in srgb, var(--surface) 84%, transparent);
   }
 }
+
+/* Team challenge progress */
+.form-grid > [hidden] { display: none; }
+.team-bar { width: 100%; height: .6rem; accent-color: var(--accent); }

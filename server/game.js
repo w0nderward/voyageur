@@ -32,11 +32,12 @@ export function xpFor(a, { hist = null, maxHr = null } = {}) {
   return { xp: Math.round((total / 60) * intensityOf(a)), method: 'time' };
 }
 
-// Levels come slowly at first and then take longer: level n starts at 150 x (n-1)^2 XP.
-export const levelAt = (xp) => Math.floor(Math.sqrt(Math.max(0, xp) / 150)) + 1;
+// Levels start low and climb steeply: level n starts at 1500 x (n-1)^2.5 XP, so each one takes longer than the last.
+const levelStart = (n) => Math.round(1500 * (n - 1) ** 2.5);
+export const levelAt = (xp) => { let n = Math.floor((Math.max(0, xp) / 1500) ** 0.4) + 1; while (levelStart(n + 1) <= xp) n++; while (n > 1 && levelStart(n) > xp) n--; return n; };
 export function levelInfo(xp) {
   const level = levelAt(xp);
-  const from = 150 * (level - 1) ** 2; const to = 150 * level ** 2;
+  const from = levelStart(level); const to = levelStart(level + 1);
   return { level, xp, from, to, into: xp - from, span: to - from };
 }
 
@@ -178,8 +179,8 @@ export function streakWithFreezes(activities, today, { goal = 0, timeOff = [] } 
 
 // Cosmetic rewards for levels: a ring around your picture, and a title. Nothing here changes any score.
 export const FRAMES = [
-  { id: 'trail', name: 'Trail', level: 2 }, { id: 'bronze', name: 'Bronze', level: 3 }, { id: 'silver', name: 'Silver', level: 5 },
-  { id: 'gold', name: 'Gold', level: 8 }, { id: 'aurora', name: 'Aurora', level: 12 }, { id: 'summit', name: 'Summit', level: 20 },
+  { id: 'trail', name: 'Trail', level: 2 }, { id: 'bronze', name: 'Bronze', level: 3 }, { id: 'silver', name: 'Silver', level: 4 },
+  { id: 'gold', name: 'Gold', level: 6 }, { id: 'aurora', name: 'Aurora', level: 9 }, { id: 'summit', name: 'Summit', level: 12 },
 ];
-const TITLES = [[1, 'Newcomer'], [3, 'Regular'], [5, 'Trail Walker'], [8, 'Pathfinder'], [12, 'Explorer'], [20, 'Summiteer'], [30, 'Legend']];
+const TITLES = [[1, 'Newcomer'], [2, 'Regular'], [4, 'Trail Walker'], [6, 'Pathfinder'], [8, 'Explorer'], [10, 'Summiteer'], [13, 'Legend']];
 export const titleFor = (level) => [...TITLES].reverse().find(([l]) => level >= l)[1];
