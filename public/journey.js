@@ -32,14 +32,19 @@ function badgesCard(c, families) {
   let period = 'life';
   let cat = '';
   let show = 'all';
+  let page = 0;
+  let pageCount = 1;
+  const PER = 10;
   const isOn = (f, t) => (f.period === 'life' ? !!t.earned_at : t.now);
   const ever = (t) => (t.times || 0) > 0;
   const list = h('div', { class: 'stack badge-list' });
   const tabs = h('div', { class: 'switch', role: 'group', 'aria-label': 'Badge kind' });
-  const catSel = h('select', { 'aria-label': 'Category', onchange: (e) => { cat = e.target.value; draw(); } });
-  const showSel = h('select', { 'aria-label': 'Show', onchange: (e) => { show = e.target.value; draw(); } },
+  const catSel = h('select', { 'aria-label': 'Category', onchange: (e) => { cat = e.target.value; page = 0; draw(); } });
+  const showSel = h('select', { 'aria-label': 'Show', onchange: (e) => { show = e.target.value; page = 0; draw(); } },
     [['all', 'Everything'], ['earned', 'Earned'], ['todo', 'Not yet earned']].map(([v, l]) => h('option', { value: v }, l)));
   const title = h('h2', {});
+  const pager = h('div', { class: 'pager row' });
+  const go = (n) => { page = n; draw(); };
   const family = (f) => {
     const on = f.tiers.filter((t) => isOn(f, t)).length;
     const next = f.tiers.find((t) => !isOn(f, t));
@@ -75,12 +80,25 @@ function badgesCard(c, families) {
     const total = inPeriod.reduce((n, f) => n + f.tiers.length, 0);
     const got = inPeriod.reduce((n, f) => n + f.tiers.filter((t) => isOn(f, t)).length, 0);
     title.textContent = `Badges · ${got} of ${total}`;
-    list.replaceChildren(...(shown.length ? shown.map(family) : [h('p', { class: 'muted small' }, 'Nothing here yet.')]));
+    const pages = Math.max(1, Math.ceil(shown.length / PER));
+    pageCount = pages;
+    page = Math.min(page, pages - 1);
+    list.replaceChildren(...(shown.length ? shown.slice(page * PER, page * PER + PER).map(family) : [h('p', { class: 'muted small' }, 'Nothing here yet.')]));
+    pager.hidden = pages < 2;
+    pager.replaceChildren(
+      h('button', { type: 'button', class: 'small', disabled: page === 0, 'aria-label': 'Previous page', onclick: () => go(page - 1) }, '‹ Prev'),
+      h('span', { class: 'grow pager-dots', role: 'group', 'aria-label': `Page ${page + 1} of ${pages}` }, Array.from({ length: Math.min(pages, 12) }, (_, i) => h('i', { class: i === page ? 'on' : '' })),
+        h('span', { class: 'tiny muted' }, ` ${page + 1} / ${pages}`)),
+      h('button', { type: 'button', class: 'small', disabled: page >= pages - 1, 'aria-label': 'Next page', onclick: () => go(page + 1) }, 'Next ›'));
   }
-  for (const [p, label] of PERIODS) tabs.append(h('button', { type: 'button', 'data-p': p, onclick: () => { period = p; draw(); } }, label));
+  for (const [p, label] of PERIODS) tabs.append(h('button', { type: 'button', 'data-p': p, onclick: () => { period = p; page = 0; draw(); } }, label));
   const card = h('div', { class: 'card stack' }, title,
     h('p', { class: 'muted small' }, 'Week, month and year badges start fresh each time and can be earned again. Lifetime badges are earned once. Missing a week never takes anything away.'),
-    tabs, h('div', { class: 'row' }, catSel, showSel), list);
+    tabs, h('div', { class: 'row' }, catSel, showSel), list, pager);
+  // Swipe left or right on the list to change page.
+  let x0 = null;
+  list.addEventListener('touchstart', (e) => { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  list.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; const n = page + (dx < 0 ? 1 : -1); if (Math.abs(dx) > 60 && n >= 0 && n < pageCount) go(n); }, { passive: true });
   draw();
   return card;
 }

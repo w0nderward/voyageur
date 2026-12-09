@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.2] - 2026-12-08
 
 ### Changed
+- **Badges are paged.** Ten at a time, with Prev/Next buttons and a swipe on phones, so the list no longer fills the screen.
 - **Levels are lower and much harder to climb.** Each level takes noticeably longer than the last, so a big total lands around level 10 instead of the fifties. Frames and titles unlock at the new levels.
 
 ### Added
