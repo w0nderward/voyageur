@@ -12,7 +12,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - **Levels are lower and much harder to climb.** Each level takes noticeably longer than the last, so a big total lands around level 10 instead of the fifties. Frames and titles unlock at the new levels.
 
 ### Added
-- **Close your rings.** Three rings on Today: Move (workout minutes, 30 by default), Strain (reach the effort that suits today's Recovery) and Steps (your step goal), with the last seven days underneath. Set the Move goal under Progress → goals.
+- **Close your rings.** Three rings on Today: Move (workout minutes, 30 by default), Strain (reach the effort that suits today's Recovery) and Steps (your step goal). Rings keep going past 100% with extra laps, and the last seven days sit underneath. With the last seven days underneath. Set the Move goal under Progress → goals.
 - Team challenges (everyone pools toward one goal) and one-week duels against a friend.
 - **Color themes retint the whole app.** Picking a color now changes the background, cards, lines and text, in light and dark, and the status bar at the top of the screen. Black is a true black theme.
 - **Comeback bonus.** The first workout after a week away earns double XP.

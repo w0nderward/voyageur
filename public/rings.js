@@ -15,14 +15,19 @@ export function ringsCard(c, rings) {
   rings.rings.forEach((r, i) => {
     const rad = 52 - i * 16; const len = 2 * Math.PI * rad;
     svg.append(el('circle', { class: `rg-track rg-${r.id}`, cx: 60, cy: 60, r: rad, transform: 'rotate(-90 60 60)' }));
-    if (r.pct > 0) svg.append(el('circle', { class: `rg-fill rg-${r.id}`, cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(r.pct * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
-  });
-  const label = rings.rings.map((r) => `${r.label} ${r.closed ? 'closed' : `${Math.round(r.pct * 100)} percent`}`).join(', ');
+    // Each lap past 100% is drawn on top of the last, a shade lighter, with a dot at the end of the lap.
+    const laps = Math.ceil(r.pct);
+    for (let k = 0; k < Math.min(laps, 4); k++) {
+      const part = k < laps - 1 ? 1 : r.pct - (laps - 1) || 1;
+      if (part > 0) svg.append(el('circle', { class: `rg-fill rg-${r.id} lap${Math.min(k, 3)}`, cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
+    }
+    });
+  const label = rings.rings.map((r) => `${r.label} ${Math.round(r.pct * 100)} percent`).join(', ');
   const letter = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' });
   return h('section', { class: 'card rings-card' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, rings.all ? 'Rings closed 🎉' : 'Close your rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed today`)),
       h('a', { class: 'small', href: '/progress', onclick: nav }, 'Goals →')),
     h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, svg,
-      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: WHAT[r.id] }, h('i', { class: `rg-dot rg-${r.id}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(r))), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))),
+      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: WHAT[r.id] }, h('i', { class: `rg-dot rg-${r.id}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))),
     h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('span', { class: `rg-day${d.all ? ' all' : ''}`, title: `${d.date}: ${d.closed} of 3 closed` }, h('i', {}, d.all ? '✓' : String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))));
 }

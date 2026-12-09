@@ -1496,3 +1496,6 @@ circle.rg-steps, i.rg-steps { stroke: hsl(196 80% 54%); background: hsl(196 80% 
 .rg-day { display: flex; flex-direction: column; align-items: center; gap: .15rem; }
 .rg-day i { width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .75rem; border: 1px solid var(--line); color: var(--muted); }
 .rg-day.all i { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rings-svg circle.rg-fill.lap1 { filter: brightness(1.25) saturate(.9); }
+.rings-svg circle.rg-fill.lap2 { filter: brightness(1.5) saturate(.8); }
+.rings-svg circle.rg-fill.lap3 { filter: brightness(1.75) saturate(.7); }

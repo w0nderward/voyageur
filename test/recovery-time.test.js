@@ -64,3 +64,9 @@ test('rings close when each goal is reached, and a rest-day strain goal is never
   assert.equal(ringsFor({ activities: [], daily: {}, date: '2026-12-08', strain: 0, target: { low: 0 } }).rings[1].goal, 2);
   assert.equal(ringsFor({ activities: [], daily: {}, date: '2026-12-08', strain: 0, target: null }).rings[2].goal, 10000);
 });
+
+test('a ring keeps counting past 100 percent', () => {
+  const r = ringsFor({ activities: [{ local_date: '2026-12-08', duration_s: 90 * 60 }], daily: {}, date: '2026-12-08', strain: 0, target: null, settings: { moveGoalMin: 30 } });
+  assert.equal(r.rings[0].pct, 3);
+  assert.equal(r.rings[0].closed, true);
+});

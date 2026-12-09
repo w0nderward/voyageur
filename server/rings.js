@@ -11,10 +11,11 @@ export function ringsFor({ activities, daily, date, strain, target, settings = {
   // A rest-day target is low, so the ring never asks for less than a little effort.
   const strainGoal = target ? Math.max(2, target.low) : STRAIN_FALLBACK;
   const steps = Math.round(daily?.[date]?.steps?.value || 0);
+  // pct 1 is closed, 2 is a second lap, and so on up to 10.
   const rings = [
     { id: 'move', label: 'Move', value: minutes, goal: moveGoal, unit: 'min' },
     { id: 'strain', label: 'Strain', value: Math.round((strain || 0) * 10) / 10, goal: Math.round(strainGoal * 10) / 10, unit: '' },
     { id: 'steps', label: 'Steps', value: steps, goal: stepGoal, unit: 'steps' },
-  ].map((r) => ({ ...r, pct: r.goal ? Math.min(1, r.value / r.goal) : 0, closed: r.goal > 0 && r.value >= r.goal }));
+  ].map((r) => ({ ...r, pct: r.goal ? Math.min(10, r.value / r.goal) : 0, closed: r.goal > 0 && r.value >= r.goal }));
   return { date, rings, closed: rings.filter((r) => r.closed).length, all: rings.every((r) => r.closed) };
 }
