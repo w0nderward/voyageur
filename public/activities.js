@@ -93,7 +93,7 @@ function activityForm(c, a, { adding }) {
     return out;
   }
   // distance is typed in km or miles; the server stores metres.
-  const submit = adding ? h('button', { class: 'primary plus-btn', type: 'submit', 'aria-label': 'Add activity' }, '+') : h('button', { class: 'primary', type: 'submit' }, 'Save changes');
+  const submit = adding ? h('button', { class: 'primary', type: 'submit' }, 'Add') : h('button', { class: 'primary', type: 'submit' }, 'Save changes');
   return h('form', { class: 'stack', onsubmit: async (e) => {
     e.preventDefault();
     submit.disabled = true;

@@ -45,7 +45,7 @@ export function goalsCard(c, goals, reload, { edit = false } = {}) {
   const target = h('input', { type: 'text', inputmode: 'decimal', required: true });
   return h('div', { class: 'card stack' }, h('h2', {}, edit ? 'Training goals' : 'Goals'),
     goals.length ? goals.map((g, i) => h('div', { class: 'goal' },
-      h('div', { class: 'row' }, h('strong', { class: 'grow' }, `${g.sport ? c.sports[g.sport] : 'All sports'} · ${METRIC[g.metric].toLowerCase()} ${PERIOD[g.period]}`),
+      h('div', { class: 'row' }, h('strong', { class: 'grow' }, `${g.sport ? (c.sports[g.sport] || g.sport) : 'All sports'} · ${METRIC[g.metric].toLowerCase()} ${PERIOD[g.period]}`),
         !edit ? null : h('button', { class: 'quiet', 'aria-label': 'Delete goal', onclick: () => { if (confirm('Delete this goal?')) save(plain.filter((_, k) => k !== i)); } }, '✕')),
       bar(h, g.done / g.target),
       h('div', { class: 'small' }, `${amount(c, g.metric, g.done)} of ${amount(c, g.metric, g.target)} · `,

@@ -1346,7 +1346,7 @@ a.set-head { color: var(--text); text-decoration: none; align-items: center; }
   main.page { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) !important; }
 }
 
-.load-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: .75rem; }
+.load-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: .75rem 0 1rem; }
 .load-card { display: flex; flex-direction: column; gap: .2rem; padding: .9rem 1rem; }
 .load-value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
 .chip-status { align-self: flex-start; padding: .1rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 700; background: var(--surface-2); }
@@ -1787,3 +1787,7 @@ table.list tr.row-click { cursor: pointer; } table.list tr.row-click:hover td { 
 .calendar-fold > summary { cursor: pointer; font-weight: 700; }
 .calendar-fold[open] > summary { margin-bottom: .6rem; }
 .pager.row { align-items: center; justify-content: space-between; gap: .5rem; margin-top: .6rem; }
+.feed + .calendar-fold, .own-list + .pager { margin-top: 1rem; }
+.calendar-fold { margin-top: 1rem; margin-bottom: 1rem; }
+.pager.row { margin-bottom: 0; }
+.feed > [role="alert"]:empty { display: none; }
