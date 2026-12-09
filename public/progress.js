@@ -154,12 +154,14 @@ export function goalSettings(c) {
         const n = await c.api(`/api/nutrition?today=${new Date().toLocaleDateString('en-CA')}&days=1`);
         if (!n.weightKg || !n.restingKcal) return void (calcMsg.textContent = 'This needs your height, sex, birthday and a recent weight. Add them in Preferences and Body.');
         const tdee = n.restingKcal * Number(level.value);
-        const plan = { lose: [-0.2, 2.0, 0.25], lean: [-0.1, 2.2, 0.25], maintain: [0, 1.6, 0.28], gain: [0.1, 1.8, 0.25] }[aim.value];
-        const cal = Math.round((tdee * (1 + plan[0])) / 10) * 10;
+        // [calories a day against what you burn, protein g per kg, fat share of calories]
+        const plan = { lose: [-500, 1.5, 0.28], lean: [-250, 1.5, 0.28], maintain: [0, 1.2, 0.28], gain: [300, 1.5, 0.27] }[aim.value];
+        const cal = Math.max(1200, Math.round((tdee + plan[0]) / 10) * 10);
         const pro = Math.round(n.weightKg * plan[1]); const fatG = Math.round((cal * plan[2]) / 9);
         const carbG = Math.max(0, Math.round((cal - pro * 4 - fatG * 9) / 4));
         kcal.value = String(cal); protein.value = String(pro); fat.value = String(fatG); carbs.value = String(carbG);
         calcMsg.textContent = `About ${Math.round(tdee).toLocaleString('en-US')} calories to stay the same, so ${cal.toLocaleString('en-US')} for this goal. A starting point, not medical advice. Adjust after a few weeks of weigh-ins. Press Save goals to keep it.`;
+        calcMsg.append(h('div', { class: 'tiny' }, 'Cutting about 500 calories a day is the usual first step for losing weight, and people who exercise regularly need more protein than the basic 0.8 g per kg. See ', h('a', { href: 'https://www.mayoclinic.org/healthy-lifestyle/weight-loss/in-depth/calories/art-20048065', target: '_blank', rel: 'noopener' }, 'Mayo Clinic on calories'), ' and ', h('a', { href: 'https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-protein-needs-for-performance', target: '_blank', rel: 'noopener' }, 'on protein'), '. Fat is set near 28% of calories and carbs fill the rest.'));
       } catch (x) { c.showError(calcMsg, x); }
     };
     const kcal = input(g.calorieGoal, 'default: what you burn');
