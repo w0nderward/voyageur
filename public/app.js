@@ -44,7 +44,8 @@ function syncThemeColor() {
   });
 }
 applyAccent(savedAccent());
-import { periodPicker } from './range.js';
+import { periodPicker, periodDates } from './range.js';
+import { openModal, tappable } from './scores.js';
 import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
 import { weekStrip } from './week-strip.js';
@@ -539,26 +540,52 @@ function sportsCard(bySport) {
 
 // Opens the Summary for a past day, or back to today. The rings calendar is how you pick a day.
 function openDay(date) { history.pushState({}, '', date >= localDate() ? '/' : `/?date=${date}`); render(); }
-// The body readings as tiles for the stretch on Trends: the average over it, against the same length just before.
-function bodyTiles(d, { from, to, days }) {
+// The readings of one body metric over a stretch: their average, and the average of the same length just before.
+function bodyWindow(b, from, to) {
   const mean = (list) => (list.length ? list.reduce((x, y) => x + y, 0) / list.length : null);
+  const days = Math.round((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 86400_000) + 1;
   const before = new Date(`${from}T12:00:00`);
   before.setDate(before.getDate() - days);
   const prevFrom = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-${String(before.getDate()).padStart(2, '0')}`;
+  const inside = b.series.filter(([day]) => day >= from && day <= to);
+  if (!inside.length) return null;
+  return { inside, days, avg: mean(inside.map(([, v]) => v)), prev: mean(b.series.filter(([day]) => day >= prevFrom && day < from).map(([, v]) => v)) };
+}
+
+// A larger view of one body card, with its own time frame that starts where Trends is.
+function bodyDetail(k, meta, b, start) {
+  let key = start;
+  const box = h('div', { class: 'stack' });
+  const draw = () => {
+    const { from, to } = periodDates(key, localDate());
+    const v = bodyWindow(b, from, to);
+    const srcs = Object.keys(b.sources);
+    fill(box,
+      h('div', { class: 'switch period-switch', role: 'group', 'aria-label': 'Time frame' },
+        [['year', 'Year'], ['month', 'Month'], ['week', 'Week']].map(([p, l]) => h('button', { type: 'button', 'aria-pressed': String(p === key), onclick: () => { key = p; draw(); } }, l))),
+      v ? h('div', { class: 'trends-big' }, meta.fmt(v.avg)) : h('p', { class: 'muted' }, 'No readings in this time frame.'),
+      v ? delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }) : null,
+      v && v.inside.length > 1 ? lineChart(v.inside, { height: 170, range: false, ...axisOf(k) }) : null,
+      h('div', { class: 'row' }, h('a', { class: 'small', href: `/history?metric=${k}`, onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Every day →'), srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])));
+  };
+  draw();
+  return openModal({ h }, 'body-title', meta.label, box);
+}
+
+// The body readings as tiles for the stretch on Trends: the average over it, against the same length just before.
+function bodyTiles(d, { from, to, key }) {
   return h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
     const b = d.body[k];
-    const inside = b.series.filter(([day]) => day >= from && day <= to);
-    if (!inside.length) return null;
-    const avg = mean(inside.map(([, v]) => v));
-    const prev = mean(b.series.filter(([day]) => day >= prevFrom && day < from).map(([, v]) => v));
+    const v = bodyWindow(b, from, to);
+    if (!v) return null;
     const srcs = Object.keys(b.sources);
-    return h('div', { class: 'card tile' },
+    return tappable(h('div', { class: 'card tile' },
       h('div', { class: 'dash-label' }, meta.label),
-      h('div', { class: 'dash-value' }, meta.fmt(avg)),
-      delta(avg, prev, { ...meta, fmt: meta.fmt, against: `the ${days} days before` }),
-      inside.length > 1 ? lineChart(inside, { height: 64, range: false, ...axisOf(k) }) : h('p', { class: 'tiny muted' }, 'One reading so far'),
-      h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
-      srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
+      h('div', { class: 'dash-value' }, meta.fmt(v.avg)),
+      delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }),
+      v.inside.length > 1 ? lineChart(v.inside, { height: 64, range: false, ...axisOf(k) }) : h('p', { class: 'tiny muted' }, 'One reading so far'),
+      srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])),
+    meta.label, () => bodyDetail(k, meta, b, key), 'a larger view with other time frames');
   }).filter(Boolean));
 }
 

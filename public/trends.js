@@ -85,7 +85,7 @@ export async function viewTrends(c, body, key) {
     bodyLoaded = true;
     try {
       const d = await api(`/api/dashboard?year=${year}&today=${today}&part=core`);
-      const tiles = Object.keys(d.body).length ? c.bodyTiles(d, { from, to, days: m.days }) : null;
+      const tiles = Object.keys(d.body).length ? c.bodyTiles(d, { from, to, key }) : null;
       fill(bodyBox, tiles?.children.length ? tiles : h('p', { class: 'muted' }, `No body readings ${when}.`));
     } catch (e) { bodyLoaded = false; c.showError(bodyBox, e); }
   });
