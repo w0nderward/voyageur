@@ -395,7 +395,7 @@ select { max-width: 100%; }
   .wrapped-banner .banner-text .small { display: block; font-weight: 500; }
   .wrapped-banner .play { padding: .35rem .75rem; white-space: nowrap; }
   table.list th, table.list td { padding: .55rem .3rem; }
-  table.list td { overflow-wrap: anywhere; }
+  table.list td { overflow-wrap: break-word; }
   table.list td.r, table.list td.nowrap { overflow-wrap: normal; }
   table.list td.r { white-space: nowrap; }
   table.list td.r .row { flex-wrap: wrap; gap: .35rem; }
@@ -682,7 +682,7 @@ nav.subtabs a[aria-current="page"] { background: var(--surface); box-shadow: 0 1
 /* activity */
 .stat-card { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .6rem; }
 .stat-card .label { font-size: .82rem; font-weight: 600; color: var(--muted); }
-.stat-card .value { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.stat-card .value { font-size: 1.35rem; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .axes svg.spark[aria-label^="Heart"] path { stroke: var(--apple); }
 
 /* records */
@@ -1121,7 +1121,7 @@ dialog.modal.notif .modal-head { margin-bottom: .25rem; }
 
 dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1rem; margin: 0; }
 dl.facts dt { font-size: .85rem; }
-dl.facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+dl.facts dd { margin: 0; text-align: right; overflow-wrap: break-word; }
 
 /* Page titles start at the same height on every page, with or without a button beside them. */
 .section-title:has(> h1) { margin-top: 0; min-height: 2.5rem; align-items: center; }
