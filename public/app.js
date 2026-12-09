@@ -46,6 +46,7 @@ function syncThemeColor() {
 applyAccent(savedAccent());
 import { periodPicker, periodDates, PERIODS } from './range.js';
 import { openModal, tappable } from './scores.js';
+import { confirmLeave, hasUnsaved } from './guard.js';
 import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
 import { weekStrip } from './week-strip.js';
@@ -468,12 +469,16 @@ function nav(ev) {
   ev.preventDefault();
   go(href);
 }
+let lastUrl = location.pathname + location.search + location.hash;
 function go(path) {
+  // Edited forms that are not saved get a question first.
+  if (path !== lastUrl && hasUnsaved()) { confirmLeave().then((ok) => { if (ok) go(path); }); return; }
   if (path !== location.pathname + location.search + location.hash) {
     history.pushState({}, '', path);
     if (!path.includes('#')) window.scrollTo(0, 0);
   }
   state.route = path.split(/[?#]/)[0];
+  lastUrl = location.pathname + location.search + location.hash;
   render();
 }
 // A row of tabs wider than the screen scrolls: show where it continues, and start with the current tab in view.
@@ -493,7 +498,16 @@ function tidyTabs() {
 }
 new MutationObserver(() => requestAnimationFrame(tidyTabs)).observe(document.body, { childList: true, subtree: true });
 
-window.addEventListener('popstate', () => { state.route = location.pathname; render(); });
+window.addEventListener('popstate', () => {
+  // Back and forward: if the page has unsaved edits, put the address back and ask.
+  if (hasUnsaved()) {
+    const target = location.pathname + location.search + location.hash;
+    history.pushState({}, '', lastUrl);
+    confirmLeave().then((ok) => { if (ok) { history.pushState({}, '', target); state.route = location.pathname; lastUrl = target; render(); } });
+    return;
+  }
+  state.route = location.pathname; lastUrl = location.pathname + location.search + location.hash; render();
+});
 
 function yearPicker(onChange) {
   const years = new Set([new Date().getFullYear(), ...(state.me.years || [])]);
@@ -539,7 +553,7 @@ function sportsCard(bySport) {
 }
 
 // Opens the Summary for a past day, or back to today. The rings calendar is how you pick a day.
-function openDay(date) { history.pushState({}, '', date >= localDate() ? '/' : `/?date=${date}`); render(); }
+function openDay(date) { go(date >= localDate() ? '/' : `/?date=${date}`); }
 // The readings of one body metric over a stretch: their average, and the average of the same length just before.
 function bodyWindow(b, from, to) {
   const mean = (list) => (list.length ? list.reduce((x, y) => x + y, 0) / list.length : null);
@@ -1369,19 +1383,80 @@ async function viewProfile() {
       flash(msg, note);
     } catch (e) { showError(msg, e); }
   };
-  const radio = (name, value, checked, label, onPick) => h('label', { class: 'radio' }, h('input', { type: 'radio', name, value, checked, onchange: onPick }), label);
   const u = p.user;
   const initials = (u.name || u.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
 
-  const nick = h('input', { type: 'text', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
+  const nick = h('input', { type: 'text', name: 'nickname', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
   const latest = new Date(); latest.setFullYear(latest.getFullYear() - 13);
-  const birth = h('input', { type: 'date', min: '1900-01-01', max: latest.toISOString().slice(0, 10), value: st.birthday || '', 'aria-label': 'Birthday' });
+  const birth = h('input', { type: 'date', name: 'birthday', min: '1900-01-01', max: latest.toISOString().slice(0, 10), value: st.birthday || '', 'aria-label': 'Birthday' });
   const imperial = st.units !== 'km';
-  const sexSel = h('select', { 'aria-label': 'Sex' }, [['', 'Not set'], ['female', 'Female'], ['male', 'Male']].map(([v, t]) => h('option', { value: v, selected: (st.sex || '') === v }, t)));
-  const heightIn = h('input', { type: 'number', min: imperial ? 40 : 100, max: imperial ? 98 : 250, step: imperial ? 0.5 : 1, inputmode: 'decimal', 'aria-label': imperial ? 'Height in inches' : 'Height in centimetres',
+  const sexSel = h('select', { name: 'sex', 'aria-label': 'Sex' }, [['', 'Not set'], ['female', 'Female'], ['male', 'Male']].map(([v, t]) => h('option', { value: v, selected: (st.sex || '') === v }, t)));
+  const heightIn = h('input', { type: 'number', name: 'height', min: imperial ? 40 : 100, max: imperial ? 98 : 250, step: imperial ? 0.5 : 1, inputmode: 'decimal', 'aria-label': imperial ? 'Height in inches' : 'Height in centimetres',
     value: st.heightCm ? (imperial ? Math.round(st.heightCm / 2.54 * 2) / 2 : Math.round(st.heightCm)) : '' });
-  const saveHeight = () => save({ heightCm: heightIn.value === '' ? null : Math.round(Number(heightIn.value) * (imperial ? 2.54 : 1) * 10) / 10 });
-  const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
+  const body = h('input', { type: 'checkbox', name: 'storyBody', checked: st.storyBody });
+
+  // Preferences: change what you like, then one Save at the bottom keeps it all.
+  const prefsForm = () => {
+    const pick = (name, value, label, on) => h('label', { class: 'radio' }, h('input', { type: 'radio', name, value, checked: on }), label);
+    const toggle = (name, on, label) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', name, checked: on }), label);
+    const note = h('div', { role: 'status' });
+    const heightShown = heightIn.value;
+    const heightNow = () => (heightIn.value === heightShown ? st.heightCm ?? null : heightIn.value === '' ? null : Math.round(Number(heightIn.value) * (imperial ? 2.54 : 1) * 10) / 10);
+    const was = { nickname: st.nickname || '', game: st.game !== false, units: st.units === 'km' ? 'km' : 'mi', birthday: st.birthday || null, sex: st.sex || null, heightCm: st.heightCm ?? null, ringsStyle: st.ringsStyle || 'classic', whatsNew: st.whatsNew !== false, homeWeather: st.homeWeather === true, storyBody: !!st.storyBody };
+    const f = h('form', { class: 'card stack', onsubmit: async (e) => {
+      e.preventDefault();
+      const els = f.elements;
+      const now = { nickname: nick.value, game: els.game.checked, units: els.units.value, birthday: birth.value || null, sex: sexSel.value || null, heightCm: heightNow(), ringsStyle: els.ringsStyle.value, whatsNew: els.whatsNew.checked, homeWeather: els.homeWeather.checked, storyBody: body.checked };
+      if (Number.isNaN(now.heightCm)) return showError(note, new Error('Height must be a number'));
+      const patch = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== was[k]));
+      if (!Object.keys(patch).length) return flash(note, 'Nothing to save.');
+      try {
+        await api('/api/settings', { method: 'PUT', body: patch });
+        Object.assign(state.me.settings, patch);
+        if ('whatsNew' in patch) state.news = undefined;
+        if ('units' in patch) return viewProfile();
+        Object.assign(was, now);
+        flash(note, 'game' in patch ? 'Saved. Reload to see the change in the menu.' : 'Saved.');
+      } catch (x) { showError(note, x); }
+    } },
+      h('h2', {}, 'Preferences'),
+      h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'), nick),
+      toggle('game', was.game, 'Show Journey: levels, badges, weekly quests and the friends league'),
+      h('div', {}, h('div', { class: 'small muted' }, 'Units'), pick('units', 'mi', 'Miles, feet, lb', was.units === 'mi'), pick('units', 'km', 'Kilometres, metres, kg', was.units === 'km')),
+      h('label', { class: 'field' }, h('span', {}, 'Birthday (for body age; stays on your server)'), birth,
+        st.birthYear && !st.birthday ? h('span', { class: 'muted small' }, `Only your birth year (${st.birthYear}) is saved. Add your full birthday for an exact age.`) : null),
+      h('label', { class: 'field' }, h('span', {}, 'Sex (for body age; optional, stays on your server)'), sexSel),
+      h('label', { class: 'field' }, h('span', {}, `Height in ${imperial ? 'inches' : 'cm'} (for body age; optional)`), heightIn),
+      h('div', {}, h('div', { class: 'small muted' }, 'Rings layout on Today'),
+        ...[['classic', 'Classic: rings with details'], ['ring', 'Big ring with percentages'], ['bars', 'Progress bars'], ['compact', 'Compact: small ring and a week streak']].map(([k, t]) => pick('ringsStyle', k, t, was.ringsStyle === k))),
+      toggle('whatsNew', was.whatsNew, 'Tell me about new features in Notifications'),
+      toggle('homeWeather', was.homeWeather, 'Show the weather on the Overview'),
+      h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
+      h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
+      h('p', { class: 'muted small' }, 'They are never on the share image either way.'),
+      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save changes')), note);
+    return f;
+  };
+  const priorityForm = () => {
+    const note = h('div', { role: 'status' });
+    const was = st.priority[0] === 'apple' ? 'apple' : 'garmin';
+    const f = h('form', { class: 'card stack', onsubmit: async (e) => {
+      e.preventDefault();
+      const v = f.elements.prio.value;
+      if (v === was) return flash(note, 'Nothing to save.');
+      try {
+        await api('/api/settings', { method: 'PUT', body: { priority: v === 'apple' ? ['apple', 'garmin'] : ['garmin', 'apple'] } });
+        state.me.settings.priority = v === 'apple' ? ['apple', 'garmin'] : ['garmin', 'apple'];
+        viewProfile();
+      } catch (x) { showError(note, x); }
+    } },
+      h('h2', {}, 'When Garmin and Apple both have data'),
+      h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
+      h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'prio', value: 'garmin', checked: was === 'garmin' }), 'Prefer Garmin (recommended if you wear a Garmin)'),
+      h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'prio', value: 'apple', checked: was === 'apple' }), 'Prefer Apple Health'),
+      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save changes')), note);
+    return f;
+  };
 
   const importFile = h('input', { type: 'file', accept: 'application/json,.json', 'aria-label': 'Voyageur export file' });
   const sessionsCard = h('div', { class: 'card stack' });
@@ -1441,32 +1516,8 @@ async function viewProfile() {
       h('div', { class: 'row' }, signOut),
     ],
     preferences: () => [
-      h('div', { class: 'card stack' }, h('h2', {}, 'Preferences'),
-        h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'),
-          h('div', { class: 'row' }, nick, h('button', { onclick: () => save({ nickname: nick.value }) }, 'Save'))),
-        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.game !== false, onchange: (e) => save({ game: e.target.checked }, 'Saved. Reload to see the change in the menu.') }),
-          'Show Journey: levels, badges, weekly quests and the friends league'),
-        h('div', {}, h('div', { class: 'small muted' }, 'Units'),
-          radio('units', 'mi', st.units !== 'km', 'Miles, feet, lb', () => save({ units: 'mi' })),
-          radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' }))),
-        h('label', { class: 'field' }, h('span', {}, 'Birthday (for body age; stays on your server)'),
-          h('div', { class: 'row' }, birth, h('button', { onclick: () => save({ birthday: birth.value || null }) }, 'Save')),
-          st.birthYear && !st.birthday ? h('span', { class: 'muted small' }, `Only your birth year (${st.birthYear}) is saved. Add your full birthday for an exact age.`) : null),
-        h('label', { class: 'field' }, h('span', {}, 'Sex (for body age; optional, stays on your server)'),
-          h('div', { class: 'row' }, sexSel, h('button', { onclick: () => save({ sex: sexSel.value || null }) }, 'Save'))),
-        h('label', { class: 'field' }, h('span', {}, `Height in ${imperial ? 'inches' : 'cm'} (for body age; optional)`),
-          h('div', { class: 'row' }, heightIn, h('button', { onclick: saveHeight }, 'Save'))),
-        h('div', {}, h('div', { class: 'small muted' }, 'Rings layout on Today'),
-          ...[['classic', 'Classic: rings with details'], ['ring', 'Big ring with percentages'], ['bars', 'Progress bars'], ['compact', 'Compact: small ring and a week streak']].map(([k, t]) => radio('ringsStyle', k, (st.ringsStyle || 'classic') === k, t, () => save({ ringsStyle: k })))),
-        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.whatsNew !== false, onchange: (e) => { save({ whatsNew: e.target.checked }); state.news = undefined; } }), 'Tell me about new features in Notifications'),
-        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.homeWeather === true, onchange: (e) => save({ homeWeather: e.target.checked }) }), 'Show the weather on the Overview'),
-        h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
-        h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
-        h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
-      h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
-        h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
-        radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
-        radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
+      prefsForm(),
+      priorityForm(),
       exportCard(activityContext()),
       emailCard({ h }, st.notify, save),
     ],

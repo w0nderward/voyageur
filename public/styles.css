@@ -1647,3 +1647,5 @@ dialog.modal.more-pop > .stack > p, dialog.modal.more-pop a.small { display: blo
 :root[data-theme="light"][data-accent="silver"] .card { background-image: linear-gradient(180deg, rgb(255 255 255 / 70%), rgb(255 255 255 / 0%) 70%); }
 /* The year in review banner reads as a rich gradient of the chosen color. */
 :root[data-accent] .wrapped-banner { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 52%, #0b1012), color-mix(in srgb, var(--accent) 26%, #0b1012)); }
+
+dialog.modal.unsaved .row { margin-top: 1rem; }

@@ -288,10 +288,17 @@ export async function viewRecords(c) {
 
 export function emailCard(c, notify, save) {
   const { h } = c;
-  const box = (key, label) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: notify[key], onchange: (e) => { notify[key] = e.target.checked; save({ notify: { [key]: e.target.checked } }); } }), label);
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Emails'),
+  const box = (key, label) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', name: key, checked: notify[key] }), label);
+  const f = h('form', { class: 'card stack', onsubmit: async (e) => {
+    e.preventDefault();
+    const patch = Object.fromEntries(['syncAlert', 'weekly', 'monthly'].map((k) => [k, f.elements[k].checked]));
+    await save({ notify: patch });
+    Object.assign(notify, patch);
+  } }, h('h2', {}, 'Emails'),
     box('syncAlert', 'Tell me if Garmin or my iPhone Shortcut stops syncing'),
     box('weekly', 'Weekly recap, on Mondays'),
     box('monthly', 'Monthly recap'),
-    h('p', { class: 'muted small' }, 'Recaps contain training totals only. Needs email to be set up by your admin.'));
+    h('p', { class: 'muted small' }, 'Recaps contain training totals only. Needs email to be set up by your admin.'),
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save changes')));
+  return f;
 }

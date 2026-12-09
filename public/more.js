@@ -1,5 +1,6 @@
 // More: every page that is not pinned to the tab bar, and the controls for choosing what is pinned.
 import { AREAS, NAV_DEFAULT, areaHref } from './areas.js';
+import { watch } from './guard.js';
 import { openModal } from './scores.js';
 
 export function viewMore(c) {
@@ -56,6 +57,7 @@ export function viewMore(c) {
         h('button', { type: 'button', class: 'quiet', onclick: () => save([...NAV_DEFAULT], 'Tab bar reset') }, 'Reset')),
       msg);
     editor.open = true;
+    watch('tabbar', editor, () => JSON.stringify(draft) !== JSON.stringify(pinned()));
   }
 
   drawLinks();
