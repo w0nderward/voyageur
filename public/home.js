@@ -72,11 +72,24 @@ function week(c, track) {
   else { const n = Math.ceil(usualWeek - thisWeek); verdict = `${n} more session${n === 1 ? '' : 's'} to reach your usual week.`; }
   const days = track.days || [];
   const name = (i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'long' }); // 1 January 2024 was a Monday
-  return h('div', { class: 'card week-card stack' },
+  const card = h('div', { class: 'card week-card stack' },
     h('div', { class: 'dash-head' }, h('h2', {}, 'This week'), h('strong', {}, plural(thisWeek, 'session'))),
     days.length ? c.barChart(days.map((s) => Math.round(s / 60)), { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], height: 110, y: 'Training time (minutes)', x: 'Day of week', describe: (i) => `${name(i)}: ${Math.round(days[i] / 60)} min` }) : null,
     h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`),
     sameWeek(c, track.lastYear));
+  // Tapping the card lists the week day by day.
+  const open = (e) => {
+    if (e?.target?.closest?.('a, button, svg')) return;
+    const total = days.reduce((x, y) => x + y, 0);
+    openModal(c, 'week-title', 'This week',
+      h('div', { class: 'trends-big' }, plural(thisWeek, 'session')),
+      h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`),
+      days.length ? h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', { class: 'r' }, 'Training time'))),
+        h('tbody', {}, days.map((s, i) => h('tr', {}, h('td', {}, name(i)), h('td', { class: 'r' }, s ? `${Math.round(s / 60)} min` : 'Rest'))),
+          h('tr', {}, h('th', { scope: 'row' }, 'Total'), h('th', { class: 'r' }, `${Math.round(total / 60)} min`)))) : null,
+      h('a', { class: 'small', href: '/trends?period=week', onclick: (ev) => { document.querySelector('dialog[open]')?.close(); c.nav(ev); } }, 'See this week in Trends →'));
+  };
+  return tappable(card, 'This week', open, 'the week day by day');
 }
 
 // This week so far against the same days a year ago.

@@ -2,6 +2,7 @@
 // the chart shows, where it came from, then the details folded away.
 import { periodDates, isoOf } from './range.js';
 import { recapCard } from './analysis.js';
+import { openModal, tappable } from './scores.js';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -56,20 +57,49 @@ export async function viewTrends(c, body, key) {
   const total = ranked.reduce((n, s) => n + s[shareBy], 0) || 1;
   const parts = [...ranked.slice(0, 3).map((s) => [c.sports[s.sport] || s.sport, s[shareBy]]), ...(rest ? [['Other', rest]] : [])];
   const pct = (v) => Math.round((v / total) * 100);
-  const share = parts.length ? h('div', { class: 'card stack' },
+  const share = parts.length ? tappable(h('div', { class: 'card stack' },
     h('div', { class: 'tiny muted' }, `Where it came from, by ${shareBy === 'distance_m' ? 'distance' : 'time'}`),
     h('div', { class: 'share-bar', role: 'img', 'aria-label': parts.map(([k, v]) => `${k} ${pct(v)} percent`).join(', ') },
       parts.map(([, v], i) => h('i', { class: `sh-${i}`, style: `width:${((v / total) * 100).toFixed(1)}%` }))),
-    h('div', { class: 'share-key small' }, parts.map(([k, v], i) => h('span', {}, h('i', { class: `dot sh-${i}`, 'aria-hidden': 'true' }), `${k} ${pct(v)}%`)))) : null;
+    h('div', { class: 'share-key small' }, parts.map(([k, v], i) => h('span', {}, h('i', { class: `dot sh-${i}`, 'aria-hidden': 'true' }), `${k} ${pct(v)}%`)))), 'Where it came from', () => detail(shareBy === 'distance_m' ? 'Distance' : 'Time', shareBy), 'a breakdown by sport') : null;
 
   const fold = (title, ...kids) => h('details', { class: 'card fold' }, h('summary', {}, title), h('div', { class: 'stack fold-body' }, ...kids));
-  const tile = (name, value, sub) => h('div', { class: 'card tile' }, h('div', { class: 'label' }, name), h('div', { class: 'value' }, value), sub ? h('div', { class: 'small muted' }, sub) : null);
+  // Every stat opens a bigger view: how it compares, its best stretch, and what each sport added.
+  const fmtOf = { sessions: String, distance_m: (v) => c.fmtDist(v, 1), duration_s: c.fmtDuration, elevation_m: c.fmtElev };
+  const WHAT = {
+    sessions: 'Every recorded workout counts once, even if both Garmin and Apple Health recorded it.',
+    distance_m: 'Distance from every workout that records it. Indoor cardio and strength sessions usually have none.',
+    duration_s: 'Moving and exercising time added up across your workouts.',
+    elevation_m: 'Climbing recorded by your watch or phone across the period.',
+    active_days: 'Days with at least one workout.',
+  };
+  const detail = (title, mk) => {
+    const f = fmtOf[mk];
+    const value = mk === 'active_days' ? `${t.active_days} of ${m.days}` : f(t[mk]);
+    const best = mk === 'active_days' || mk === 'elevation_m' ? null : [...buckets].sort((x, y) => y[mk] - x[mk])[0];
+    const facts = [
+      prev && mk !== 'active_days' ? delta(t[mk], prev[mk], f) : null,
+      best && best[mk] > 0 ? `Best ${key === 'year' ? 'month' : 'day'}: ${f(best[mk])} on ${key === 'year' ? dayOf(best).toLocaleDateString(undefined, { month: 'long' }) : c.fmtDate(best.start)}` : null,
+      mk !== 'sessions' && mk !== 'active_days' && t.sessions ? `About ${f(t[mk] / t.sessions)} per session` : null,
+      mk !== 'active_days' && t.active_days ? `About ${f(t[mk] / t.active_days)} on a day you trained` : null,
+      mk === 'active_days' && m.streak > 1 ? `Longest streak: ${m.streak} days in a row` : null,
+    ].filter(Boolean);
+    const sports = mk === 'active_days' ? [] : [...m.sports].filter((x) => x[mk] > 0).sort((x, y) => y[mk] - x[mk]);
+    openModal(c, 'trend-detail-title', title,
+      h('div', { class: 'trends-big' }, value), h('div', { class: 'small muted' }, `${when[0].toUpperCase()}${when.slice(1)}`),
+      facts.length ? h('ul', { class: 'small' }, facts.map((x) => h('li', {}, x))) : null,
+      sports.length ? h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, 'Sport'), h('th', { class: 'r' }, title))),
+        h('tbody', {}, sports.map((x) => h('tr', {}, h('td', {}, c.sports[x.sport] || x.sport), h('td', { class: 'r' }, f(x[mk])))))) : null,
+      h('p', { class: 'small muted' }, WHAT[mk]),
+      h('a', { class: 'small', href: '/activities', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'See your activities →'));
+  };
+  const tile = (name, value, sub, mk) => tappable(h('div', { class: 'card tile' }, h('div', { class: 'label' }, name), h('div', { class: 'value' }, value), sub ? h('div', { class: 'small muted' }, sub) : null), name, () => detail(name, mk), 'more detail');
   const stats = h('div', { class: 'grid tiles' },
-    tile('Sessions', String(t.sessions), prev ? delta(t.sessions, prev.sessions, String) : null),
-    tile('Distance', c.fmtDist(t.distance_m, 1), prev ? delta(t.distance_m, prev.distance_m, (v) => c.fmtDist(v, 1)) : null),
-    tile('Time', c.fmtDuration(t.duration_s), prev ? delta(t.duration_s, prev.duration_s, c.fmtDuration) : null),
-    t.elevation_m > 0 ? tile('Climbing', c.fmtElev(t.elevation_m), prev ? delta(t.elevation_m, prev.elevation_m, c.fmtElev) : null) : null,
-    tile('Active days', `${t.active_days} of ${m.days}`, m.streak > 1 ? `Longest streak ${m.streak} days` : null));
+    tile('Sessions', String(t.sessions), prev ? delta(t.sessions, prev.sessions, String) : null, 'sessions'),
+    tile('Distance', c.fmtDist(t.distance_m, 1), prev ? delta(t.distance_m, prev.distance_m, (v) => c.fmtDist(v, 1)) : null, 'distance_m'),
+    tile('Time', c.fmtDuration(t.duration_s), prev ? delta(t.duration_s, prev.duration_s, c.fmtDuration) : null, 'duration_s'),
+    t.elevation_m > 0 ? tile('Climbing', c.fmtElev(t.elevation_m), prev ? delta(t.elevation_m, prev.elevation_m, c.fmtElev) : null, 'elevation_m') : null,
+    tile('Active days', `${t.active_days} of ${m.days}`, m.streak > 1 ? `Longest streak ${m.streak} days` : null, 'active_days'));
 
   const hl = (name, a, value) => (a ? h('a', { class: 'card tile link', href: `/activities/${a.id}`, onclick: nav }, h('div', { class: 'label' }, name), h('div', { class: 'value' }, value), h('div', { class: 'small muted' }, `${a.name || c.sports[a.sport] || 'Activity'} · ${c.fmtDate(a.local_date)}`)) : null);
   const big = [hl('Longest session', m.highlights.longest, m.highlights.longest && c.fmtDuration(m.highlights.longest.duration_s)),
