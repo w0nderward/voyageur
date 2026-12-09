@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-12-08
+
+### Fixed
+- The day picker at the top of Summary now opens a visible date pop-up, so "Pick a date…" works on iPhone.
+
 ## [0.10.2] - 2026-12-08
 
 ### Changed
