@@ -42,28 +42,6 @@ function ring(h, share, middle, { tone = '', large = false, label } = {}) {
 
 const heading = (h, title, extra) => h('div', { class: 'dash-head' }, h('h2', {}, title), extra || null);
 
-function readiness(c, r) {
-  if (!r) return null;
-  const { h, nav } = c;
-  const top = h('div', { class: 'dash-label' }, 'Readiness');
-  if (r.pending) {
-    return h('div', { class: 'card dash-today' }, ring(h, 0, '–', { large: true, label: 'Readiness not available yet' }), h('div', { class: 'grow' }, top, h('div', { class: 'dash-big' }, 'Not available yet'),
-      h('p', { class: 'small muted' }, r.reason === 'today' ? `Today’s sleep, resting heart rate or HRV hasn’t synced. Latest: ${c.fmtDate(r.lastDate)}.` : 'At least a week of earlier readings is needed to compare with.'),
-      r.reason === 'today' ? h('a', { class: 'small', href: '/sync', onclick: nav }, 'Go to Sync') : null));
-  }
-  return h('div', { class: 'card dash-today' }, ring(h, r.score / 100, String(r.score), { large: true, tone: r.level, label: `Readiness ${r.score} out of 100` }),
-    h('div', { class: 'grow' }, top, h('div', { class: 'dash-big' }, LEVEL[r.level]),
-      h('dl', { class: 'dash-parts' }, r.parts.map((p) => h('div', { title: p.key === 'journal' ? `Last evening: ${p.notes.map((n) => n.label).join(', ')}` : `Usual ${PART[p.key][1](p.usual)}` }, h('dt', {}, PART[p.key][0]),
-        h('dd', {}, PART[p.key][1](p.value), h('span', { class: p.points > 0 ? 'up' : p.points < 0 ? 'down' : 'muted', 'aria-label': `${p.points} points` }, p.points > 0 ? '▲' : p.points < 0 ? '▼' : '•'))))),
-      h('div', { class: 'muted tiny' }, 'Against your last 30 days. Not medical advice.')));
-}
-
-// The readiness card opens the same recovery popup as the Recovery ring.
-function ready(c, d) {
-  const card = readiness(c, d.readiness);
-  return card && d.scores?.recovery?.score != null ? tappable(card, 'Readiness', () => scoreDialog(c, 'recovery', d.scores)) : card;
-}
-
 const goalCard = (h, left, title, value, lines, extra) => h('div', { class: 'card dash-goal' }, left,
   h('div', { class: 'grow' }, h('div', { class: 'dash-label' }, title), h('div', { class: 'dash-value' }, value), lines.filter(Boolean).map((l) => h('div', { class: 'small muted' }, l)), extra || null));
 
@@ -128,7 +106,7 @@ export function goalChips(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), h('div', { class: 'dash-hero' }, ready(c, d)), nutritionCard(c), monitorCard(c)];
+  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), nutritionCard(c), monitorCard(c)];
 }
 
 export function totalsPanel(c, year, stats, note) {

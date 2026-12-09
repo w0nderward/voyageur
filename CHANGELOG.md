@@ -13,6 +13,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ### Changed
 - Nutrition is redesigned: a calorie dial, protein, carbs and fat goals with grams left, dot grids you can switch between grams and percent, a net energy bar, day-by-day navigation, and trend cards that open the full charts.
 - The Cardio and Muscular cards on Activities are gauges: the needle is this week and the green arc is your usual range. Tap one for the explanation.
+- Profile → Goals can work out your calorie, protein, carb and fat goals from your height, weight, activity and what you want to do (lose weight, lose fat and keep muscle, maintain, or build muscle).
+- The separate Readiness card on Today is gone. It was the Recovery score shown twice, and tapping Recovery still shows the same breakdown.
 - Today has a Nutrition card (calories against your target, protein, carbs and fat) and a Health monitor (resting heart rate, HRV and sleep against your own usual range). Each opens its page.
 - Journey is no longer listed in More or the side menu. Open it from the Journey card on Today.
 - Trends is no longer listed in More or the side menu, since the Trends card on Today opens it. You can still pin it to the tab bar.

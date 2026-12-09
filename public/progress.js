@@ -145,6 +145,23 @@ export function goalSettings(c) {
     const sleep = input(g.sleepGoalH, 'e.g. 7.5');
     const move = input(g.moveGoalMin, 'default 30');
     const weekly = input(g.weeklyGoal, 'e.g. 3');
+    // Fill the four nutrition boxes from your body and what you want to do. Nothing is saved until Save goals.
+    const aim = h('select', {}, [['lose', 'Lose weight'], ['lean', 'Lose fat, keep muscle'], ['maintain', 'Maintain'], ['gain', 'Build muscle (bulk)']].map(([v, l]) => h('option', { value: v, selected: v === 'maintain' }, l)));
+    const level = h('select', {}, [['1.2', 'Mostly sitting'], ['1.375', 'Light: 1 to 3 workouts a week'], ['1.55', 'Moderate: 3 to 5 workouts a week'], ['1.725', 'Very active: 6 or more a week']].map(([v, l]) => h('option', { value: v, selected: v === '1.55' }, l)));
+    const calcMsg = h('div', { class: 'small muted', role: 'status' });
+    const calc = async () => {
+      try {
+        const n = await c.api(`/api/nutrition?today=${new Date().toLocaleDateString('en-CA')}&days=1`);
+        if (!n.weightKg || !n.restingKcal) return void (calcMsg.textContent = 'This needs your height, sex, birthday and a recent weight. Add them in Preferences and Body.');
+        const tdee = n.restingKcal * Number(level.value);
+        const plan = { lose: [-0.2, 2.0, 0.25], lean: [-0.1, 2.2, 0.25], maintain: [0, 1.6, 0.28], gain: [0.1, 1.8, 0.25] }[aim.value];
+        const cal = Math.round((tdee * (1 + plan[0])) / 10) * 10;
+        const pro = Math.round(n.weightKg * plan[1]); const fatG = Math.round((cal * plan[2]) / 9);
+        const carbG = Math.max(0, Math.round((cal - pro * 4 - fatG * 9) / 4));
+        kcal.value = String(cal); protein.value = String(pro); fat.value = String(fatG); carbs.value = String(carbG);
+        calcMsg.textContent = `About ${Math.round(tdee).toLocaleString('en-US')} calories to stay the same, so ${cal.toLocaleString('en-US')} for this goal. A starting point, not medical advice. Adjust after a few weeks of weigh-ins. Press Save goals to keep it.`;
+      } catch (x) { c.showError(calcMsg, x); }
+    };
     const kcal = input(g.calorieGoal, 'default: what you burn');
     const protein = input(g.proteinGoalG, 'default: 1.6 g per kg');
     const carbs = input(g.carbsGoalG, 'default: from calories');
@@ -159,7 +176,7 @@ export function goalSettings(c) {
         if (weight.value !== shownWeight) { const n = decimal(weight); patch.weightGoalKg = n === null ? null : Math.round((lb ? n / 2.20462 : n) * 100) / 100; }
         if (Object.values(patch).some(Number.isNaN)) return c.showError(msg, new Error('Use numbers only'));
         try { await c.api('/api/settings', { method: 'PUT', body: patch }); load('Goals saved.'); } catch (x) { c.showError(msg, x); }
-      } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, 'Move ring (minutes a day)', move), field(h, 'Calories a day', kcal), field(h, 'Protein (g a day)', protein), field(h, 'Carbs (g a day)', carbs), field(h, 'Fat (g a day)', fat), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
+      } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, 'Move ring (minutes a day)', move), h('div', { class: 'stack nut-calc' }, h('strong', {}, 'Work out nutrition goals for me'), field(h, 'Goal', aim), field(h, 'Activity', level), h('button', { type: 'button', onclick: calc }, 'Fill in the boxes'), calcMsg), field(h, 'Calories a day', kcal), field(h, 'Protein (g a day)', protein), field(h, 'Carbs (g a day)', carbs), field(h, 'Fat (g a day)', fat), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
       h('p', { class: 'muted small' }, 'Leave a box empty to turn that goal off.'), h('button', { class: 'primary', type: 'submit' }, 'Save goals'), msg)),
     goalsCard(c, g.goals, () => load(), { edit: true }),
     ownRecordsCard(c));
