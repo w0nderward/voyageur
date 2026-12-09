@@ -224,7 +224,12 @@ export function nutritionCard(c) {
   const box = h('div');
   c.api(`/api/nutrition?today=${localDate()}&days=7`).then((d) => {
     const day = d.days.find((x) => x.date === localDate());
-    if (!d.hasFood || !day || day.intake_kcal === null) return;
+    if (!d.hasFood) return;
+    if (!day || day.intake_kcal === null) {
+      const empty = h('div', { class: 'card nutcard' }, h('div', { class: 'row' }, h('h3', { class: 'grow' }, 'Today’s food'), h('span', { class: 'muted' }, '›')),
+        h('p', { class: 'muted small' }, 'No food logged yet today.'));
+      return c.fill(box, h('h2', { class: 'section-title' }, 'Nutrition'), tappable(empty, 'Nutrition', () => c.go('/nutrition'), 'the nutrition page'));
+    }
     const t = targetsFor(d, day);
     const frac = t.kcal ? day.intake_kcal / t.kcal : 0;
     const card = h('div', { class: 'card nutcard' },

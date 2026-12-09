@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.11] - 2026-12-09
+
+### Changed
+- The Nutrition card on Today stays all day and says "No food logged yet today" until food arrives, instead of disappearing.
+
 ## [0.10.10] - 2026-12-09
 
 ### Changed
