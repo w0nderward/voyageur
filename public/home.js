@@ -2,6 +2,7 @@
 import { kindLabel } from './kinds.js';
 import { scoresCard, scoreDialog, tappable } from './scores.js';
 import { explain } from './explain.js';
+import { ringsCard } from './rings.js';
 const NS = 'http://www.w3.org/2000/svg';
 // Explainers for the goal cards. Links are Mayo Clinic pages on the same topic.
 const GOAL_INFO = {
@@ -143,7 +144,7 @@ function goals(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack)), goals(c, d, reload)];
+  return [ringsCard(c, d.scores?.rings), scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack)), goals(c, d, reload)];
 }
 
 export function totalsPanel(c, year, stats, note) {

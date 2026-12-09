@@ -34,7 +34,7 @@ function badgesCard(c, families) {
   let show = 'all';
   let page = 0;
   let pageCount = 1;
-  const PER = 10;
+  const PER = 5;
   const isOn = (f, t) => (f.period === 'life' ? !!t.earned_at : t.now);
   const ever = (t) => (t.times || 0) > 0;
   const list = h('div', { class: 'stack badge-list' });

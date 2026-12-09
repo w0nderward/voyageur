@@ -491,6 +491,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
         next.stepGoal = b.stepGoal;
       }
+      if (b.moveGoalMin !== undefined) {
+        if (b.moveGoalMin !== null && !(Number.isInteger(b.moveGoalMin) && b.moveGoalMin >= 5 && b.moveGoalMin <= 300)) throw new HttpError(400, 'A move goal is 5 to 300 minutes');
+        next.moveGoalMin = b.moveGoalMin;
+      }
       if (b.journalScores !== undefined) {
         if (typeof b.journalScores !== 'boolean') throw new HttpError(400, 'Journal scores is on or off');
         if (b.journalScores) delete next.journalScores; else next.journalScores = false;
@@ -949,9 +953,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
-      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, goals = [] } = s.settings;
+      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, moveGoalMin = null, goals = [] } = s.settings;
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
+      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, moveGoalMin, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
     }
     if (p === '/api/own-records' && m === 'GET') {
       const s = requireSession(req);

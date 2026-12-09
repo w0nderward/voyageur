@@ -54,3 +54,13 @@ test('the strain target follows Recovery', () => {
   assert.equal(strainTarget(20, 6).state, 'above');
   assert.equal(strainTarget(20, 6).label, 'Rest and recover');
 });
+
+import { ringsFor } from '../server/rings.js';
+test('rings close when each goal is reached, and a rest-day strain goal is never below 2', () => {
+  const acts = [{ local_date: '2026-12-08', duration_s: 40 * 60 }];
+  const r = ringsFor({ activities: acts, daily: { '2026-12-08': { steps: { value: 6000 } } }, date: '2026-12-08', strain: 5, target: { low: 4.5 }, settings: { stepGoal: 8000 } });
+  assert.deepEqual(r.rings.map((x) => [x.id, x.closed]), [['move', true], ['strain', true], ['steps', false]]);
+  assert.equal(r.closed, 2); assert.equal(r.all, false);
+  assert.equal(ringsFor({ activities: [], daily: {}, date: '2026-12-08', strain: 0, target: { low: 0 } }).rings[1].goal, 2);
+  assert.equal(ringsFor({ activities: [], daily: {}, date: '2026-12-08', strain: 0, target: null }).rings[2].goal, 10000);
+});
