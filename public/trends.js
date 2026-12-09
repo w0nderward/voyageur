@@ -120,9 +120,39 @@ export async function viewTrends(c, body, key) {
     } catch (e) { bodyLoaded = false; c.showError(bodyBox, e); }
   });
 
+  // Against a year ago (and, for a week, your usual week). Quiet if there is nothing to compare.
+  const ago = (iso) => { const d = new Date(`${iso}T12:00:00`); d.setFullYear(d.getFullYear() - 1); return isoOf(d); };
+  const compareBox = h('div');
+  const drawCompare = async () => {
+    try {
+      const [then, dash] = await Promise.all([
+        api(`/api/range?from=${ago(from)}&to=${ago(to)}&today=${today}&unit=day`),
+        key === 'week' ? api(`/api/dashboard?year=${year}&today=${today}&part=core`) : null,
+      ]);
+      const th = then.totals;
+      const usualLine = (() => {
+        const tr = dash?.onTrack; if (!tr) return null;
+        const u = tr.usualWeek % 1 ? tr.usualWeek.toFixed(1) : String(tr.usualWeek);
+        if (tr.usualWeek === 0) return 'After a few weeks of history, this compares each week with your usual one.';
+        const n = Math.ceil(tr.usualWeek - tr.thisWeek);
+        return `Your usual week is ${u} sessions. ${tr.thisWeek >= tr.usualWeek ? 'On track: you have matched your usual week.' : `${n} more session${n === 1 ? '' : 's'} to reach your usual week.`}`;
+      })();
+      if (!th.sessions && !usualLine) return;
+      const row = (label, a, b) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', { class: 'r' }, a), h('td', { class: 'r' }, b));
+      const dist = (x) => (x.distance_m > 0 ? c.fmtDist(x.distance_m, 1) : '–');
+      fill(compareBox, h('div', { class: 'card stack' }, h('h2', {}, key === 'year' ? 'Against last year' : 'Against a year ago'),
+        usualLine ? h('p', { class: 'small' }, usualLine) : null,
+        th.sessions ? h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, key === 'year' ? 'So far' : 'Now'), h('th', { class: 'r' }, 'A year ago'))),
+          h('tbody', {}, row('Sessions', String(t.sessions), String(th.sessions)), row('Distance', dist(t), dist(th)), row('Time', c.fmtDuration(t.duration_s), c.fmtDuration(th.duration_s)))) : null,
+        th.sessions ? h('div', { class: 'tiny muted' }, `The same dates a year ago, from ${c.fmtDate(ago(from))}.`) : null));
+    } catch { /* optional */ }
+  };
+  drawCompare();
+
   const sportMap = Object.fromEntries(m.sports.map((s) => [s.sport, s]));
   fill(body,
     heroBox,
+    compareBox,
     share,
     fold('All stats', stats, key === 'year' ? recapCard(c) : null),
     fold('Sports', c.sportsCard(sportMap)),

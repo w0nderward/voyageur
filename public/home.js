@@ -62,49 +62,6 @@ function ready(c, d) {
   return card && d.scores?.recovery?.score != null ? tappable(card, 'Readiness', () => scoreDialog(c, 'recovery', d.scores)) : card;
 }
 
-function week(c, track) {
-  const { h } = c;
-  const { thisWeek, usualWeek } = track;
-  const usual = `${usualWeek % 1 ? usualWeek.toFixed(1) : usualWeek}`;
-  let verdict = 'Rest weeks count too.';
-  if (usualWeek === 0) verdict = 'After a few weeks of history, this compares each week with your usual one.';
-  else if (thisWeek >= usualWeek) verdict = 'On track: you have matched your usual week.';
-  else { const n = Math.ceil(usualWeek - thisWeek); verdict = `${n} more session${n === 1 ? '' : 's'} to reach your usual week.`; }
-  const days = track.days || [];
-  const name = (i) => new Date(2024, 0, 1 + i).toLocaleDateString(undefined, { weekday: 'long' }); // 1 January 2024 was a Monday
-  const card = h('div', { class: 'card week-card stack' },
-    h('div', { class: 'dash-head' }, h('h2', {}, 'This week'), h('strong', {}, plural(thisWeek, 'session'))),
-    days.length ? c.barChart(days.map((s) => Math.round(s / 60)), { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], height: 110, y: 'Training time (minutes)', x: 'Day of week', describe: (i) => `${name(i)}: ${Math.round(days[i] / 60)} min` }) : null,
-    h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`),
-    sameWeek(c, track.lastYear));
-  // Tapping the card lists the week day by day.
-  const open = (e) => {
-    if (e?.target?.closest?.('a, button, svg')) return;
-    const total = days.reduce((x, y) => x + y, 0);
-    openModal(c, 'week-title', 'This week',
-      h('div', { class: 'trends-big' }, plural(thisWeek, 'session')),
-      h('p', { class: 'small muted' }, `Your usual week is ${usual} sessions. ${verdict}`),
-      days.length ? h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, 'Day'), h('th', { class: 'r' }, 'Training time'))),
-        h('tbody', {}, days.map((s, i) => h('tr', {}, h('td', {}, name(i)), h('td', { class: 'r' }, s ? `${Math.round(s / 60)} min` : 'Rest'))),
-          h('tr', {}, h('th', { scope: 'row' }, 'Total'), h('th', { class: 'r' }, `${Math.round(total / 60)} min`)))) : null,
-      h('a', { class: 'small', href: '/trends?period=week', onclick: (ev) => { document.querySelector('dialog[open]')?.close(); c.nav(ev); } }, 'See this week in Trends →'));
-  };
-  return tappable(card, 'This week', open, 'the week day by day');
-}
-
-// This week so far against the same days a year ago.
-function sameWeek(c, l) {
-  const { h } = c;
-  if (!l || !(l.thenWeek.sessions || l.then.sessions)) return null;
-  const row = (label, a, b) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', { class: 'r' }, a), h('td', { class: 'r' }, b));
-  const d = (x) => (x.distance_m > 0 ? c.fmtDist(x.distance_m, 1) : '–');
-  return h('div', { class: 'stack' },
-    h('div', { class: 'small muted' }, `The same days a year ago (week of ${c.fmtDate(l.from)})`),
-    h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'This week so far'), h('th', { class: 'r' }, 'A year ago'))),
-      h('tbody', {}, row('Sessions', String(l.now.sessions), String(l.then.sessions)), row('Distance', d(l.now), d(l.then)), row('Time', hm(l.now.duration_s), hm(l.then.duration_s)))),
-    l.thenWeek.sessions > l.then.sessions ? h('div', { class: 'small muted' }, `The whole of that week: ${plural(l.thenWeek.sessions, 'session')}${l.thenWeek.distance_m > 0 ? `, ${c.fmtDist(l.thenWeek.distance_m, 1)}` : ''}.`) : null);
-}
-
 const goalCard = (h, left, title, value, lines, extra) => h('div', { class: 'card dash-goal' }, left,
   h('div', { class: 'grow' }, h('div', { class: 'dash-label' }, title), h('div', { class: 'dash-value' }, value), lines.filter(Boolean).map((l) => h('div', { class: 'small muted' }, l)), extra || null));
 
@@ -169,7 +126,7 @@ export function goalChips(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack))];
+  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), h('div', { class: 'dash-hero' }, ready(c, d))];
 }
 
 export function totalsPanel(c, year, stats, note) {
