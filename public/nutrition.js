@@ -1,5 +1,4 @@
 import { skeleton } from './skeleton.js';
-import { healthTabs } from './wellbeing.js';
 import { openModal, tappable } from './scores.js';
 // Food eaten each day (from Apple Health, MyFitnessPal and the like), against an estimate of what was burned.
 
@@ -123,7 +122,7 @@ const html = (h, tag, cls, markup) => { const el = h(tag, { class: cls }); el.in
 export async function viewNutrition(c) {
   const { h } = c;
   const body = h('div', { class: 'stack page-stack nut-page' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('h1', {}, 'Nutrition'), healthTabs(c, '/nutrition'), body));
+  c.shell(h('div', {}, h('h1', {}, 'Nutrition'), body));
   let d;
   try { d = await c.api(`/api/nutrition?today=${localDate()}&days=365`); } catch (e) { return c.showError(body, e); }
   if (!d.hasFood) return c.fill(body, empty(c));

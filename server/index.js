@@ -79,9 +79,13 @@ const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
 const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
-export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
-export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
-const navOf = (settings) => (Array.isArray(settings?.nav) && settings.nav.length && settings.nav.every((k) => NAV_KEYS.includes(k)) ? settings.nav : NAV_DEFAULT);
+export const NAV_KEYS = ['today', 'activity', 'journal', 'body', 'nutrition', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
+export const NAV_DEFAULT = ['today', 'activity', 'journal', 'friends'];
+// Health was split into Journal, Body and Nutrition; a saved Health tab becomes Journal.
+const navOf = (settings) => {
+  const nav = Array.isArray(settings?.nav) ? [...new Set(settings.nav.map((k) => (k === 'health' ? 'journal' : k)))] : [];
+  return nav.length && nav.every((k) => NAV_KEYS.includes(k)) ? nav : NAV_DEFAULT;
+};
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
 
