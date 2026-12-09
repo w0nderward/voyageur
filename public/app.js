@@ -541,18 +541,23 @@ function dayMenu(label) {
   const pad = (n) => String(n).padStart(2, '0');
   const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const days = Array.from({ length: 7 }, (_, n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; });
-  const picker = h('input', { type: 'date', class: 'visually-hidden', max: iso(new Date()), tabindex: '-1', 'aria-hidden': 'true', onchange: (e) => { if (e.target.value) go(e.target.value); } });
-  const go = (date) => { history.pushState({}, '', `/timeline?date=${date}`); render(); };
+  const go = (date) => { popup.close(); history.pushState({}, '', `/timeline?date=${date}`); render(); };
+  // A visible date field in a small pop-up works on every phone; a hidden one cannot be opened on iPhone.
+  const picker = h('input', { type: 'date', max: iso(new Date()), value: iso(new Date()), 'aria-label': 'Day' });
+  const popup = h('dialog', { class: 'modal', 'aria-labelledby': 'pick-day', onclick: (e) => { if (e.target === popup) popup.close(); } },
+    h('form', { class: 'stack', method: 'dialog', onsubmit: (e) => { e.preventDefault(); if (picker.value) go(picker.value); } },
+      h('h2', { id: 'pick-day' }, 'Pick a day'), picker,
+      h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { type: 'button', onclick: () => popup.close() }, 'Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Go'))));
   return h('div', { class: 'day-menu' },
     h('select', { class: 'eyebrow day-select', 'aria-label': 'Choose a day', onchange: (e) => {
       const v = e.target.value;
       e.target.value = '';
-      if (v === 'pick') { try { picker.showPicker(); } catch { picker.click(); } } else if (v) go(v);
+      if (v === 'pick') popup.showModal(); else if (v) go(v);
     } },
       h('option', { value: '', selected: true }, label),
       days.slice(1).map((d) => h('option', { value: iso(d) }, d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))),
       h('option', { value: 'pick' }, 'Pick a date…')),
-    picker);
+    popup);
 }
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
