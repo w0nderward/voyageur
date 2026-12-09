@@ -1496,7 +1496,8 @@ circle.rg-2, i.rg-2 { stroke: hsl(196 80% 54%); background: hsl(196 80% 54%); }
 .rings-list li { display: flex; align-items: center; gap: .5rem; }
 .rg-dot { width: .7rem; height: .7rem; border-radius: 50%; display: block; flex: none; stroke: none; }
 .rings-week { display: flex; justify-content: space-between; margin-top: .75rem; }
-.rg-day { display: flex; flex-direction: column; align-items: center; gap: .15rem; }
+.rg-day { display: flex; flex-direction: column; align-items: center; gap: .15rem; background: none; border: 1px solid transparent; border-radius: .6rem; padding: .2rem .15rem; color: inherit; font: inherit; cursor: pointer; }
+.rg-day.here { border-color: var(--accent); }
 .rg-day i { width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .75rem; border: 1px solid var(--line); color: var(--muted); }
 .rg-day.all i { background: var(--accent); border-color: var(--accent); color: #fff; }
 .rings-svg circle.rg-fill.lap1 { filter: brightness(1.25) saturate(.9); }
@@ -1516,7 +1517,7 @@ button.rm-day:hover { background: var(--surface-2); }
 .rm-day.all .rm-n { color: var(--accent); font-weight: 700; }
 .rm-day.future { opacity: .35; }
 .rm-n { font-size: .72rem; }
-.rings-mini { width: 2.1rem; height: 2.1rem; }
+.rings-mini { width: 2.3rem; height: 2.3rem; }
 .rings-mini circle { fill: none; stroke-width: 12; }
 .rings-mini circle.rg-0, .rings-mini circle.rg-1, .rings-mini circle.rg-2 { background: none; }
 .center { text-align: center; }

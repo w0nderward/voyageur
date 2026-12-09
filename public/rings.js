@@ -121,6 +121,8 @@ export function ringsCard(c, rings, { xp: showXp = true } = {}) {
       popup ? h('button', { type: 'button', class: 'small', onclick: () => popup.openEdit() }, 'Customize') : null),
     h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
       h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: (rings.options || []).find((o) => o.id === r.id)?.about || r.label }, h('i', { class: `rg-dot rg-${r.slot}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(c, r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))),
-    h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('span', { class: `rg-day${d.all ? ' all' : ''}`, title: `${d.date}: ${d.closed} of 3 closed` }, h('i', {}, d.all ? '✓' : String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))),
+    // The last seven days, each with that day's actual rings. Tap one to open that day.
+    h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('button', { type: 'button', class: `rg-day${d.all ? ' all' : ''}${d.date === rings.date ? ' here' : ''}`, 'aria-label': `${c.fmtDate(d.date)}: ${d.closed} of 3 rings closed`, onclick: () => c.openDay(d.date) },
+      d.rings ? ringsSvg(d.rings, { laps: false, cls: 'rings-mini' }) : h('i', {}, String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))),
     showXp ? xp : null, popup);
 }

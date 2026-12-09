@@ -179,7 +179,7 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
     ready: now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: settings.sleepGoalH || 8 }),
     sleep, stress, energy,
     // Today's rings and whether each of the last seven days closed all three.
-    rings: { ...todayRings, config: ringConfig(settings), options: ringOptions(), week: Array.from({ length: 7 }, (_, i) => { const d = iso(dayNum(today) - 6 + i); const r = i === 6 ? todayRings : ringsOn({ activities, daily, date: d, maxHr, settings, journal, strength }); return { date: d, closed: r.closed, all: r.all, extra: r.extra }; }) },
+    rings: { ...todayRings, config: ringConfig(settings), options: ringOptions(), week: Array.from({ length: 7 }, (_, i) => { const d = iso(dayNum(today) - 6 + i); const r = i === 6 ? todayRings : ringsOn({ activities, daily, date: d, maxHr, settings, journal, strength }); return { date: d, closed: r.closed, all: r.all, extra: r.extra, rings: r.rings.map((x) => ({ id: x.id, slot: x.slot, pct: Math.round(x.pct * 100) / 100, closed: x.closed })) }; }) },
     bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, sex: settings.sex, heightCm: settings.heightCm, daily, activities, today }),
   };
 }

@@ -8,6 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.10.6] - 2026-12-08
 
 ### Fixed
+- The seven days under the rings now show each day's actual rings, and tapping one opens that day.
 - On a past day, the rings card now opens the month view too, so you can tap another day without going back to Today.
 
 ### Changed
