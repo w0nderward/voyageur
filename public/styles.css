@@ -1485,10 +1485,13 @@ html[data-frame="summit"] .top-avatar .avatar, html[data-frame="summit"] .profil
 .rings-svg circle { fill: none; stroke-width: 11; }
 .rg-track { opacity: .2; }
 .rg-fill { stroke-linecap: round; }
-circle.rg-move, i.rg-move { stroke: hsl(350 78% 58%); background: hsl(350 78% 58%); }
-circle.rg-strain, i.rg-strain { stroke: hsl(96 62% 50%); background: hsl(96 62% 50%); }
-circle.rg-steps, i.rg-steps { stroke: hsl(196 80% 54%); background: hsl(196 80% 54%); }
-.rings-svg circle.rg-move, .rings-svg circle.rg-strain, .rings-svg circle.rg-steps { background: none; }
+circle.rg-0, i.rg-0 { stroke: hsl(350 78% 58%); background: hsl(350 78% 58%); }
+circle.rg-1, i.rg-1 { stroke: hsl(96 62% 50%); background: hsl(96 62% 50%); }
+circle.rg-2, i.rg-2 { stroke: hsl(196 80% 54%); background: hsl(196 80% 54%); }
+.rings-svg circle.rg-0, .rings-svg circle.rg-1, .rings-svg circle.rg-2 { background: none; }
+.ring-row { display: flex; align-items: center; gap: .5rem; }
+.ring-row select { flex: 1; min-width: 0; }
+.ring-row input { width: 6.5rem; flex: none; }
 .rings-list { flex: 1; display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }
 .rings-list li { display: flex; align-items: center; gap: .5rem; }
 .rg-dot { width: .7rem; height: .7rem; border-radius: 50%; display: block; flex: none; stroke: none; }
@@ -1499,3 +1502,21 @@ circle.rg-steps, i.rg-steps { stroke: hsl(196 80% 54%); background: hsl(196 80% 
 .rings-svg circle.rg-fill.lap1 { filter: brightness(1.25) saturate(.9); }
 .rings-svg circle.rg-fill.lap2 { filter: brightness(1.5) saturate(.8); }
 .rings-svg circle.rg-fill.lap3 { filter: brightness(1.75) saturate(.7); }
+
+/* Rings month view */
+.rings-card.tappable { cursor: pointer; }
+.rings-modal { max-width: 26rem; }
+.stack.tight { gap: .2rem; }
+.rm-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: .25rem; }
+.rm-head { text-align: center; }
+.rm-day { display: flex; flex-direction: column; align-items: center; gap: .1rem; padding: .2rem 0; border: 1px solid transparent; border-radius: .6rem; background: none; color: inherit; font: inherit; min-width: 0; }
+button.rm-day { cursor: pointer; }
+button.rm-day:hover { background: var(--surface-2); }
+.rm-day.today { border-color: var(--accent); }
+.rm-day.all .rm-n { color: var(--accent); font-weight: 700; }
+.rm-day.future { opacity: .35; }
+.rm-n { font-size: .72rem; }
+.rings-mini { width: 2.1rem; height: 2.1rem; }
+.rings-mini circle { fill: none; stroke-width: 12; }
+.rings-mini circle.rg-0, .rings-mini circle.rg-1, .rings-mini circle.rg-2 { background: none; }
+.center { text-align: center; }

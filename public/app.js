@@ -867,7 +867,7 @@ function sides(main) {
 
 const activityContext = () => ({
   pic, sides,
-  h, api, shell, fill, showError, nav, go, render, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL, metric: METRIC, axisOf,
+  h, api, shell, fill, showError, nav, go, render, openDay, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL, metric: METRIC, axisOf,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
   icon, toast, me: () => state.me,
   settings: () => state.me.settings, reloadMe: async () => { state.me = await api('/api/me'); },

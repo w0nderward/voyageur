@@ -42,7 +42,8 @@ import { parseShoes, shoeMileage } from './shoes.js';
 import { createPlaces } from './places.js';
 import { createLog, stripJpeg } from './log.js';
 import { createPhone, calendarFeed, planEvents } from './phone.js';
-import { dailyScores, ageOn, biologicalAge, scoreHistory } from './scores.js';
+import { dailyScores, ageOn, biologicalAge, scoreHistory, ringsMonth } from './scores.js';
+import { RING_OPTIONS } from './rings.js';
 import { nutritionDays, fueling } from './nutrition.js';
 import { createWellbeing, HABITS } from './wellbeing.js';
 import { NUDGING } from './journal-scores.js';
@@ -356,6 +357,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const diary = createLog(db);
   const wellbeing = createWellbeing({ db });
   // What you logged in the Journal, for the scores. Null when the person switched that off.
+  const strengthDays = (userId) => { const out = {}; for (const x of diary.sessions(userId)) out[x.date] = (out[x.date] || 0) + 1; return out; };
   const journalFor = (s, today, days, dm) => (s.settings.journalScores === false ? null : wellbeing.habitMap(s.userId, iso(dayNum(today) - days), today, dm));
 
   // Every run still to come in the plans for upcoming races, with the race itself.
@@ -491,6 +493,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.stepGoal !== null && !(Number.isInteger(b.stepGoal) && b.stepGoal >= 100 && b.stepGoal <= 200_000)) throw new HttpError(400, 'A step goal is a whole number from 100 to 200,000');
         next.stepGoal = b.stepGoal;
       }
+      if (b.rings !== undefined) {
+        if (b.rings !== null) {
+          const ok = Array.isArray(b.rings) && b.rings.length === 3 && b.rings.every((r) => r && RING_OPTIONS[r.metric] && (r.goal == null || (typeof r.goal === 'number' && r.goal > 0 && r.goal <= 1e7)))
+            && new Set(b.rings.map((r) => r.metric)).size === 3;
+          if (!ok) throw new HttpError(400, 'Choose three different rings, each with a goal above zero');
+        }
+        next.rings = b.rings === null ? null : b.rings.map((r) => ({ metric: r.metric, goal: r.goal ?? null }));
+      }
       if (b.moveGoalMin !== undefined) {
         if (b.moveGoalMin !== null && !(Number.isInteger(b.moveGoalMin) && b.moveGoalMin >= 5 && b.moveGoalMin <= 300)) throw new HttpError(400, 'A move goal is 5 to 300 minutes');
         next.moveGoalMin = b.moveGoalMin;
@@ -578,6 +588,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, { ok: true });
     }
 
+    // How each day of a month went for the three rings, for the month view.
+    if (p === '/api/rings/month' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const month = url.searchParams.get('month') || today.slice(0, 7);
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month > today.slice(0, 7) || month < '2000-01') throw new HttpError(400, 'Choose the month');
+      const end = month === today.slice(0, 7) ? today : `${month}-31`;
+      const prio = priorityOf(s.settings);
+      const history = store.daily(s.userId, '0000-01-01', end, prio);
+      return send(res, 200, ringsMonth({ activities: q.allActivities.all(s.userId).filter((a) => a.local_date <= end), daily: history, month, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, end, 40, history), strength: strengthDays(s.userId) }));
+    }
     if (p === '/api/timeline' && m === 'GET') {
       const s = requireSession(req);
       const today = localToday(url);
@@ -592,7 +613,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const planned = plannedDays(s, today).filter((d) => d.date === date);
       return send(res, 200, {
         date, today,
-        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history), now: date === today ? Math.floor(Date.now() / 1000) : null }),
+        scores: dailyScores({ activities: all, daily: history, today: date, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal: journalFor(s, date, 9, history), now: date === today ? Math.floor(Date.now() / 1000) : null, strength: strengthDays(s.userId) }),
         body: Object.fromEntries(['sleep_s', 'resting_hr', 'hrv_rmssd', 'hrv_sdnn', 'steps', 'weight_kg', 'stress'].filter((k) => day[k]).map((k) => [k, day[k].value])),
         activities: acts,
         strength: diary.sessions(s.userId).filter((x) => x.date === date).map((x) => ({ id: x.id, sets: x.sets?.length ?? null })),
@@ -714,7 +735,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
             readiness: readiness(recent, recentDaily, today, journal?.[iso(dayNum(today) - 1)] || null),
-            scores: (() => { const sc = dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal, now: Math.floor(Date.now() / 1000) }); journey.recordRings(s.userId, sc.rings.week); return sc; })(),
+            scores: (() => { const sc = dailyScores({ activities: recent, daily: recentDaily, today, maxHr: maxHrOf(s)?.value ?? null, settings: s.settings, journal, now: Math.floor(Date.now() / 1000), strength: strengthDays(s.userId) }); journey.recordRings(s.userId, sc.rings.week); return sc; })(),
             onThisDay: onThisDay(q.sameDay.all(s.userId, today.slice(5), today), history, today),
             review: reviewWindow(year, today),
           });

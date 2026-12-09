@@ -22,6 +22,8 @@ export const METRICS = {
   weight_kg: { min: 20, max: 400 },
   vo2max: { min: 10, max: 100 },
   stress: { min: 0, max: 100 },
+  // Calories burned from moving over the whole day (not only in workouts).
+  active_kcal: { min: 0, max: 20000 },
   // Food eaten that day, from Apple Health or a food app.
   intake_kcal: { min: 0, max: 30000 },
   protein_g: { min: 0, max: 1500 },
