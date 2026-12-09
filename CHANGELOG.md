@@ -5,6 +5,16 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-08
+
+### Fixed
+- The seven days under the rings now show each day's actual rings, and tapping one opens that day.
+- On a past day, the rings card now opens the month view too, so you can tap another day without going back to Today.
+
+### Changed
+- The date at the top of Summary is now plain text. Pick any day from the rings calendar (tap the rings card). On another day, the rings card shows a Go to Today button in place of Customize.
+- **One Active calories ring.** It replaces the separate "Workout calories" and all-day "Active calories" options. It uses your all-day active energy when Garmin, Oura or Apple Health sends it, and otherwise the calories from your workouts (never both added together, since the all-day figure already includes workouts). A ring you had set to Workout calories becomes Active calories.
+
 ## [0.10.5] - 2026-12-08
 
 ### Added

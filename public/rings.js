@@ -33,7 +33,9 @@ function ringsPopup(c, rings) {
   const opts = rings.options || [];
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const thisMonth = iso(new Date()).slice(0, 7);
-  let month = thisMonth;
+  // Open on the month of the day being looked at.
+  const startMonth = rings.date && rings.date <= iso(new Date()) ? rings.date.slice(0, 7) : thisMonth;
+  let month = startMonth;
   const monthPane = h('div', { class: 'stack' });
   const editPane = h('form', { class: 'stack', method: 'dialog' });
   const error = h('div', { role: 'alert' });
@@ -95,10 +97,12 @@ function ringsPopup(c, rings) {
       h('div', { class: 'row' }, h('button', { type: 'button', class: 'quiet', onclick: () => save(null) }, 'Reset'), h('span', { class: 'spacer' }), h('button', { type: 'button', onclick: () => view('month') }, 'Back'), h('button', { class: 'primary', type: 'submit' }, 'Save')));
   }
   paintEdit();
-  popup.openMonth = () => { view('month'); month = thisMonth; paintMonth(); popup.showModal(); };
+  popup.openMonth = () => { view('month'); month = startMonth; paintMonth(); popup.showModal(); };
   popup.openEdit = () => { view('edit'); popup.showModal(); };
   return popup;
 }
+
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export function ringsCard(c, rings, { xp: showXp = true } = {}) {
   const { h } = c;
@@ -110,14 +114,18 @@ export function ringsCard(c, rings, { xp: showXp = true } = {}) {
     if (!d.enabled || !d.rings) return;
     xp.textContent = `${d.rings.today ? `+${d.rings.today} XP today` : '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap'}${d.rings.run ? ` · 🔥 ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)})` : ''}`;
   }).catch(() => {});
-  const popup = showXp && rings.config ? ringsPopup(c, rings) : null;
+  // The month view and editor are there on past days too, so you can keep moving between days.
+  const popup = rings.config ? ringsPopup(c, rings) : null;
   // Tapping the card opens the month view; the buttons and links inside keep their own jobs.
   const open = (e) => { if (popup && !e.target.closest('button, a, dialog')) popup.openMonth(); };
   return h('section', { class: `card rings-card${popup ? ' tappable' : ''}`, onclick: open, onkeydown: (e) => { if (popup && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popup.openMonth(); } }, ...(popup ? { tabindex: 0, role: 'button', 'aria-label': 'Your rings. Open the month view.' } : {}) },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, rings.all ? 'Rings closed 🎉' : showXp ? 'Close your rings' : 'Rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed${showXp ? ' today' : ''}`)),
-      popup ? h('button', { type: 'button', class: 'small', onclick: () => popup.openEdit() }, 'Customize') : null),
+      // On another day the button takes you back to today; editing is still in the month view.
+      !showXp ? h('button', { type: 'button', class: 'small primary', onclick: () => c.openDay(iso(new Date())) }, 'Go to Today') : popup ? h('button', { type: 'button', class: 'small', onclick: () => popup.openEdit() }, 'Customize') : null),
     h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
       h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: (rings.options || []).find((o) => o.id === r.id)?.about || r.label }, h('i', { class: `rg-dot rg-${r.slot}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(c, r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))),
-    h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('span', { class: `rg-day${d.all ? ' all' : ''}`, title: `${d.date}: ${d.closed} of 3 closed` }, h('i', {}, d.all ? '✓' : String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))),
+    // The last seven days, each with that day's actual rings. Tap one to open that day.
+    h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('button', { type: 'button', class: `rg-day${d.all ? ' all' : ''}${d.date === rings.date ? ' here' : ''}`, 'aria-label': `${c.fmtDate(d.date)}: ${d.closed} of 3 rings closed`, onclick: () => c.openDay(d.date) },
+      d.rings ? ringsSvg(d.rings, { laps: false, cls: 'rings-mini' }) : h('i', {}, String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))),
     showXp ? xp : null, popup);
 }
