@@ -713,7 +713,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/load-cards' && m === 'GET') {
       const s = requireSession(req);
-      return send(res, 200, loadCards(q.allActivities.all(s.userId), diary.sessions(s.userId), localToday(url)));
+      return send(res, 200, loadCards(q.allActivities.all(s.userId), diary.sessions(s.userId), localToday(url), maxHrOf(s)?.value ?? null));
     }
     if (p === '/api/strength/muscles' && m === 'GET') {
       const s = requireSession(req);

@@ -85,6 +85,23 @@ function garminUtc(a) {
   return null;
 }
 
+// Which fields on a raw activity might hold an effort rating. Names, and short values only for those.
+export function effortHints(a) {
+  if (!a || typeof a !== 'object') return null;
+  const keys = Object.keys(a);
+  const hit = keys.filter((k) => /rpe|feel|exert|effort|eval|rating|perceiv/i.test(k)).map((k) => [k, a[k]]).filter(([, v]) => v == null || ['number', 'string', 'boolean'].includes(typeof v));
+  return { fields: keys.length, hits: hit.map(([k, v]) => `${k.slice(0, 40)}=${v == null ? 'null' : String(v).slice(0, 20)}`) };
+}
+
+// Garmin's perceived-effort rating as a whole number from 1 to 10, or null. Connect shows 1 to 10 and
+// (as far as we can tell) stores it in tens, so anything above 10 is divided down.
+export function effortOf(a) {
+  const v = Number(a?.directWorkoutRpe ?? a?.workoutRpe ?? a?.rpe);
+  if (!Number.isFinite(v) || v <= 0) return null;
+  const n = Math.round(v > 10 ? v / 10 : v);
+  return n >= 1 && n <= 10 ? n : null;
+}
+
 export function mapActivity(a) {
   if (!a || a.activityId == null) return null;
   const start = garminUtc(a);
@@ -109,6 +126,7 @@ export function mapActivity(a) {
       elevation_m: clamp(first(a, 'elevationGain'), 30_000),
       avg_hr: clamp(first(a, 'averageHR', 'avgHr'), 250),
       kcal: clamp(first(a, 'calories'), 50_000),
+      effort: effortOf(a),
     },
   };
 }
@@ -281,6 +299,7 @@ export function createGarminClient(cfg, log) {
     // Downloads everything newer than `sinceDate` and returns normalised records.
     async pull(userId, apiKey, sinceDate, untilDate) {
       const activities = [];
+      let hints = null;
       const sinceUtc = Date.parse(`${sinceDate}T00:00:00Z`) / 1000 - 86400;
       let limit = 20;
       for (let start = 0; start < 20000;) {
@@ -293,6 +312,7 @@ export function createGarminClient(cfg, log) {
         }
         const list = Array.isArray(page) ? page : records(page);
         let older = false;
+        if (!hints && list.length) hints = effortHints(list[0]);
         for (const a of list) {
           const m = mapActivity(a);
           if (!m) continue;
@@ -310,7 +330,7 @@ export function createGarminClient(cfg, log) {
           for (const payload of await fetchRange(userId, apiKey, ds, s, e)) daily.push(...mapDaily(ds.name, payload));
         }
       }
-      return { activities, daily };
+      return { activities, daily, hints };
     },
   };
 }
@@ -351,6 +371,7 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
       const t = now();
       q.setStatus.run('ok', null, t, full || firstRun ? t : null, userId);
       let summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched Apple Health, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
+      if (data.hints) summary += `. Effort fields on the newest activity (${data.hints.fields} fields): ${data.hints.hits.length ? data.hints.hits.join(', ') : 'none found'}`;
       // Routes and sets come after the numbers are saved, and a problem with them never fails the sync.
       try {
         const files = await fetchFiles(userId, apiKey);
