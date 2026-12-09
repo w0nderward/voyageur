@@ -536,32 +536,8 @@ function sportsCard(bySport) {
   return card;
 }
 
-// Today's date, as a menu: pick an earlier day to open it, or "Pick a date" for any other.
-// Opens the Summary for a past day (or back to today).
+// Opens the Summary for a past day, or back to today. The rings calendar is how you pick a day.
 function openDay(date) { history.pushState({}, '', date >= localDate() ? '/' : `/?date=${date}`); render(); }
-function dayMenu(label, viewing = false) {
-  const pad = (n) => String(n).padStart(2, '0');
-  const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const days = Array.from({ length: 7 }, (_, n) => { const d = new Date(); d.setDate(d.getDate() - n); return d; });
-  const go = (date) => { popup.close(); openDay(date); };
-  // A visible date field in a small pop-up works on every phone; a hidden one cannot be opened on iPhone.
-  const picker = h('input', { type: 'date', max: iso(new Date()), value: iso(new Date()), 'aria-label': 'Day' });
-  const popup = h('dialog', { class: 'modal', 'aria-labelledby': 'pick-day', onclick: (e) => { if (e.target === popup) popup.close(); } },
-    h('form', { class: 'stack', method: 'dialog', onsubmit: (e) => { e.preventDefault(); if (picker.value) go(picker.value); } },
-      h('h2', { id: 'pick-day' }, 'Pick a day'), picker,
-      h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { type: 'button', onclick: () => popup.close() }, 'Cancel'), h('button', { class: 'primary', type: 'submit' }, 'Go'))));
-  return h('div', { class: 'day-menu' },
-    h('select', { class: 'eyebrow day-select', 'aria-label': 'Choose a day', onchange: (e) => {
-      const v = e.target.value;
-      e.target.value = '';
-      if (v === 'pick') popup.showModal(); else if (v) go(v);
-    } },
-      h('option', { value: '', selected: true }, label),
-      viewing ? h('option', { value: iso(days[0]) }, 'Today') : null,
-      days.slice(1).map((d) => h('option', { value: iso(d) }, d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))),
-      h('option', { value: 'pick' }, 'Pick a date…')),
-    popup);
-}
 async function viewDashboard() {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
   const reload = () => viewDashboard();
@@ -574,11 +550,11 @@ async function viewDashboard() {
   // A past day picked at the top: the whole page shows that day, with its date in the header.
   const chosen = day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
   if (chosen) {
-    shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, dayMenu(fmtDate(chosen), true), h('h1', {}, 'Summary'))), homeTabs(activityContext(), '/'), body));
+    shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, fmtDate(chosen)), h('h1', {}, 'Summary'))), homeTabs(activityContext(), '/'), body));
     return dayContent(activityContext(), body, chosen, openDay);
   }
   const picker = periodPicker(activityContext(), period, custom);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, dayMenu(eyebrow), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
     picker, homeTabs(activityContext(), '/'), sides(body)));
   if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
