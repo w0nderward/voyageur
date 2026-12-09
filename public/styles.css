@@ -1539,3 +1539,8 @@ button.rm-day:hover { background: var(--surface-2); }
 .trends-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .5rem; }
 .trends-stats strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { .trends-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+dialog.modal.more-pop { width: min(420px, calc(100% - 1.5rem)); margin: auto auto calc(5.75rem + env(safe-area-inset-bottom, 0px)); padding: .9rem 1rem .75rem; }
+dialog.modal.more-pop .more-list { padding: 0; }
+dialog.modal.more-pop .more-row { padding: .65rem 0; }
+dialog.modal.more-pop > .stack > p, dialog.modal.more-pop a.small { display: block; padding-top: .25rem; }

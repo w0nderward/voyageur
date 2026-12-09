@@ -71,7 +71,7 @@ import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople,
 import { skeleton } from './skeleton.js';
 import { AREAS, areaOf, areaHref, cleanNav } from './areas.js';
 import { bell, refreshUnread } from './notifications.js';
-import { viewMore } from './more.js';
+import { viewMore, openMore } from './more.js';
 
 applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '', unread: 0 };
@@ -361,7 +361,7 @@ function shell(content) {
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
       h('nav', { class: 'tabs', 'aria-label': 'Main' }, pinned.map(tab),
-        h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: nav }, tabIcon('more'), h('span', {}, 'More'))),
+        h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: (e) => { if (state.route === '/more' || e.metaKey || e.ctrlKey || e.shiftKey) return nav(e); e.preventDefault(); openMore(activityContext()); } }, tabIcon('more'), h('span', {}, 'More'))),
       state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state),
       h('a', { class: 'top-avatar', href: '/profile', 'aria-label': 'Profile', 'aria-current': state.route === '/profile' ? 'page' : null, onclick: nav }, pic(state.me.user.id, (state.me.user.name || state.me.user.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''), 'avatar'))),
