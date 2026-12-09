@@ -152,7 +152,7 @@ export async function viewNutrition(c) {
     const dial = tappable(h('div', { class: 'card nut-dial' },
       html(h, 'div', 'nd-svg', dialSvg(Math.min(1, frac), over)),
       h('div', { class: 'nd-center' }, h('div', { class: 'nd-big' }, logged ? num(eaten) : '–'), h('div', { class: 'small muted' }, logged ? 'calories eaten' : 'nothing logged')),
-      h('div', { class: 'nd-foot small' }, h('span', {}, t.kcal ? (over ? `${num(eaten - t.kcal)} over` : `${num(t.kcal - eaten)} left`) : 'no target yet'), h('span', { class: 'muted' }, t.kcal ? `${t.own.kcal ? 'goal' : 'burned about'} ${num(t.kcal)}` : ''))),
+      h('div', { class: 'nd-foot small' }, t.kcal ? h('span', {}, over ? `${num(eaten - t.kcal)} over` : `${num(t.kcal - eaten)} left`) : h('a', { href: '/profile?tab=goals', onclick: c.nav }, 'Set a calorie goal ›'), h('span', { class: 'muted' }, t.kcal ? `${t.own.kcal ? 'goal' : 'burned about'} ${num(t.kcal)}` : ''))),
     'Calories', () => pop('nut-cal', 'Calories', h('div', { class: 'trends-big' }, logged ? `${num(eaten)} eaten` : 'Nothing logged'),
       h('table', { class: 'list small' }, h('tbody', {},
         [['Eaten', logged ? num(eaten) : '–'], ['Goal', t.own.kcal ? num(t.kcal) : 'Not set'], ['Burned (estimate)', day.out_kcal ? num(day.out_kcal) : '–'], ['At rest', d.restingKcal ? num(d.restingKcal) : '–'], ['Workouts', num(day.active_kcal || 0)]]
@@ -161,7 +161,7 @@ export async function viewNutrition(c) {
       h('a', { href: '/profile?tab=goals', onclick: (e) => { document.querySelector('dialog[open]')?.close(); c.nav(e); } }, 'Set nutrition goals →')), 'where these numbers come from');
 
     // Macro goal cards.
-    const left = (k, v) => (t[k] === null || t[k] === undefined ? '–' : t[k] - (v ?? 0) >= 0 ? `${Math.round(t[k] - (v ?? 0))} g left` : `${Math.round((v ?? 0) - t[k])} g over`);
+    const left = (k, v) => (t[k] === null || t[k] === undefined ? (v === null || v === undefined ? '–' : `${Math.round(v)} g eaten`) : t[k] - (v ?? 0) >= 0 ? `${Math.round(t[k] - (v ?? 0))} g left` : `${Math.round((v ?? 0) - t[k])} g over`);
     const macroDetail = (k, label) => () => pop(`nut-${k}`, label, h('div', { class: 'trends-big' }, day[k] === null ? '–' : `${Math.round(day[k])} g`),
       h('p', { class: 'muted' }, t[k] === null ? 'No target yet. Set one in Profile → Goals.' : `Target ${t[k]} g. ${left(k, day[k])}.`),
       d.weightKg && day[k] !== null ? h('p', { class: 'small' }, `${(day[k] / d.weightKg).toFixed(1)} g per kg of body weight.`) : null,
