@@ -169,7 +169,7 @@ export function goalChips(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [ringsCard(c, d.scores?.rings), scoresCard(c, d.scores), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack))];
+  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), h('div', { class: 'dash-hero' }, ready(c, d), week(c, d.onTrack))];
 }
 
 export function totalsPanel(c, year, stats, note) {

@@ -104,7 +104,7 @@ function ringsPopup(c, rings) {
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function ringsCard(c, rings, { xp: showXp = true } = {}) {
+export function ringsCard(c, rings, { xp: showXp = true, embed = false } = {}) {
   const { h } = c;
   if (!rings) return null;
   const label = rings.rings.map((r) => `${r.label} ${Math.round(r.pct * 100)} percent`).join(', ');
@@ -118,8 +118,8 @@ export function ringsCard(c, rings, { xp: showXp = true } = {}) {
   const popup = rings.config ? ringsPopup(c, rings) : null;
   // Tapping the card opens the month view; the buttons and links inside keep their own jobs.
   const open = (e) => { if (popup && !e.target.closest('button, a, dialog')) popup.openMonth(); };
-  return h('section', { class: `card rings-card${popup ? ' tappable' : ''}`, onclick: open, onkeydown: (e) => { if (popup && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popup.openMonth(); } }, ...(popup ? { tabindex: 0, role: 'button', 'aria-label': 'Your rings. Open the month view.' } : {}) },
-    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, rings.all ? 'Rings closed 🎉' : showXp ? 'Close your rings' : 'Rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed${showXp ? ' today' : ''}`)),
+  return h(embed ? 'div' : 'section', { class: `${embed ? 'rings-embed' : 'card'} rings-card${popup ? ' tappable' : ''}`, onclick: open, onkeydown: (e) => { if (popup && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popup.openMonth(); } }, ...(popup ? { tabindex: 0, role: 'button', 'aria-label': 'Your rings. Open the month view.' } : {}) },
+    h('div', { class: 'dash-head' }, h('div', {}, h(embed ? 'h3' : 'h2', {}, rings.all ? 'Rings closed 🎉' : showXp ? 'Close your rings' : 'Rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed${showXp ? ' today' : ''}`)),
       // On another day the button takes you back to today; editing is still in the month view.
       !showXp ? h('button', { type: 'button', class: 'small primary', onclick: () => c.openDay(iso(new Date())) }, 'Go to Today') : popup ? h('button', { type: 'button', class: 'small', onclick: () => popup.openEdit() }, 'Customize') : null),
     h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),

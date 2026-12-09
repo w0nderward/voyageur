@@ -45,7 +45,7 @@ function weatherChip(c, card, slot) {
   }).catch(() => {});
 }
 
-export function scoresCard(c, sc) {
+export function scoresCard(c, sc, rings = null) {
   const { h, nav } = c;
   if (!sc) return null;
   const rec = sc.recovery;
@@ -80,6 +80,7 @@ export function scoresCard(c, sc) {
       tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
       tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc))),
     readyLines(c, sc),
+    rings,
     tiles.length ? h('div', { class: 'score-tiles' }, tiles) : null,
     h('p', { class: 'tiny muted' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.', sc.bioAge ? ' Body age is a rough guide from resting heart rate, VO2 max, sleep, steps, activity and, with your height saved, weight.' : ' Add your birthday in Profile to see a body age.'),
     h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log')));
