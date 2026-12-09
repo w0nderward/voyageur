@@ -76,7 +76,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
 export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'journey', 'plan', 'sync', 'profile'];

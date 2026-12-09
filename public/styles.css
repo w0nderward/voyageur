@@ -1533,3 +1533,9 @@ button.rm-day:hover { background: var(--surface-2); }
 .center { text-align: center; }
 
 .dash-goal .linkish { margin-right: .9rem; }
+
+.trends-card { display: block; color: inherit; text-decoration: none; }
+.trends-card h2 { margin: 0; font-size: 1rem; }
+.trends-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .5rem; }
+.trends-stats strong { font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .trends-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

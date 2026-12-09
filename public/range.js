@@ -33,8 +33,8 @@ export function periodPicker(c, key, custom) {
   const today = isoOf(new Date());
   const from = h('input', { type: 'date', value: custom?.from || shiftDays(today, -29), max: today, 'aria-label': 'From' });
   const to = h('input', { type: 'date', value: custom?.to || today, max: today, 'aria-label': 'To' });
-  const apply = () => { if (from.value && to.value) c.go(`/?period=custom&from=${from.value}&to=${to.value}`); };
-  const select = h('select', { 'aria-label': 'Time frame', onchange: (e) => { if (e.target.value === 'custom') { custom = custom || {}; box.hidden = false; } else c.go(e.target.value === 'year' ? '/' : `/?period=${e.target.value}`); } },
+  const apply = () => { if (from.value && to.value) c.go(`/trends?period=custom&from=${from.value}&to=${to.value}`); };
+  const select = h('select', { 'aria-label': 'Time frame', onchange: (e) => { if (e.target.value === 'custom') { custom = custom || {}; box.hidden = false; } else c.go(e.target.value === 'year' ? '/trends' : `/trends?period=${e.target.value}`); } },
     PERIODS.map(([k, l]) => h('option', { value: k, selected: k === key }, l)));
   const box = h('div', { class: 'row', hidden: key !== 'custom' }, h('label', { class: 'small' }, 'From ', from), h('label', { class: 'small' }, 'To ', to), h('button', { class: 'primary', onclick: apply }, 'Show'));
   return h('div', { class: 'stack period-picker' }, select, box);

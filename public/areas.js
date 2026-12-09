@@ -1,7 +1,7 @@
 // The app's areas. Each one owns a row of views at the top of its pages. The tab bar shows the areas a
 // person has pinned (up to 4), and everything else sits under More.
 export const AREAS = {
-  today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day and the latest scores', views: [] },
+  today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day, the latest scores and your trends', views: [['/', 'Summary'], ['/trends', 'Trends']] },
   activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, progress, records', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']] },
   health: { label: 'Health', icon: 'heart', home: '/journal', hint: 'Journal, body, nutrition, your day', views: [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition'], ['/timeline', 'Day']] },
   friends: { label: 'Friends', icon: 'friends', home: '/friends', hint: 'Friends, challenges, compare', views: [['/friends', 'Friends'], ['/challenges', 'Challenges'], ['/compare', 'Compare'], ['/friends/people', 'Find people']] },

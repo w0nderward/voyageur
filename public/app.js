@@ -335,7 +335,7 @@ const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true'
 
 // Pages with no tab of their own light up the tab of the area they belong to, or More.
 const SIDE = [
-  [null, [['today', '/', 'Overview', 'home']]],
+  [null, [['today', '/', 'Overview', 'home'], ['today', '/trends', 'Trends', 'chart']]],
   ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
   ['Health', [['health', '/journal', 'Journal', 'list'], ['health', '/body', 'Body', 'heart'], ['health', '/nutrition', 'Nutrition', 'chart'], ['health', '/timeline', 'Day', 'cal']]],
   ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
@@ -538,24 +538,26 @@ function sportsCard(bySport) {
 
 // Opens the Summary for a past day, or back to today. The rings calendar is how you pick a day.
 function openDay(date) { history.pushState({}, '', date >= localDate() ? '/' : `/?date=${date}`); render(); }
-async function viewDashboard() {
+async function viewDashboard(trends = false) {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
-  const reload = () => viewDashboard();
+  const reload = () => viewDashboard(trends);
+  if (!trends) state.year = new Date().getFullYear();
   const now = state.year === new Date().getFullYear();
-  const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
+  const eyebrow = trends ? (now ? `${state.year} so far` : String(state.year)) : now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
   const params = new URLSearchParams(location.search);
   const period = PERIODS.some(([k]) => k === params.get('period')) ? params.get('period') : 'year';
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : undefined);
   const custom = { from: day(params.get('from')), to: day(params.get('to')) };
+  if (!trends && period !== 'year') return go(`/trends${location.search}`);
   // A past day picked at the top: the whole page shows that day, with its date in the header.
-  const chosen = day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
+  const chosen = !trends && day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
   if (chosen) {
     shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, fmtDate(chosen)), h('h1', {}, 'Summary'))), homeTabs(activityContext(), '/'), body));
     return dayContent(activityContext(), body, chosen, openDay);
   }
-  const picker = periodPicker(activityContext(), period, custom);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
-    picker, homeTabs(activityContext(), '/'), sides(body)));
+  const picker = trends ? periodPicker(activityContext(), period, custom) : null;
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Summary')), trends && period === 'year' ? yearPicker(reload) : null),
+    picker, homeTabs(activityContext(), trends ? '/trends' : '/'), sides(body)));
   if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
   let shown = null;
@@ -611,17 +613,7 @@ async function viewDashboard() {
     paintTotals();
 
     fill(body,
-      d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
-        h('span', { style: 'font-size:2rem' }, '🎬'),
-        h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-        h('span', { class: 'play' }, 'Play ▶')) : null,
-      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
-      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
-      isCurrentYear ? whatsNewCard(c) : null,
-      isCurrentYear ? startedCard(c) : null,
-      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
-      isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
-      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
+      ...(trends ? [
       totalsMount,
       isCurrentYear ? recap : null,
       h('div', { class: 'grid cols-2' },
@@ -649,7 +641,25 @@ async function viewDashboard() {
             h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
             srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
         }))) : null,
+      ] : [
+      d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+        h('span', { style: 'font-size:2rem' }, '🎬'),
+        h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+        h('span', { class: 'play' }, 'Play ▶')) : null,
+      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
+      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
+      isCurrentYear ? whatsNewCard(c) : null,
+      isCurrentYear ? startedCard(c) : null,
+      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
+      isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
+      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
+      h('a', { class: 'card trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
+        h('div', { class: 'row' }, h('h2', { class: 'grow' }, `Trends · ${d.year} so far`), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+        h('div', { class: 'trends-stats' },
+          [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
+            .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v))))),
       isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
+      ]),
     );
   };
   // Show what was loaded last time straight away. The year's figures arrive first and are shown as soon as
@@ -1979,7 +1989,8 @@ function render() {
   if (state.route === '/guides') return viewGuides();
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
-  if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }
+  if (state.route === '/month') { history.replaceState({}, '', '/trends?period=month'); state.route = '/trends'; return render(); }
+  if (state.route === '/trends') return viewDashboard(true);
   if (state.route === '/history') return viewHistory(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/journal') return viewJournal(activityContext());
@@ -2008,7 +2019,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/trends', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 
