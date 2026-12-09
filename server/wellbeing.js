@@ -46,6 +46,7 @@ export const HABITS = [
 ];
 const HABIT = new Map(HABITS.map((h) => [h.key, h]));
 
+import { dayMeasures, MEASURE_KEYS } from './day-measures.js';
 export function parseJournal(b) {
   if (!validDate(b?.date)) bad('Choose the date');
   const habits = {};
@@ -61,7 +62,13 @@ export function parseJournal(b) {
   if (mood !== null && !(Number.isInteger(mood) && mood >= 1 && mood <= 5)) bad('Mood is 1 to 5');
   // Habits the app suggested from your data that you unticked, so they stay off.
   const off = [...new Set(Array.isArray(b.off) ? b.off : [])].filter((k) => HABIT.get(k)?.kind === 'flag' && AUTO_KEYS.includes(k));
-  return { date: b.date, habits, mood, note: clean(b.note, 500), off };
+  // Measures set by hand (true or false); a measure not listed is automatic.
+  const overrides = {};
+  for (const [k, v] of Object.entries(b.overrides && typeof b.overrides === 'object' ? b.overrides : {})) {
+    if (!MEASURE_KEYS.includes(k) || typeof v !== 'boolean') bad('Unknown automatic habit');
+    overrides[k] = v;
+  }
+  return { date: b.date, habits, mood, note: clean(b.note, 500), off, overrides };
 }
 
 // Habits the app can work out from what it already has, so they come ticked: yoga or stretching logged that
@@ -199,6 +206,7 @@ export function createWellbeing({ db }) {
     delCycle: db.prepare('DELETE FROM cycle_days WHERE user_id = ? AND date = ?'),
   };
   const entry = (r) => ({ date: r.date, ...JSON.parse(r.data) });
+  const withMeasures = (s, e, dm, zone2) => ({ ...e, measures: dayMeasures({ date: e.date, acts: q.acts.all(s.userId, e.date, e.date), daily: dm, settings: s.settings, zone2Seconds: zone2 ? zone2(s, e.date) : null, overrides: e.overrides || {} }) });
 
   const journalDay = (userId, date) => { const r = q.getJournal.get(userId, date); return r ? entry(r) : null; };
   const journalRange = (userId, from, to) => q.rangeJournal.all(userId, from, to).map(entry);
@@ -258,7 +266,7 @@ export function createWellbeing({ db }) {
     });
   }
 
-  async function route(req, res, url, { send, requireSession, mutating, todayOf, daily }) {
+  async function route(req, res, url, { send, requireSession, mutating, todayOf, daily, zone2 }) {
     const p = url.pathname;
     const m = req.method;
     if (!p.startsWith('/api/journal') && !p.startsWith('/api/reflections') && !p.startsWith('/api/bp') && !p.startsWith('/api/labs') && !p.startsWith('/api/cycle')) return false;
@@ -272,19 +280,21 @@ export function createWellbeing({ db }) {
       const dm = daily(s.userId, today);
       const { merge } = withAuto(s.userId, from, today, dm);
       const entries = journalRange(s.userId, from, today).map((e) => merge(e.date, e));
-      return ok({ habits: HABITS, groups: GROUPS, today: merge(today, journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }), recent: entries.slice(-14).reverse(), effects: habitEffects(entries, dm), days: entries.length });
+      return ok({ habits: HABITS, groups: GROUPS, today: withMeasures(s, merge(today, journalDay(s.userId, today) || { date: today, habits: {}, mood: null, note: '' }), dm, zone2), recent: entries.slice(-14).reverse(), effects: habitEffects(entries, dm), days: entries.length });
     }
     if (p === '/api/journal/day' && m === 'GET') {
       const s = requireSession(req);
       const d = dateParam();
       const { merge } = withAuto(s.userId, d, d, daily(s.userId, d));
-      return ok(merge(d, journalDay(s.userId, d) || { date: d, habits: {}, mood: null, note: '' }));
+      const dmDay = daily(s.userId, d);
+      return ok(withMeasures(s, merge(d, journalDay(s.userId, d) || { date: d, habits: {}, mood: null, note: '' }), dmDay, zone2));
     }
     if (p === '/api/journal' && m === 'PUT') {
       const s = mutating(req);
       const e = parseJournal(await readJson(req, 4096));
-      if (!Object.keys(e.habits).length && e.mood === null && !e.note && !e.off.length) q.delJournal.run(s.userId, e.date);
-      else q.putJournal.run(s.userId, e.date, JSON.stringify({ habits: e.habits, mood: e.mood, note: e.note, ...(e.off.length ? { off: e.off } : {}) }), now());
+      const hasOver = Object.keys(e.overrides).length > 0;
+      if (!Object.keys(e.habits).length && e.mood === null && !e.note && !e.off.length && !hasOver) q.delJournal.run(s.userId, e.date);
+      else q.putJournal.run(s.userId, e.date, JSON.stringify({ habits: e.habits, mood: e.mood, note: e.note, ...(e.off.length ? { off: e.off } : {}), ...(hasOver ? { overrides: e.overrides } : {}) }), now());
       return ok();
     }
 

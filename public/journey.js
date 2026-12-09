@@ -224,8 +224,9 @@ export function journeyCard(c) {
     const done = d.quests.items.filter((q) => q.done).length;
     card.hidden = false;
     card.replaceChildren(h('div', { class: 'row' }, ring(h, d.level.level, d.level.into / d.level.span),
-      h('div', { class: 'grow' }, h('h2', {}, 'Journey'), h('p', { class: 'small' }, `Level ${d.level.level} · ${d.week_xp.toLocaleString()} XP this week`),
-        h('p', { class: 'muted small' }, `${done} of ${d.quests.items.length} quests done`))), bar(h, d.level.into, d.level.span, `${d.level.into} of ${d.level.span} XP to the next level`));
+      h('div', { class: 'grow' }, h('div', { class: 'journey-line' }, h('strong', {}, `Journey · Level ${d.level.level}`), h('span', { class: 'muted small' }, `${d.week_xp.toLocaleString()} XP this week`)),
+        h('div', { class: 'muted tiny' }, `${done} of ${d.quests.items.length} quests done · ${d.level.span - d.level.into} XP to level ${d.level.level + 1}`)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+      bar(h, d.level.into, d.level.span, `${d.level.into} of ${d.level.span} XP to the next level`));
   }).catch(() => {});
   return card;
 }
@@ -251,17 +252,3 @@ export function startedCard(c) {
   return card;
 }
 
-// "What's new": changes since the last version this person saw. Shown once, then marked as seen.
-export function whatsNewCard(c) {
-  const { h, api } = c;
-  const card = h('div', { class: 'card stack whats-new', hidden: true });
-  const seen = (v) => api('/api/settings', { method: 'PUT', body: { seenVersion: v } }).then(() => { c.settings().seenVersion = v; }).catch(() => {});
-  api('/api/whats-new').then((d) => {
-    if (!d.entries.length) { if (!c.settings().seenVersion) seen(d.version); return; }
-    card.hidden = false;
-    c.fill(card, h('h2', {}, '🆕 What’s new'),
-      d.entries.map((e) => h('div', { class: 'stack' }, h('h3', {}, `Version ${e.version}`), h('ul', { class: 'bullets' }, e.items.map((t) => h('li', {}, t))))),
-      h('div', {}, h('button', { class: 'primary', onclick: () => { card.hidden = true; seen(d.version); } }, 'Got it')));
-  }).catch(() => {});
-  return card;
-}

@@ -145,17 +145,40 @@ export function goalSettings(c) {
     const sleep = input(g.sleepGoalH, 'e.g. 7.5');
     const move = input(g.moveGoalMin, 'default 30');
     const weekly = input(g.weeklyGoal, 'e.g. 3');
+    // Fill the four nutrition boxes from your body and what you want to do. Nothing is saved until Save goals.
+    const aim = h('select', {}, [['lose', 'Lose weight'], ['lean', 'Lose fat, keep muscle'], ['maintain', 'Maintain'], ['gain', 'Build muscle (bulk)']].map(([v, l]) => h('option', { value: v, selected: v === 'maintain' }, l)));
+    const level = h('select', {}, [['1.2', 'Mostly sitting'], ['1.375', 'Light: 1 to 3 workouts a week'], ['1.55', 'Moderate: 3 to 5 workouts a week'], ['1.725', 'Very active: 6 or more a week']].map(([v, l]) => h('option', { value: v, selected: v === '1.55' }, l)));
+    const calcMsg = h('div', { class: 'small muted', role: 'status' });
+    const calc = async () => {
+      try {
+        const n = await c.api(`/api/nutrition?today=${new Date().toLocaleDateString('en-CA')}&days=1`);
+        if (!n.weightKg || !n.restingKcal) return void (calcMsg.textContent = 'This needs your height, sex, birthday and a recent weight. Add them in Preferences and Body.');
+        const tdee = n.restingKcal * Number(level.value);
+        // [calories a day against what you burn, protein g per kg, fat share of calories]
+        const plan = { lose: [-500, 1.5, 0.28], lean: [-250, 1.5, 0.28], maintain: [0, 1.2, 0.28], gain: [300, 1.5, 0.27] }[aim.value];
+        const cal = Math.max(1200, Math.round((tdee + plan[0]) / 10) * 10);
+        const pro = Math.round(n.weightKg * plan[1]); const fatG = Math.round((cal * plan[2]) / 9);
+        const carbG = Math.max(0, Math.round((cal - pro * 4 - fatG * 9) / 4));
+        kcal.value = String(cal); protein.value = String(pro); fat.value = String(fatG); carbs.value = String(carbG);
+        calcMsg.textContent = `About ${Math.round(tdee).toLocaleString('en-US')} calories to stay the same, so ${cal.toLocaleString('en-US')} for this goal. A starting point, not medical advice. Adjust after a few weeks of weigh-ins. Press Save goals to keep it.`;
+        calcMsg.append(h('div', { class: 'tiny' }, 'Cutting about 500 calories a day is the usual first step for losing weight, and people who exercise regularly need more protein than the basic 0.8 g per kg. See ', h('a', { href: 'https://www.mayoclinic.org/healthy-lifestyle/weight-loss/in-depth/calories/art-20048065', target: '_blank', rel: 'noopener' }, 'Mayo Clinic on calories'), ' and ', h('a', { href: 'https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-protein-needs-for-performance', target: '_blank', rel: 'noopener' }, 'on protein'), '. Fat is set near 28% of calories and carbs fill the rest.'));
+      } catch (x) { c.showError(calcMsg, x); }
+    };
+    const kcal = input(g.calorieGoal, 'default: what you burn');
+    const protein = input(g.proteinGoalG, 'default: 1.6 g per kg');
+    const carbs = input(g.carbsGoalG, 'default: from calories');
+    const fat = input(g.fatGoalG, 'default: from calories');
     const weight = input(shownWeight, 'optional');
     const read = (el) => { const t = el.value.trim().replace(/\s/g, ''); return t ? Number(t) : null; };
     const decimal = (el) => { const t = el.value.trim().replace(',', '.'); return t ? Number(t) : null; };
     c.fill(box, h('div', { class: 'card stack' }, h('h2', {}, 'Daily and weekly goals'),
       h('form', { class: 'stack', onsubmit: async (e) => {
         e.preventDefault();
-        const patch = { stepGoal: steps.value.trim() ? read({ value: steps.value.replace(/[,.]/g, '') }) : null, sleepGoalH: decimal(sleep), weeklyGoal: read(weekly), moveGoalMin: read(move) };
+        const patch = { stepGoal: steps.value.trim() ? read({ value: steps.value.replace(/[,.]/g, '') }) : null, sleepGoalH: decimal(sleep), weeklyGoal: read(weekly), moveGoalMin: read(move), calorieGoal: read(kcal), proteinGoalG: read(protein), carbsGoalG: read(carbs), fatGoalG: read(fat) };
         if (weight.value !== shownWeight) { const n = decimal(weight); patch.weightGoalKg = n === null ? null : Math.round((lb ? n / 2.20462 : n) * 100) / 100; }
         if (Object.values(patch).some(Number.isNaN)) return c.showError(msg, new Error('Use numbers only'));
         try { await c.api('/api/settings', { method: 'PUT', body: patch }); load('Goals saved.'); } catch (x) { c.showError(msg, x); }
-      } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, 'Move ring (minutes a day)', move), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
+      } }, h('div', { class: 'form-grid' }, field(h, 'Steps a day', steps), field(h, 'Hours of sleep a night', sleep), field(h, 'Workouts a week', weekly), field(h, 'Move ring (minutes a day)', move), h('div', { class: 'stack nut-calc' }, h('strong', {}, 'Work out nutrition goals for me'), field(h, 'Goal', aim), field(h, 'Activity', level), h('button', { type: 'button', onclick: calc }, 'Fill in the boxes'), calcMsg), field(h, 'Calories a day', kcal), field(h, 'Protein (g a day)', protein), field(h, 'Carbs (g a day)', carbs), field(h, 'Fat (g a day)', fat), field(h, `Goal weight (${lb ? 'lb' : 'kg'})`, weight)),
       h('p', { class: 'muted small' }, 'Leave a box empty to turn that goal off.'), h('button', { class: 'primary', type: 'submit' }, 'Save goals'), msg)),
     goalsCard(c, g.goals, () => load(), { edit: true }),
     ownRecordsCard(c));
@@ -288,10 +311,17 @@ export async function viewRecords(c) {
 
 export function emailCard(c, notify, save) {
   const { h } = c;
-  const box = (key, label) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: notify[key], onchange: (e) => { notify[key] = e.target.checked; save({ notify: { [key]: e.target.checked } }); } }), label);
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Emails'),
+  const box = (key, label) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', name: key, checked: notify[key] }), label);
+  const f = h('form', { class: 'card stack', onsubmit: async (e) => {
+    e.preventDefault();
+    const patch = Object.fromEntries(['syncAlert', 'weekly', 'monthly'].map((k) => [k, f.elements[k].checked]));
+    await save({ notify: patch });
+    Object.assign(notify, patch);
+  } }, h('h2', {}, 'Emails'),
     box('syncAlert', 'Tell me if Garmin or my iPhone Shortcut stops syncing'),
     box('weekly', 'Weekly recap, on Mondays'),
     box('monthly', 'Monthly recap'),
-    h('p', { class: 'muted small' }, 'Recaps contain training totals only. Needs email to be set up by your admin.'));
+    h('p', { class: 'muted small' }, 'Recaps contain training totals only. Needs email to be set up by your admin.'),
+    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save changes')));
+  return f;
 }

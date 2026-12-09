@@ -37,7 +37,8 @@ export const unreadLabel = (n) => (n ? `Notifications, ${n} unread` : 'Notificat
 export async function refreshUnread(c, state) {
   try {
     const r = await c.api('/api/notifications?count=1');
-    state.unread = r.unread || 0;
+    if (state.news === undefined) state.news = await c.api('/api/whats-new').catch(() => ({ entries: [] }));
+    state.unread = (r.unread || 0) + (state.news?.entries?.length ? 1 : 0);
     for (const el of document.querySelectorAll('.bell')) {
       el.setAttribute('aria-label', unreadLabel(state.unread));
       const badge = el.querySelector('.count');
@@ -50,6 +51,26 @@ export function bell(c, state) {
   const n = state.unread || 0;
   return c.h('button', { type: 'button', class: 'bell', 'aria-label': unreadLabel(n), title: 'Notifications', onclick: () => openNotifications(c, state) },
     c.icon('bell'), c.h('span', { class: 'count', hidden: !n }, n > 9 ? '9+' : String(n)));
+}
+
+// New features are one item in the list. Opening it shows the changes in a pop-up and counts as read.
+function openNews(c, state, popup) {
+  const { h } = c;
+  const news = state.news;
+  const done = () => {
+    state.news = { ...news, entries: [] };
+    c.api('/api/settings', { method: 'PUT', body: { seenVersion: news.version } }).then(() => { c.settings().seenVersion = news.version; }).catch(() => {});
+    refreshUnread(c, state);
+  };
+  popup?.close();
+  const dlg = h('dialog', { class: 'modal wide', 'aria-labelledby': 'news-title', onclick: (e) => { if (e.target === dlg) dlg.close(); }, onclose: () => dlg.remove() },
+    h('div', { class: 'stack' },
+      h('div', { class: 'modal-head' }, h('h2', { id: 'news-title' }, '🆕 What’s new'), h('button', { type: 'button', class: 'quiet', 'aria-label': 'Close', onclick: () => dlg.close() }, '✕')),
+      news.entries.map((e) => h('div', { class: 'stack' }, h('h3', {}, `Version ${e.version}`), h('ul', { class: 'bullets' }, e.items.map((t) => h('li', {}, t))))),
+      h('div', {}, h('button', { class: 'primary', onclick: () => dlg.close() }, 'Got it'))));
+  document.body.append(dlg);
+  dlg.showModal();
+  done();
 }
 
 async function openNotifications(c, state) {
@@ -93,7 +114,12 @@ async function openNotifications(c, state) {
   const today = startOfToday();
   const requests = mine.filter((n) => n.type === 'friend_request');
   const rest = mine.filter((n) => n.type !== 'friend_request');
+  const news = state.news?.entries?.length ? h('section', { class: 'notif-group' }, h('h3', { class: 'eyebrow' }, 'New'),
+    h('div', { class: 'notif unread' }, h('a', { class: 'notif-main', href: '/whats-new', onclick: (ev) => { ev.preventDefault(); openNews(c, state, popup); } },
+      h('span', { class: 'n-av', 'aria-hidden': 'true' }, '🆕'),
+      h('span', { class: 'grow' }, h('span', { class: 'notif-text' }, h('b', {}, `What’s new in Voyageur ${state.news.version}`)), h('span', { class: 'tiny muted' }, 'Tap to see what changed'))))) : null;
   const kids = [
+    news,
     section('Friend requests', requests),
     section('Today', rest.filter((n) => n.at >= today)),
     section('Earlier', rest.filter((n) => n.at < today)),
@@ -103,6 +129,6 @@ async function openNotifications(c, state) {
 
   // Opening the list is what clears the count. The dots stay until it is closed.
   if (data.unread) {
-    try { await c.api('/api/notifications/read', { method: 'POST' }); state.unread = 0; refreshUnread(c, state); } catch { /* try again next time */ }
+    try { await c.api('/api/notifications/read', { method: 'POST' }); state.unread = state.news?.entries?.length ? 1 : 0; refreshUnread(c, state); } catch { /* try again next time */ }
   }
 }

@@ -395,7 +395,7 @@ export async function viewCalendar(c) {
         `${a.name || c.sports[a.sport] || a.sport}`), h('span', { class: 'muted small' }, ` ${[a.distance_m ? c.fmtDist(a.distance_m, 1) : null, a.duration_s ? clock(a.duration_s) : null].filter(Boolean).join(' · ')}`))))
         : h('p', { class: 'muted' }, offOn(date) || planned.has(date) ? '' : 'Rest day.'),
       (planned.get(date) || []).map((p) => h('p', { class: 'small' }, h('span', { class: 'badge' }, 'Planned'), ` ${p.title}`, p.detail ? h('span', { class: 'muted' }, ` · ${p.detail}`) : null, h('span', { class: 'muted' }, ` (${p.race})`))),
-      h('p', { class: 'small' }, h('a', { href: `/timeline?date=${date}`, onclick: nav }, 'Open this day')),
+      h('p', { class: 'small' }, h('a', { href: `/?date=${date}`, onclick: nav }, 'Open this day')),
       offOn(date) ? h('p', { class: 'small' }, h('strong', {}, KIND[offOn(date).kind]), offOn(date).note ? ` · ${offOn(date).note}` : '') : null));
   }
   function drawMonth() {

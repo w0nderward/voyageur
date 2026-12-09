@@ -1,5 +1,7 @@
 // More: every page that is not pinned to the tab bar, and the controls for choosing what is pinned.
-import { AREAS, NAV_DEFAULT, areaHref } from './areas.js';
+import { AREAS, NAV_DEFAULT, areaHref, reviewOn } from './areas.js';
+import { watch } from './guard.js';
+import { openModal } from './scores.js';
 
 export function viewMore(c) {
   const { h } = c;
@@ -13,10 +15,10 @@ export function viewMore(c) {
   const msg = h('div', { role: 'status' });
 
   function drawLinks() {
-    const rest = Object.keys(AREAS).filter((k) => !pinned().includes(k) && (k !== 'journey' || c.settings().game !== false));
+    const rest = Object.keys(AREAS).filter((k) => !pinned().includes(k) && (k !== 'journey' || c.settings().game !== false) && k !== 'trends' && k !== 'journey');
     c.fill(links,
       rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
-      row('/wrapped', 'gift', 'Year in review', 'Your Wrapped'),
+      reviewOn() ? row('/wrapped', 'gift', 'Year in review', 'Your Wrapped') : null,
       row('/about', 'list', 'About this server', 'Who runs it, what friends see, report a problem'),
       admin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null);
   }
@@ -55,10 +57,31 @@ export function viewMore(c) {
         h('button', { type: 'button', class: 'quiet', onclick: () => save([...NAV_DEFAULT], 'Tab bar reset') }, 'Reset')),
       msg);
     editor.open = true;
+    watch('tabbar', editor, () => JSON.stringify(draft) !== JSON.stringify(pinned()));
   }
 
   drawLinks();
   drawEditor();
   editor.open = false;
   c.shell(h('div', {}, h('h1', {}, 'More'), h('div', { class: 'stack page-stack narrow' }, links, editor)));
+}
+
+// The More tab as a pop-up card over the current page. The full page (with the tab bar editor) is one tap away.
+export function openMore(c) {
+  const { h } = c;
+  const admin = c.me().user.isAdmin;
+  let pop = null;
+  const go = (e) => { pop.close(); c.nav(e); };
+  const row = (href, icon, label, hint) => h('a', { class: 'more-row', href, onclick: go },
+    c.icon(icon), h('span', { class: 'grow' }, h('span', { class: 'more-label' }, label), h('span', { class: 'tiny muted' }, hint)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'));
+  const rest = Object.keys(AREAS).filter((k) => !c.me().settings.nav.includes(k) && (k !== 'journey' || c.settings().game !== false) && k !== 'trends' && k !== 'journey');
+  pop = openModal(c, 'more-title', 'More',
+    h('div', { class: 'more-list' },
+      rest.map((k) => row(areaHref(k), AREAS[k].icon, AREAS[k].label, AREAS[k].hint)),
+      reviewOn() ? row('/wrapped', 'gift', 'Year in review', 'Your Wrapped') : null,
+      row('/about', 'list', 'About this server', 'Who runs it, what friends see, report a problem'),
+      admin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null),
+    h('a', { class: 'small', href: '/more', onclick: go }, 'Customize your tab bar'));
+  pop.classList.add('more-pop');
+  return pop;
 }

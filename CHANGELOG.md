@@ -5,6 +5,45 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.10.7] - 2026-12-08
+
+### Added
+- Optional calorie, protein, carb and fat goals in Profile → Goals. Without them, targets are estimated from your weight and what you burn.
+
+### Changed
+- Nutrition is redesigned: a calorie dial, protein, carbs and fat goals with grams left, dot grids you can switch between grams and percent, a net energy bar, day-by-day navigation, and trend cards that open the full charts.
+- The Cardio and Muscular cards on Activities are gauges: the needle is this week and the green arc is your usual range. Tap one for the explanation.
+- Today has four gauges across: Recovery, Strain, Sleep and a new Ready score for a hard day. Ready starts from Recovery, loses up to 20 points after two hard days and gains 5 after two easy ones.
+- Energy Bank is now a segmented bar under the gauges instead of a tile.
+- The year in review now appears from December 15 to the end of the year and goes away on New Year's Day. The banner on Today can be dismissed, and Year in review stays in the More menu and side menu for that whole window.
+- Profile → Goals can work out your calorie, protein, carb and fat goals from your height, weight, activity and what you want to do (lose weight, lose fat and keep muscle, maintain, or build muscle). The numbers follow Mayo Clinic guidance: about 500 calories a day less to lose weight, and 1.2 to 1.5 g of protein per kg for people who exercise.
+- The separate Readiness card on Today is gone. It was the Recovery score shown twice, and tapping Recovery still shows the same breakdown.
+- Today has a Nutrition card (calories against your target, protein, carbs and fat) and a Health monitor (resting heart rate, HRV and sleep against your own usual range). Each opens its page.
+- Journey is no longer listed in More or the side menu. Open it from the Journey card on Today.
+- Trends is no longer listed in More or the side menu, since the Trends card on Today opens it. You can still pin it to the tab bar.
+- The This week card moved off Today into Trends. Trends now has an Against a year ago card for the week, month and year, and the week view also shows your usual week.
+- Health is split up: Journal, Body and Nutrition are each their own page, with no tab strip. They live under More and you can pin any of them. The default tab bar is Today, Activity, Friends and Plan, and a saved Health tab is dropped.
+- Health no longer has a separate Day screen. Tap a day anywhere and you get the Today view for that date.
+- Journal and past days show an Automatic section (steps, cardio, strength, zone 2, sleep, calm, food, protein) worked out from synced data. Tap a row to see the numbers, or override it by hand.
+- Close your rings now sits inside the Today card, under Recovery, Strain and Sleep, with the effort and readiness lines below it, so there is one card for how today is going.
+- Color themes are retuned one by one with deeper, calmer backgrounds, brighter accents and a richer year in review banner. Sky keeps its look. Silver is lighter and cooler with a faint metal sheen.
+- Profile Preferences, the data priority choice and Emails each have one Save changes button at the bottom instead of a Save beside each setting.
+- If you have edited a form and not saved it, leaving the page (a tab, a link, Back, or closing the app) asks whether to save, keep editing or discard. This covers every form with a Save button.
+- Pick how the rings look on Today in Profile → Preferences: classic, big ring with percentages, progress bars, or a compact ring with a week streak.
+- Looking at a past day now shows the same Today card, with Recovery, Strain, Sleep and rings for that day.
+- Tap any stat on Trends (Sessions, Distance, Time, Climbing, Active days) or the sports bar for a bigger view with how it compares, its best stretch and a by-sport breakdown. The This week card on Summary opens a day-by-day view.
+- Tap a Body card on Trends for a larger view with its own Year / Month / Week switch, starting on the time frame you picked on Trends. A More menu there has the other ranges (last 7 days, last month, last 12 months, all time) and a custom range.
+- The Body section on Trends follows the Year / Month / Week you pick. The per-card 1M / 3M / 6M / All buttons are gone, and an odd last card spans the full width.
+- The time frame on Trends is a Year / Month / Week switch, and the year drop-down is gone.
+- The demo data for `npm run preview` now has step, sleep, workout, distance and weight goals, so the goal chips aren't empty.
+- Summary now starts with the goal chips, then the Journey card, then Year in review.
+- What's new no longer sits on Summary. It shows up in Notifications as one item; tap it to read the changes in a pop-up. You can turn it off in Profile under Preferences.
+- `npm run preview` restarts itself when the server code changes and keeps you signed in across restarts.
+- Goals are now small chips in a row at the top of Summary. Tap one for its streak, last 7 days, Freeze today and See every day.
+- The More tab now opens as a pop-up card above the tab bar instead of a new page. "Customize your tab bar" is a link inside it.
+- The Journey card is smaller and sits right under the chips.
+- New Trends page. It's the same layout for Year, Month and Week: one big number and chart (tap Distance, Sessions or Time to switch it), a bar of where it came from, and All stats, Sports, Highlights and Body folded below. It lives under More (or pin it to the tab bar), and Summary gets a small Trends card.
+
 ## [0.10.6] - 2026-12-08
 
 ### Fixed

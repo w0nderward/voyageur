@@ -104,7 +104,7 @@ function ringsPopup(c, rings) {
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function ringsCard(c, rings, { xp: showXp = true } = {}) {
+export function ringsCard(c, rings, { xp: showXp = true, embed = false } = {}) {
   const { h } = c;
   if (!rings) return null;
   const label = rings.rings.map((r) => `${r.label} ${Math.round(r.pct * 100)} percent`).join(', ');
@@ -118,14 +118,27 @@ export function ringsCard(c, rings, { xp: showXp = true } = {}) {
   const popup = rings.config ? ringsPopup(c, rings) : null;
   // Tapping the card opens the month view; the buttons and links inside keep their own jobs.
   const open = (e) => { if (popup && !e.target.closest('button, a, dialog')) popup.openMonth(); };
-  return h('section', { class: `card rings-card${popup ? ' tappable' : ''}`, onclick: open, onkeydown: (e) => { if (popup && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popup.openMonth(); } }, ...(popup ? { tabindex: 0, role: 'button', 'aria-label': 'Your rings. Open the month view.' } : {}) },
-    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, rings.all ? 'Rings closed 🎉' : showXp ? 'Close your rings' : 'Rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed${showXp ? ' today' : ''}`)),
+  const style = ['classic', 'bars', 'ring', 'compact'].includes(c.settings?.().ringsStyle) ? c.settings().ringsStyle : 'classic';
+  const about = (r) => (rings.options || []).find((o) => o.id === r.id)?.about || r.label;
+  const pct = (r) => `${Math.round(r.pct * 100)}%`;
+  const week = () => h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('button', { type: 'button', class: `rg-day${d.all ? ' all' : ''}${d.date === rings.date ? ' here' : ''}`, 'aria-label': `${c.fmtDate(d.date)}: ${d.closed} of 3 rings closed`, onclick: () => c.openDay(d.date) },
+    d.rings ? ringsSvg(d.rings, { laps: false, cls: 'rings-mini' }) : h('i', {}, String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date)))));
+  // Four ways to lay the rings out; Profile → Preferences picks one.
+  const parts = () => {
+    if (style === 'bars') return [h('div', { class: 'rings-bars', role: 'img', 'aria-label': label }, rings.rings.map((r) => h('div', { class: 'rings-bar', title: about(r) }, h('div', { class: 'rings-bar-head' }, h('i', { class: `rg-dot rg-${r.slot}` }), h('strong', { class: 'grow' }, r.label), h('span', { class: 'small num muted' }, show(c, r)), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null),
+      h('div', { class: 'meter', role: 'presentation' }, h('i', { class: `rg-${r.slot}`, style: `width:${Math.round(Math.min(1, r.pct) * 100)}%` }))))), week()];
+    if (style === 'ring') return [h('div', { class: 'rings-body rings-big', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
+      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: about(r) }, h('i', { class: `rg-dot rg-${r.slot}` }), h('strong', { class: 'grow' }, r.label), h('span', { class: 'num' }, pct(r)), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))), week()];
+    if (style === 'compact') return [h('div', { class: 'rings-body rings-compact', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
+      h('div', { class: 'grow' }, h('div', { class: 'small muted num' }, rings.rings.map((r) => `${r.label} ${pct(r)}`).join(' · ')),
+        h('div', { class: 'rings-streak', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('i', { class: d.all ? 'all' : d.closed ? 'some' : '', title: `${c.fmtDate(d.date)}: ${d.closed} of 3 closed` })))))];
+    return [h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
+      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: (rings.options || []).find((o) => o.id === r.id)?.about || r.label }, h('i', { class: `rg-dot rg-${r.slot}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(c, r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))), week()];
+  };
+  return h(embed ? 'div' : 'section', { class: `${embed ? 'rings-embed' : 'card'} rings-card${popup ? ' tappable' : ''}`, onclick: open, onkeydown: (e) => { if (popup && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popup.openMonth(); } }, ...(popup ? { tabindex: 0, role: 'button', 'aria-label': 'Your rings. Open the month view.' } : {}) },
+    h('div', { class: 'dash-head' }, h('div', {}, h(embed ? 'h3' : 'h2', {}, rings.all ? 'Rings closed 🎉' : showXp ? 'Close your rings' : 'Rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed${showXp ? ' today' : ''}`)),
       // On another day the button takes you back to today; editing is still in the month view.
       !showXp ? h('button', { type: 'button', class: 'small primary', onclick: () => c.openDay(iso(new Date())) }, 'Go to Today') : popup ? h('button', { type: 'button', class: 'small', onclick: () => popup.openEdit() }, 'Customize') : null),
-    h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
-      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: (rings.options || []).find((o) => o.id === r.id)?.about || r.label }, h('i', { class: `rg-dot rg-${r.slot}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(c, r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))),
-    // The last seven days, each with that day's actual rings. Tap one to open that day.
-    h('div', { class: 'rings-week', role: 'group', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('button', { type: 'button', class: `rg-day${d.all ? ' all' : ''}${d.date === rings.date ? ' here' : ''}`, 'aria-label': `${c.fmtDate(d.date)}: ${d.closed} of 3 rings closed`, onclick: () => c.openDay(d.date) },
-      d.rings ? ringsSvg(d.rings, { laps: false, cls: 'rings-mini' }) : h('i', {}, String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date))))),
-    showXp ? xp : null, popup);
+    ...parts(),
+    showXp && style !== 'compact' ? xp : null, popup);
 }

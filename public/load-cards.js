@@ -21,6 +21,18 @@ const SPECS = {
   },
 };
 
+// Half-circle gauge: the green arc is your usual range, the needle is this week.
+function gauge(h, x) {
+  const top = Math.max(x.value, x.high ?? 0, 0.1) * 1.3;
+  const ang = (v) => Math.PI * (1 - Math.min(1, Math.max(0, v / top)));
+  const pt = (v, r) => `${(60 + Math.cos(ang(v)) * r).toFixed(1)} ${(58 - Math.sin(ang(v)) * r).toFixed(1)}`;
+  const arc = (a, b, cls) => `<path class="${cls}" d="M ${pt(a, 46)} A 46 46 0 0 1 ${pt(b, 46)}" fill="none" stroke-width="9" stroke-linecap="round"/>`;
+  const el = h('div', { class: 'load-gauge', role: 'img', 'aria-label': x.low != null ? `This week ${x.value} ${x.unit}, usual range ${x.low} to ${x.high}` : `This week ${x.value} ${x.unit}` });
+  const [nx, ny] = pt(x.value, 38).split(' ');
+  el.innerHTML = `<svg viewBox="0 0 120 66">${arc(0, top, 'lg-track')}${x.low != null ? arc(x.low, x.high, 'lg-usual') : ''}<line class="lg-needle" x1="60" y1="58" x2="${nx}" y2="${ny}" stroke-width="3" stroke-linecap="round"/><circle class="lg-hub" cx="60" cy="58" r="4"/></svg>`;
+  return el;
+}
+
 export function loadCards(c) {
   const { h } = c;
   const box = h('div', { class: 'load-cards' });
@@ -29,7 +41,8 @@ export function loadCards(c) {
       const x = d[k]; const sp = SPECS[k];
       const value = x.unit === 'h' ? `${x.value} h` : `${x.value} sets`;
       const el = h('div', { class: 'card load-card' }, h('div', { class: 'small muted' }, sp.title),
-        h('div', { class: 'load-value' }, value), x.status ? h('span', { class: `chip-status ${TONE[x.status]}` }, x.status) : h('span', { class: 'tiny muted' }, 'Needs a few weeks of history'),
+        gauge(h, x), h('div', { class: 'load-value' }, value),
+        x.status ? h('span', { class: `chip-status ${TONE[x.status]}` }, x.status) : h('span', { class: 'tiny muted' }, 'Needs a few weeks of history'),
         x.low != null ? h('div', { class: 'tiny muted' }, `Usual ${x.low} to ${x.high} ${x.unit}`) : null);
       return tappable(el, sp.title, () => explain(c, { title: sp.title, headline: x.status ? `${value} this week · ${x.status}` : `${value} this week`, what: sp.what, how: sp.how, tips: sp.tips, learn: sp.learn, range: x.low != null ? { ...x, unit: x.unit } : null }), 'what it means and how to improve it');
     });

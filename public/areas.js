@@ -2,16 +2,21 @@
 // person has pinned (up to 4), and everything else sits under More.
 export const AREAS = {
   today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day and the latest scores', views: [] },
+  trends: { label: 'Trends', icon: 'chart', home: '/trends', hint: 'Your year, month and week in charts', views: [] },
   activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, progress, records', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/progress', 'Progress'], ['/records', 'Records'], ['/heatmap', 'Heatmap'], ['/segments', 'Segments'], ['/strength', 'Strength']] },
-  health: { label: 'Health', icon: 'heart', home: '/journal', hint: 'Journal, body, nutrition, your day', views: [['/journal', 'Journal'], ['/body', 'Body'], ['/nutrition', 'Nutrition'], ['/timeline', 'Day']] },
+  journal: { label: 'Journal', icon: 'list', home: '/journal', hint: 'Daily habits, mood and notes', views: [] },
+  body: { label: 'Body', icon: 'heart', home: '/body', hint: 'Weight, blood pressure and measurements', views: [] },
+  nutrition: { label: 'Nutrition', icon: 'chart', home: '/nutrition', hint: 'Calories, macros and net energy', views: [] },
   friends: { label: 'Friends', icon: 'friends', home: '/friends', hint: 'Friends, challenges, compare', views: [['/friends', 'Friends'], ['/challenges', 'Challenges'], ['/compare', 'Compare'], ['/friends/people', 'Find people']] },
   journey: { label: 'Journey', icon: 'trophy', home: '/journey', hint: 'Levels, badges, weekly quests and the friends league', views: [] },
   plan: { label: 'Plan', icon: 'plan', home: '/plan', hint: 'Goals, races and the training week', views: [] },
   sync: { label: 'Sync', icon: 'sync', home: '/sync', hint: 'Last synced, resync, data health', views: [] },
   profile: { label: 'Profile', icon: 'profile', home: '/profile', hint: 'Account, preferences, goals, data', views: [] },
 };
+// The year in review shows from December 15 to the end of the year, then goes away.
+export const reviewOn = (d = new Date()) => d.getMonth() === 11 && d.getDate() >= 15;
 export const NAV_KEYS = Object.keys(AREAS);
-export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
+export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
 
 const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more', '/about': 'more', '/whats-new': 'profile', '/guides': 'profile' };
 export function areaOf(route) {
@@ -52,6 +57,6 @@ export function areaTabs({ h, nav }, current) {
 // Keeps a saved choice honest: known pages only, no repeats, 1 to 4 of them.
 export function cleanNav(list) {
   const seen = new Set();
-  const out = (Array.isArray(list) ? list : []).filter((k) => NAV_KEYS.includes(k) && !seen.has(k) && seen.add(k)).slice(0, 4);
+  const out = (Array.isArray(list) ? list : []).filter((k) => k !== 'health').filter((k) => NAV_KEYS.includes(k) && !seen.has(k) && seen.add(k)).slice(0, 4);
   return out.length ? out : NAV_DEFAULT;
 }

@@ -2,7 +2,7 @@
 import { framed, tidy } from './axes.js';
 import { shoesCard } from './shoes.js';
 import { KINDS, kindLabel } from './kinds.js';
-import { recapCard, exportCard } from './analysis.js';
+import { exportCard } from './analysis.js';
 
 // Light, dark or follow the device. The choice is kept on this device only.
 const THEMES = [['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']];
@@ -20,7 +20,7 @@ applyTheme(savedTheme());
 
 // The accent color: kept on the account so it follows a person to every device, and on this device so the
 // first paint is already the right color.
-const ACCENT_LIST = [['coral', 'Coral', '#ff8a78'], ['terracotta', 'Terracotta', '#e0916f'], ['amber', 'Amber', '#ffab5e'], ['gold', 'Gold', '#f0d25a'], ['', 'Green', '#5fd38d'], ['mint', 'Mint', '#9ae6c4'], ['teal', 'Teal', '#5fd3d0'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#8fb4ff'], ['indigo', 'Indigo', '#9a9cff'], ['violet', 'Violet', '#b79cff'], ['pink', 'Pink', '#ff8fd0'], ['rose', 'Rose', '#ff8fb0'], ['silver', 'Silver', '#d5dbe0'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
+const ACCENT_LIST = [['coral', 'Coral', '#ff8a7a'], ['terracotta', 'Terracotta', '#eb9a7c'], ['amber', 'Amber', '#ffb25e'], ['gold', 'Gold', '#f4d65c'], ['', 'Green', '#5fd38d'], ['mint', 'Mint', '#8fe3bd'], ['teal', 'Teal', '#4fd1cc'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#86a9ff'], ['indigo', 'Indigo', '#a0a3ff'], ['violet', 'Violet', '#bc9fff'], ['pink', 'Pink', '#ff93d3'], ['rose', 'Rose', '#ff8fae'], ['silver', 'Silver', '#e3e7ec'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
 const savedAccent = () => { try { return localStorage.getItem('vy-accent') || ''; } catch { return ''; } };
 function applyAccent(a) {
   if (a) document.documentElement.dataset.accent = a; else delete document.documentElement.dataset.accent;
@@ -44,7 +44,10 @@ function syncThemeColor() {
   });
 }
 applyAccent(savedAccent());
-import { viewPeriod, periodPicker, PERIODS } from './range.js';
+import { periodPicker, periodDates, PERIODS } from './range.js';
+import { openModal, tappable } from './scores.js';
+import { confirmLeave, hasUnsaved } from './guard.js';
+import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
 import { weekStrip } from './week-strip.js';
 import { loadCards } from './load-cards.js';
@@ -52,7 +55,7 @@ import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.
 import { activityTabs, viewActivity, viewCalendar, removedList } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
-import { viewJourney, journeyCard, startedCard, whatsNewCard } from './journey.js';
+import { viewJourney, journeyCard, startedCard } from './journey.js';
 import { viewAbout } from './about.js';
 import { shortcutGuide } from './shortcut-guide.js';
 import { friendCards, ownCards } from './feed.js';
@@ -64,14 +67,14 @@ import { viewHeatmap, viewSegments, viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { phoneCard } from './phone.js';
 import { providerCard, guideCard, GUIDES, SERVICE_ICONS } from './providers.js';
-import { todaySection, totalsPanel, section, sportFilter } from './home.js';
-import { viewJournal, viewBody, viewTimeline, dayContent } from './wellbeing.js';
+import { todaySection, goalChips } from './home.js';
+import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
-import { AREAS, areaOf, areaHref, cleanNav } from './areas.js';
+import { AREAS, areaOf, areaHref, cleanNav, reviewOn } from './areas.js';
 import { bell, refreshUnread } from './notifications.js';
-import { viewMore } from './more.js';
+import { viewMore, openMore } from './more.js';
 
 applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '', unread: 0 };
@@ -180,13 +183,13 @@ function sourceBadge(sources) {
   if (list[0] === 'file') return h('span', { class: 'badge' }, 'File');
   return null;
 }
-function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) => x } = {}) {
+function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) => x, against = 'prior 30 days' } = {}) {
   if (prev == null || cur == null || prev === 0) return h('span', { class: 'delta' }, '');
   const d = cur - prev;
   const good = lowerIsBetter ? d < 0 : d > 0;
-  if (Math.abs(d / prev) < 0.01) return h('span', { class: 'delta' }, 'Steady vs prior 30 days');
+  if (Math.abs(d / prev) < 0.01) return h('span', { class: 'delta' }, `Steady vs ${against}`);
   const cls = neutral ? '' : good ? 'up' : 'down';
-  return h('span', { class: `delta ${cls}` }, `${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} vs prior 30 days`);
+  return h('span', { class: `delta ${cls}` }, `${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} vs ${against}`);
 }
 
 // ---------- charts ----------
@@ -334,12 +337,13 @@ const canRefresh = () => !!state.me && state.route !== '/activities/new' && !sta
 const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: ICONS.refresh }));
 
 // Pages with no tab of their own light up the tab of the area they belong to, or More.
+const reviewDismissed = (year) => { try { return localStorage.getItem(`vy.review.${year}`) === '1'; } catch { return false; } };
+
 const SIDE = [
   [null, [['today', '/', 'Overview', 'home']]],
   ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/records', 'Records', 'gift'], ['activity', '/calendar', 'Calendar', 'cal'], ['activity', '/heatmap', 'Heatmap', 'grid'], ['activity', '/segments', 'Segments', 'list'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
-  ['Health', [['health', '/journal', 'Journal', 'list'], ['health', '/body', 'Body', 'heart'], ['health', '/nutrition', 'Nutrition', 'chart'], ['health', '/timeline', 'Day', 'cal']]],
+  ['Health', [['journal', '/journal', 'Journal', 'list'], ['body', '/body', 'Body', 'heart'], ['nutrition', '/nutrition', 'Nutrition', 'chart']]],
   ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
-  ['Journey', [['journey', '/journey', 'Journey', 'trophy']]],
   ['Account', [['sync', '/sync', 'Sync', 'sync'], ['profile', '/profile', 'Profile', 'profile']]],
 ];
 let lastUnreadAt = 0;
@@ -361,13 +365,13 @@ function shell(content) {
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
       h('nav', { class: 'tabs', 'aria-label': 'Main' }, pinned.map(tab),
-        h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: nav }, tabIcon('more'), h('span', {}, 'More'))),
+        h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: (e) => { if (state.route === '/more' || e.metaKey || e.ctrlKey || e.shiftKey) return nav(e); e.preventDefault(); openMore(activityContext()); } }, tabIcon('more'), h('span', {}, 'More'))),
       state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state),
       h('a', { class: 'top-avatar', href: '/profile', 'aria-label': 'Profile', 'aria-current': state.route === '/profile' ? 'page' : null, onclick: nav }, pic(state.me.user.id, (state.me.user.name || state.me.user.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''), 'avatar'))),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       SIDE.filter(([, items]) => gameOn || items[0][0] !== 'journey').map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
-      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), side('/wrapped', 'Year in review', 'gift'), side('/about', 'About this server', 'list'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
+      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), reviewOn() ? side('/wrapped', 'Year in review', 'gift') : null, side('/about', 'About this server', 'list'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
     h('main', { class: 'page' }, content),
   );
   if (Date.now() - lastUnreadAt > 15_000) { lastUnreadAt = Date.now(); refreshUnread(activityContext(), state); }
@@ -466,12 +470,16 @@ function nav(ev) {
   ev.preventDefault();
   go(href);
 }
+let lastUrl = location.pathname + location.search + location.hash;
 function go(path) {
+  // Edited forms that are not saved get a question first.
+  if (path !== lastUrl && hasUnsaved()) { confirmLeave().then((ok) => { if (ok) go(path); }); return; }
   if (path !== location.pathname + location.search + location.hash) {
     history.pushState({}, '', path);
     if (!path.includes('#')) window.scrollTo(0, 0);
   }
   state.route = path.split(/[?#]/)[0];
+  lastUrl = location.pathname + location.search + location.hash;
   render();
 }
 // A row of tabs wider than the screen scrolls: show where it continues, and start with the current tab in view.
@@ -491,7 +499,16 @@ function tidyTabs() {
 }
 new MutationObserver(() => requestAnimationFrame(tidyTabs)).observe(document.body, { childList: true, subtree: true });
 
-window.addEventListener('popstate', () => { state.route = location.pathname; render(); });
+window.addEventListener('popstate', () => {
+  // Back and forward: if the page has unsaved edits, put the address back and ask.
+  if (hasUnsaved()) {
+    const target = location.pathname + location.search + location.hash;
+    history.pushState({}, '', lastUrl);
+    confirmLeave().then((ok) => { if (ok) { history.pushState({}, '', target); state.route = location.pathname; lastUrl = target; render(); } });
+    return;
+  }
+  state.route = location.pathname; lastUrl = location.pathname + location.search + location.hash; render();
+});
 
 function yearPicker(onChange) {
   const years = new Set([new Date().getFullYear(), ...(state.me.years || [])]);
@@ -537,31 +554,93 @@ function sportsCard(bySport) {
 }
 
 // Opens the Summary for a past day, or back to today. The rings calendar is how you pick a day.
-function openDay(date) { history.pushState({}, '', date >= localDate() ? '/' : `/?date=${date}`); render(); }
-async function viewDashboard() {
+function openDay(date) { go(date >= localDate() ? '/' : `/?date=${date}`); }
+// The readings of one body metric over a stretch: their average, and the average of the same length just before.
+function bodyWindow(b, from, to) {
+  const mean = (list) => (list.length ? list.reduce((x, y) => x + y, 0) / list.length : null);
+  const days = Math.round((new Date(`${to}T12:00:00`) - new Date(`${from}T12:00:00`)) / 86400_000) + 1;
+  const before = new Date(`${from}T12:00:00`);
+  before.setDate(before.getDate() - days);
+  const prevFrom = `${before.getFullYear()}-${String(before.getMonth() + 1).padStart(2, '0')}-${String(before.getDate()).padStart(2, '0')}`;
+  const inside = b.series.filter(([day]) => day >= from && day <= to);
+  if (!inside.length) return null;
+  return { inside, days, avg: mean(inside.map(([, v]) => v)), prev: mean(b.series.filter(([day]) => day >= prevFrom && day < from).map(([, v]) => v)) };
+}
+
+// A larger view of one body card, with its own time frame that starts where Trends is. "More" has the other ranges.
+function bodyDetail(k, meta, b, start) {
+  let key = start;
+  let series = b.series;
+  const custom = { from: '', to: '' };
+  const box = h('div', { class: 'stack' });
+  const other = PERIODS.filter(([p]) => !['year', 'month', 'week'].includes(p));
+  const bounds = () => (key === 'custom' ? { from: custom.from || localDate(), to: custom.to || localDate() } : periodDates(key, localDate()));
+  const draw = () => {
+    const { from, to } = bounds();
+    const v = bodyWindow({ ...b, series }, from, to);
+    const srcs = Object.keys(b.sources);
+    const from_ = h('input', { type: 'date', value: custom.from, max: localDate(), 'aria-label': 'From' });
+    const to_ = h('input', { type: 'date', value: custom.to, max: localDate(), 'aria-label': 'To' });
+    const more = h('select', { 'aria-label': 'More time frames', class: `more-range${other.some(([p]) => p === key) || key === 'custom' ? ' on' : ''}`, onchange: (e) => { if (e.target.value) { key = e.target.value; draw(); } } },
+      h('option', { value: '' }, other.find(([p]) => p === key)?.[1] || (key === 'custom' ? 'Custom range' : 'More')),
+      other.filter(([p]) => p !== key).map(([p, l]) => h('option', { value: p }, l)));
+    fill(box,
+      h('div', { class: 'switch period-switch', role: 'group', 'aria-label': 'Time frame' },
+        [['year', 'Year'], ['month', 'Month'], ['week', 'Week']].map(([p, l]) => h('button', { type: 'button', 'aria-pressed': String(p === key), onclick: () => { key = p; draw(); } }, l)), more),
+      key === 'custom' ? h('div', { class: 'row' }, h('label', { class: 'small' }, 'From ', from_), h('label', { class: 'small' }, 'To ', to_),
+        h('button', { class: 'primary', onclick: () => { if (from_.value && to_.value) { custom.from = from_.value; custom.to = to_.value; draw(); } } }, 'Show')) : null,
+      v ? h('div', { class: 'trends-big' }, meta.fmt(v.avg)) : h('p', { class: 'muted' }, 'No readings in this time frame.'),
+      v && v.prev != null && key !== 'all' ? delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }) : null,
+      v && v.inside.length > 1 ? lineChart(v.inside, { height: 170, range: false, ...axisOf(k) }) : null,
+      h('div', { class: 'row' }, h('a', { class: 'small', href: `/history?metric=${k}`, onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Every day →'), srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])));
+  };
+  draw();
+  // The cards only carry this year, so the longer ranges need the whole history.
+  api(`/api/history?metric=${k}&days=3650`).then((r) => { series = [...r.days].reverse().map((x) => [x.date, x.value]); if (box.isConnected) draw(); }).catch(() => {});
+  return openModal({ h }, 'body-title', meta.label, box);
+}
+
+// The body readings as tiles for the stretch on Trends: the average over it, against the same length just before.
+function bodyTiles(d, { from, to, key }) {
+  return h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
+    const b = d.body[k];
+    const v = bodyWindow(b, from, to);
+    if (!v) return null;
+    const srcs = Object.keys(b.sources);
+    return tappable(h('div', { class: 'card tile' },
+      h('div', { class: 'dash-label' }, meta.label),
+      h('div', { class: 'dash-value' }, meta.fmt(v.avg)),
+      delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }),
+      v.inside.length > 1 ? lineChart(v.inside, { height: 64, range: false, ...axisOf(k) }) : h('p', { class: 'tiny muted' }, 'One reading so far'),
+      srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])),
+    meta.label, () => bodyDetail(k, meta, b, key), 'a larger view with other time frames');
+  }).filter(Boolean));
+}
+
+async function viewDashboard(trends = false) {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
-  const reload = () => viewDashboard();
+  const reload = () => viewDashboard(trends);
+  if (!trends) state.year = new Date().getFullYear();
   const now = state.year === new Date().getFullYear();
-  const eyebrow = now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
+  const eyebrow = trends ? (now ? `${state.year} so far` : String(state.year)) : now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
   const params = new URLSearchParams(location.search);
-  const period = PERIODS.some(([k]) => k === params.get('period')) ? params.get('period') : 'year';
+  const period = ['year', 'month', 'week'].includes(params.get('period')) ? params.get('period') : 'year';
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : undefined);
-  const custom = { from: day(params.get('from')), to: day(params.get('to')) };
+  if (!trends && params.get('period')) return go(`/trends${location.search}`);
   // A past day picked at the top: the whole page shows that day, with its date in the header.
-  const chosen = day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
+  const chosen = !trends && day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
   if (chosen) {
     shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, fmtDate(chosen)), h('h1', {}, 'Summary'))), homeTabs(activityContext(), '/'), body));
     return dayContent(activityContext(), body, chosen, openDay);
   }
-  const picker = periodPicker(activityContext(), period, custom);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, 'Summary')), period === 'year' ? yearPicker(reload) : null),
-    picker, homeTabs(activityContext(), '/'), sides(body)));
-  if (period !== 'year') return viewPeriod(activityContext(), body, period, custom);
+  const picker = trends ? periodPicker(activityContext(), period) : null;
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Summary')), null),
+    homeTabs(activityContext(), trends ? '/trends' : '/'), picker, sides(body)));
+  if (trends) return viewTrends(activityContext(), body, period);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
   let shown = null;
   try { shown = JSON.parse(localStorage.getItem(key)); } catch { /* none kept */ }
   const c = activityContext();
-  const recap = now ? recapCard(c) : null; // one card, so it asks the server once however often the page is redrawn
   const paint = (d, pending = false) => {
     if (!d.totals.sessions && !Object.keys(d.body).length) {
       fill(body, h('div', { class: 'card empty' },
@@ -572,82 +651,29 @@ async function viewDashboard() {
     }
 
     const t = d.totals;
-    const ytd = d.ytdCompare;
     const isCurrentYear = d.year === new Date().getFullYear();
-    const { usualWeek } = d.onTrack;
-    const vsLast = (cur, prev, fmt) => (prev ? `${cur >= prev ? '+' : '−'}${fmt(Math.abs(cur - prev))} on last year` : null);
-
-    const weeks = d.weeks;
-    const months = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-    const recLabel = { longest_run: 'Longest run', longest_ride: 'Longest ride', longest_swim: 'Longest swim', longest_walk: 'Longest walk or hike', longest_duration: 'Longest session', most_elevation: 'Most climbing' };
-    const records = Object.entries(recLabel).filter(([k]) => d.records[k]);
-
-    // The totals are for every activity at first. The dropdown narrows them to one activity type.
-    const totalsBox = h('div');
-    const filter = sportFilter(c, d.bySport, SPORT_LABEL, () => paintTotals());
-    const totalsMount = h('div', { class: 'stack' }, filter.select ? h('div', { class: 'row' }, filter.select) : null, totalsBox);
-    // Where the year ends if the rest of it goes like the days so far. Only shown once there are a few weeks to go on.
-    const pace = (x) => {
-      if (!isCurrentYear || !(x.distance_m > 0)) return 0;
-      const now = new Date();
-      const elapsed = Math.floor((now - new Date(now.getFullYear(), 0, 1)) / 86400_000) + 1;
-      const y = now.getFullYear();
-      const days = y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0) ? 366 : 365;
-      return elapsed >= 21 && elapsed < days ? (x.distance_m / elapsed) * days : 0;
-    };
-    const paintTotals = () => {
-      const one = filter.key();
-      const x = one ? filter.get(one) : t;
-      const cmp = !one; // last year's totals are for all activities only
-      totalsBox.replaceChildren(totalsPanel(c, `${isCurrentYear ? d.year : `All of ${d.year}`}${one ? ` · ${filter.label()}` : ''}`, [
-        ['Sessions', x.sessions.toLocaleString(), cmp ? vsLast(t.sessions, ytd.sessions, (n) => n) : null],
-        ['Distance', fmtDist(x.distance_m, 0), cmp ? vsLast(t.distance_m, ytd.distance_m, (n) => fmtDist(n, 0)) : null],
-        ['Time', fmtHours(x.duration_s), cmp ? vsLast(t.duration_s, ytd.duration_s, fmtHours) : null],
-        ['Climbing', fmtElev(x.elevation_m)],
-        ...(pace(x) ? [['On pace for', fmtDist(pace(x), 0), `by Dec 31 at this rate`]] : []),
-        ...(one ? [] : [['Active days', t.active_days.toLocaleString()], ['Day streak', `${d.streaks.current}`, `Longest ${d.streaks.longest}`]]),
-      ], !one && t.merged ? `${t.merged} session${t.merged === 1 ? ' was' : 's were'} recorded by both Garmin and Apple Health and ${t.merged === 1 ? 'is' : 'are'} counted once.` : null));
-    };
-    paintTotals();
 
     fill(body,
-      d.review ? h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
-        h('span', { style: 'font-size:2rem' }, '🎬'),
-        h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-        h('span', { class: 'play' }, 'Play ▶')) : null,
-      isCurrentYear ? whatsNewCard(c) : null,
+      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
+      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
+      d.review && !reviewDismissed(d.year) ? (() => {
+        const row = h('div', { class: 'wrapped-wrap' },
+          h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+            h('span', { style: 'font-size:2rem' }, '🎬'),
+            h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+            h('span', { class: 'play' }, 'Play ▶')),
+          h('button', { class: 'wrapped-x', type: 'button', 'aria-label': 'Dismiss your year in review', onclick: () => { try { localStorage.setItem(`vy.review.${d.year}`, '1'); } catch { /* no storage */ } row.remove(); } }, '×'));
+        return row;
+      })() : null,
       isCurrentYear ? startedCard(c) : null,
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
       isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
-      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
-      totalsMount,
-      isCurrentYear ? recap : null,
-      h('div', { class: 'grid cols-2' },
-        h('div', { class: 'card' }, h('h3', {}, 'Sessions per week'), barChart(weeks.map((w) => w.sessions), { dates: weeks.map((w) => w.start), labels: weeks.map((w) => (w.start.slice(8, 10) <= '07' ? months[Number(w.start.slice(5, 7)) - 1] : '')), ref: usualWeek || null, highlightLast: isCurrentYear, y: 'Sessions', x: 'Week',
-            describe: (i) => `Week of ${fmtDate(weeks[i].start)}: ${weeks[i].sessions} session${weeks[i].sessions === 1 ? '' : 's'}` }),
-          h('div', { class: 'muted tiny' }, 'Dashed line: your usual week.')),
-        h('div', { class: 'card' }, h('h3', {}, 'Distance by month'), barChart(d.byMonth.map((m) => (mi() ? m.distance_m / 1609.344 : m.distance_m / 1000)), { labels: months, y: `Distance (${mi() ? 'mi' : 'km'})`, x: 'Month',
-          describe: (i) => `${new Date(d.year, i, 1).toLocaleDateString(undefined, { month: 'long' })}: ${fmtDist(d.byMonth[i].distance_m, 0)} · ${d.byMonth[i].sessions} session${d.byMonth[i].sessions === 1 ? '' : 's'}` }))),
-      h('div', { class: 'grid cols-2' },
-        sportsCard(d.bySport),
-        records.length ? h('div', { class: 'card' }, h('h3', {}, 'Records this year'), h('div', { class: 'tiny muted' }, 'Indoor cardio not counted'), h('ul', { class: 'dash-records' }, records.map(([k, label]) => {
-          const r = d.records[k];
-          const v = k === 'longest_duration' ? fmtDuration(r.value) : k === 'most_elevation' ? fmtElev(r.value) : fmtDist(r.value, k === 'longest_swim' ? 2 : 1);
-          return h('li', {}, h('a', { href: `/activities/${r.id}`, onclick: nav }, h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, `${fmtDate(r.date)}${r.name ? ` · ${r.name}` : ''}`)), h('strong', { class: 'num' }, v), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')));
-        }))) : null),
-      Object.keys(d.body).length ? section(c, 'Body', h('span', { class: 'muted small' }, '30-day averages'),
-        h('div', { class: 'dash-body' }, Object.entries(METRIC).filter(([k]) => d.body[k]).map(([k, meta]) => {
-          const b = d.body[k];
-          const srcs = Object.keys(b.sources);
-          return h('div', { class: 'card tile' },
-            h('div', { class: 'dash-label' }, meta.label),
-            h('div', { class: 'dash-value' }, b.avg30 != null ? meta.fmt(b.avg30) : meta.fmt(b.latest[1])),
-            b.avg30 != null ? delta(b.avg30, b.prev30, { ...meta, fmt: meta.fmt }) : h('div', { class: 'delta' }, `Latest, ${fmtDate(b.latest[0])}`),
-            lineChart(b.series, { height: 64, ...axisOf(k) }),
-            h('a', { class: 'tiny', href: `/history?metric=${k}`, onclick: nav }, 'Every day →'),
-            srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0]));
-        }))) : null,
+      h('a', { class: 'card trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
+        h('div', { class: 'row' }, h('h2', { class: 'grow' }, `Trends · ${d.year} so far`), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+        h('div', { class: 'trends-stats' },
+          [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
+            .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v))))),
       isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
     );
   };
@@ -844,6 +870,7 @@ function sides(main) {
 const activityContext = () => ({
   pic, sides,
   h, api, shell, fill, showError, nav, go, render, openDay, barChart, lineChart, fmtDist, fmtElev, fmtDate, fmtDuration, sourceBadge, yearPicker, mi, sports: SPORT_LABEL, metric: METRIC, axisOf,
+  sportsCard, bodyTiles,
   year: () => state.year, weekStart: () => state.me.settings.weekStart,
   icon, toast, me: () => state.me,
   settings: () => state.me.settings, reloadMe: async () => { state.me = await api('/api/me'); },
@@ -1362,19 +1389,80 @@ async function viewProfile() {
       flash(msg, note);
     } catch (e) { showError(msg, e); }
   };
-  const radio = (name, value, checked, label, onPick) => h('label', { class: 'radio' }, h('input', { type: 'radio', name, value, checked, onchange: onPick }), label);
   const u = p.user;
   const initials = (u.name || u.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
 
-  const nick = h('input', { type: 'text', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
+  const nick = h('input', { type: 'text', name: 'nickname', maxlength: 40, value: st.nickname || '', placeholder: (u.name || '').split(' ')[0] || 'Your first name' });
   const latest = new Date(); latest.setFullYear(latest.getFullYear() - 13);
-  const birth = h('input', { type: 'date', min: '1900-01-01', max: latest.toISOString().slice(0, 10), value: st.birthday || '', 'aria-label': 'Birthday' });
+  const birth = h('input', { type: 'date', name: 'birthday', min: '1900-01-01', max: latest.toISOString().slice(0, 10), value: st.birthday || '', 'aria-label': 'Birthday' });
   const imperial = st.units !== 'km';
-  const sexSel = h('select', { 'aria-label': 'Sex' }, [['', 'Not set'], ['female', 'Female'], ['male', 'Male']].map(([v, t]) => h('option', { value: v, selected: (st.sex || '') === v }, t)));
-  const heightIn = h('input', { type: 'number', min: imperial ? 40 : 100, max: imperial ? 98 : 250, step: imperial ? 0.5 : 1, inputmode: 'decimal', 'aria-label': imperial ? 'Height in inches' : 'Height in centimetres',
+  const sexSel = h('select', { name: 'sex', 'aria-label': 'Sex' }, [['', 'Not set'], ['female', 'Female'], ['male', 'Male']].map(([v, t]) => h('option', { value: v, selected: (st.sex || '') === v }, t)));
+  const heightIn = h('input', { type: 'number', name: 'height', min: imperial ? 40 : 100, max: imperial ? 98 : 250, step: imperial ? 0.5 : 1, inputmode: 'decimal', 'aria-label': imperial ? 'Height in inches' : 'Height in centimetres',
     value: st.heightCm ? (imperial ? Math.round(st.heightCm / 2.54 * 2) / 2 : Math.round(st.heightCm)) : '' });
-  const saveHeight = () => save({ heightCm: heightIn.value === '' ? null : Math.round(Number(heightIn.value) * (imperial ? 2.54 : 1) * 10) / 10 });
-  const body = h('input', { type: 'checkbox', checked: st.storyBody, onchange: (e) => save({ storyBody: e.target.checked }) });
+  const body = h('input', { type: 'checkbox', name: 'storyBody', checked: st.storyBody });
+
+  // Preferences: change what you like, then one Save at the bottom keeps it all.
+  const prefsForm = () => {
+    const pick = (name, value, label, on) => h('label', { class: 'radio' }, h('input', { type: 'radio', name, value, checked: on }), label);
+    const toggle = (name, on, label) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', name, checked: on }), label);
+    const note = h('div', { role: 'status' });
+    const heightShown = heightIn.value;
+    const heightNow = () => (heightIn.value === heightShown ? st.heightCm ?? null : heightIn.value === '' ? null : Math.round(Number(heightIn.value) * (imperial ? 2.54 : 1) * 10) / 10);
+    const was = { nickname: st.nickname || '', game: st.game !== false, units: st.units === 'km' ? 'km' : 'mi', birthday: st.birthday || null, sex: st.sex || null, heightCm: st.heightCm ?? null, ringsStyle: st.ringsStyle || 'classic', whatsNew: st.whatsNew !== false, homeWeather: st.homeWeather === true, storyBody: !!st.storyBody };
+    const f = h('form', { class: 'card stack', onsubmit: async (e) => {
+      e.preventDefault();
+      const els = f.elements;
+      const now = { nickname: nick.value, game: els.game.checked, units: els.units.value, birthday: birth.value || null, sex: sexSel.value || null, heightCm: heightNow(), ringsStyle: els.ringsStyle.value, whatsNew: els.whatsNew.checked, homeWeather: els.homeWeather.checked, storyBody: body.checked };
+      if (Number.isNaN(now.heightCm)) return showError(note, new Error('Height must be a number'));
+      const patch = Object.fromEntries(Object.entries(now).filter(([k, v]) => v !== was[k]));
+      if (!Object.keys(patch).length) return flash(note, 'Nothing to save.');
+      try {
+        await api('/api/settings', { method: 'PUT', body: patch });
+        Object.assign(state.me.settings, patch);
+        if ('whatsNew' in patch) state.news = undefined;
+        if ('units' in patch) return viewProfile();
+        Object.assign(was, now);
+        flash(note, 'game' in patch ? 'Saved. Reload to see the change in the menu.' : 'Saved.');
+      } catch (x) { showError(note, x); }
+    } },
+      h('h2', {}, 'Preferences'),
+      h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'), nick),
+      toggle('game', was.game, 'Show Journey: levels, badges, weekly quests and the friends league'),
+      h('div', {}, h('div', { class: 'small muted' }, 'Units'), pick('units', 'mi', 'Miles, feet, lb', was.units === 'mi'), pick('units', 'km', 'Kilometres, metres, kg', was.units === 'km')),
+      h('label', { class: 'field' }, h('span', {}, 'Birthday (for body age; stays on your server)'), birth,
+        st.birthYear && !st.birthday ? h('span', { class: 'muted small' }, `Only your birth year (${st.birthYear}) is saved. Add your full birthday for an exact age.`) : null),
+      h('label', { class: 'field' }, h('span', {}, 'Sex (for body age; optional, stays on your server)'), sexSel),
+      h('label', { class: 'field' }, h('span', {}, `Height in ${imperial ? 'inches' : 'cm'} (for body age; optional)`), heightIn),
+      h('div', {}, h('div', { class: 'small muted' }, 'Rings layout on Today'),
+        ...[['classic', 'Classic: rings with details'], ['ring', 'Big ring with percentages'], ['bars', 'Progress bars'], ['compact', 'Compact: small ring and a week streak']].map(([k, t]) => pick('ringsStyle', k, t, was.ringsStyle === k))),
+      toggle('whatsNew', was.whatsNew, 'Tell me about new features in Notifications'),
+      toggle('homeWeather', was.homeWeather, 'Show the weather on the Overview'),
+      h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
+      h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
+      h('p', { class: 'muted small' }, 'They are never on the share image either way.'),
+      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save changes')), note);
+    return f;
+  };
+  const priorityForm = () => {
+    const note = h('div', { role: 'status' });
+    const was = st.priority[0] === 'apple' ? 'apple' : 'garmin';
+    const f = h('form', { class: 'card stack', onsubmit: async (e) => {
+      e.preventDefault();
+      const v = f.elements.prio.value;
+      if (v === was) return flash(note, 'Nothing to save.');
+      try {
+        await api('/api/settings', { method: 'PUT', body: { priority: v === 'apple' ? ['apple', 'garmin'] : ['garmin', 'apple'] } });
+        state.me.settings.priority = v === 'apple' ? ['apple', 'garmin'] : ['garmin', 'apple'];
+        viewProfile();
+      } catch (x) { showError(note, x); }
+    } },
+      h('h2', {}, 'When Garmin and Apple both have data'),
+      h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
+      h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'prio', value: 'garmin', checked: was === 'garmin' }), 'Prefer Garmin (recommended if you wear a Garmin)'),
+      h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'prio', value: 'apple', checked: was === 'apple' }), 'Prefer Apple Health'),
+      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Save changes')), note);
+    return f;
+  };
 
   const importFile = h('input', { type: 'file', accept: 'application/json,.json', 'aria-label': 'Voyageur export file' });
   const sessionsCard = h('div', { class: 'card stack' });
@@ -1434,29 +1522,8 @@ async function viewProfile() {
       h('div', { class: 'row' }, signOut),
     ],
     preferences: () => [
-      h('div', { class: 'card stack' }, h('h2', {}, 'Preferences'),
-        h('label', { class: 'field' }, h('span', {}, 'What should we call you? (used in your year in review)'),
-          h('div', { class: 'row' }, nick, h('button', { onclick: () => save({ nickname: nick.value }) }, 'Save'))),
-        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.game !== false, onchange: (e) => save({ game: e.target.checked }, 'Saved. Reload to see the change in the menu.') }),
-          'Show Journey: levels, badges, weekly quests and the friends league'),
-        h('div', {}, h('div', { class: 'small muted' }, 'Units'),
-          radio('units', 'mi', st.units !== 'km', 'Miles, feet, lb', () => save({ units: 'mi' })),
-          radio('units', 'km', st.units === 'km', 'Kilometres, metres, kg', () => save({ units: 'km' }))),
-        h('label', { class: 'field' }, h('span', {}, 'Birthday (for body age; stays on your server)'),
-          h('div', { class: 'row' }, birth, h('button', { onclick: () => save({ birthday: birth.value || null }) }, 'Save')),
-          st.birthYear && !st.birthday ? h('span', { class: 'muted small' }, `Only your birth year (${st.birthYear}) is saved. Add your full birthday for an exact age.`) : null),
-        h('label', { class: 'field' }, h('span', {}, 'Sex (for body age; optional, stays on your server)'),
-          h('div', { class: 'row' }, sexSel, h('button', { onclick: () => save({ sex: sexSel.value || null }) }, 'Save'))),
-        h('label', { class: 'field' }, h('span', {}, `Height in ${imperial ? 'inches' : 'cm'} (for body age; optional)`),
-          h('div', { class: 'row' }, heightIn, h('button', { onclick: saveHeight }, 'Save'))),
-        h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: st.homeWeather === true, onchange: (e) => save({ homeWeather: e.target.checked }) }), 'Show the weather on the Overview'),
-        h('p', { class: 'muted small' }, 'Asks Open-Meteo for conditions near where you last recorded a route, sending a position rounded to about 10 km. Off by default.'),
-        h('label', { class: 'radio' }, body, 'Show heart rate, sleep and steps in my year in review'),
-        h('p', { class: 'muted small' }, 'They are never on the share image either way.')),
-      h('div', { class: 'card stack' }, h('h2', {}, 'When Garmin and Apple both have data'),
-        h('p', { class: 'small muted' }, 'Workouts and days recorded by both are always kept once. This picks whose numbers are shown.'),
-        radio('prio', 'garmin', st.priority[0] === 'garmin', 'Prefer Garmin (recommended if you wear a Garmin)', () => save({ priority: ['garmin', 'apple'] }, 'Saved. Activities updated.')),
-        radio('prio', 'apple', st.priority[0] === 'apple', 'Prefer Apple Health', () => save({ priority: ['apple', 'garmin'] }, 'Saved. Activities updated.'))),
+      prefsForm(),
+      priorityForm(),
       exportCard(activityContext()),
       emailCard({ h }, st.notify, save),
     ],
@@ -1978,13 +2045,20 @@ function render() {
   if (state.route === '/guides') return viewGuides();
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
-  if (state.route === '/month') { history.replaceState({}, '', '/?period=month'); state.route = '/'; return render(); }
+  if (state.route === '/month') { history.replaceState({}, '', '/trends?period=month'); state.route = '/trends'; return render(); }
+  if (state.route === '/trends') return viewDashboard(true);
   if (state.route === '/history') return viewHistory(activityContext());
   if (state.route === '/calendar') return viewCalendar(activityContext());
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());
   if (state.route === '/nutrition') return viewNutrition(activityContext());
-  if (state.route === '/timeline') return viewTimeline(activityContext());
+  if (state.route === '/timeline') {
+    // The day page now lives on Today: keep old links working.
+    const d = new URLSearchParams(location.search).get('date');
+    history.replaceState({}, '', d && /^\d{4}-\d{2}-\d{2}$/.test(d) && d < localDate() ? `/?date=${d}` : '/');
+    state.route = '/';
+    return render();
+  }
   if (state.route === '/heatmap') return viewHeatmap(activityContext());
   if (state.route === '/segments') return viewSegments(activityContext());
   if (state.route === '/compare') return viewCompare(activityContext());
@@ -2007,7 +2081,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/trends', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 

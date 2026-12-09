@@ -76,12 +76,16 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
-export const NAV_KEYS = ['today', 'activity', 'health', 'friends', 'journey', 'plan', 'sync', 'profile'];
-export const NAV_DEFAULT = ['today', 'activity', 'health', 'friends'];
-const navOf = (settings) => (Array.isArray(settings?.nav) && settings.nav.length && settings.nav.every((k) => NAV_KEYS.includes(k)) ? settings.nav : NAV_DEFAULT);
+export const NAV_KEYS = ['today', 'activity', 'journal', 'body', 'nutrition', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
+export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
+// Health was split into Journal, Body and Nutrition, which live under More; a saved Health tab is dropped.
+const navOf = (settings) => {
+  const nav = Array.isArray(settings?.nav) ? [...new Set(settings.nav.filter((k) => k !== 'health'))] : [];
+  return nav.length && nav.every((k) => NAV_KEYS.includes(k)) ? nav : NAV_DEFAULT;
+};
 export const VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
 const STARTED = Date.now();
 
@@ -124,7 +128,8 @@ function localToday(url) {
 }
 
 // A year's review can only be watched during December of that year.
-export const reviewOpen = (year, today) => today.startsWith(`${year}-12-`);
+// The year in review is open from December 15 to the end of the year and gone on New Year's Day.
+export const reviewOpen = (year, today) => today >= `${year}-12-15` && today.startsWith(`${year}-12-`);
 
 export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {} } = {}) {
   const audit = createAudit(db);
@@ -368,6 +373,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const topHr = db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?');
   const histRows = db.prepare('SELECT a.id, a.local_date AS date, t.hr_hist FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ? AND t.hr_hist IS NOT NULL');
   const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = topHr.get(s.userId)?.top || 0; return top >= 150 ? { value: top, estimated: true } : null; })());
+  // Seconds in heart rate zone 2 on one day, or null when there is no maximum heart rate or no heart rate detail.
+  function zone2On(s, date) {
+    const max = maxHrOf(s);
+    if (!max) return null;
+    const rows = histRows.all(s.userId, date).filter((r) => r.date === date);
+    if (!rows.length) return null;
+    return rows.reduce((t, r) => t + zonesFromHist(JSON.parse(r.hr_hist), max.value)[1], 0);
+  }
   function zonesSince(s, activities, from) {
     const max = maxHrOf(s);
     const seconds = [0, 0, 0, 0, 0];
@@ -442,6 +455,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           heightCm: Number.isFinite(s.settings.heightCm) ? s.settings.heightCm : null,
           cycleTracking: s.settings.cycleTracking === true,
           homeWeather: s.settings.homeWeather === true,
+          whatsNew: s.settings.whatsNew !== false,
+          ringsStyle: ['classic', 'bars', 'ring', 'compact'].includes(s.settings.ringsStyle) ? s.settings.ringsStyle : 'classic',
         },
         years: q.years.all(s.userId).map((r) => Number(r.y)),
       });
@@ -477,6 +492,14 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (b.heightCm !== null && !(typeof b.heightCm === 'number' && b.heightCm >= 100 && b.heightCm <= 250)) throw new HttpError(400, 'Height must be between 100 and 250 cm');
         if (b.heightCm === null) delete next.heightCm; else next.heightCm = Math.round(b.heightCm * 10) / 10;
       }
+      if (b.ringsStyle !== undefined) {
+        if (!['classic', 'bars', 'ring', 'compact'].includes(b.ringsStyle)) throw new HttpError(400, 'ringsStyle must be classic, bars, ring or compact');
+        next.ringsStyle = b.ringsStyle;
+      }
+      if (b.whatsNew !== undefined) {
+        if (typeof b.whatsNew !== 'boolean') throw new HttpError(400, 'whatsNew must be true or false');
+        next.whatsNew = b.whatsNew;
+      }
       if (b.homeWeather !== undefined) {
         if (typeof b.homeWeather !== 'boolean') throw new HttpError(400, 'homeWeather must be true or false');
         next.homeWeather = b.homeWeather;
@@ -484,6 +507,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.cycleTracking !== undefined) {
         if (typeof b.cycleTracking !== 'boolean') throw new HttpError(400, 'cycleTracking must be true or false');
         next.cycleTracking = b.cycleTracking;
+      }
+      for (const [key, lo, hi, label] of [['calorieGoal', 500, 10000, 'calorie'], ['proteinGoalG', 10, 500, 'protein'], ['carbsGoalG', 10, 1500, 'carb'], ['fatGoalG', 10, 500, 'fat']]) {
+        if (b[key] === undefined) continue;
+        if (b[key] !== null && !(Number.isInteger(b[key]) && b[key] >= lo && b[key] <= hi)) throw new HttpError(400, `A ${label} goal is a whole number from ${lo} to ${hi}`);
+        if (b[key] === null) delete next[key]; else next[key] = b[key];
       }
       if (b.nickname !== undefined) {
         if (typeof b.nickname !== 'string' || b.nickname.length > 40) throw new HttpError(400, 'Nickname must be text up to 40 characters');
@@ -633,6 +661,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/whats-new' && m === 'GET') {
       const s = requireSession(req);
       if (url.searchParams.get('all') === '1') return send(res, 200, { version: VERSION, entries: changelog.slice(0, 8) });
+      if (s.settings.whatsNew === false) return send(res, 200, { version: VERSION, entries: [] });
       const seen = s.settings.seenVersion;
       const joined = db.prepare('SELECT created_at FROM users WHERE id = ?').get(s.userId)?.created_at || 0;
       if (!seen && joined > Math.floor(Date.now() / 1000) - 86400) return send(res, 200, { version: VERSION, entries: [] });
@@ -699,7 +728,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       return send(res, 200, plateCalc(num('target', 0), num('bar', 20), plates.length ? plates : undefined) || { ok: false, side: [], left: 0, total: 0 });
     }
 
-    if (await wellbeing.route(req, res, url, { send, requireSession, mutating, todayOf: localToday, daily: (u, t) => store.daily(u, '0000-01-01', t, priorityFor(u)) })) return;
+    if (await wellbeing.route(req, res, url, { send, requireSession, mutating, todayOf: localToday, daily: (u, t) => store.daily(u, '0000-01-01', t, priorityFor(u)), zone2: (s, date) => zone2On(s, date) })) return;
 
     // ?part=core is the year's figures, quick to build. ?part=extras is everything that reads the whole history
     // (today's scores, streaks, goals), so the page can show the first while the second is still being worked out.
@@ -747,7 +776,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/wrapped' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
-      if (!reviewWindow(year, localToday(url))) throw new HttpError(403, 'A year in review is only available during December of that year');
+      if (!reviewWindow(year, localToday(url))) throw new HttpError(403, 'A year in review is only available from December 15 to the end of that year');
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
@@ -776,7 +805,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const first = all.reduce((x, a) => (!x || a.local_date < x ? a.local_date : x), null);
       const r = parseRange(url.searchParams.get('from'), url.searchParams.get('to'), today, first);
       if (r.error) throw new HttpError(400, r.error);
-      return send(res, 200, { ...rangeReview(all, r.from, r.to, today), trimmed: r.trimmed });
+      return send(res, 200, { ...rangeReview(all, r.from, r.to, today, url.searchParams.get('unit')), trimmed: r.trimmed });
     }
 
     // Body age at the end of each week for the last year, worked out the same way as today's, from what was known then.
@@ -831,7 +860,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const profile = { birthday: s.settings.birthday, birthYear: s.settings.birthYear, sex: s.settings.sex, heightCm: s.settings.heightCm };
       const out = nutritionDays({ daily, activities, profile, today, days });
       const hasFood = out.days.some((d) => d.intake_kcal !== null);
-      return send(res, 200, { ...out, hasFood, fueling: fueling({ daily, activities, today, weightKg: out.weightKg }) });
+      const sg = s.settings;
+      return send(res, 200, { ...out, hasFood, goals: { calorieGoal: sg.calorieGoal ?? null, proteinGoalG: sg.proteinGoalG ?? null, carbsGoalG: sg.carbsGoalG ?? null, fatGoalG: sg.fatGoalG ?? null }, fueling: fueling({ daily, activities, today, weightKg: out.weightKg }) });
     }
 
     if (p === '/api/history' && m === 'GET') {
@@ -974,9 +1004,28 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     if (p === '/api/goals' && m === 'GET') {
       const s = requireSession(req);
-      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, moveGoalMin = null, goals = [] } = s.settings;
+      const { stepGoal = null, sleepGoalH = null, weeklyGoal = null, weightGoalKg = null, moveGoalMin = null, calorieGoal = null, proteinGoalG = null, carbsGoalG = null, fatGoalG = null, goals = [] } = s.settings;
       const activities = q.allActivities.all(s.userId);
-      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, moveGoalMin, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
+      return send(res, 200, { stepGoal, sleepGoalH, weeklyGoal, weightGoalKg, moveGoalMin, calorieGoal, proteinGoalG, carbsGoalG, fatGoalG, goals: goals.map((g) => goalProgress(g, activities, localToday(url))) });
+    }
+    // Resting heart rate, HRV and sleep today against your own usual range over the last 30 days.
+    if (p === '/api/monitor' && m === 'GET') {
+      const s = requireSession(req);
+      const today = localToday(url);
+      const t = dayNum(today);
+      const daily = store.daily(s.userId, iso(t - 40), today, priorityOf(s.settings));
+      const one = (key, label, unit, metrics, worseWhen) => {
+        const metric = metrics.find((mm) => daily[today]?.[mm]?.value != null);
+        if (!metric) return null;
+        const value = daily[today][metric].value;
+        const before = Array.from({ length: 30 }, (_, i) => daily[iso(t - 1 - i)]?.[metric]?.value).filter((v) => v != null);
+        if (before.length < 7) return { key, label, unit, value, status: null };
+        const mean = before.reduce((a, b) => a + b, 0) / before.length;
+        const sd = Math.max(Math.sqrt(before.reduce((a, b) => a + (b - mean) ** 2, 0) / before.length), Math.abs(mean) * 0.04);
+        const z = (value - mean) / sd;
+        return { key, label, unit, value, mean, low: mean - sd, high: mean + sd, z: Math.max(-2, Math.min(2, z)), status: Math.abs(z) <= 1 ? 'normal' : z < 0 ? 'lower' : 'higher', worse: Math.abs(z) > 1 && ((z > 0) === (worseWhen === 'higher')) };
+      };
+      return send(res, 200, { items: [one('resting_hr', 'RHR', 'bpm', ['resting_hr'], 'higher'), one('hrv', 'HRV', 'ms', ['hrv_rmssd', 'hrv_sdnn'], 'lower'), one('sleep', 'Sleep', 'h', ['sleep_s'], 'lower')].filter(Boolean) });
     }
     if (p === '/api/own-records' && m === 'GET') {
       const s = requireSession(req);
