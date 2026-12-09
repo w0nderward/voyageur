@@ -1716,3 +1716,38 @@ dialog.modal.unsaved .row { margin-top: 1rem; }
 .lg-swatch { width: 18px; height: 6px; border-radius: 3px; background: var(--good, #4cc38a); }
 .lg-outer { stroke: var(--good, #4cc38a); stroke-width: 2.6; stroke-linecap: round; }
 .load-card > .small.muted { text-align: left; }
+
+.nut-bars i, .nut-stack i { min-width: 0 !important; min-height: 0 !important; width: auto; }
+.nut-bars i { flex: 1 1 0; }
+
+/* Today: nutrition card and health monitor */
+.section-title { margin: 1rem 0 .25rem; }
+.nutcard-body { display: grid; grid-template-columns: 40% 1fr; gap: .75rem; align-items: center; }
+.nutcard-dial { position: relative; }
+.nutcard-dial .nd-svg svg { width: 100%; height: auto; }
+.nutcard-kcal { position: absolute; left: 0; right: 0; top: 40%; text-align: center; line-height: 1.1; }
+.nutcard-kcal strong { font-size: 1.5rem; }
+.nutcard-dots { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.mon-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.mon-tile { position: relative; display: grid; gap: .15rem; padding-right: 3rem; }
+.mon-value { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mon-status { color: var(--good, #4cc38a); }
+.mon-tile.warn .mon-status { color: #e8863c; } .mon-tile.note .mon-status { color: #e8b64c; }
+.mon-bar { position: absolute; right: .9rem; top: .9rem; bottom: .9rem; width: 12px; border-radius: 6px; background: var(--surface-2); }
+.mon-bar b { position: absolute; left: 0; right: 0; top: 25%; bottom: 25%; border-radius: 6px; background: var(--good, #4cc38a); opacity: .75; }
+.mon-bar i { position: absolute; left: -3px; width: 18px; height: 18px; margin-bottom: -9px; border-radius: 50%; border: 3px solid var(--text); background: var(--surface); box-sizing: border-box; }
+.nut-calc { grid-column: 1 / -1; padding: .75rem; border-radius: 12px; background: var(--surface-2); }
+.wrapped-wrap { position: relative; }
+.wrapped-wrap .wrapped-banner { width: 100%; padding-right: 3rem; }
+.wrapped-x { position: absolute; top: .35rem; right: .35rem; min-width: 36px; min-height: 36px; border: 0; border-radius: 50%; background: rgb(0 0 0 / 25%); color: #fff; font-size: 1.3rem; line-height: 1; }
+
+/* Four gauges across, and the Energy Bank bar */
+.gauges { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .25rem; }
+.gauges .g-mid strong { font-size: 1.05rem; } .gauges .g-mid span { font-size: .62rem; }
+.gauges .g-cap { font-size: .78rem; }
+.energy-bar { display: flex; align-items: center; gap: .6rem; margin-top: .75rem; padding: .6rem .8rem; border-radius: 999px; background: var(--surface-2); }
+.eb-bolt { font-size: 1.1rem; }
+.eb-segs { flex: 1; display: flex; gap: 2px; height: 22px; align-items: stretch; }
+.eb-segs i { flex: 1; border-radius: 2px; background: var(--surface); }
+.eb-segs i.on { background: var(--sun); }
+.energy-bar.high .eb-segs i.on { background: var(--accent); } .energy-bar.low .eb-segs i.on { background: var(--danger); }

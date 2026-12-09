@@ -15,6 +15,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - After a Garmin sync, the sync log notes which fields on your newest activity look like an effort rating (for example perceived exertion or how it felt), so we can tell whether Garmin sends them. Only the field names and their values are listed, nothing else.
 
 ### Fixed
+- Today's four gauges, the Energy Bank bar, the nutrition card and the health monitor lost their styling in an earlier edit and showed up unstyled. Restored.
 - Words no longer break in the middle on a phone (for example Resting and Activity in the Body age table). Table cells and stat values only wrap between words.
 
 ## [0.10.7] - 2026-12-08
