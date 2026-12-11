@@ -955,9 +955,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const srcF = sourcePair(url.searchParams.get('source') || '').filter(Boolean);
       const tagF = tagParam(url);
       const hasTag = (a) => String(a.tags || '').toLowerCase().split(',').map((t) => t.trim()).includes(tagF);
-      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '')
-        .filter((a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
-          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a))).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '', { filter: (a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
+          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a)) }).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
       return send(res, 200, { items });
     }
 
