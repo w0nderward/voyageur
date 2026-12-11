@@ -268,8 +268,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
 
   const runBackup = (actor = null) => {
+    // The time it started is kept, so the next one is due exactly BACKUP_HOURS later, not that plus how long this took.
+    const started = now();
     const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
-    q.metaSet.run('last_backup_at', String(now()));
+    q.metaSet.run('last_backup_at', String(started));
     audit.log('admin.backup', { actor, detail: `${r.file} (${Math.round(r.size / 1024)} KB)` });
     offsite.afterBackup();
     return r;
@@ -278,7 +280,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (cfg.dataDir === ':memory:' || !cfg.backupHours) return;
     const tick = () => {
       const last = Number(q.metaGet.get('last_backup_at')?.v || 0);
-      if (now() - last >= cfg.backupHours * 3600) {
+      // The hourly check drifts by a little each time, so a backup due within the next few minutes is made now.
+      if (now() - last >= cfg.backupHours * 3600 - 300) {
         try { runBackup(); log.info('automatic backup done'); } catch (e) { log.error('automatic backup failed', e.message); }
       }
     };
