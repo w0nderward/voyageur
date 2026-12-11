@@ -18,7 +18,7 @@ import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
-import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './streaks.js';
+import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso, sleepGoalOf } from './streaks.js';
 import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist, SEEN_MAX_HR_SQL, seenMaxHr } from './insights.js';
 import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
@@ -769,7 +769,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const journal = journalFor(s, today, 9, history);
           Object.assign(out, {
             steps: stepStreak(history, stepGoal, today, timeOff),
-            sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
+            // With no goal of their own, sleep is followed against the usual goal once there is sleep to follow.
+            sleep: dayStreak(history, 'sleep_s', sleepGoalH || Object.values(history).some((v) => v.sleep_s?.value != null) ? sleepGoalOf(s.settings) * 3600 : null, today, timeOff),
             weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
@@ -855,7 +856,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const names = Object.entries(habits).filter(([k, v]) => v && labelOf.has(k) && NUDGING.includes(k) && !(typeof v === 'number' && k === 'water' && v < 8)).map(([k, v]) => (v === true ? labelOf.get(k) : `${labelOf.get(k)} ${v}`));
           if (names.length) marks[iso(dayNum(date) + 1)] = names;
         }
-        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90, journal }), marks: journal ? marks : {} };
+        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: sleepGoalOf(s.settings), days: 90, journal }), marks: journal ? marks : {} };
       }));
     }
 
@@ -1279,7 +1280,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         let recovery = null;
         if (found.activity.local_date >= iso(dayNum(today) - 14) && found.activity.local_date <= today) {
           const history = store.daily(s.userId, iso(dayNum(found.activity.local_date) - 1), today, priorityOf(s.settings));
-          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8 });
+          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: sleepGoalOf(s.settings) });
         }
         return send(res, 200, { ...found, recovery, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }

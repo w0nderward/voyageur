@@ -1,6 +1,6 @@
 // Daily scores worked out from what is already stored: strain, sleep, stress, an energy figure that
 // combines them, and a rough biological age. All are rules of thumb, not medical measurements.
-import { dayNum, iso } from './streaks.js';
+import { dayNum, iso, SLEEP_GOAL_H, sleepGoalOf } from './streaks.js';
 import { readiness, sessionLoad } from './insights.js';
 import { sleepNudge, strainNudge } from './journal-scores.js';
 import { readyClock, strainTarget } from './recovery-time.js';
@@ -24,7 +24,7 @@ export function strainDays(activities, today, maxHr, days = 7, journal = null) {
 }
 
 // Sleep against the goal, less a little when bedtimes and sleep lengths vary a lot from night to night.
-export function sleepScore(daily, today, goalH = 8, habitsBefore = null) {
+export function sleepScore(daily, today, goalH = SLEEP_GOAL_H, habitsBefore = null) {
   const s = daily[today]?.sleep_s?.value;
   if (s == null) return null;
   const t = dayNum(today);
@@ -138,7 +138,7 @@ function ringsOn({ activities, daily, date, maxHr, settings, journal, strength =
   const strain = strainOn(activities, date, maxHr, journal?.[date] || null);
   const sig = {
     recovery: rec && !rec.pending ? rec.score : null,
-    sleepScore: sleepScore(daily, date, settings.sleepGoalH || 8, before)?.score ?? null,
+    sleepScore: sleepScore(daily, date, sleepGoalOf(settings), before)?.score ?? null,
     stress: stressScore(daily, date)?.value ?? null,
     strength: strength?.[date] || 0,
     maxHr,
@@ -167,7 +167,7 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
   const rec = readiness(activities, daily, today, before);
   const recovery = rec && !rec.pending ? rec : null;
   const strain = strainOn(activities, today, maxHr, journal?.[today] || null);
-  const sleep = sleepScore(daily, today, settings.sleepGoalH || 8, before);
+  const sleep = sleepScore(daily, today, sleepGoalOf(settings), before);
   const stress = stressScore(daily, today);
   const energy = energyBank({ recovery: recovery?.score ?? null, sleep: sleep?.score ?? null, stress: stress?.value ?? null, strain: strain.value });
   const todayRings = ringsOn({ activities, daily, date: today, maxHr, settings, journal, strength });
@@ -176,7 +176,7 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
     recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level, parts: recovery.parts } : { pending: true }) : null,
     strain: { ...strain, week: strainDays(activities, today, maxHr, 7, journal), target: strainTarget(recovery?.score ?? null, strain.value) },
     // When you are ready for another hard day. Only for today, since it depends on the time now.
-    ready: now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: settings.sleepGoalH || 8 }),
+    ready: now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: sleepGoalOf(settings) }),
     sleep, stress, energy,
     // Readiness for a hard day: Recovery, less a little when the last two days were hard, plus a little after two easy ones.
     hardDay: (() => {
@@ -193,7 +193,7 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
 }
 
 // Each score for every day of the last `days`, worked out from what was known on that day, for the history charts.
-export function scoreHistory({ activities, daily, today, maxHr, goalH = 8, days = 90, journal = null }) {
+export function scoreHistory({ activities, daily, today, maxHr, goalH = SLEEP_GOAL_H, days = 90, journal = null }) {
   const t = dayNum(today);
   const out = [];
   for (let i = days - 1; i >= 0; i--) {

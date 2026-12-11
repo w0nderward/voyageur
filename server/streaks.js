@@ -8,6 +8,10 @@ const monday = (n) => n - ((n + 3) % 7); // 1970-01-01 was a Thursday
 
 export const OFF_KINDS = ['rest', 'illness', 'injury'];
 
+// The sleep goal used everywhere (scores, rings, Journal measures, streaks) when the person has not set one.
+export const SLEEP_GOAL_H = 7.5;
+export const sleepGoalOf = (settings) => (Number.isFinite(settings?.sleepGoalH) && settings.sleepGoalH > 0 ? settings.sleepGoalH : SLEEP_GOAL_H);
+
 export function parseTimeOff(list) {
   const bad = (m) => { throw new HttpError(400, m); };
   if (!Array.isArray(list) || list.length > 200) bad('Keep up to 200 entries');

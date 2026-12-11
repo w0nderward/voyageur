@@ -2,7 +2,7 @@
 // not measurements: a bigger session needs longer, sleep, naps and relaxing things take some of it off, and being
 // ill, sore or injured adds some. What you do afterwards can shave at most about a third off, and the estimate
 // only ever uses what has already happened, so it shortens as you sleep and rest.
-import { dayNum, iso } from './streaks.js';
+import { dayNum, iso, SLEEP_GOAL_H } from './streaks.js';
 import { sessionLoad } from './insights.js';
 
 const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -22,7 +22,7 @@ export const MOST_ADDED = 0.5; // share that being unwell can add
 
 // One workout. `daily` maps a date to the day's readings (sleep is dated the morning you woke),
 // `journal` maps a date to the habits logged (or is null), `today` is the local date and `now` the time in seconds.
-export function workoutRecovery(a, { daily, journal = null, today, now, maxHr, goalH = 8 }) {
+export function workoutRecovery(a, { daily, journal = null, today, now, maxHr, goalH = SLEEP_GOAL_H }) {
   const load = sessionLoad(a, maxHr);
   const base = baseHours(load);
   if (!base) return null;
