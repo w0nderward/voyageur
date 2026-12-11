@@ -5,6 +5,47 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
+### Fixed
+**Sync and your data**
+- A Garmin sync that fails no longer moves the sync point forward, so a few failed days are fetched once Garmin works again. What a failed sync already fetched is kept. Strava, Oura and Google Health work the same way.
+- Once a day a sync looks back 30 days, so workouts your watch uploads late (after a trip) still arrive.
+- A refusal on one daily type, like HRV, is skipped with a warning instead of marking your Garmin key as rejected. One route or set file that Garmin refuses no longer blocks all the others.
+- Apple Health sleep is kept as one night, filed under the day you woke, instead of being split at midnight.
+- A very short recording (under a quarter of the other's length) is no longer merged into a full workout from another source, so a 90-second Garmin start can't replace a 40-minute Apple run.
+- A full re-sync hides workouts you deleted in Garmin Connect. Two Garmin devices recording the same session (watch and bike computer) are merged like any other duplicate.
+- Strength sets from Garmin get the exercise's full name, like "Barbell biceps curl", instead of "Curl". Renaming only remembers names you type, and sets are read again for 48 hours so fixes made in Garmin Connect come over.
+- Push-ups, pull-ups, chin-ups, sit-ups, step-ups, flyes, hip raises and similar now count toward muscle load.
+- Health Auto Export active calories are kept, Apple times without a time zone are refused instead of being read as UTC, and weight sent in pounds is converted.
+- Exporting and then importing keeps hand-entered and file-imported workouts and the private mark. Photos are skipped on import instead of making large exports too big.
+- `vy restore` of the oldest backup no longer deletes that backup, and the service restarts if a restore fails.
+- Deleting a workout removes its share link, so an old link can't show a newer workout.
+- Deleting an account or disconnecting Garmin during a sync no longer crashes the server or brings the data back. A stray error is logged instead of stopping the server.
+
+**Numbers**
+- Goals, the Journey week, rings and load cards use your own date, so they no longer roll over to tomorrow after 6 pm in the Americas.
+- The race plan stays on race day, and edits keep working after a moved workout's day has passed.
+- Removed workouts no longer count in Journal habits or scores, and max heart rate ignores removed workouts and single sensor spikes.
+- Nutrition's burned estimate uses your all-day active calories. Race predictions ignore impossible runs. Trail runs go to trail shoes.
+- "Your usual week" counts only weeks since your first workout. Search filters before it limits results, and "mar" also finds "Marathon".
+- One sleep goal of 7.5 hours is used everywhere when you haven't set one. Day streaks look back past last year. "Ready for a hard day in about N h" counts down.
+
+**Screens**
+- Times no longer show as "7h 60m". Words like "1 sets" and "1 days" read correctly.
+- Charts have round numbers on the side, and readings on one day no longer draw a lone line.
+- Back from a workout returns to where you were in the list. Refresh works on a workout page. The phone's back button closes a pop-up.
+- The Journal warns before you leave with unsaved + or − taps, and the privacy switch on a workout no longer gives a false unsaved warning.
+- Initials and other text on the accent colour are readable in dark mode and with every accent.
+- "Invite a friend" opens the invite card. Year in review shows in Profile only when it's available, and past years can be replayed. Trends shows the current year.
+- Back no longer bounces on Calendar, unknown addresses show "Page not found", and Records lights the Profile tab. Goals' days left agree.
+- The app works offline from a cold start, and each build gets its own offline cache.
+
+**Server**
+- The monthly recap waits until the month is over in the Americas. Daily backups no longer drift an hour later each day. The phone calendar keeps today's planned workout in the evening.
+- Downloaded GPX files leave out points with no GPS. Too-large uploads get a clear message, and big imports have more time.
+- Duel invites near the start of a month notify. The demo data script finishes.
+
 ## [0.11.0] - 2026-12-11
 
 ### Security
