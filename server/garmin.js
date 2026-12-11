@@ -136,6 +136,7 @@ export function mapActivity(a) {
       avg_hr: clamp(first(a, 'averageHR', 'avgHr'), 250),
       kcal: clamp(first(a, 'calories'), 50_000),
       effort: effortOf(a),
+      device_id: a.deviceId != null && /^[\w-]{1,40}$/.test(String(a.deviceId)) ? String(a.deviceId) : null,
     },
   };
 }
@@ -403,6 +404,8 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
       const data = await garmin.pull(userId, apiKey, since, until);
       if (!still()) return { skipped: 'disconnected' };
       const counts = store.ingest(userId, 'garmin', priorityFor(userId), data);
+      // A whole re-read lists every activity Garmin still has, so ones deleted in Garmin Connect are hidden here.
+      const gone = whole ? store.hideGone(userId, 'garmin', data.listed, Date.parse(`${since}T00:00:00Z`) / 1000) : null;
       const t = now();
       // A metric skipped for a passing problem is asked for again next time; a refused one is not waited for.
       const advance = !data.warnings.some((w) => w.passing);
@@ -410,6 +413,8 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
       q.setStatus.run('ok', skipped, advance || firstRun ? t : null, whole && advance ? t : null, userId);
       if (advance) wideAt.set(userId, Date.now());
       let summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched Apple Health, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
+      if (gone?.hidden) summary += `. ${gone.hidden} deleted in Garmin Connect, hidden here`;
+      if (gone?.held) summary += `. ${gone.held} no longer listed by Garmin, left as they are because that is too many to be deletions`;
       if (skipped) summary += `. ${skipped}`;
       if (data.hints) summary += `. Effort fields on the newest activity (${data.hints.fields} fields): ${data.hints.hits.length ? data.hints.hits.join(', ') : 'none found'}`;
       // Routes and sets come after the numbers are saved, and a problem with them never fails the sync.

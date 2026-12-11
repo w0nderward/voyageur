@@ -110,3 +110,16 @@ test('removing the account or the person during a sync saves nothing and does no
   assert.notEqual(r.ok, true);
   assert.equal(other.db.prepare('SELECT COUNT(*) n FROM sync_log').get().n, 0);
 });
+
+test('a full re-sync hides workouts that were deleted in Garmin Connect', async (t) => {
+  const g = await fakeGarmin(t);
+  const { db, me, sync } = setup(g.port);
+  g.setIds([1, 2, 3]);
+  await sync.syncUser(me, { full: true });
+  g.setIds([1, 3]);
+  await sync.syncUser(me);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activities WHERE hidden = 1').get().n, 0, 'only a whole re-read is trusted to be complete');
+  const r = await sync.syncUser(me, { full: true });
+  assert.match(r.summary, /1 deleted in Garmin Connect/);
+  assert.deepEqual(db.prepare("SELECT s.external_id FROM activities a JOIN activity_sources s ON s.activity_id = a.id WHERE a.hidden = 1").all().map((x) => x.external_id), ['ga_2']);
+});
