@@ -2,12 +2,13 @@
 import { xpFor, levelInfo, badgeFamilies, questsFor, mondayOf, QUEST_XP, applyComeback, streakWithFreezes, FRAMES, titleFor } from './game.js';
 import { ROUTE_LIST, tripProgress } from './trips.js';
 import { ringXp } from './rings.js';
+import { SEEN_MAX_HR_SQL, seenMaxHr } from './insights.js';
 
 export function createJourney({ db, friends }) {
   const q = {
     acts: db.prepare('SELECT * FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc'),
     hists: db.prepare('SELECT activity_id AS id, hr_hist FROM activity_tracks WHERE user_id = ? AND hr_hist IS NOT NULL'),
-    topHr: db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?'),
+    topHr: db.prepare(SEEN_MAX_HR_SQL),
     settings: db.prepare('SELECT settings FROM users WHERE id = ?'),
     quests: db.prepare('SELECT week, quest FROM game_quests WHERE user_id = ?'),
     rings: db.prepare('SELECT date, closed, extra FROM game_rings WHERE user_id = ?'),
@@ -18,8 +19,7 @@ export function createJourney({ db, friends }) {
   // The person's own maximum, otherwise the highest heart rate seen in a recorded workout (as the zones page does).
   const maxHrOf = (id, settings = settingsOf(id)) => {
     if (settings.maxHr) return settings.maxHr;
-    const top = q.topHr.get(id)?.top || 0;
-    return top >= 150 ? top : null;
+    return seenMaxHr(q.topHr.all(id));
   };
 
   // Every activity with its XP. `excludePrivate` leaves out what the person keeps from friends.

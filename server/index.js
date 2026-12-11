@@ -19,7 +19,7 @@ import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
 import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './streaks.js';
-import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist } from './insights.js';
+import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist, SEEN_MAX_HR_SQL, seenMaxHr } from './insights.js';
 import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
 import { createShare } from './share.js';
@@ -374,9 +374,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     .filter((d) => d.type !== 'rest' && !d.skipped && d.date >= today).map((d) => ({ date: d.date, title: d.title, type: d.type, detail: d.detail || '', race: race.name }))))
     .sort((a, b) => a.date.localeCompare(b.date));
   const places = createPlaces({ db, ...weatherOptions });
-  const topHr = db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?');
+  const topHr = db.prepare(SEEN_MAX_HR_SQL);
   const histRows = db.prepare('SELECT a.id, a.local_date AS date, t.hr_hist FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ? AND t.hr_hist IS NOT NULL');
-  const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = topHr.get(s.userId)?.top || 0; return top >= 150 ? { value: top, estimated: true } : null; })());
+  const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = seenMaxHr(topHr.all(s.userId)); return top ? { value: top, estimated: true } : null; })());
   // Seconds in heart rate zone 2 on one day, or null when there is no maximum heart rate or no heart rate detail.
   function zone2On(s, date) {
     const max = maxHrOf(s);
