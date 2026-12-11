@@ -80,7 +80,7 @@ test('Health Auto Export payloads are read: units converted, days added up, food
   const day = Object.fromEntries(n.daily.map((d) => [d.metric, d.value]));
   assert.deepEqual([day.steps, day.sleep_s, day.resting_hr, day.intake_kcal, day.protein_g], [1500, 27000, 45, 1800, 120]);
   assert.ok(Math.abs(day.weight_kg - 99.79) < 0.01);
-  assert.equal(n.rejected, 0);
+  assert.equal(n.rejected, 1, 'toothbrushing is not kept, and says so');
   assert.deepEqual(n.bp, [{ date: '2026-12-05', time: null, systolic: 120, diastolic: 80, pulse: null }]);
   const w = n.activities[0].rec;
   assert.deepEqual([w.sport, w.duration_s, Math.round(w.distance_m), w.avg_hr, w.kcal, w.origin], ['run', 1800, 4828, 150, 300, 'Strava']);

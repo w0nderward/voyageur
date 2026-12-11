@@ -1430,7 +1430,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
       if (body.final === true) q.log.run(s.userId, 'apple', now(), 1, String(body.summary || 'Apple Health export imported').slice(0, 300));
-      return send(res, 200, { ok: true, counts, rejected: norm.rejected });
+      return send(res, 200, { ok: true, counts, rejected: norm.rejected, ...(norm.why.length ? { why: norm.why } : {}) });
     }
 
     if (p === '/api/files/import' && m === 'POST') {
@@ -1501,7 +1501,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(row.user_id, norm.bp);
       if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       q.log.run(row.user_id, 'apple', now(), 1, `${req.headers['user-agent']?.includes('Health Auto Export') ? 'Health Auto Export' : 'Shortcut'}: ${norm.activities.length} workouts, ${counts.daily} daily values`);
-      return send(res, 200, { ok: true, counts, rejected: norm.rejected });
+      return send(res, 200, { ok: true, counts, rejected: norm.rejected, ...(norm.why.length ? { why: norm.why } : {}) });
     }
 
     // Read-only access for other apps: a key made for reading, sent as a Bearer token.

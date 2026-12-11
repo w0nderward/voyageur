@@ -103,7 +103,10 @@ Accepted body (all parts optional):
 
 Metric types: `steps`, `resting_hr`, `hrv` (SDNN, ms), `sleep_s` / `sleep_minutes` / `sleep_hours`,
 `weight_kg` / `weight_lb`, `vo2max`. Dates may be `YYYY-MM-DD` or a full timestamp; the calendar day
-as written is used. A day sent twice is overwritten, not added. Blood pressure readings (`bp`) are kept as
+as written is used. A day sent twice is overwritten, not added. A metric may carry `unit` (`lb` or `kg` for
+weight, `kJ` for active energy). Workout times need a UTC offset, as above; times without one are only read
+when the body (or the workout) has `tz`, a time zone like `America/Chicago` or an offset like `-06:00`, and
+are otherwise counted under `rejected`, with the reason in `why`. Blood pressure readings (`bp`) are kept as
 separate readings; sending the same date, time and numbers again does nothing.
 
 Tokens can only write Apple Health data for your own account. Revoke them in Profile → Connections.

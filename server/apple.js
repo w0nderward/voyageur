@@ -45,19 +45,50 @@ function str(v, max) {
   return s ? s.slice(0, max) : null;
 }
 
+// Minutes east of UTC in `tz` at the moment `utcMs`: tz is an offset ("-06:00", "-0600", "Z") or a time zone
+// name ("America/Chicago"). Null when tz is missing or not understood.
+function offsetIn(tz, utcMs) {
+  if (typeof tz !== 'string' || !tz || tz.length > 60) return null;
+  const t = tz.trim();
+  if (/^(z|utc|gmt)$/i.test(t)) return 0;
+  const m = t.match(/^([+-])(\d{2}):?(\d{2})$/);
+  if (m) return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3]));
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: t, timeZoneName: 'longOffset' }).formatToParts(new Date(utcMs)).find((x) => x.type === 'timeZoneName')?.value || '';
+    if (name === 'GMT') return 0;
+    const o = name.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+    return o ? (o[1] === '-' ? -1 : 1) * (Number(o[2]) * 60 + Number(o[3])) : null;
+  } catch { return null; }
+}
+
+const local = (utc, off) => new Date((utc + off * 60) * 1000).toISOString();
+
 // Accepts "2026-12-01T07:13:00-06:00", "2026-12-01 07:13:00 -0600" or epoch seconds.
-// Returns { utc, localDate } where localDate is the calendar day where the user was.
-export function parseTime(v) {
+// Returns { utc, localDate } where localDate is the calendar day where the user was. A time without an offset
+// is read in `tz` (an offset or a time zone name) when one is given, and refused otherwise rather than guessed
+// as UTC. An epoch time takes its day from `tz`, or from UTC without one.
+export function parseTime(v, tz = null) {
   if (typeof v === 'number' && Number.isFinite(v)) {
     const utc = Math.floor(v > 1e11 ? v / 1000 : v);
-    return { utc, localDate: new Date(utc * 1000).toISOString().slice(0, 10), localTime: null };
+    const off = offsetIn(tz, utc * 1000);
+    return off === null ? { utc, localDate: local(utc, 0).slice(0, 10), localTime: null } : { utc, localDate: local(utc, off).slice(0, 10), localTime: local(utc, off).slice(11, 16) };
   }
   if (typeof v !== 'string' || v.length > 40) return null;
   const m = v.trim().match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})?$/);
   if (!m) return null;
-  let tz = m[3] || 'Z';
-  if (/^[+-]\d{4}$/.test(tz)) tz = `${tz.slice(0, 3)}:${tz.slice(3)}`;
-  const ms = Date.parse(`${m[1]}T${m[2]}${tz}`);
+  let ms;
+  if (m[3]) {
+    let zone = m[3];
+    if (/^[+-]\d{4}$/.test(zone)) zone = `${zone.slice(0, 3)}:${zone.slice(3)}`;
+    ms = Date.parse(`${m[1]}T${m[2]}${zone}`);
+  } else {
+    const wall = Date.parse(`${m[1]}T${m[2]}Z`);
+    let off = offsetIn(tz, wall);
+    if (off === null || !Number.isFinite(wall)) return null;
+    // The offset in force at that wall-clock time, checked once more in case a clock change lies between.
+    off = offsetIn(tz, wall - off * 60_000) ?? off;
+    ms = wall - off * 60_000;
+  }
   if (!Number.isFinite(ms)) return null;
   return { utc: Math.floor(ms / 1000), localDate: m[1], localTime: m[2].slice(0, 5) };
 }
@@ -104,7 +135,7 @@ export function parseLoose(text) {
 // shape the rest of this file reads, so the same endpoint takes it. Units are converted here.
 const HAE_METRIC = {
   step_count: ['steps', 'sum'], resting_heart_rate: ['resting_hr', 'last'], heart_rate_variability: ['hrv', 'last'], vo2_max: ['vo2max', 'last'],
-  weight_body_mass: ['weight_kg', 'last'],
+  weight_body_mass: ['weight_kg', 'last'], active_energy: ['active_kcal', 'sum'],
   dietary_energy: ['intake_kcal', 'sum'], protein: ['protein_g', 'sum'], carbohydrates: ['carbs_g', 'sum'], total_fat: ['fat_g', 'sum'], fiber: ['fiber_g', 'sum'],
 };
 const MASS_KG = { kg: 1, lb: 0.45359237, lbs: 0.45359237, st: 6.35029318, g: 0.001 };
@@ -118,7 +149,7 @@ export function isHealthAutoExport(body) {
 
 export function fromHealthAutoExport(body) {
   const d = body.data;
-  const out = { workouts: [], metrics: [], nutrition: [], bp: [] };
+  const out = { workouts: [], metrics: [], nutrition: [], bp: [], unread: 0 };
   const daily = new Map(); // `${type}|${date}` -> { type, date, value }, so repeated entries for a day add up or replace
   const put = (type, date, value, mode) => {
     if (!date || !Number.isFinite(value)) return;
@@ -146,14 +177,15 @@ export function fromHealthAutoExport(body) {
       const map = HAE_METRIC[name];
       const raw = qtyOf(e);
       const q = typeof raw === 'number' ? raw : e.qty;
-      if (!map || !Number.isFinite(q)) continue;
+      // A metric Voyageur does not keep is counted as rejected, so the app can tell it was not used.
+      if (!map || !Number.isFinite(q)) { out.unread += 1; continue; }
       let v = q;
       if (map[0] === 'weight_kg') v = q * (MASS_KG[units] ?? 1);
-      else if (map[0] === 'intake_kcal' && /^kj|kilojoule/.test(units)) v = q / 4.184;
+      else if (/_kcal$/.test(map[0]) && /^kj|kilojoule/.test(units)) v = q / 4.184;
       put(map[0], e.date, v, map[1]);
     }
   }
-  for (const v of daily.values()) (/_(kcal|g)$/.test(v.type) && v.type !== 'sleep_s' ? out.nutrition : out.metrics).push(v);
+  for (const v of daily.values()) (/_(kcal|g)$/.test(v.type) && v.type !== 'active_kcal' ? out.nutrition : out.metrics).push(v);
   for (const w of d.workouts || []) {
     if (!w || typeof w !== 'object') continue;
     const dist = w.distance && typeof w.distance === 'object' ? w.distance.qty * (LENGTH_M[String(w.distance.units || 'm').toLowerCase()] ?? 1) : null;
@@ -173,15 +205,15 @@ export function fromHealthAutoExport(body) {
 
 // The GPS route of a Health Auto Export workout, with the heart rate sample in force at each point.
 // Fields as the app documents them: latitude, longitude, altitude, timestamp (V1 uses lat, lon).
-function routeTrack(w, rec) {
+function routeTrack(w, rec, tz) {
   if (!Array.isArray(w.route) || w.route.length < 2) return null;
   const beats = (Array.isArray(w.heart_rate) ? w.heart_rate : [])
-    .map((x) => ({ t: parseTime(x?.date)?.utc, v: Number(x?.Avg ?? x?.avg ?? x?.qty) }))
+    .map((x) => ({ t: parseTime(x?.date, tz)?.utc, v: Number(x?.Avg ?? x?.avg ?? x?.qty) }))
     .filter((x) => x.t && x.v > 0).sort((a, b) => a.t - b.t);
   let at = -1;
   const points = [];
   for (const r of w.route.slice(0, 100000)) {
-    const t = parseTime(r?.timestamp)?.utc;
+    const t = parseTime(r?.timestamp, tz)?.utc;
     const lat = Number(r?.latitude ?? r?.lat);
     const lon = Number(r?.longitude ?? r?.lon);
     if (!t || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
@@ -195,8 +227,15 @@ function routeTrack(w, rec) {
 
 export function normalizeApplePayload(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Body must be a JSON object');
-  if (isHealthAutoExport(body)) body = fromHealthAutoExport(body);
-  const out = { activities: [], daily: [], bp: [], tracks: [], nutritionDays: 0, rejected: 0 };
+  // Where the times were recorded, for times sent without an offset: an offset or a time zone name.
+  const tz = str(body.tz ?? body.timezone ?? body.time_zone, 60);
+  const out = { activities: [], daily: [], bp: [], tracks: [], nutritionDays: 0, rejected: 0, why: [] };
+  const because = (text) => { if (!out.why.includes(text) && out.why.length < 5) out.why.push(text); };
+  if (isHealthAutoExport(body)) {
+    body = fromHealthAutoExport(body);
+    out.rejected += body.unread;
+    if (body.unread) because('Some Health Auto Export metrics are not kept by Voyageur');
+  }
   const list = (k) => {
     let v = body[k];
     if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return []; // a Shortcut variable with nothing in it arrives empty
@@ -211,8 +250,10 @@ export function normalizeApplePayload(body) {
 
   for (const w of list('workouts')) {
     if (!w || typeof w !== 'object') { out.rejected++; continue; }
-    const s = parseTime(w.start);
-    const e = parseTime(w.end);
+    const zone = str(w.tz, 60) || tz;
+    const s = parseTime(w.start, zone);
+    const e = parseTime(w.end, zone);
+    if (!zone && [w.start, w.end].some((t) => typeof t === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:[\d.]+)?$/.test(t.trim()))) because('Workout times need a UTC offset (like 2026-12-01T07:13:00-06:00), or send tz with the time zone');
     if (!s || !e || e.utc <= s.utc || e.utc - s.utc > 7 * 86400) { out.rejected++; continue; }
     const rawType = str(w.type, 80) || 'other';
     if (NOT_A_WORKOUT.test(rawType.trim())) { out.rejected++; continue; }
@@ -233,7 +274,7 @@ export function normalizeApplePayload(body) {
       ...(w.indoor === true ? { indoor: true } : {}),
     };
     out.activities.push({ external_id: workoutId(rec), rec });
-    const track = routeTrack(w, rec);
+    const track = routeTrack(w, rec, zone);
     if (track) out.tracks.push({ external_id: workoutId(rec), track });
   }
 
@@ -258,7 +299,14 @@ export function normalizeApplePayload(body) {
     const alias = METRIC_ALIASES[key];
     const value = num(m.value, -1e9, 1e9);
     if (!alias || value === null) { out.rejected++; continue; }
-    pushDaily(dateOnly(m.date), alias[0], value * alias[1]);
+    // A unit sent with the value wins over the one the name implies (weight in lb, energy in kJ).
+    const unit = String(m.unit ?? m.units ?? '').trim().toLowerCase();
+    let factor = alias[1];
+    if (unit && alias[0] === 'weight_kg') {
+      if (!(unit in MASS_KG)) { out.rejected++; because(`Weight in "${unit.slice(0, 10)}" is not understood; use kg or lb`); continue; }
+      factor = MASS_KG[unit];
+    } else if (unit && alias[0] === 'active_kcal' && /^(kj|kilojoules?)$/.test(unit)) factor = 1 / 4.184;
+    pushDaily(dateOnly(m.date), alias[0], value * factor);
   }
   // Food, summed per day and nutrient: {date, type, value} samples, or {date, kcal, protein, carbs, fat, fiber} meals.
   const eaten = new Map();
