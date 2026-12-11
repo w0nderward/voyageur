@@ -82,6 +82,14 @@ test('an entered time replaces a faster estimate', () => {
 const day = (date, extra = {}) => ({ id: date, local_date: date, sport: 'run', sources: 'garmin', distance_m: 5000, duration_s: 1800, ...extra });
 const between = (from, to, every = 1) => { const out = []; for (let t = Date.parse(from); t <= Date.parse(to); t += every * 86400_000) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
 
+test('the usual week counts only weeks since the first activity, after a few weeks', () => {
+  const dash = (dates, today) => buildDashboard({ year: 2026, today, activities: dates.map((d) => day(d)), prevActivities: [], daily: {} }).onTrack.usualWeek;
+  // Three sessions a week since the start of November.
+  const dates = between('2026-11-02', '2026-12-06').filter((d) => [1, 3, 5].includes(new Date(d).getUTCDay()));
+  assert.equal(dash(dates, '2026-12-09'), 3, 'not 0 from the empty weeks before the first activity');
+  assert.equal(dash(dates.filter((d) => d >= '2026-11-23'), '2026-12-09'), 0, 'too few weeks yet');
+});
+
 test('this week against a year ago works in early January', () => {
   const d = buildDashboard({
     year: 2027, today: '2027-01-02', daily: {},

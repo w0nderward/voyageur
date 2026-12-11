@@ -35,7 +35,7 @@ export function weekAgainstLastYear(activities, prevActivities, thisMondayN, tod
 }
 
 // `earlier` is the December before last year, for comparing an early-January week with a year before.
-// `activityDates` is every activity date the person has ({ local_date }), for the streaks.
+// `activityDates` is every activity date the person has ({ local_date }), for streaks and the usual week.
 export function buildDashboard({ year, today, activities, prevActivities, daily, earlier = [], activityDates = null }) {
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
@@ -89,15 +89,17 @@ export function buildDashboard({ year, today, activities, prevActivities, daily,
     for (let i = 0; i < 7; i++) n += allDays.get(iso((monday + i) * DAY)) || 0;
     return n;
   };
+  // Every date with an activity, from all years when given, otherwise from the two years read here.
+  const everyDate = new Set(activityDates ? activityDates.map((a) => a.local_date) : allDays.keys());
+  const first = [...everyDate].sort()[0];
+  // Only weeks since the first activity count, and a few are needed before there is a usual week to show.
   const history = [];
-  for (let w = 1; w <= 52; w++) history.push(weekCount(thisMonday - 7 * w));
-  const usualWeek = median(history); // rest weeks count too
+  for (let w = 1; w <= 52 && first && thisMonday - 7 * w >= mondayOf(first); w++) history.push(weekCount(thisMonday - 7 * w));
+  const usualWeek = history.length >= 4 ? median(history) : 0; // rest weeks count too
   const weeks = [];
   for (let m = mondayOf(yearStart); m <= thisMonday; m += 7) weeks.push({ start: iso(m * DAY), sessions: weekCount(m) });
 
-  // Streaks (consecutive active days), up to the last day of the year shown, from every date when given,
-  // otherwise from the two years read here.
-  const everyDate = new Set(activityDates ? activityDates.map((a) => a.local_date) : allDays.keys());
+  // Streaks (consecutive active days), up to the last day of the year shown.
   let longest = 0;
   let run = 0;
   let prev = null;
