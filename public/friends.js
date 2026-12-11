@@ -81,16 +81,27 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
     const username = field('inv-user', 'Username (friends find you by this; you can change it later)', { type: 'text', maxlength: 30, minlength: 3, autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', pattern: '[A-Za-z0-9\\-]{3,30}', placeholder: 'your-name' });
     name.input.addEventListener('blur', () => { if (!username.input.value) username.input.value = name.input.value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); });
     const pw = field('inv-pw', 'Choose a password (12 or more characters)', { type: 'password', autocomplete: 'new-password', minlength: 12 });
+    const code = field('inv-code', 'Code from the email we just sent', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 8, required: false });
+    code.el.hidden = true;
     const submit = h('button', { class: 'primary', type: 'submit' }, 'Create account');
     form = h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault();
       submit.disabled = true;
       try {
-        await publicPost('/api/invites/signup', { token: pending.token, name: name.input.value, username: username.input.value, email: email.input.value, password: pw.input.value });
+        const r = await publicPost('/api/invites/signup', { token: pending.token, name: name.input.value, username: username.input.value, email: email.input.value, password: pw.input.value, code: code.input.value || undefined });
+        if (r?.needsCode) {
+          code.el.hidden = false;
+          code.input.required = true;
+          code.input.value = '';
+          code.input.focus();
+          msg.replaceChildren(h('div', { class: 'notice' }, `We emailed a code to ${r.email}. Enter it to finish.`));
+          submit.disabled = false;
+          return;
+        }
         forget();
         location.assign('/friends');
       } catch (x) { showError(msg, x); submit.disabled = false; }
-    } }, name.el, username.el, email.el, pw.el, msg, submit);
+    } }, name.el, username.el, email.el, pw.el, code.el, msg, submit);
   }
   show(`${inv.from} invited you`,
     h('p', { class: 'muted' }, inv.canSignUp ? 'Create your account to become friends.' : 'Sign in to accept. If you don’t have an account here yet, ask the server admin for one first.'),
@@ -211,7 +222,7 @@ export function friendsCard({ h, api, fill, showError, flash, nav }) {
 
       h('fieldset', { class: 'share' }, h('legend', {}, 'What your friends can see'),
         SHARE_LABELS.map(([key, label]) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: d.share[key], onchange: (e) => run(() => api('/api/settings', { method: 'PUT', body: { share: { [key]: e.target.checked } } }), 'Saved.')() }), label)),
-        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also apply to the feed. Route maps leave out a zone of roughly 600 to 900 m around where you started and finished, placed so it doesn't point at your door; photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
+        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also apply to the feed. Route maps leave out a zone of roughly 600 to 900 m around where you started and finished, placed so it doesn’t point at your door; photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
   }
   load().then(() => { if (location.hash === '#friends') card.scrollIntoView(); });
   return card;

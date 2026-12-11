@@ -166,7 +166,8 @@ kept. `vy update --check` only tells you whether a newer version exists.
 
 **Admin → Email** takes your SMTP server (STARTTLS on 587, TLS on 465, or an unencrypted local relay
 without a password) and sends a test message. The password is stored encrypted with `SECRET_KEY`.
-Without email, people can still copy invite links.
+Without email, people can still copy invite links. With email set up, someone who signs up from a copied
+link gets a code at the address they type, so nobody can create an account with another person's email.
 
 Admins' invitations can create new password accounts. Other members' invitations only connect people
 who already have an account, unless an admin turns on **Let every member invite new people**. Accounts
