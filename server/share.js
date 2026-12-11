@@ -1,7 +1,7 @@
 // A read-only page for one workout, on a secret address the owner can revoke. It shows the name, the totals and a
 // route that stops short of where it started and finished. No heart rate, notes, photos or account details.
 import { randomBytes } from 'node:crypto';
-import { routeLines, randomZoneKey } from './feed.js';
+import { routeLines, randomZoneKey, zoneSizeOf } from './feed.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
@@ -32,15 +32,16 @@ export function createShare({ db, zoneKey = randomZoneKey }) {
       if (!TOKEN.test(token)) return null;
       const a = q.page.get(token);
       if (!a) return null;
-      let units = 'mi';
-      try { units = JSON.parse(a.user_settings || '{}').units === 'km' ? 'km' : 'mi'; } catch { /* default */ }
+      let owner = {};
+      try { owner = JSON.parse(a.user_settings || '{}') || {}; } catch { /* default */ }
+      const units = owner.units === 'km' ? 'km' : 'mi';
       const km = units === 'km';
       const dist = a.distance_m ? `${(a.distance_m / (km ? 1000 : 1609.344)).toFixed(2)} ${units}` : null;
       const s = a.duration_s || 0;
       const time = s ? (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`) : null;
       let svg = '';
       const row = q.track.get(a.id);
-      const lines = row ? routeLines(JSON.parse(row.points), { hide: zoneKey, most: 400 }) : [];
+      const lines = row ? routeLines(JSON.parse(row.points), { hide: zoneKey, size: zoneSizeOf(owner), most: 400 }) : [];
       if (lines.length) {
         const all = lines.flat();
         const lat0 = Math.min(...all.map((g) => g[0])); const lat1 = Math.max(...all.map((g) => g[0]));

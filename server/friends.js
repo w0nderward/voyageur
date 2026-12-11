@@ -133,6 +133,7 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
         handle: me.handle,
         personalUrl: me.handle ? `${cfg.appUrl}/friend/${me.handle}` : null,
         share: sharingOf(settings(me)),
+        zoneSize: ['small', 'large'].includes(settings(me).zoneSize) ? settings(me).zoneSize : 'medium',
         emailReady: mailer.configured(),
         canInviteNewPeople: maySignUp(me),
         inviteDays: INVITE_DAYS,

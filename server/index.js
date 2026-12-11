@@ -52,7 +52,7 @@ import { loadCards } from './load-cards.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { editPlan } from './plan-edit.js';
-import { createFeed } from './feed.js';
+import { createFeed, ZONE_SIZES, zoneSizeOf } from './feed.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate, isNewer } from './updates.js';
 import { parseOwnRecords, matchRecords, withOwnRecords, withOwnRaces } from './own-records.js';
@@ -452,6 +452,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           nav: navOf(s.settings),
           share: sharingOf(s.settings),
+          zoneSize: zoneSizeOf(s.settings),
           notify: notifyOf(s.settings),
           birthYear: Number.isInteger(s.settings.birthYear) ? s.settings.birthYear : null,
           birthday: /^\d{4}-\d{2}-\d{2}$/.test(s.settings.birthday || '') ? s.settings.birthday : null,
@@ -594,6 +595,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         const valid = b.share && typeof b.share === 'object' && Object.entries(b.share).every(([k, v]) => SHARE_KEYS.includes(k) && typeof v === 'boolean');
         if (!valid) throw new HttpError(400, `share can set ${SHARE_KEYS.join(', ')} to true or false`);
         next.share = { ...sharingOf(s.settings), ...b.share };
+      }
+      if (b.zoneSize !== undefined) {
+        if (!Object.hasOwn(ZONE_SIZES, String(b.zoneSize))) throw new HttpError(400, `zoneSize is one of ${Object.keys(ZONE_SIZES).join(', ')}`);
+        next.zoneSize = b.zoneSize;
       }
       if (b.nav !== undefined) {
         const ok = Array.isArray(b.nav) && b.nav.length >= 1 && b.nav.length <= 4 && new Set(b.nav).size === b.nav.length && b.nav.every((k) => NAV_KEYS.includes(k));

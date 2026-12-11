@@ -8,6 +8,7 @@ import { friendTabs } from './social.js';
 import { skeleton } from './skeleton.js';
 
 const PENDING = 'vy-pending';
+const ZONE_LABELS = [['small', 'Small (about 300 to 450 m)'], ['medium', 'Medium (about 600 to 900 m)'], ['large', 'Large (about 1.2 to 1.8 km)']];
 const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (start and end areas hidden)'], ['photos', 'Workout photos'], ['game', 'Your Journey level and weekly XP (friends league)']];
 const store = {
   get() { try { return JSON.parse(sessionStorage.getItem(PENDING)); } catch { return null; } },
@@ -222,7 +223,10 @@ export function friendsCard({ h, api, fill, showError, flash, nav }) {
 
       h('fieldset', { class: 'share' }, h('legend', {}, 'What your friends can see'),
         SHARE_LABELS.map(([key, label]) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: d.share[key], onchange: (e) => run(() => api('/api/settings', { method: 'PUT', body: { share: { [key]: e.target.checked } } }), 'Saved.')() }), label)),
-        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also apply to the feed. Route maps leave out a zone of roughly 600 to 900 m around where you started and finished, placed so it doesn’t point at your door; photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
+        h('label', { class: 'stack' }, 'Hidden zone around where your routes start and finish',
+          h('select', { onchange: (e) => run(() => api('/api/settings', { method: 'PUT', body: { zoneSize: e.target.value } }), 'Saved.')() },
+            ZONE_LABELS.map(([v, label]) => h('option', { value: v, selected: d.zoneSize === v }, label)))),
+        h('p', { class: 'muted small' }, 'Your choices apply to all friends and to workout pages you share. Distance and time also apply to the feed. Route maps leave out the hidden zone around where you started and finished, placed so it doesn’t point at your door. A larger zone hides more, but short routes may not show at all. Photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
   }
   load().then(() => { if (location.hash === '#friends') card.scrollIntoView(); });
   return card;

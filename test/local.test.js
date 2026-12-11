@@ -321,3 +321,14 @@ test('only the first sign-in on a new server becomes admin, not whoever signs in
   const ben = (await s.passwordLogin('ben@example.com', PW)).b;
   assert.equal((await s.me(ben)).user.isAdmin, false);
 });
+
+test('the privacy zone size is saved, and only the three sizes are accepted', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  await s.app.auth.createLocalUser({ email: 'jo@example.com', name: 'Jo', password: PW });
+  const { b } = await s.passwordLogin('jo@example.com', PW);
+  await s.me(b);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { zoneSize: 'huge' } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { zoneSize: 'large' } })).status, 200);
+  assert.equal((await (await b.fetch('/api/friends')).json()).zoneSize, 'large');
+});

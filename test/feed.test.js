@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../server/db.js';
 import { createFriends } from '../server/friends.js';
 import { createSocial } from '../server/social.js';
-import { createFeed, routeLines, privacyZone, CELL_M, ZONE_MIN_M, FEED_DAYS } from '../server/feed.js';
+import { createFeed, routeLines, privacyZone, zoneSizeOf, CELL_M, ZONE_MIN_M, FEED_DAYS } from '../server/feed.js';
 import { iso } from '../server/streaks.js';
 
 // A straight line north, one point about every 50 m, then back past the start.
@@ -42,6 +42,25 @@ test('the privacy zone is not centred on the start, and is the same for every ro
   }
   assert.ok(offCentre > 180, 'zones are not centred on the start point');
   assert.notDeepEqual(privacyZone([45, -93], KEY), privacyZone([45, -93], Buffer.alloc(32, 8)), 'another server key moves the zones');
+});
+
+test('each person picks a small, medium or large privacy zone', () => {
+  const metresTo = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
+  for (const [size, scale] of [['small', 0.5], ['medium', 1], ['large', 2]]) {
+    for (let k = 0; k < 100; k++) {
+      const door = [44.9 + k * 0.0137, -93.2 + k * 0.0091];
+      const z = privacyZone(door, KEY, size);
+      assert.ok(z.radius >= ZONE_MIN_M * scale && z.radius <= 900 * scale, size);
+      assert.ok(metresTo(door, z.centre) <= z.radius - 200 * scale, `the door is well inside the ${size} zone`);
+    }
+  }
+  assert.deepEqual(privacyZone([45, -93], KEY, 'nonsense'), privacyZone([45, -93], KEY), 'an unknown size is medium');
+  assert.equal(zoneSizeOf({ zoneSize: 'toString' }), 'medium');
+  // A route that runs 1.2 km out from the door and back: a bigger zone hides more of it.
+  const out = Array.from({ length: 25 }, (_, i) => [i * 60, 45 + (i * 50) / 111320, -93]);
+  const route = [...out, ...out.slice().reverse().map(([t, la, lo]) => [t + 1500, la, lo])];
+  const shown = (size) => routeLines(route, { hide: KEY, size }).flat().length;
+  assert.ok(shown('small') > shown('medium') && shown('medium') > shown('large'), 'small shows more of the route than medium, and large less');
 });
 
 test('friends get only what is shared, and never heart rate', () => {

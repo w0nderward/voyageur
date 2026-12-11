@@ -25,7 +25,7 @@ Voyageur is written from scratch as a multi-user server app.
   `/friend/your-name` address and approve who asks. You choose what friends see: sessions this week, streak, year session
   count, distance, time and their workouts. Heart rate, sleep, weight and steps are never shared.
 - **Feed:** your own and friends' workouts from the last 90 days as cards, with the workout name, route map
-  and photos. Each can be switched off on your Profile, and friends never see the area (roughly 600 to 900 m) around where a route starts and ends.
+  and photos. Each can be switched off on your Profile, and friends never see the area around where a route starts and ends (small, medium or large: roughly 300 m to 1.8 km, your choice under Friends).
 - **Activities:** as cards or a compact list. Every session has a badge showing where it came from (Garmin, Apple, or both).
   Open one to see its details, fix it, add notes and effort, or remove a bad recording. You can also
   add sessions by hand.
