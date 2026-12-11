@@ -224,7 +224,8 @@ function privacyCard(c, a) {
       : h('button', { class: 'quiet', onclick: async () => { try { showLink((await c.api(`/api/activities/${a.id}/share`, { method: 'POST', body: {} })).path); } catch (x) { c.showError(msg, x); } } }, '🔗 Share a read-only link'));
   };
   c.api(`/api/activities/${a.id}/share`).then((r) => showLink(r.path)).catch(() => showLink(null));
-  return h('div', { class: 'card stack' }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), link, msg);
+  // The switch saves as soon as it changes, so it is not an unsaved change of the edit form further down.
+  return h('div', { class: 'card stack', 'data-noguard': true }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), link, msg);
 }
 
 function allData(c, d) {
