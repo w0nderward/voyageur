@@ -493,6 +493,8 @@ function go(path) {
   // Edited forms that are not saved get a question first.
   if (path !== lastUrl && hasUnsaved()) { confirmLeave().then((ok) => { if (ok) go(path); }); return; }
   if (path !== location.pathname + location.search + location.hash) {
+    // Where the page was scrolled to stays with its history entry, for Back.
+    try { history.replaceState({ ...history.state, scrollY: window.scrollY }, ''); } catch { /* history is full */ }
     history.pushState({}, '', path);
     if (!path.includes('#')) window.scrollTo(0, 0);
   }
@@ -525,8 +527,30 @@ window.addEventListener('popstate', () => {
     confirmLeave().then((ok) => { if (ok) { history.pushState({}, '', target); state.route = location.pathname; lastUrl = target; render(); } });
     return;
   }
-  state.route = location.pathname; lastUrl = location.pathname + location.search + location.hash; render();
+  state.route = location.pathname; lastUrl = location.pathname + location.search + location.hash;
+  const y = history.state?.scrollY || 0;
+  Promise.resolve(render()).finally(() => restoreScroll(y, lastUrl));
 });
+
+// Back to a page puts it where it was scrolled to. Its parts load after the page itself, so wait (briefly) until
+// it is tall enough, and give up if the person scrolls or moves on first.
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+function restoreScroll(y, url) {
+  if (!y) return window.scrollTo(0, 0);
+  const until = Date.now() + 2500;
+  const EVENTS = ['wheel', 'touchstart', 'keydown'];
+  let moved = false;
+  const stop = () => { moved = true; };
+  const done = () => { for (const ev of EVENTS) window.removeEventListener(ev, stop); };
+  for (const ev of EVENTS) window.addEventListener(ev, stop, { passive: true });
+  const tryIt = () => {
+    if (moved || url !== location.pathname + location.search + location.hash) return done();
+    const room = document.documentElement.scrollHeight - window.innerHeight;
+    if (room >= y - 1 || Date.now() > until) { done(); return window.scrollTo(0, Math.min(y, room)); }
+    requestAnimationFrame(tryIt);
+  };
+  requestAnimationFrame(tryIt);
+}
 
 function yearPicker(onChange) {
   const years = new Set([new Date().getFullYear(), ...(state.me.years || [])]);

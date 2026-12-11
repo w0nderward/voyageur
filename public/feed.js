@@ -135,7 +135,10 @@ export function ownCards(c, { year, sport, source = '', tag = '' }) {
   const cards = h('div', { class: 'own-list' });
   const msg = h('div', { role: 'alert' });
   const pager = h('div', { class: 'pager row' });
-  let page = 0;
+  // The page is kept with this entry of the browser history, so Back from a workout returns to it.
+  const key = [year, sport, source, tag].join('|');
+  const kept = history.state?.cards;
+  let page = kept?.key === key && Number.isInteger(kept.page) && kept.page > 0 ? kept.page : 0;
   let more = false;
   let drawn = false;
   const go = (n) => load(n);
@@ -146,6 +149,7 @@ export function ownCards(c, { year, sport, source = '', tag = '' }) {
     if (!r.items.length) return c.fill(box, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
     page = n;
     more = r.more;
+    if (box.isConnected) { try { history.replaceState({ ...history.state, cards: { key, page } }, ''); } catch { /* history is full */ } }
     cards.replaceChildren(...r.items.map((a) => ownCard(c, a)));
     pager.hidden = page === 0 && !more;
     pager.replaceChildren(
@@ -164,6 +168,6 @@ export function ownCards(c, { year, sport, source = '', tag = '' }) {
     x0 = null;
     if (Math.abs(dx) > 60 && (dx < 0 ? more : page > 0)) go(page + (dx < 0 ? 1 : -1));
   }, { passive: true });
-  load(0);
+  load(page);
   return box;
 }
