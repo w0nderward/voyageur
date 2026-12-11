@@ -1,5 +1,5 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
-import { framed, tidy } from './axes.js';
+import { framed, tidy, niceScale } from './axes.js';
 import { shoesCard } from './shoes.js';
 import { KINDS, kindLabel } from './kinds.js';
 import { exportCard } from './analysis.js';
@@ -264,7 +264,8 @@ function readable(svg, count, indexAt, describe) {
   return h('div', {}, out, svg);
 }
 
-function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy, marks = null } = {}) {
+// `smooth: false` draws the line through the points themselves, `nice: true` rounds the axis.
+function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy, marks = null, smooth: smoothed = true, nice = false } = {}) {
   const w = 600;
   const pad = { l: 4, r: 4, t: 6, b: 6 };
   if (series.length < 2) return h('p', { class: 'muted small' }, 'Not enough data yet.');
@@ -273,17 +274,18 @@ function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fm
   const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
   let [v0, v1] = [Math.min(...vs), Math.max(...vs)];
   if (v0 === v1) { v0 -= 1; v1 += 1; }
+  if (nice) [v0, v1] = niceScale(v0, v1);
   const X = (x) => pad.l + ((x - x0) / Math.max(1, x1 - x0)) * (w - pad.l - pad.r);
   const Y = (v) => pad.t + (1 - (v - v0) / (v1 - v0)) * (height - pad.t - pad.b);
   // 7-point rolling mean for a calm trend line, raw values as faint dots.
   const smooth = vs.map((_, i) => {
-    const win = vs.slice(Math.max(0, i - 6), i + 1);
+    const win = vs.slice(Math.max(0, smoothed ? i - 6 : i), i + 1);
     return win.reduce((a, b) => a + b, 0) / win.length;
   });
   const svg = s('svg', { class: 'chart trendline', viewBox: `0 0 ${w} ${height}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': `${yTitle} over time` });
   svg.style.height = `${Math.max(64, height)}px`;
   const dots = s('g', { class: 'dots' });
-  if (series.length < 400) series.forEach(([d, v]) => dots.append(s('circle', { cx: X(Date.parse(d)), cy: Y(v), r: 1.6 })));
+  if (series.length < 400) series.forEach(([d, v]) => dots.append(s('circle', { cx: X(Date.parse(d)), cy: Y(v), r: smoothed ? 1.6 : 3 })));
   svg.append(dots);
   svg.append(s('path', { class: 'line', d: smooth.map((v, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(v).toFixed(1)}`).join('') }));
   // Days with a logged habit get a ring on the line; hovering it says which.
