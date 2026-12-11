@@ -12,7 +12,7 @@ export function createShare({ db, zoneKey = randomZoneKey }) {
     add: db.prepare('INSERT INTO activity_shares (token, activity_id, user_id, created_at) VALUES (?,?,?,?)'),
     del: db.prepare('DELETE FROM activity_shares WHERE activity_id = ? AND user_id = ?'),
     own: db.prepare('SELECT id FROM activities WHERE id = ? AND user_id = ? AND hidden = 0'),
-    page: db.prepare(`SELECT a.*, u.settings AS user_settings FROM activity_shares s JOIN activities a ON a.id = s.activity_id JOIN users u ON u.id = a.user_id WHERE s.token = ? AND a.hidden = 0`),
+    page: db.prepare(`SELECT a.*, u.settings AS user_settings FROM activity_shares s JOIN activities a ON a.id = s.activity_id AND a.user_id = s.user_id JOIN users u ON u.id = a.user_id WHERE s.token = ? AND a.hidden = 0`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
   };
   const missing = () => Object.assign(new Error('Activity not found'), { status: 404 });

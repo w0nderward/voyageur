@@ -160,3 +160,48 @@ test('password reset links work once, expire, and never reveal who has an accoun
   const off = createReset({ cfg, db, auth, mailer: { configured: () => false, async send() { throw new Error('no'); } }, audit, log });
   assert.deepEqual(await off.request('ann@example.com', '4.4.4.4'), same);
 });
+
+test('a shared address goes with its workout, and never shows a new one that gets the same id', async () => {
+  const { createShare } = await import('../server/share.js');
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','a',0), (2,'i','b',0)").run();
+  const add = (user) => db.prepare("INSERT INTO activities (user_id, start_utc, end_utc, local_date, local_time, sport, name, duration_s, updated_at) VALUES (?, 1, 2, '2026-12-01', '07:00', 'run', 'Loop', 1800, 0) RETURNING id").get(user).id;
+  const share = createShare({ db });
+  const id = add(1);
+  const token = share.create(1, id).slice(3);
+  db.prepare('DELETE FROM activities WHERE id = ?').run(id);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activity_shares').get().n, 0, 'the address went with the workout');
+  assert.equal(add(2), id, 'SQLite gives the next workout the same id');
+  assert.equal(share.html(token), null);
+  // Deleting a person takes their addresses too.
+  const t2 = share.create(2, id).slice(3);
+  db.prepare('DELETE FROM users WHERE id = 2').run();
+  assert.equal(share.html(t2), null);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM activity_shares').get().n, 0);
+});
+
+test('addresses left behind by deleted workouts are cleared when the database is upgraded', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'voyageur-shares-'));
+  try {
+    let db = openDb(dir);
+    db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','a',0), (2,'i','b',0)").run();
+    const add = () => db.prepare("INSERT INTO activities (user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (2, 1, 2, '2026-12-01', 'run', 0) RETURNING id").get().id;
+    const id = add();
+    const other = add();
+    // The table as it was before, with one good address, one for a deleted workout, and one whose id now belongs to someone else.
+    const v = db.prepare('SELECT v FROM schema_version').get().v;
+    db.exec(`DROP TABLE activity_shares;
+      CREATE TABLE activity_shares (token TEXT PRIMARY KEY, activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
+      CREATE UNIQUE INDEX activity_shares_activity ON activity_shares(activity_id);`);
+    db.prepare("INSERT INTO activity_shares VALUES ('good', ?, 2, 0), ('gone', 999, 1, 0), ('other', ?, 1, 0)").run(id, other);
+    db.prepare('UPDATE schema_version SET v = ?').run(v - 1);
+    db.close();
+    db = openDb(dir);
+    assert.deepEqual(db.prepare('SELECT token FROM activity_shares').all().map((r) => r.token), ['good']);
+    assert.throws(() => db.prepare('INSERT INTO activity_shares VALUES (?, 12345, 1, 0)').run('nowhere'), /FOREIGN KEY/);
+    db.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
