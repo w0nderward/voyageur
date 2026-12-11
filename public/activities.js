@@ -44,7 +44,8 @@ function activityForm(c, a, { adding }) {
   const unit = c.mi() ? 1609.344 : 1000;
   const feet = c.mi() ? 3.28084 : 1;
   const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
-  const input = (attrs, value) => { const el = h('input', attrs); el.value = value ?? ''; el.dataset.was = el.value; return el; };
+  // The starting value is also the field's default, so the page can tell a field that was typed in from one that was filled in.
+  const input = (attrs, value) => { const el = h('input', attrs); el.defaultValue = value ?? ''; el.value = el.defaultValue; el.dataset.was = el.value; return el; };
   const now = new Date();
   const date = input({ type: 'date', required: true }, iso(now.getFullYear(), now.getMonth(), now.getDate()));
   const time = input({ type: 'time', required: true }, `${pad(now.getHours())}:00`);
@@ -60,7 +61,8 @@ function activityForm(c, a, { adding }) {
   effort.dataset.was = effort.value;
   const tags = input({ type: 'text', maxlength: 200, placeholder: 'race, treadmill, with-dog' }, (a.tags || '').split(',').filter(Boolean).join(', '));
   const notes = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'How did it feel? Any soreness?' });
-  notes.value = a.notes || '';
+  notes.defaultValue = a.notes || '';
+  notes.value = notes.defaultValue;
   notes.dataset.was = notes.value;
   const msg = h('div', { role: 'alert' });
 
