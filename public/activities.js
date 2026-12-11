@@ -14,7 +14,9 @@ import { clock, count } from './format.js';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+// The month the calendar shows, kept while you move around, and the year it belongs to.
 let month = new Date().getMonth();
+let monthYear = new Date().getFullYear();
 
 // The home views, and under them the smaller row for the ways of looking at your own activities.
 export const activityTabs = (c, current, { small = true } = {}) => (small ? areaTabs(c, current) : null);
@@ -394,7 +396,8 @@ async function drawCalendar(c, body, year) {
   const heading = Array.from({ length: 7 }, (_, i) => ['S', 'M', 'T', 'W', 'T', 'F', 'S'][(i + startDow) % 7]);
   const today = new Date();
   const todayIso = iso(today.getFullYear(), today.getMonth(), today.getDate());
-  if (year !== today.getFullYear() && month === today.getMonth()) month = 11;
+  // Another year starts on its last month (or this month, for this year), not on whatever the last one showed.
+  if (year !== monthYear) { month = year === today.getFullYear() ? today.getMonth() : 11; monthYear = year; }
   const monthBox = h('div', { class: 'card' });
   const dayBox = h('div');
   const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
@@ -453,7 +456,9 @@ export function calendarSection(c) {
   const years = new Set([year, ...(c.me().years || [])]);
   const pick = h('select', { 'aria-label': 'Year', onchange: (e) => { year = Number(e.target.value); load(); } },
     [...years].sort((a, b) => b - a).map((y) => h('option', { value: y, selected: y === year }, y)));
-  const box = h('details', { class: 'card calendar-fold' }, h('summary', {}, 'Calendar'), h('div', { class: 'stack' }, h('div', { class: 'row' }, pick), body));
+  const box = h('details', { class: 'card calendar-fold', id: 'calendar' }, h('summary', {}, 'Calendar'), h('div', { class: 'stack' }, h('div', { class: 'row' }, pick), body));
   box.addEventListener('toggle', () => { if (box.open && !body.childElementCount) load(); });
+  // Activities#calendar (where the old Calendar and Heatmap pages lead) opens it.
+  if (location.hash === '#calendar') { box.open = true; requestAnimationFrame(() => box.scrollIntoView({ block: 'start' })); }
   return box;
 }

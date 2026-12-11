@@ -705,7 +705,7 @@ async function viewDashboard(trends = false) {
   const params = new URLSearchParams(location.search);
   const period = ['year', 'month', 'week'].includes(params.get('period')) ? params.get('period') : 'year';
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : undefined);
-  if (!trends && params.get('period')) return go(`/trends${location.search}`);
+  if (!trends && params.get('period')) return moveTo(`/trends${location.search}`);
   // A past day picked at the top: the whole page shows that day, with its date in the header.
   const chosen = !trends && day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
   if (chosen) {
@@ -2138,7 +2138,10 @@ function render() {
   if (state.route === '/month') { history.replaceState({}, '', '/trends?period=month'); state.route = '/trends'; return render(); }
   if (state.route === '/trends') return viewDashboard(true);
   if (state.route === '/history') return viewHistory(activityContext());
-  if (state.route === '/calendar') return go('/activities');
+  // Old addresses: the calendar and the year heat map now fold out under Activities, and route repeats show on
+  // each workout, so these open Activities without leaving an entry that Back would bounce off.
+  if (state.route === '/calendar' || state.route === '/heatmap') return moveTo('/activities#calendar');
+  if (state.route === '/segments') return moveTo('/activities');
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());
   if (state.route === '/nutrition') return viewNutrition(activityContext());
@@ -2155,7 +2158,22 @@ function render() {
   if (state.route === '/sync') return viewSync();
   if (state.route === '/settings' || state.route === '/profile') return viewProfile();
   if (state.route === '/admin') return viewAdmin();
-  return viewDashboard();
+  if (state.route === '/' || state.route === '/index.html' || state.route === '/reset') return viewDashboard();
+  return viewNotFound();
+}
+
+// The same as go(), but in place of the current history entry: for an old address that now lives elsewhere.
+function moveTo(path) {
+  history.replaceState({}, '', path);
+  state.route = path.split(/[?#]/)[0];
+  lastUrl = location.pathname + location.search + location.hash;
+  return render();
+}
+
+function viewNotFound() {
+  shell(h('div', { class: 'stack page-stack narrow' }, h('h1', {}, 'Page not found'),
+    h('div', { class: 'card stack' }, h('p', {}, 'There is no page at this address. It may have moved, or the link may be mistyped.'),
+      h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/', onclick: nav }, 'Go to Today')))));
 }
 
 // An installed app is resumed rather than reopened, so on return: pick up a new release, and

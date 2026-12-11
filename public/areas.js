@@ -18,7 +18,7 @@ export const reviewOn = (d = new Date()) => d.getMonth() === 11 && d.getDate() >
 export const NAV_KEYS = Object.keys(AREAS);
 export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
 
-const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more', '/about': 'more', '/whats-new': 'profile', '/guides': 'profile' };
+const EXTRA = { '/history': 'today', '/month': 'today', '/settings': 'profile', '/records': 'profile', '/more': 'more', '/admin': 'admin', '/wrapped': 'more', '/about': 'more', '/whats-new': 'profile', '/guides': 'profile' };
 export function areaOf(route) {
   if (route === '/') return 'today';
   if (route.startsWith('/activities/')) return 'activity';
