@@ -465,7 +465,7 @@ export function planGlance(c, side) {
   if (!p) return h('div', { class: 'card stack' }, h('h2', {}, 'Training plan'), h('p', { class: 'small muted' }, 'Add a race to get a day-by-day plan.'), h('a', { class: 'btn', href: '/plan', onclick: c.nav }, 'Open the plan'));
   const todays = p.today.filter((d) => d.type !== 'rest');
   return h('div', { class: 'card stack' }, h('h2', {}, 'Training plan'),
-    h('div', {}, h('strong', {}, `${p.daysLeft} days`), h('span', { class: 'muted' }, ` to ${p.name}`)),
+    h('div', {}, p.daysLeft === 0 ? h('strong', {}, `Race day: ${p.name}`) : [h('strong', {}, `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`), h('span', { class: 'muted' }, ` to ${p.name}`)]),
     todays.length ? todays.map((d) => h('div', { class: 'small' }, `${SESSION[d.type]} Today: ${d.title}`, STATUS[d.status] && d.status !== 'today' ? ` · ${STATUS[d.status][1]}` : '')) : h('div', { class: 'small muted' }, 'No workout today.'),
     p.week.length ? h('ul', { class: 'glance' }, p.week.map((d) => h('li', {}, h('span', { 'aria-hidden': 'true' }, SESSION[d.type]), h('span', { class: 'grow small' }, `${weekday(d.date)} ${d.title}`), STATUS[d.status] && d.status !== 'today' ? h('span', { class: 'small' }, STATUS[d.status][1].slice(0, 2)) : null))) : null,
     h('a', { class: 'small', href: '/plan', onclick: c.nav }, 'Open the plan'));

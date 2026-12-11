@@ -219,7 +219,8 @@ export function planSettings(race, today) {
 export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [], others = [], shoes = [], wellness = null } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
-  if (raceDay <= t || race.distance_m > 100_000) return null;
+  // On race day itself the plan is still shown, with the race as today's session.
+  if (raceDay < t || race.distance_m > 100_000) return null;
   const saved = planSettings(race, today);
   const startDay = dayNum(saved.start);
   // Everything is worked out as of the day the plan was built, so it does not drift as new runs arrive.
