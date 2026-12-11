@@ -20,7 +20,8 @@ export function listBackups(dataDir) {
   }
 }
 
-export function backupNow(db, dataDir, { keep = 14 } = {}) {
+// spare: the name of a backup that rotation must leave alone (the one about to be restored).
+export function backupNow(db, dataDir, { keep = 14, spare = null } = {}) {
   if (dataDir === ':memory:') throw new Error('No data directory (in-memory database)');
   const dir = backupDir(dataDir);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -30,6 +31,6 @@ export function backupNow(db, dataDir, { keep = 14 } = {}) {
   db.prepare('VACUUM INTO ?').run(file);
   try { chmodSync(file, 0o600); } catch { /* best effort */ }
   const all = listBackups(dataDir);
-  for (const old of all.slice(keep)) unlinkSync(old.path);
+  for (const old of all.slice(keep)) if (old.file !== spare) unlinkSync(old.path);
   return { file: file.split('/').pop(), size: statSync(file).size };
 }

@@ -44,3 +44,26 @@ test('backups are copied to a WebDAV folder, old copies removed, and the passwor
   assert.throws(() => folderUrl('http://example.com/dav'), /https/);
   assert.throws(() => folderUrl('https://a:b@example.com/'), /own fields/);
 });
+
+test('rotation keeps the backup that is about to be restored, even when it is the oldest', async (t) => {
+  const { mkdtempSync, rmSync, existsSync, utimesSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { listBackups } = await import('../server/backup.js');
+  const dir = mkdtempSync(join(tmpdir(), 'voyageur-rotate-'));
+  const db = openDb(':memory:');
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const made = [];
+  for (let i = 0; i < 3; i++) {
+    const f = backupNow(db, dir, { keep: 3 }).file;
+    utimesSync(join(dir, 'backups', f), 1000 + i, 1000 + i); // oldest first
+    made.push(f);
+  }
+  const oldest = made[0];
+  backupNow(db, dir, { keep: 3, spare: oldest });
+  assert.ok(existsSync(join(dir, 'backups', oldest)), 'the chosen backup is still there');
+  assert.equal(listBackups(dir).length, 4, 'one more is kept for now');
+  backupNow(db, dir, { keep: 3 });
+  assert.ok(!existsSync(join(dir, 'backups', oldest)), 'without spare, rotation works as before');
+  assert.equal(listBackups(dir).length, 3);
+});

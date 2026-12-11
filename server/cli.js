@@ -174,7 +174,7 @@ const commands = {
   },
 
   backup() {
-    const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
+    const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep, spare: opt('spare') ?? null });
     db.prepare("INSERT INTO meta (k, v) VALUES ('last_backup_at', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").run(String(now()));
     logCli('admin.backup', null, r.file);
     console.log(`Backup saved: ${cfg.dataDir}/backups/${r.file} (${size(r.size)})`);
