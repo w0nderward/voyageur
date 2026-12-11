@@ -18,12 +18,16 @@ export function csvOf(activities, units = 'mi') {
 
 const esc = (s) => String(s ?? '').replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]);
 
-// points are [seconds since start, lat, lon, metres, elevation, heart rate].
+// points are [seconds since start, lat, lon, metres, elevation, heart rate]. Points without a position (indoors,
+// or while the watch had no signal) are left out rather than written as 0,0 off the coast of Africa.
+export const hasPosition = (p) => p[1] != null && p[2] != null && Number.isFinite(Number(p[1])) && Number.isFinite(Number(p[2]));
+
 export function gpxOf(activity, points) {
-  const pts = points.map((p) => {
+  const pts = points.filter(hasPosition).map((p) => {
     const t = new Date((activity.start_utc + p[0]) * 1000).toISOString();
     const hr = p[5] > 0 ? `<extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>${Math.round(p[5])}</gpxtpx:hr></gpxtpx:TrackPointExtension></extensions>` : '';
-    return `<trkpt lat="${Number(p[1]).toFixed(6)}" lon="${Number(p[2]).toFixed(6)}"><ele>${Number(p[4]).toFixed(1)}</ele><time>${t}</time>${hr}</trkpt>`;
+    const ele = p[4] != null && Number.isFinite(Number(p[4])) ? `<ele>${Number(p[4]).toFixed(1)}</ele>` : '';
+    return `<trkpt lat="${Number(p[1]).toFixed(6)}" lon="${Number(p[2]).toFixed(6)}">${ele}<time>${t}</time>${hr}</trkpt>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Voyageur" xmlns="http://www.topografix.com/GPX/1/1" xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v1">\n<trk><name>${esc(activity.name || activity.sport)}</name><trkseg>\n${pts.join('\n')}\n</trkseg></trk>\n</gpx>\n`;
 }

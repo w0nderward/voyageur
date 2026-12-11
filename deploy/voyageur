@@ -304,10 +304,16 @@ case "$cmd" in
       || { echo "That file is not a healthy Voyageur database." >&2; exit 1; }
     read -r -p "Replace the current data with $(basename "$file")? Everything since then is lost. [y/N] " ok
     [[ "$ok" == [yY]* ]] || { echo "Cancelled."; exit 0; }
-    run_node backup
+    # Copy the chosen backup aside first: the safety backup below rotates old ones away, and the one being
+    # restored may be the oldest. If anything fails once Voyageur is stopped, it is started again.
+    staged="$DATA_DIR/voyageur.db.restoring"
+    trap 'rm -f "$staged"; systemctl start voyageur || true; echo "The restore did not finish. Voyageur runs with the data it had." >&2' ERR
+    install -m 0600 -o voyageur -g voyageur "$file" "$staged"
+    run_node backup --spare "$(basename "$file")"
     systemctl stop voyageur
     rm -f "$DATA_DIR/voyageur.db-wal" "$DATA_DIR/voyageur.db-shm"
-    install -m 0600 -o voyageur -g voyageur "$file" "$DATA_DIR/voyageur.db"
+    mv -f "$staged" "$DATA_DIR/voyageur.db"
+    trap - ERR
     systemctl start voyageur
     echo "Restored $(basename "$file"). (A safety backup of the replaced data was made first.)"
     ;;

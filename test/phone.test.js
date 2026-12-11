@@ -94,3 +94,17 @@ test('the calendar and widget addresses work without signing in, and only with t
   assert.equal((await fetch(`${cfg.appUrl}/api/widget`)).status, 401);
   assert.equal((await fetch(`${cfg.appUrl}/api/dashboard`, { headers: { Authorization: `Bearer ${token}` } })).status, 401);
 });
+
+test('the calendar keeps the planned workout for the evening in America, after the UTC date has turned', () => {
+  const db = openDb(':memory:');
+  const me = db.prepare("INSERT INTO users (iss, sub, created_at, settings) VALUES ('t','a',0,'{}') RETURNING id").get().id;
+  const race = { name: 'Fall 10K', date: '2026-12-20', distance_m: 10000 };
+  const day = (date, title) => ({ date, title, detail: title, type: 'easy', orig: date });
+  const plan = { weeks: [{ days: [day('2026-12-03', 'Old run'), day('2026-12-04', 'Tempo run'), day('2026-12-05', 'Easy run')] }, { days: [{ date: '2026-12-20', type: 'race', detail: 'Race' }] }] };
+  const phone = createPhone({ cfg: { appUrl: 'https://v.test' }, db, store: createStore(db), sealer: makeSealer(randomBytes(32).toString('base64')), log: { warn() {} }, priorityOf: () => ['garmin'], plansFor: () => [{ race, plan }] });
+  // 7 pm on December 4 in Chicago is already December 5 in UTC.
+  const cal = phone.calendar(phone.createFeed(me, 'calendar'), Date.parse('2026-12-05T01:00:00Z') / 1000);
+  assert.match(cal, /Tempo run/);
+  assert.match(cal, /Easy run/);
+  assert.doesNotMatch(cal, /Old run/);
+});

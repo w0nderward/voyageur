@@ -35,7 +35,7 @@ import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
 import { metricHistory, HISTORY_METRICS } from './history.js';
 import { heatPace, routeGroups, predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth, zonesByWeek, baselines } from './analysis.js';
-import { csvOf, gpxOf } from './exporting.js';
+import { csvOf, gpxOf, hasPosition } from './exporting.js';
 import { workoutSteps, encodeWorkout } from './workout-file.js';
 import { parseFilters } from './filters.js';
 import { parseShoes, shoeMileage } from './shoes.js';
@@ -62,7 +62,7 @@ import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
 import { backupNow, listBackups } from './backup.js';
 import { statfsSync } from 'node:fs';
 import {
-  HttpError, RateLimiter, clientIp, readJson, securityHeaders, makeSealer, randomToken, sha256,
+  HttpError, RateLimiter, clientIp, readJson, dropJsonKeys, securityHeaders, makeSealer, randomToken, sha256,
 } from './security.js';
 
 // The ready-made Apple Health Shortcut. It asks for nothing when installed: each person types their server address and token into it once. An admin can point this at their own copy.
@@ -78,6 +78,10 @@ const TYPES = {
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
 const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
+// Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
+const LONG_UPLOADS = new Set(['/api/import', '/api/apple/import', '/api/ingest/apple']);
+const REQUEST_TIMEOUT_MS = 120_000;
+const LONG_UPLOAD_TIMEOUT_MS = 30 * 60_000;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
 export const NAV_KEYS = ['today', 'activity', 'journal', 'body', 'nutrition', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
 export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
@@ -133,7 +137,7 @@ export const reviewOpen = (year, today) => today >= `${year}-12-15` && today.sta
 // A finished year can be replayed any time; the year under way only in its review window.
 export const reviewAllowed = (year, today, open = reviewOpen) => Number(year) < Number(today.slice(0, 4)) || open(year, today);
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {} } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {}, requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -266,8 +270,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
 
   const runBackup = (actor = null) => {
+    // The time it started is kept, so the next one is due exactly BACKUP_HOURS later, not that plus how long this took.
+    const started = now();
     const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
-    q.metaSet.run('last_backup_at', String(now()));
+    q.metaSet.run('last_backup_at', String(started));
     audit.log('admin.backup', { actor, detail: `${r.file} (${Math.round(r.size / 1024)} KB)` });
     offsite.afterBackup();
     return r;
@@ -276,7 +282,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (cfg.dataDir === ':memory:' || !cfg.backupHours) return;
     const tick = () => {
       const last = Number(q.metaGet.get('last_backup_at')?.v || 0);
-      if (now() - last >= cfg.backupHours * 3600) {
+      // The hourly check drifts by a little each time, so a backup due within the next few minutes is made now.
+      if (now() - last >= cfg.backupHours * 3600 - 300) {
         try { runBackup(); log.info('automatic backup done'); } catch (e) { log.error('automatic backup failed', e.message); }
       }
     };
@@ -947,7 +954,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const gpx = p.match(/^\/api\/activities\/(\d{1,12})\/gpx$/);
     if (gpx && m === 'GET') {
       const found = store.activity(requireSession(req).userId, Number(gpx[1])) || (() => { throw new HttpError(404, 'Activity not found'); })();
-      if (!found.track) throw new HttpError(404, 'This activity has no route');
+      if (!found.track || !found.track.points.some(hasPosition)) throw new HttpError(404, 'This activity has no route');
       return send(res, 200, gpxOf(found.activity, found.track.points), { 'Content-Type': 'application/gpx+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="voyageur-${found.activity.id}.gpx"` });
     }
 
@@ -1568,7 +1575,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       if (!limits.restore.take(`u${s.userId}`)) throw new HttpError(429, 'Too many imports. Try again in an hour.');
       let r;
-      try { r = store.restoreExport(s.userId, await readJson(req, 96 * 1024 * 1024), priorityOf(s.settings)); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, `That is not a Voyageur export: ${e.message}`); }
+      // Pictures and strength sessions are not restored, so they are dropped as they arrive and do not count
+      // toward the limit: a file of several years with pictures in it can still be imported.
+      const body = await readJson(req, 256 * 1024 * 1024, { filter: dropJsonKeys(['photos', 'strength_sessions']), rawLimit: 1024 * 1024 * 1024 });
+      try { r = store.restoreExport(s.userId, body, priorityOf(s.settings)); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, `That is not a Voyageur export: ${e.message}`); }
       audit.log('data.imported', { user: s.userId, detail: `${r.recordings} recordings, ${r.daily} daily values`, ip });
       return send(res, 200, { ok: true, counts: r });
     }
@@ -1804,6 +1814,19 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     } catch {
       return send(res, 400, 'Bad request');
     }
+    // Node's own limit for receiving a request is long enough for big imports and Shortcut uploads; any
+    // other request still has two minutes to arrive.
+    if (!LONG_UPLOADS.has(url.pathname)) {
+      const timer = setTimeout(() => {
+        if (req.complete) return;
+        if (res.headersSent) { req.socket?.destroy(); return; }
+        res.writeHead(408, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' });
+        res.end('Request timeout', () => req.socket?.destroy());
+      }, requestTimeoutMs);
+      timer.unref();
+      req.on('end', () => clearTimeout(timer));
+      res.on('close', () => clearTimeout(timer));
+    }
     try {
       if (!limits.global.take(ip)) throw new HttpError(429, 'Too many requests');
       const p = url.pathname;
@@ -1857,14 +1880,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           res.writeHead(e.status, { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
           return res.end(`<!doctype html><meta charset="utf-8"><title>Sign-in problem</title><link rel="stylesheet" href="/styles.css"><main class="center-card"><h1>Sign-in problem</h1><p>${escapeHtml(e.message)}</p><p><a class="btn" href="/">Back</a></p></main>`);
         }
-        return send(res, e.status, { error: e.message, ...(e.extra || {}) });
+        // A body that was too large may still be arriving: close the connection once the answer is sent.
+        return send(res, e.status, { error: e.message, ...(e.extra || {}) }, e.status === 413 ? { Connection: 'close' } : {});
       }
       log.error('unhandled error', req.method, url.pathname.replace(/^\/feed\/.*/, '/feed/…'), e);
       return send(res, 500, { error: 'Something went wrong' });
     }
   }
 
-  const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
+  const server = createServer({ requestTimeout: LONG_UPLOAD_TIMEOUT_MS, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
   return { server, db, sync, providers, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
@@ -1885,7 +1909,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (cfg.trustProxyLegacy) {
     console.warn('[warn] TRUST_PROXY=1 trusts X-Forwarded-For from any private-network address. Set TRUSTED_PROXIES to your reverse proxy\'s address instead (see .env.example).');
   }
-  app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
+  // A thrown error still stops the server (systemd starts it again); this only makes sure the reason is in the log.
+  process.on('uncaughtExceptionMonitor', (e) => console.error('[error] Voyageur stopped on an uncaught error:', e));
+  app.server.listen(cfg.port, cfg.host, () => {
+    console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`);
+    // Once running, a promise that failed with nobody waiting for it (a background job) is logged instead of
+    // stopping the server. Before this point such a failure still stops start-up.
+    process.on('unhandledRejection', (e) => console.error('[error] unhandled rejection:', e));
+  });
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

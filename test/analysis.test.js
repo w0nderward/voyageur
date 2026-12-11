@@ -91,6 +91,10 @@ test('gpx has a time and heart rate per point and escapes names', () => {
   assert.match(g, /A &amp; B &lt;x&gt;/);
   assert.match(g, /<gpxtpx:hr>140</);
   assert.equal((g.match(/<trkpt/g) || []).length, 2);
+  // Points with no position are left out, not written as 0,0.
+  const indoor = gpxOf({ start_utc: 1_700_000_000, sport: 'run' }, [[0, null, null, 0, null, 140], [5, 44.1, -88.2, 10, null, 141], [10, null, null, 30, 201, 150]]);
+  assert.equal((indoor.match(/<trkpt/g) || []).length, 1);
+  assert.doesNotMatch(indoor, /lat="0\.000000"|<ele>0\.0/);
 });
 
 test('tags are cleaned', () => {

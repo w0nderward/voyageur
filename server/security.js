@@ -65,33 +65,93 @@ export class HttpError extends Error {
   }
 }
 
-export function readBody(req, limitBytes) {
+// Reads a request body. A body that is too large is answered with 413 (the caller sends it, with the
+// connection closed afterwards) rather than cut off without a word. With `filter`, each piece passes
+// through it as it arrives and only what it keeps counts toward limitBytes; `rawLimit` still caps
+// everything that is sent.
+export function readBody(req, limitBytes, { filter = null, rawLimit = limitBytes } = {}) {
   return new Promise((resolve, reject) => {
+    const tooLarge = () => new HttpError(413, 'Request body too large');
     const len = Number(req.headers['content-length'] || 0);
-    if (len > limitBytes) {
+    if (len > rawLimit) {
       req.resume();
-      return reject(new HttpError(413, 'Request body too large'));
+      return reject(tooLarge());
     }
     const chunks = [];
     let size = 0;
+    let raw = 0;
+    let failed = false;
     req.on('data', (c) => {
-      size += c.length;
-      if (size > limitBytes) {
-        reject(new HttpError(413, 'Request body too large'));
-        req.destroy();
-        return;
+      if (failed) return;
+      raw += c.length;
+      const kept = filter ? filter(c) : c;
+      size += kept.length;
+      if (size > limitBytes || raw > rawLimit) {
+        // Keep reading and dropping what still comes, so the 413 reaches the sender before the connection closes.
+        failed = true;
+        chunks.length = 0;
+        return reject(tooLarge());
       }
-      chunks.push(c);
+      chunks.push(kept);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => { if (!failed) resolve(Buffer.concat(chunks)); });
     req.on('error', reject);
   });
 }
 
-export async function readJson(req, limitBytes) {
+// A filter for readBody that drops the values of some top-level keys of a JSON object as the body
+// arrives, so a large part the reader has no use for is neither kept in memory nor counted. Each
+// dropped value becomes null. Anything that is not well-formed JSON simply fails to parse later.
+export function dropJsonKeys(keys) {
+  const wanted = new Set(keys);
+  let depth = 0;
+  let inStr = false;
+  let esc = false;
+  let wantKey = false;
+  let keyBytes = null;
+  let key = '';
+  let skipping = false;
+  const NULL = Buffer.from('null');
+  return (c) => {
+    const out = [];
+    let from = 0;
+    for (let i = 0; i < c.length; i++) {
+      const ch = c[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === 0x5c) esc = true;
+        else if (ch === 0x22) {
+          inStr = false;
+          if (keyBytes) { key = Buffer.from(keyBytes).toString(); keyBytes = null; wantKey = false; }
+          continue;
+        }
+        if (keyBytes && keyBytes.length < 64) keyBytes.push(ch);
+        continue;
+      }
+      if (ch === 0x22) { inStr = true; if (depth === 1 && wantKey && !skipping) keyBytes = []; } else if (ch === 0x7b || ch === 0x5b) {
+        depth += 1;
+        if (depth === 1 && ch === 0x7b) wantKey = true;
+      } else if (ch === 0x7d || ch === 0x5d) {
+        if (skipping && depth === 1) { skipping = false; from = i; }
+        depth -= 1;
+      } else if (ch === 0x2c && depth === 1) {
+        if (skipping) { skipping = false; from = i; }
+        wantKey = true;
+      } else if (ch === 0x3a && depth === 1 && !skipping && wanted.has(key)) {
+        out.push(c.subarray(from, i + 1), NULL);
+        skipping = true;
+        key = '';
+      }
+    }
+    if (!skipping) out.push(c.subarray(from));
+    return out.length === 1 ? out[0] : Buffer.concat(out);
+  };
+}
+
+export async function readJson(req, limitBytes, options) {
   const ct = String(req.headers['content-type'] || '');
   if (!ct.toLowerCase().startsWith('application/json')) throw new HttpError(415, 'Content-Type must be application/json');
-  const buf = await readBody(req, limitBytes);
+  const buf = await readBody(req, limitBytes, options);
   try {
     return JSON.parse(buf.toString('utf8'));
   } catch {

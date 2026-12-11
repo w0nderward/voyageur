@@ -97,7 +97,9 @@ export function createSocial({ db, friends, stepsOf }) {
     for (const c of q.challenges.all(since)) {
       if (!canSee(viewer, c)) continue;
       const d = describe(c, viewer);
-      if (!d.joined && c.month >= cur && c.creator_id !== viewer && c.created_at > from) {
+      // A duel runs over its own dates, which may reach into next month; a monthly challenge over its month.
+      const open = c.to_date ? c.to_date >= new Date().toISOString().slice(0, 10) : c.month >= cur;
+      if (!d.joined && open && c.creator_id !== viewer && c.created_at > from) {
         out.push({ type: 'challenge_invite', key: `i${c.id}`, challengeId: c.id, title: c.title, who: d.creator, at: c.created_at });
       } else if (d.joined && (c.to_date ? c.to_date < new Date().toISOString().slice(0, 10) : c.month < cur) && d.board) {
         const [y, mo] = c.month.split('-').map(Number);
