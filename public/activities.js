@@ -13,6 +13,7 @@ import { skeleton } from './skeleton.js';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const localDate = (d = new Date()) => iso(d.getFullYear(), d.getMonth(), d.getDate());
 let month = new Date().getMonth();
 
 // The home views, and under them the smaller row for the ways of looking at your own activities.
@@ -320,7 +321,7 @@ export async function viewActivity(c, id) {
   c.shell(h('div', {}, back, body));
   let d;
   let given = null;
-  try { [d, given] = await Promise.all([c.api(`/api/activities/${id}`), c.api(`/api/activities/${id}/reactions`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
+  try { [d, given] = await Promise.all([c.api(`/api/activities/${id}?today=${localDate()}`), c.api(`/api/activities/${id}/reactions`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
   const a = d.activity;
   const msg = h('div', { role: 'alert' });
   const tile = ([label, value]) => h('div', {}, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
@@ -381,7 +382,7 @@ export async function removedList(c, where) {
 async function drawCalendar(c, body, year) {
   const { h, nav } = c;
   let r;
-  try { r = await c.api(`/api/calendar?year=${year}`); } catch (e) { return c.showError(body, e); }
+  try { r = await c.api(`/api/calendar?year=${year}&today=${localDate()}`); } catch (e) { return c.showError(body, e); }
   const days = new Map();
   for (const a of r.items) days.set(a.local_date, [...(days.get(a.local_date) || []), a]);
   const minutes = (date) => (days.get(date) || []).reduce((s, a) => s + (a.duration_s || 0), 0) / 60;

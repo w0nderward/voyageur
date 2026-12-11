@@ -4,6 +4,7 @@ import { skeleton } from './skeleton.js';
 import { areaTabs } from './areas.js';
 
 const pad = (n) => String(n).padStart(2, '0');
+const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const loading = (h) => h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
 const pace = (c, a) => {
@@ -23,7 +24,7 @@ export async function viewCompare(c) {
       h('div', { class: 'row' }, h('a', { class: 'btn', href: '/activities', onclick: nav }, 'Choose a workout'))));
   }
   let pair;
-  try { pair = await Promise.all(['a', 'b'].map((k) => c.api(`/api/activities/${Number(params.get(k))}`))); } catch (e) { return c.showError(body, e); }
+  try { pair = await Promise.all(['a', 'b'].map((k) => c.api(`/api/activities/${Number(params.get(k))}?today=${localDate()}`))); } catch (e) { return c.showError(body, e); }
   const [a, b] = pair.map((x) => x.activity);
   const rows = [['Distance', (x) => (x.distance_m ? c.fmtDist(x.distance_m, 2) : '—')], ['Time', (x) => (x.duration_s ? clock(x.duration_s) : '—')], ['Pace', (x) => pace(c, x)],
     ['Climb', (x) => (x.elevation_m != null ? c.fmtElev(x.elevation_m) : '—')], ['Heart rate', (x) => (x.avg_hr ? `${Math.round(x.avg_hr)} bpm` : '—')], ['Effort', (x) => (x.effort ? `${x.effort} / 10` : '—')]];

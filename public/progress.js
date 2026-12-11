@@ -137,7 +137,7 @@ export function goalSettings(c) {
   const box = h('div', { class: 'stack' }, h('div', { class: 'card' }, skeleton(h, 'lines')));
   const load = async (note) => {
     let g;
-    try { g = await c.api('/api/goals'); } catch (e) { return c.showError(box, e); }
+    try { g = await c.api(`/api/goals?today=${todayIso()}`); } catch (e) { return c.showError(box, e); }
     const lb = c.mi();
     const msg = h('div', { role: 'status' }, note ? h('div', { class: 'notice' }, note) : null);
     const input = (value, hint) => h('input', { type: 'text', inputmode: 'decimal', value: value ?? '', placeholder: hint });
