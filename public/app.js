@@ -1,5 +1,5 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
-import { framed, tidy, niceScale } from './axes.js';
+import { framed, tidy, axisRange, perDay } from './axes.js';
 import { fmtDuration } from './format.js';
 import { shoesCard } from './shoes.js';
 import { KINDS, kindLabel } from './kinds.js';
@@ -93,11 +93,12 @@ const METRIC = {
 // The unit and tick text for each daily value's graph.
 function axisOf(key) {
   const lb = state.me?.settings.units !== 'km';
-  const [y, fmt] = {
-    resting_hr: ['Heart rate (bpm)'], hrv_rmssd: ['HRV (ms)'], hrv_sdnn: ['HRV (ms)'], sleep_s: ['Sleep (hours)', (v) => tidy(v / 3600)],
-    steps: ['Steps a day'], weight_kg: [`Weight (${lb ? 'lb' : 'kg'})`, (v) => tidy(lb ? v * 2.20462 : v)], vo2max: ['VO₂ max'], stress: ['Stress score'],
+  // `per` turns a stored value into the unit on the axis, so its ends are round in that unit.
+  const [y, fmt, per] = {
+    resting_hr: ['Heart rate (bpm)'], hrv_rmssd: ['HRV (ms)'], hrv_sdnn: ['HRV (ms)'], sleep_s: ['Sleep (hours)', (v) => tidy(v / 3600), 1 / 3600],
+    steps: ['Steps a day'], weight_kg: [`Weight (${lb ? 'lb' : 'kg'})`, (v) => tidy(lb ? v * 2.20462 : v), lb ? 2.20462 : 1], vo2max: ['VO₂ max'], stress: ['Stress score'],
   }[key] || [METRIC[key].label];
-  return fmt ? { y, fmt } : { y };
+  return fmt ? { y, fmt, per } : { y };
 }
 
 // ---------- tiny DOM helpers ----------
@@ -212,7 +213,8 @@ function delta(cur, prev, { lowerIsBetter = false, neutral = false, fmt = (x) =>
 function barChartRaw(values, { labels = [], ref = null, height = 140, highlightLast = false, describe = null, x = 'Week', y: yTitle = 'Value' } = {}) {
   const w = window.innerWidth <= 640 ? 360 : 600; // a narrower drawing keeps the labels readable on phones
   const pad = { l: 26, r: 6, t: 8, b: 20 };
-  const max = Math.max(1, ref || 0, ...values);
+  // Round numbers on the axis (0, 10, 20 rather than 0, 6.4, 12.8), starting at zero.
+  const [, max] = axisRange([0, ref || 0, ...values]);
   const bw = (w - pad.l - pad.r) / Math.max(1, values.length);
   const y = (v) => pad.t + (height - pad.t - pad.b) * (1 - v / max);
   const svg = s('svg', { class: 'chart', viewBox: `0 0 ${w} ${height}`, role: 'img' });
@@ -259,17 +261,22 @@ function readable(svg, count, indexAt, describe) {
   return h('div', {}, out, svg);
 }
 
-// `smooth: false` draws the line through the points themselves, `nice: true` rounds the axis.
-function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy, marks = null, smooth: smoothed = true, nice = false } = {}) {
+// `smooth: false` draws the line through the points themselves. The axis has round ends unless `nice: false`;
+// `per` is how many of the shown unit one stored unit makes (1/3600 for seconds shown as hours), so the ends are
+// round in what the labels say.
+function lineChartRaw(series, { height = 90, y: yTitle = 'Value', x = 'Date', fmt = tidy, marks = null, smooth: smoothed = true, nice = true, per = 1 } = {}) {
   const w = 600;
   const pad = { l: 4, r: 4, t: 6, b: 6 };
-  if (series.length < 2) return h('p', { class: 'muted small' }, 'Not enough data yet.');
-  const xs = series.map(([d]) => Date.parse(d));
-  const vs = series.map(([, v]) => v);
+  // Several readings on one day are their average on the line, and a line needs two days.
+  const days = perDay(series);
+  if (days.length < 2) return h('p', { class: 'muted small' }, 'Not enough data yet.');
+  const xs = days.map(([d]) => Date.parse(d));
+  const vs = days.map(([, v]) => v);
+  const all = series.map(([, v]) => v);
   const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
-  let [v0, v1] = [Math.min(...vs), Math.max(...vs)];
-  if (v0 === v1) { v0 -= 1; v1 += 1; }
-  if (nice) [v0, v1] = niceScale(v0, v1);
+  let [v0, v1] = [Math.min(...all), Math.max(...all)];
+  if (nice) [v0, v1] = axisRange(all.map((v) => v * per)).map((v) => v / per);
+  else if (v0 === v1) { v0 -= 1; v1 += 1; }
   const X = (x) => pad.l + ((x - x0) / Math.max(1, x1 - x0)) * (w - pad.l - pad.r);
   const Y = (v) => pad.t + (1 - (v - v0) / (v1 - v0)) * (height - pad.t - pad.b);
   // 7-point rolling mean for a calm trend line, raw values as faint dots.

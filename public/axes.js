@@ -26,3 +26,22 @@ export function niceScale(lo, hi) {
   }
   return [lo, hi];
 }
+
+// The axis for a chart's values, with round ends. When no value is below zero (counts, hours, weights), neither is
+// the axis, and a chart of nothing but zeros runs from 0 to 1.
+export function axisRange(values) {
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return [0, 1];
+  if (lo >= 0 && hi === 0) return [0, 1];
+  const [a, b] = niceScale(lo, hi);
+  return lo >= 0 && a < 0 ? niceScale(0, hi) : [a, b];
+}
+
+// Readings that share a date become one point, their average, in the order the dates first appear, so a line
+// never stands on end above one day.
+export function perDay(series) {
+  const days = new Map();
+  for (const [d, v] of series) days.set(d, [...(days.get(d) || []), v]);
+  return [...days].map(([d, list]) => [d, list.reduce((a, b) => a + b, 0) / list.length]);
+}

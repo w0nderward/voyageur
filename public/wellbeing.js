@@ -15,6 +15,8 @@ const BAND = { normal: 'Normal', elevated: 'Elevated', stage1: 'High (stage 1)',
 
 export const healthTabs = (c, current) => areaTabs(c, current);
 
+// A chart needs readings on two different days: two on one day would draw a line straight up.
+const dayCount = (list) => new Set(list.map((r) => r.date)).size;
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small', role: 'status' }, text)); };
 
@@ -142,7 +144,7 @@ async function pressure(c, body) {
   c.fill(body,
     h('div', { class: 'card stack' }, h('h2', {}, 'Blood pressure'),
       avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${avg.n} readings in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
-      readings.length > 1 ? [h('div', { class: 'small muted' }, 'Top number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.systolic]), { height: 90, y: 'Top number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) }),
+      dayCount(readings) > 1 ? [h('div', { class: 'small muted' }, 'Top number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.systolic]), { height: 90, y: 'Top number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) }),
         h('div', { class: 'small muted' }, 'Bottom number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.diastolic]), { height: 90, y: 'Bottom number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) })] : null,
       h('p', { class: 'tiny muted' }, 'Bands follow the American Heart Association. A guide, not a diagnosis. For a reading of 180/120 or more, or with chest pain, breathlessness or weakness, get medical help.')),
     h('form', { class: 'card stack', onsubmit: async (e) => {
@@ -177,7 +179,7 @@ async function labs(c, body) {
       h('div', { class: 'dash-value' }, `${t.latest.value}`, h('span', { class: 'muted small' }, ` ${t.unit || ''} · ${c.fmtDate(t.latest.date)}`)),
       t.latest.low != null || t.latest.high != null ? h('div', { class: 'small muted' }, `Range ${t.latest.low ?? '…'} to ${t.latest.high ?? '…'}`) : null,
       t.change != null ? h('div', { class: 'small muted' }, `${t.change > 0 ? '+' : t.change < 0 ? '−' : ''}${Math.abs(Math.round(t.change * 100) / 100)} since the one before`) : null,
-      t.results.length > 1 ? c.lineChart(t.results.map((r) => [r.date, r.value]), { height: 80, y: t.unit || 'Result', x: 'Date', fmt: (v) => String(Math.round(v * 100) / 100) }) : null,
+      dayCount(t.results) > 1 ? c.lineChart(t.results.map((r) => [r.date, r.value]), { height: 80, y: t.unit || 'Result', x: 'Date', fmt: (v) => String(Math.round(v * 100) / 100) }) : null,
       h('details', {}, h('summary', { class: 'small muted' }, `All ${t.results.length} results`), h('table', { class: 'list small' }, h('tbody', {}, t.results.slice().reverse().map((r) => h('tr', {}, h('td', {}, c.fmtDate(r.date)), h('td', { class: 'num' }, `${r.value} ${r.unit || ''}`), h('td', { class: 'muted' }, r.flag ? FLAG[r.flag] : ''),
         h('td', { class: 'r' }, h('button', { class: 'quiet small', 'aria-label': `Delete ${t.name} from ${c.fmtDate(r.date)}`, onclick: async () => { try { await c.api(`/api/labs/${r.id}`, { method: 'DELETE' }); viewBody(c); } catch (x) { c.showError(msg, x); } } }, 'Delete')))))))))
       : h('div', { class: 'card' }, h('h2', {}, 'Lab results'), h('p', { class: 'muted' }, 'Add results from blood tests to follow them over time. They stay on your server and are never shared with friends.')),
