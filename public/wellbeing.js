@@ -3,6 +3,7 @@ import { skeleton } from './skeleton.js';
 import { ringsCard } from './rings.js';
 import { scoresCard } from './scores.js';
 import { autoSection } from './day-auto.js';
+import { dirtyForms, confirmLeave, forget } from './guard.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -49,8 +50,14 @@ export async function viewJournal(c) {
     });
     const note = h('textarea', { rows: 3, maxlength: 500, 'aria-label': 'Note' }, entry.note || '');
     const moods = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Mood' }, MOOD.map((m, i) => h('label', {}, h('input', { type: 'radio', name: 'mood', value: i + 1, checked: mood === i + 1, onchange: () => { mood = i + 1; } }), m)));
-    const go = async (to) => { if (!to || to > localDate()) return; date = to; try { paint(await c.api(`/api/journal/day?date=${date}`)); } catch (x) { c.showError(msg, x); } };
-    const day = h('input', { type: 'date', value: date, max: localDate(), 'aria-label': 'Any day', onchange: (e) => go(e.target.value) });
+    // Another day replaces what is on the form, so unsaved changes get the usual question first.
+    const go = async (to) => {
+      if (!to || to > localDate()) return;
+      if (to !== date && dirtyForms().includes(form) && !(await confirmLeave())) { day.value = date; return; }
+      date = to;
+      try { paint(await c.api(`/api/journal/day?date=${date}`)); forget(form); } catch (x) { c.showError(msg, x); }
+    };
+    const day = h('input', { type: 'date', value: date, max: localDate(), 'aria-label': 'Any day', 'data-noguard': true, onchange: (e) => go(e.target.value) });
     // The week around the day you are on, with a tick on the days you logged.
     const logged = new Set([...d.recent.map((e) => e.date), ...(Object.keys(habits).length || mood || entry.note ? [date] : [])]);
     const dow = new Date(`${date}T12:00:00`).getDay();
