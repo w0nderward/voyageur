@@ -48,3 +48,33 @@ test('only a few password checks run at once; a flood gets "busy" instead of eat
   assert.ok(all.filter((r) => r.status === 'fulfilled').every((r) => r.value === true));
   assert.equal(await verifyPassword('correct horse battery staple', h), true, 'and it recovers afterwards');
 });
+
+test('an export import drops the pictures as they arrive, so they neither fill memory nor count', async () => {
+  const { dropJsonKeys } = await import('../server/security.js');
+  const body = Buffer.from(JSON.stringify({ a: 1, photos: [{ x: 'a"b\\]},', y: [1, { z: 2 }] }], s: 'photos:', b: { photos: [1] }, strength_sessions: 'x', c: [3] }, null, 1));
+  for (const size of [1, 3, 64, 4096]) {
+    const f = dropJsonKeys(['photos', 'strength_sessions']);
+    const parts = [];
+    for (let i = 0; i < body.length; i += size) parts.push(f(body.subarray(i, i + size)));
+    assert.deepEqual(JSON.parse(Buffer.concat(parts).toString()), { a: 1, photos: null, s: 'photos:', b: { photos: [1] }, strength_sessions: null, c: [3] }, `pieces of ${size}`);
+  }
+});
+
+test('a body that is too large is answered with 413, even without Content-Length', async () => {
+  const { createServer } = await import('node:http');
+  const { readJson, HttpError } = await import('../server/security.js');
+  const srv = createServer(async (req, res) => {
+    try { await readJson(req, 1024); res.end('ok'); } catch (e) {
+      res.writeHead(e instanceof HttpError ? e.status : 500, { Connection: 'close' }).end('too large');
+    }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  const { port } = srv.address();
+  try {
+    // A streamed body is sent in chunks, with no Content-Length.
+    const big = new ReadableStream({ start(c) { for (let i = 0; i < 64; i++) c.enqueue(new TextEncoder().encode('x'.repeat(1024))); c.close(); } });
+    const r = await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: big, duplex: 'half', headers: { 'Content-Type': 'application/json' } });
+    assert.equal(r.status, 413);
+    assert.equal(await r.text(), 'too large');
+  } finally { srv.close(); }
+});
