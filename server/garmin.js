@@ -234,7 +234,7 @@ export function createGarminClient(cfg, log) {
       }
       if (res.status === 401 || res.status === 403) {
         await res.arrayBuffer().catch(() => {});
-        if (renewed) throw new GarminAuthError('Garmin refused access with a fresh token.');
+        if (renewed) throw Object.assign(new GarminAuthError('Garmin refused access with a fresh token.'), { status: res.status });
         await token(userId, apiKey, true);
         renewed = true;
         continue;
