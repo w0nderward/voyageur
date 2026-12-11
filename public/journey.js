@@ -1,6 +1,9 @@
 import { skeleton } from './skeleton.js';
 import { shareCard } from './share-card.js';
 
+// The date where the person is, so the server's "today" matches theirs.
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 // The Journey: your level, this week's quests, the friends league and badges. Also the small card on Today.
 
 const ring = (h, level, pct) => {
@@ -106,7 +109,7 @@ function badgesCard(c, families) {
 // A virtual journey: the miles you cover move you along a famous route, with a postcard at each stop.
 function tripCard(c, d, again) {
   const { h, api } = c;
-  const set = async (trip) => { try { await api('/api/settings', { method: 'PUT', body: { trip } }); again(); } catch (e) { c.showError(card, e); } };
+  const set = async (trip) => { try { await api(`/api/settings?today=${localDate()}`, { method: 'PUT', body: { trip } }); again(); } catch (e) { c.showError(card, e); } };
   const card = h('div', { class: 'card stack trip-card' });
   const tr = d.trip;
   if (!tr) {
@@ -163,7 +166,7 @@ export async function viewJourney(c) {
   const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
   shell(h('div', {}, h('h1', {}, 'Journey'), body));
   let d;
-  try { d = await api('/api/game'); } catch (e) { return showError(body, e); }
+  try { d = await api(`/api/game?today=${localDate()}`); } catch (e) { return showError(body, e); }
   if (!d.enabled) {
     return fill(body, h('div', { class: 'card stack empty' }, h('h2', {}, 'Journey is off'),
       h('p', { class: 'muted' }, 'Levels, badges and quests are hidden. Nothing about them is shown to your friends either.'),
@@ -219,7 +222,7 @@ export async function viewJourney(c) {
 export function journeyCard(c) {
   const { h, api, nav } = c;
   const card = h('a', { class: 'card journey-card', href: '/journey', onclick: nav, hidden: true, 'aria-label': 'Open your Journey' });
-  api('/api/game?lite=1').then((d) => {
+  api(`/api/game?lite=1&today=${localDate()}`).then((d) => {
     if (!d.enabled) return;
     const done = d.quests.items.filter((q) => q.done).length;
     card.hidden = false;

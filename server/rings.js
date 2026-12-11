@@ -1,6 +1,7 @@
 // Three daily rings. They start as Move (workout minutes), Strain (reach the effort that suits today's Recovery) and Steps,
 // and each one can be set to any of the options below.
 import { REST_HABITS } from './recovery-time.js';
+import { SLEEP_GOAL_H } from './streaks.js';
 export const MOVE_DEFAULT_MIN = 30;
 export const STEPS_DEFAULT = 10000;
 const STRAIN_FALLBACK = 4; // when there is not enough to work out Recovery
@@ -23,7 +24,7 @@ export const RING_OPTIONS = {
   strength: { group: 'Activity', label: 'Strength', kind: 'count', def: 1, about: 'Strength sessions' },
   zone: { group: 'Activity', label: 'Hard minutes', kind: 'min', def: 20, about: 'Workout minutes at a hard heart rate (average above 70% of your maximum)' },
   // Body
-  sleep: { group: 'Body', label: 'Sleep', kind: 'hours', def: 7.5, about: 'Hours slept, against your sleep goal' },
+  sleep: { group: 'Body', label: 'Sleep', kind: 'hours', def: SLEEP_GOAL_H, about: 'Hours slept, against your sleep goal' },
   sleep_score: { group: 'Body', label: 'Sleep score', kind: 'score', def: 80, about: 'Sleep score for the night' },
   recovery: { group: 'Body', label: 'Recovery', kind: 'score', def: 67, about: 'Start the day with a Recovery score at or above your goal' },
   calm: { group: 'Body', label: 'Calm', kind: 'score', def: 40, low: true, about: 'Keep average stress at or under your goal (needs stress data)' },

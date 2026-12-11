@@ -18,6 +18,14 @@ test('PR history only adds a point when a run is faster than all before', () => 
   assert.deepEqual(pts.map((x) => x.date), ['2026-01-01', '2026-03-01']);
 });
 
+test('runs with an impossible pace are left out of predictions and the PR history', () => {
+  const acts = [run('2026-11-20', 5, 25), run('2026-11-22', 10, 10), run('2026-11-24', 5, 90)];
+  const p = Object.fromEntries(predictRaces(acts, '2026-12-07').map((x) => [x.label, x]));
+  assert.equal(p['5K'].from.date, '2026-11-20', 'a 1:00 per km "run" was a ride');
+  assert.deepEqual(prHistory(acts).map((x) => x.date), ['2026-11-20']);
+  assert.deepEqual(prHistory([run('2026-01-01', 5, 90), run('2026-02-01', 5, 80)]), [], 'an 18:00 per km "run" was a walk or a paused watch');
+});
+
 test('weekly recap covers the last full week', () => {
   const r = weeklyRecap([run('2026-11-30', 5, 30), run('2026-12-06', 10, 60), run('2026-12-07', 3, 20), run('2026-11-24', 8, 50)], '2026-12-07');
   assert.equal(r.start, '2026-11-30');

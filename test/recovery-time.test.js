@@ -132,3 +132,11 @@ test('the other ring options read the right things', () => {
   assert.equal(read('calm', { sig: { stress: 80 } }).closed, false);
   assert.deepEqual([read('calm', { sig: {} }).value, read('calm', { sig: {} }).closed], [null, false], 'no stress reading means not closed');
 });
+
+test('the hours until ready count down from the stored time, even when the scores were worked out earlier', async () => {
+  const { hoursUntil } = await import('../public/scores.js');
+  const readyAt = 1_800_000_000;
+  assert.equal(hoursUntil(readyAt, readyAt - 10 * 3600), 10);
+  assert.equal(hoursUntil(readyAt, readyAt - 4 * 3600), 4, 'six hours later it says four, not ten');
+  assert.equal(hoursUntil(readyAt, readyAt + 60), 0);
+});

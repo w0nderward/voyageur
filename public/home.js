@@ -52,7 +52,7 @@ function streak(c, s, o, reload) {
   const msg = h('div', { role: 'alert' });
   const freeze = async () => {
     try {
-      const { timeOff } = await c.api('/api/progress');
+      const { timeOff } = await c.api(`/api/progress?today=${todayIso()}`);
       await c.api('/api/time-off', { method: 'PUT', body: { timeOff: [...timeOff, { from: todayIso(), to: todayIso(), kind: 'rest', note: 'Streak freeze' }] } });
       reload();
     } catch (e) { c.showError(msg, e); }

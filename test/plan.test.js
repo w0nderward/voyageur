@@ -81,6 +81,29 @@ test('rebuilding keeps the past, clears later changes and checks its input', () 
   assert.throws(() => editPlan(race, { set: { moves: { '2026-12-10': '2026-12-01' } } }, acts), /today or later/);
 });
 
+test('a move whose day has passed does not block later edits', () => {
+  const [race] = parseRaces([{ ...base, start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6, moves: { '2026-12-10': '2026-12-11' } }]);
+  const acts = { activities: [], today: '2026-12-21', units: 'km' };
+  const noted = editPlan(race, { set: { notes: { '2026-12-24': 'Easy' } } }, acts);
+  assert.deepEqual(noted.race.moves, { '2026-12-10': '2026-12-11' });
+  const more = editPlan(race, { set: { moves: { '2026-12-10': '2026-12-11', '2026-12-24': '2026-12-23' } } }, acts);
+  assert.equal(more.race.moves['2026-12-24'], '2026-12-23');
+  assert.throws(() => editPlan(race, { set: { moves: { '2026-12-10': '2026-12-12' } } }, acts), /today or later/, 'changing an old move to another past day is still refused');
+});
+
+test('on race day the plan is still there, with the race as today and markable as done', () => {
+  const [race] = parseRaces([{ ...base, start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 }]);
+  const plan = trainingPlan(race, [], race.date);
+  assert.ok(plan, 'the plan is kept on race day');
+  const day = sessions(plan).find((d) => d.date === race.date);
+  assert.equal(day.type, 'race');
+  assert.equal(day.status, 'today');
+  const out = editPlan(race, { set: { marks: [race.date] } }, { activities: [], today: race.date, units: 'km' });
+  assert.deepEqual(out.race.marks, [race.date]);
+  assert.ok(sessions(trainingPlan(out.race, [], race.date)).find((d) => d.date === race.date).marked);
+  assert.equal(trainingPlan(race, [], iso(dayNum(race.date) + 1)), null, 'the day after, it is gone');
+});
+
 test('a plan starts on the chosen day even when the race is far away', () => {
   const far = { ...base, date: '2027-06-06', start: '2026-12-07', built: today, run_days: [0, 2, 4, 6], long_day: 6 };
   const p = trainingPlan(far, runs, today);

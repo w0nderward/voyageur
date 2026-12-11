@@ -113,6 +113,18 @@ export function zonesFromHist(hist, maxHr) {
   return out;
 }
 
+// The highest heart rates seen in kept workouts, one per workout, highest first. Readings above 220 are
+// sensor errors and are left out.
+export const SEEN_MAX_HR_SQL = `SELECT t.max_hr AS hr FROM activity_tracks t JOIN activities a ON a.id = t.activity_id
+  WHERE t.user_id = ? AND a.hidden = 0 AND t.max_hr BETWEEN 100 AND 220 ORDER BY t.max_hr DESC LIMIT 2`;
+// An estimated maximum from those rows: the highest, unless it stands more than 10 beats above every other
+// workout, which is most likely one spike from the sensor. Null below 150, too low to be a real maximum.
+export function seenMaxHr(rows) {
+  const [first, second] = rows.map((r) => r.hr);
+  const top = second && first - second > 10 ? second : first || 0;
+  return top >= 150 ? top : null;
+}
+
 // The person's own figure, otherwise the highest heart rate seen in recorded tracks.
 export function maxHeartRate(setting, tracks) {
   if (setting) return { value: setting, estimated: false };

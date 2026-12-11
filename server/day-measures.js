@@ -1,6 +1,8 @@
 // What a day looked like from the data already synced, with nothing typed in: steps, cardio and strength time,
 // zone 2, sleep, a calm day, and food. Each one has a target, a plain explanation and the numbers behind it.
 // A person can override one by hand (stored with the Journal entry) and put it back to automatic.
+import { sleepGoalOf } from './streaks.js';
+
 const LIGHT = new Set(['strength', 'yoga', 'pilates', 'stretching']);
 const mins = (s) => Math.round(s / 60);
 const hm = (s) => `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, '0')} m`;
@@ -35,7 +37,7 @@ export function dayMeasures({ date, acts, daily, settings, zone2Seconds, overrid
     about: 'Minutes with your heart rate in zone 2, the easy aerobic range, worked out from your workouts and your maximum heart rate.', rows: [['Zone 2', `${mins(zone2Seconds)} min`]] });
 
   const sleep = val('sleep_s');
-  const sleepGoal = Number.isFinite(settings?.sleepGoalH) && settings.sleepGoalH > 0 ? settings.sleepGoalH : 7;
+  const sleepGoal = sleepGoalOf(settings);
   if (sleep !== null) add({ key: 'sleep', label: `${sleepGoal}+ hours of sleep`, emoji: '😴', kind: 'progress', value: Math.round(sleep / 360) / 10, target: sleepGoal, unit: 'h', met: sleep >= sleepGoal * 3600, text: hm(sleep),
     about: 'Sleep recorded for the night that ended on this day, against your sleep goal in Profile → Goals.', rows: [['Slept', hm(sleep)], ['Goal', `${sleepGoal} h`]] });
 

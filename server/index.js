@@ -18,8 +18,8 @@ import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
-import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './streaks.js';
-import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist } from './insights.js';
+import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso, sleepGoalOf } from './streaks.js';
+import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist, SEEN_MAX_HR_SQL, seenMaxHr } from './insights.js';
 import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
 import { createShare } from './share.js';
@@ -374,9 +374,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     .filter((d) => d.type !== 'rest' && !d.skipped && d.date >= today).map((d) => ({ date: d.date, title: d.title, type: d.type, detail: d.detail || '', race: race.name }))))
     .sort((a, b) => a.date.localeCompare(b.date));
   const places = createPlaces({ db, ...weatherOptions });
-  const topHr = db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?');
+  const topHr = db.prepare(SEEN_MAX_HR_SQL);
   const histRows = db.prepare('SELECT a.id, a.local_date AS date, t.hr_hist FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ? AND t.hr_hist IS NOT NULL');
-  const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = topHr.get(s.userId)?.top || 0; return top >= 150 ? { value: top, estimated: true } : null; })());
+  const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = seenMaxHr(topHr.all(s.userId)); return top ? { value: top, estimated: true } : null; })());
   // Seconds in heart rate zone 2 on one day, or null when there is no maximum heart rate or no heart rate detail.
   function zone2On(s, date) {
     const max = maxHrOf(s);
@@ -754,7 +754,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
           const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
           const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
-          Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
+          const earlier = q.activitiesRange.all(s.userId, `${year - 2}-12-01`, `${year - 2}-12-31`);
+          Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily, earlier, activityDates: q.activityDates.all(s.userId) }));
         }
         if (part !== 'core') {
           // Scores, readiness and goals only look back a few months, so they read a recent window. Streaks need
@@ -768,7 +769,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const journal = journalFor(s, today, 9, history);
           Object.assign(out, {
             steps: stepStreak(history, stepGoal, today, timeOff),
-            sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
+            // With no goal of their own, sleep is followed against the usual goal once there is sleep to follow.
+            sleep: dayStreak(history, 'sleep_s', sleepGoalH || Object.values(history).some((v) => v.sleep_s?.value != null) ? sleepGoalOf(s.settings) * 3600 : null, today, timeOff),
             weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
@@ -854,7 +856,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const names = Object.entries(habits).filter(([k, v]) => v && labelOf.has(k) && NUDGING.includes(k) && !(typeof v === 'number' && k === 'water' && v < 8)).map(([k, v]) => (v === true ? labelOf.get(k) : `${labelOf.get(k)} ${v}`));
           if (names.length) marks[iso(dayNum(date) + 1)] = names;
         }
-        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90, journal }), marks: journal ? marks : {} };
+        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: sleepGoalOf(s.settings), days: 90, journal }), marks: journal ? marks : {} };
       }));
     }
 
@@ -954,9 +956,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const srcF = sourcePair(url.searchParams.get('source') || '').filter(Boolean);
       const tagF = tagParam(url);
       const hasTag = (a) => String(a.tags || '').toLowerCase().split(',').map((t) => t.trim()).includes(tagF);
-      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '')
-        .filter((a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
-          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a))).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '', { filter: (a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
+          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a)) }).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
       return send(res, 200, { items });
     }
 
@@ -1279,7 +1280,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         let recovery = null;
         if (found.activity.local_date >= iso(dayNum(today) - 14) && found.activity.local_date <= today) {
           const history = store.daily(s.userId, iso(dayNum(found.activity.local_date) - 1), today, priorityOf(s.settings));
-          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8 });
+          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: sleepGoalOf(s.settings) });
         }
         return send(res, 200, { ...found, recovery, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }

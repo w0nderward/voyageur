@@ -2,6 +2,8 @@
 import { tappable } from './scores.js';
 import { explain } from './explain.js';
 
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 const TONE = { Productive: 'good', Maintaining: 'calm', Recovery: 'calm', Detraining: 'low', Strained: 'fair', Overreaching: 'low' };
 const STATUSES = ['Detraining: under 50% of your usual week.', 'Recovery: 50 to 80%, a lighter week.', 'Maintaining: 80 to 100%, enough to hold your fitness.', 'Productive: 100 to 130%, building fitness.', 'Strained: 130 to 150%, more than usual.', 'Overreaching: over 150%, a big jump. Ease off.'];
 const OVERTRAINING = ['https://newsnetwork.mayoclinic.org/discussion/mayo-clinic-q-and-a-signs-of-overtraining/', 'Signs of overtraining'];
@@ -45,7 +47,7 @@ function gauge(h, x) {
 export function loadCards(c) {
   const { h } = c;
   const box = h('div', { class: 'load-cards' });
-  c.api('/api/load-cards').then((d) => {
+  c.api(`/api/load-cards?today=${localDate()}`).then((d) => {
     const cards = ['cardio', 'muscular'].map((k) => {
       const x = d[k]; const sp = SPECS[k];
       const el = h('div', { class: 'card load-card' },

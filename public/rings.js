@@ -110,7 +110,7 @@ export function ringsCard(c, rings, { xp: showXp = true, embed = false } = {}) {
   const label = rings.rings.map((r) => `${r.label} ${Math.round(r.pct * 100)} percent`).join(', ');
   const letter = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' });
   const xp = h('p', { class: 'tiny muted rings-xp' }, '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap');
-  if (showXp) c.api('/api/game?lite=1').then((d) => {
+  if (showXp) c.api(`/api/game?lite=1&today=${iso(new Date())}`).then((d) => {
     if (!d.enabled || !d.rings) return;
     xp.textContent = `${d.rings.today ? `+${d.rings.today} XP today` : '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap'}${d.rings.run ? ` · 🔥 ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)})` : ''}`;
   }).catch(() => {});
