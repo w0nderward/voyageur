@@ -1903,7 +1903,14 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (cfg.trustProxyLegacy) {
     console.warn('[warn] TRUST_PROXY=1 trusts X-Forwarded-For from any private-network address. Set TRUSTED_PROXIES to your reverse proxy\'s address instead (see .env.example).');
   }
-  app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
+  // A thrown error still stops the server (systemd starts it again); this only makes sure the reason is in the log.
+  process.on('uncaughtExceptionMonitor', (e) => console.error('[error] Voyageur stopped on an uncaught error:', e));
+  app.server.listen(cfg.port, cfg.host, () => {
+    console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`);
+    // Once running, a promise that failed with nobody waiting for it (a background job) is logged instead of
+    // stopping the server. Before this point such a failure still stops start-up.
+    process.on('unhandledRejection', (e) => console.error('[error] unhandled rejection:', e));
+  });
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);
