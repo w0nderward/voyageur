@@ -69,6 +69,19 @@ test('challenge invites, joins and results', () => {
   if (old < new Date().toISOString().slice(0, 7)) assert.deepEqual([ended?.of, ended?.place >= 1], [2, true]);
 });
 
+test('a duel invite made late last month still arrives while the duel runs', () => {
+  const { db, ann, bob, n } = setup();
+  const day = (d) => new Date(Date.now() + d * 86400_000).toISOString().slice(0, 10);
+  const last = new Date(Date.now() - 35 * 86400_000).toISOString().slice(0, 7);
+  const add = (to) => db.prepare("INSERT INTO challenges (creator_id, title, metric, sport, month, created_at, kind, from_date, to_date, opponent_id) VALUES (?, 'Duel', 'distance', 'run', ?, ?, 'duel', ?, ?, ?) RETURNING id").get(ann, last, now(), day(-3), to, bob).id;
+  const id = add(day(4));
+  db.prepare('INSERT INTO challenge_members (challenge_id, user_id, joined_at) VALUES (?,?,?)').run(id, ann, now());
+  assert.deepEqual(n.build(bob, false).items.map((i) => i.type), ['challenge_invite']);
+  // One that is already over is not an invite.
+  db.prepare('UPDATE challenges SET to_date = ? WHERE id = ?').run(day(-1), id);
+  assert.deepEqual(n.build(bob, false).items.map((i) => i.type), []);
+});
+
 test('admins also see things that need a look; other people do not', () => {
   const { db, ann, bob, n, note } = setup();
   db.prepare("INSERT INTO sync_log (user_id, source, at, ok, summary) VALUES (?, 'garmin', ?, 0, 'Login failed')").run(bob, now());
