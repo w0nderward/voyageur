@@ -1,6 +1,6 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { framed, tidy, axisRange, perDay } from './axes.js';
-import { fmtDuration } from './format.js';
+import { fmtDuration, count } from './format.js';
 import { shoesCard } from './shoes.js';
 import { KINDS, kindLabel } from './kinds.js';
 import { exportCard } from './analysis.js';
@@ -668,7 +668,7 @@ function bodyDetail(k, meta, b, start) {
       key === 'custom' ? h('div', { class: 'row' }, h('label', { class: 'small' }, 'From ', from_), h('label', { class: 'small' }, 'To ', to_),
         h('button', { class: 'primary', onclick: () => { if (from_.value && to_.value) { custom.from = from_.value; custom.to = to_.value; draw(); } } }, 'Show')) : null,
       v ? h('div', { class: 'trends-big' }, meta.fmt(v.avg)) : h('p', { class: 'muted' }, 'No readings in this time frame.'),
-      v && v.prev != null && key !== 'all' ? delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }) : null,
+      v && v.prev != null && key !== 'all' ? delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${count(v.days, 'day')} before` }) : null,
       v && v.inside.length > 1 ? lineChart(v.inside, { height: 170, range: false, ...axisOf(k) }) : null,
       h('div', { class: 'row' }, h('a', { class: 'small', href: `/history?metric=${k}`, onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Every day →'), srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])));
   };
@@ -688,7 +688,7 @@ function bodyTiles(d, { from, to, key }) {
     return tappable(h('div', { class: 'card tile' },
       h('div', { class: 'dash-label' }, meta.label),
       h('div', { class: 'dash-value' }, meta.fmt(v.avg)),
-      delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${v.days} days before` }),
+      delta(v.avg, v.prev, { ...meta, fmt: meta.fmt, against: `the ${count(v.days, 'day')} before` }),
       v.inside.length > 1 ? lineChart(v.inside, { height: 64, range: false, ...axisOf(k) }) : h('p', { class: 'tiny muted' }, 'One reading so far'),
       srcs.length > 1 ? sourceBadge('garmin,apple') : sourceBadge(srcs[0])),
     meta.label, () => bodyDetail(k, meta, b, key), 'a larger view with other time frames');
@@ -795,7 +795,7 @@ function sidePanels(side, ctx) {
     h('div', { class: 'card stack' }, h('h2', {}, 'This week'),
       h('div', { class: 'side-stats' }, h('div', {}, h('strong', { class: 'big' }, w.distance_m ? unitless(w.distance_m) : '0'), h('div', { class: 'tiny muted' }, 'Distance')),
         h('div', {}, h('strong', { class: 'big' }, fmtDuration(w.duration_s)), h('div', { class: 'tiny muted' }, 'Time')), h('div', {}, h('strong', { class: 'big' }, String(w.sessions)), h('div', { class: 'tiny muted' }, 'Sessions'))),
-      side.streak.current || side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak${side.streak.goal ? ` · ${side.streak.thisWeek} of ${side.streak.goal} sessions this week` : ''}`) : h('div', { class: 'small muted' }, 'Any activity in a week starts a streak.')),
+      side.streak.current || side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak${side.streak.goal ? ` · ${side.streak.thisWeek} of ${count(side.streak.goal, 'session')} this week` : ''}`) : h('div', { class: 'small muted' }, 'Any activity in a week starts a streak.')),
     side.latest ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest activity'), h('a', { class: 'row-link', href: `/activities/${side.latest.id}`, onclick: nav }, side.latest.name || SPORT_LABEL[side.latest.sport] || side.latest.sport),
       h('div', { class: 'small muted' }, `${fmtDate(side.latest.local_date)} · ${side.latest.distance_m ? `${fmtDist(side.latest.distance_m, 1)} · ` : ''}${fmtDuration(side.latest.duration_s)}`)) : null,
     side.goals.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Goals'), side.goals.map((g) => h('div', { class: 'small' }, `${g.sport ? SPORT_LABEL[g.sport] : 'All sports'} ${g.metric === 'distance' ? 'distance' : g.metric === 'time' ? 'time' : 'sessions'} per ${g.period}`, h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, (g.done / g.target) * 100).toFixed(1)}%` }))))) : null);
@@ -1052,7 +1052,7 @@ function drawSources(card, src) {
       h('div', { class: 'small' }, applePresent ? `Last data ${src.dailyRecords.apple?.latest ? fmtDate(src.dailyRecords.apple.latest) : '—'}${ap ? ` · received ${fmtWhen(ap.at)}` : ''}` : 'No data yet',
         h('div', { class: 'muted tiny' }, 'Your phone sends it. To resync, run the Shortcut in the Shortcuts app.')),
       applePresent ? null : h('a', { class: 'btn small', href: '/profile?tab=connections', onclick: nav }, 'Set up')),
-    h('p', { class: 'small muted' }, `${src.merged} sessions recorded by both are counted once. `, h('a', { href: '/profile?tab=connections', onclick: nav }, 'Manage connections and tokens in Profile'), '.'),
+    h('p', { class: 'small muted' }, `${count(src.merged, 'session')} recorded by both ${src.merged === 1 ? 'is' : 'are'} counted once. `, h('a', { href: '/profile?tab=connections', onclick: nav }, 'Manage connections and tokens in Profile'), '.'),
     msg);
 }
 
@@ -1105,7 +1105,7 @@ function renderGarmin(card, src) {
     g.connected ? h('div', {},
       h('p', { class: 'small' }, `Last sync: ${fmtWhen(g.last_sync_at)}. Syncs automatically every few hours.`),
       g.last_error ? h('div', { class: 'notice err small' }, g.last_error) : null,
-      h('p', { class: 'muted small' }, `${src.activityRecords.garmin || 0} activities and ${src.dailyRecords.garmin?.n || 0} daily values from Garmin.`),
+      h('p', { class: 'muted small' }, `${count(src.activityRecords.garmin || 0, 'activity', 'activities')} and ${count(src.dailyRecords.garmin?.n || 0, 'daily value')} from Garmin.`),
       h('div', { class: 'row' },
         h('button', { onclick: async (e) => { e.target.disabled = true; try { await api('/api/garmin/sync', { method: 'POST', body: {} }); setTimeout(viewProfile, 800); } catch (err) { showError(msg, err); } } }, 'Sync now'),
         h('button', { onclick: async (e) => { e.target.disabled = true; try { await api('/api/garmin/sync', { method: 'POST', body: { full: true } }); setTimeout(viewProfile, 800); } catch (err) { showError(msg, err); } } }, 'Full re-sync'))) : h('div', {},
@@ -1151,7 +1151,7 @@ function renderApple(card, src) {
     }).catch((e) => { showError(msg, e); return null; }).finally(() => worker.terminate());
     if (!result) { go.disabled = false; return; }
 
-    msg.replaceChildren(h('p', { class: 'muted small' }, `Found ${result.workouts.length} workouts and ${result.daily.length} days. Uploading…`));
+    msg.replaceChildren(h('p', { class: 'muted small' }, `Found ${count(result.workouts.length, 'workout')} and ${count(result.daily.length, 'day')}. Uploading…`));
     try {
       const totals = { created: 0, merged: 0, updated: 0, daily: 0 };
       const batch = crypto.randomUUID();
@@ -1210,7 +1210,7 @@ function renderApple(card, src) {
     h('label', { class: 'field small' }, h('span', {}, 'Only import from (optional, faster on large exports)'), since),
     h('div', { class: 'row' }, go), progress, msg,
     src.activityRecords.apple || src.dailyRecords.apple ? h('p', { class: 'muted small' },
-      `${src.activityRecords.apple || 0} workouts and ${src.dailyRecords.apple?.n || 0} daily values from Apple Health (latest ${src.dailyRecords.apple?.latest || '—'}).`) : null,
+      `${count(src.activityRecords.apple || 0, 'workout')} and ${count(src.dailyRecords.apple?.n || 0, 'daily value')} from Apple Health (latest ${src.dailyRecords.apple?.latest || '—'}).`) : null,
     src.activityRecords.apple || src.dailyRecords.apple ? h('details', {}, h('summary', { class: 'small muted' }, 'Remove Apple Health data'),
       h('button', { class: 'danger', style: null, onclick: async () => {
         if (!confirm('Delete all data that came from Apple Health? Garmin data stays.')) return;
@@ -1656,7 +1656,7 @@ async function viewProfile() {
         ...Object.entries(GUIDES).map(([k, g]) => ({ k, group: 'Other watches and apps', icon: g.icon, name: g.name, sub: g.sub, action: 'How to', build: () => guideCard({ h, nav, guide: g }) })),
         { k: 'shortcuts', group: 'Wearables and apps', icon: '⚡', name: 'Apple Health Shortcuts', sub: ap ? `Last data received ${fmtWhen(ap.at)}` : 'Not set up', connected: !!ap, render: (c) => renderShortcut(c) },
         { k: 'hae', group: 'Wearables and apps', icon: '📲', name: 'Health Auto Export', sub: 'An app that sends Health data in the background', build: () => haeCard() },
-        { k: 'apple', group: 'Import', icon: '❤️', name: 'Apple Health history', sub: applePresent ? `${src.activityRecords.apple || 0} workouts, ${src.dailyRecords.apple?.n || 0} daily values` : 'Bring in your past data, once', connected: !!applePresent, render: renderApple },
+        { k: 'apple', group: 'Import', icon: '❤️', name: 'Apple Health history', sub: applePresent ? `${count(src.activityRecords.apple || 0, 'workout')}, ${count(src.dailyRecords.apple?.n || 0, 'daily value')}` : 'Bring in your past data, once', connected: !!applePresent, render: renderApple },
         { k: 'files', group: 'Import', icon: '📁', name: 'Activity files', sub: 'GPX, TCX, FIT or a Strava ZIP', render: renderFiles },
         { k: 'tokens', group: 'Access', icon: '🔑', name: 'API tokens', sub: 'Tokens that let Shortcuts and apps send data', render: (c) => renderApiKeys(c) },
       ];
@@ -1688,7 +1688,7 @@ async function viewProfile() {
           try {
             const body = JSON.parse(await importFile.files[0].text());
             const r = await api('/api/import', { method: 'POST', body });
-            flash(msg, `Imported ${r.counts.workouts} new workouts (${r.counts.recordings} recordings), ${r.counts.tracks} routes and ${r.counts.daily} daily values.`);
+            flash(msg, `Imported ${count(r.counts.workouts, 'new workout')} (${count(r.counts.recordings, 'recording')}), ${count(r.counts.tracks, 'route')} and ${count(r.counts.daily, 'daily value')}.`);
           } catch (e) { showError(msg, e instanceof SyntaxError ? new Error('That file is not valid JSON.') : e); }
         } }, 'Import')))),
       sessionsCard,
@@ -1718,7 +1718,7 @@ function flash(where, text) {
 
 // ---------- Admin ----------
 const fmtDay = (t) => new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-const fmtAgo = (t) => { const s = Date.now() / 1000 - t; return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
+const fmtAgo = (t) => { const s = Date.now() / 1000 - t; return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${count(Math.round(s / 86400), 'day')} ago`; };
 const fmtBytes = (b) => (b == null ? '—' : b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : b > 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const fmtUptime = (s) => (s > 86400 ? `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h` : s > 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m`);
 

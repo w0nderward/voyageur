@@ -1,5 +1,6 @@
 import { skeleton } from './skeleton.js';
 import { shareCard } from './share-card.js';
+import { count } from './format.js';
 
 // The Journey: your level, this week's quests, the friends league and badges. Also the small card on Today.
 
@@ -191,8 +192,8 @@ export async function viewJourney(c) {
     h('div', { class: 'card stack' }, h('h2', {}, 'Weekly streak'),
       h('div', { class: 'row' }, h('span', { class: 'num big' }, `🔥 ${d.streak.run} week${d.streak.run === 1 ? '' : 's'}`), h('span', { class: 'spacer' }),
         h('span', { class: 'num big', title: 'Freezes you are holding', 'aria-label': `${d.streak.tokens} freezes held` }, `🧊 ${d.streak.tokens}`)),
-      h('p', { class: 'small' }, `${d.streak.thisWeek} of ${d.streak.need} workouts so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${d.streak.toNext} more week${d.streak.toNext === 1 ? '' : 's'} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),
-      h('p', { class: 'muted small' }, `Hit ${d.streak.need} workouts in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`)),
+      h('p', { class: 'small' }, `${d.streak.thisWeek} of ${count(d.streak.need, 'workout')} so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${count(d.streak.toNext, 'more week', 'more weeks')} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),
+      h('p', { class: 'muted small' }, `Hit ${count(d.streak.need, 'workout')} in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`)),
 
     d.league.length > 1 ? h('div', { class: 'card stack' }, h('h2', {}, 'Friends league this week'),
       h('ol', { class: 'league' }, d.league.map((r, i) => h('li', { class: r.me ? 'me' : '' },

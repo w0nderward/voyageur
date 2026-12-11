@@ -1,10 +1,10 @@
 // Strength log and activity photos.
 import { activityTabs } from './activities.js';
 import { skeleton } from './skeleton.js';
+import { count as plural } from './format.js';
 
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const nameKey = (name) => String(name).toLowerCase().replace(/\s+/g, ' ').trim();
 const RECENT_DAYS = 91;
 const daysAgo = (date) => Math.round((Date.parse(`${today()}T12:00:00`) - Date.parse(`${date}T12:00:00`)) / 86400_000);

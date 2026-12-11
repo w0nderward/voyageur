@@ -8,7 +8,7 @@ import { areaTabs } from './areas.js';
 import { tagChips } from './analysis.js';
 import { reflectionCard } from './wellbeing.js';
 import { skeleton } from './skeleton.js';
-import { clock } from './format.js';
+import { clock, count } from './format.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -414,8 +414,8 @@ async function drawCalendar(c, body, year) {
   }
   function drawMonth() {
     const first = new Date(year, month, 1);
-    const count = new Date(year, month + 1, 0).getDate();
-    const dates = Array.from({ length: count }, (_, i) => iso(year, month, i + 1));
+    const inMonth = new Date(year, month + 1, 0).getDate();
+    const dates = Array.from({ length: inMonth }, (_, i) => iso(year, month, i + 1));
     const active = dates.filter((d) => days.has(d));
     const step = (n) => { month += n; dayBox.replaceChildren(); drawMonth(); };
     c.fill(monthBox,
@@ -425,9 +425,9 @@ async function drawCalendar(c, body, year) {
         h('button', { 'aria-label': 'Next month', disabled: month === 11, onclick: () => step(1) }, '›')),
       h('div', { class: 'cal' }, heading.map((x) => h('span', { class: 'cal-dow' }, x)),
         Array.from({ length: column(first) }, () => h('span')),
-        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
+        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${count((days.get(date) || []).length, 'session')}${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
           h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : planned.has(date) ? h('small', {}, 'Plan') : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
-      h('p', { class: 'muted small' }, `${active.length} active day${active.length === 1 ? '' : 's'} · ${active.reduce((s, d) => s + days.get(d).length, 0)} sessions`));
+      h('p', { class: 'muted small' }, `${count(active.length, 'active day')} · ${count(active.reduce((s, d) => s + days.get(d).length, 0), 'session')}`));
   }
 
   const jan1 = new Date(year, 0, 1);
@@ -441,7 +441,7 @@ async function drawCalendar(c, body, year) {
   const heat = h('div', { class: 'heat-scroll' }, h('div', { class: 'heat' }, cells));
   c.fill(body, monthBox, dayBox,
     h('div', { class: 'card' }, h('h2', {}, `${year} at a glance`), heat,
-      h('p', { class: 'muted small' }, `${days.size} active days. Darker means more time.`)));
+      h('p', { class: 'muted small' }, `${count(days.size, 'active day')}. Darker means more time.`)));
 }
 
 // The calendar, folded away under the list. It loads when first opened.

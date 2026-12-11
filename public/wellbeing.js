@@ -4,6 +4,7 @@ import { ringsCard } from './rings.js';
 import { scoresCard } from './scores.js';
 import { autoSection } from './day-auto.js';
 import { dirtyForms, confirmLeave, forget } from './guard.js';
+import { count } from './format.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -98,7 +99,7 @@ export async function viewJournal(c) {
         h('td', { class: 'r' }, x.sleep ? `${x.sleep.diff < 0 ? '−' : '+'}${Math.round(Math.abs(x.sleep.diff) / 60)} min` : '–'),
         h('td', { class: 'r' }, x.resting_hr ? `${x.resting_hr.diff < 0 ? '−' : '+'}${Math.abs(x.resting_hr.diff).toFixed(1)} bpm` : '–'),
         h('td', { class: 'r' }, x.hrv ? `${x.hrv.diff < 0 ? '−' : '+'}${Math.abs(x.hrv.diff).toFixed(0)} ms` : '–')))))
-      : h('p', { class: 'muted' }, `Log for a few weeks and this fills in. It needs at least 4 days with and without a habit. You have ${d.days} days logged so far.`),
+      : h('p', { class: 'muted' }, `Log for a few weeks and this fills in. It needs at least 4 days with and without a habit. You have ${count(d.days, 'day')} logged so far.`),
     h('p', { class: 'tiny muted' }, 'The next morning on days you did it, against the next morning on days you did not. A pattern, not a cause.'));
   const on = c.settings().journalScores !== false;
   const scoresBox = h('input', { type: 'checkbox', id: 'journal-scores', checked: on, onchange: async (e) => {
@@ -143,7 +144,7 @@ async function pressure(c, body) {
   const readings = d.readings;
   c.fill(body,
     h('div', { class: 'card stack' }, h('h2', {}, 'Blood pressure'),
-      avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${avg.n} readings in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
+      avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${count(avg.n, 'reading')} in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
       dayCount(readings) > 1 ? [h('div', { class: 'small muted' }, 'Top number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.systolic]), { height: 90, y: 'Top number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) }),
         h('div', { class: 'small muted' }, 'Bottom number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.diastolic]), { height: 90, y: 'Bottom number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) })] : null,
       h('p', { class: 'tiny muted' }, 'Bands follow the American Heart Association. A guide, not a diagnosis. For a reading of 180/120 or more, or with chest pain, breathlessness or weakness, get medical help.')),
@@ -180,7 +181,7 @@ async function labs(c, body) {
       t.latest.low != null || t.latest.high != null ? h('div', { class: 'small muted' }, `Range ${t.latest.low ?? '…'} to ${t.latest.high ?? '…'}`) : null,
       t.change != null ? h('div', { class: 'small muted' }, `${t.change > 0 ? '+' : t.change < 0 ? '−' : ''}${Math.abs(Math.round(t.change * 100) / 100)} since the one before`) : null,
       dayCount(t.results) > 1 ? c.lineChart(t.results.map((r) => [r.date, r.value]), { height: 80, y: t.unit || 'Result', x: 'Date', fmt: (v) => String(Math.round(v * 100) / 100) }) : null,
-      h('details', {}, h('summary', { class: 'small muted' }, `All ${t.results.length} results`), h('table', { class: 'list small' }, h('tbody', {}, t.results.slice().reverse().map((r) => h('tr', {}, h('td', {}, c.fmtDate(r.date)), h('td', { class: 'num' }, `${r.value} ${r.unit || ''}`), h('td', { class: 'muted' }, r.flag ? FLAG[r.flag] : ''),
+      h('details', {}, h('summary', { class: 'small muted' }, t.results.length === 1 ? 'The one result' : `All ${t.results.length} results`), h('table', { class: 'list small' }, h('tbody', {}, t.results.slice().reverse().map((r) => h('tr', {}, h('td', {}, c.fmtDate(r.date)), h('td', { class: 'num' }, `${r.value} ${r.unit || ''}`), h('td', { class: 'muted' }, r.flag ? FLAG[r.flag] : ''),
         h('td', { class: 'r' }, h('button', { class: 'quiet small', 'aria-label': `Delete ${t.name} from ${c.fmtDate(r.date)}`, onclick: async () => { try { await c.api(`/api/labs/${r.id}`, { method: 'DELETE' }); viewBody(c); } catch (x) { c.showError(msg, x); } } }, 'Delete')))))))))
       : h('div', { class: 'card' }, h('h2', {}, 'Lab results'), h('p', { class: 'muted' }, 'Add results from blood tests to follow them over time. They stay on your server and are never shared with friends.')),
     h('form', { class: 'card stack', onsubmit: async (e) => {

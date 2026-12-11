@@ -1,6 +1,6 @@
 // The score rings at the top of the Overview: recovery, strain and sleep, then energy, stress and body age.
 import { skeleton } from './skeleton.js';
-import { hoursMinutes, spokenHm } from './format.js';
+import { hoursMinutes, spokenHm, plural } from './format.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -208,7 +208,7 @@ function scoreSpec(c, kind, sc) {
     return {
       title: `Recovery ${r.score}`, key: 'recovery', y: 'Recovery (score)', max: 100, best: '100',
       intro: 'Recovery starts at 70. Your sleep, resting heart rate and HRV today are each compared with your average for the 30 days before, and your last 7 days of training with your usual week. Each can add or take off up to 15 points. Habits you logged in the Journal the evening before add or take off a few more, up to 6.',
-      rows: (r.parts || []).map((p) => row(PART_LABEL[p.key], p.key === 'journal' ? partValue(p) : `${partValue(p)} (usual ${partUsual(p)})`, `${sign(p.points)} points`, PART_TIP[p.key], p.points > 0 ? 'ok-text' : p.points < 0 ? 'bad-text' : '')),
+      rows: (r.parts || []).map((p) => row(PART_LABEL[p.key], p.key === 'journal' ? partValue(p) : `${partValue(p)} (usual ${partUsual(p)})`, `${sign(p.points)} ${plural(Math.abs(p.points), 'point')}`, PART_TIP[p.key], p.points > 0 ? 'ok-text' : p.points < 0 ? 'bad-text' : '')),
       maxNote: 'The most it can show is 100. Sleep, resting heart rate and HRV all beating your usual by a good margin, with a lighter training week, reaches it.',
       note: 'Needs at least 7 days of earlier readings to compare with.',
     };
@@ -235,9 +235,9 @@ function scoreSpec(c, kind, sc) {
       intro: `The score is your sleep against your goal of ${sl.goalH} hours, out of 100. It loses up to 10 points when your sleep length varies a lot from night to night, and 10 more if you sleep more than 2 hours over the goal.`,
       rows: [
         row('Last night', `${hm(sl.seconds)} of ${sl.goalH} h`, `${Math.round(Math.min(100, (sl.seconds / (sl.goalH * 3600)) * 100))} of 100 before adjusting`, 'Closer to your goal is better. Change the goal in Profile.', ''),
-        row('Steadiness', sl.steadyH == null ? 'Needs 4 nights' : `${sl.steadyH} h variation`, sl.steadyH == null ? 'Not counted yet' : `${sign(-Math.round(Math.min(10, sl.steadyH * 5)))} points`, 'A steady bedtime and wake time keeps this at zero.', sl.steadyH > 1 ? 'bad-text' : 'ok-text'),
+        row('Steadiness', sl.steadyH == null ? 'Needs 4 nights' : `${sl.steadyH} h variation`, sl.steadyH == null ? 'Not counted yet' : `${sign(-Math.round(Math.min(10, sl.steadyH * 5)))} ${plural(Math.round(Math.min(10, sl.steadyH * 5)), 'point')}`, 'A steady bedtime and wake time keeps this at zero.', sl.steadyH > 1 ? 'bad-text' : 'ok-text'),
         row('Too long', long ? 'Over the goal by 2 h or more' : 'Within range', long ? '−10 points' : '0', 'Sleeping much longer than your goal costs a little.', long ? 'bad-text' : 'ok-text'),
-        ...(sl.journal ? [row('Journal, the evening before', noteList(sl.journal), `${sign(sl.journal.points)} points`, 'Alcohol, caffeine after 2 pm, a late meal and screens before bed cost points; daylight, stretching and meditation add a few. Up to 10 either way.', sl.journal.points < 0 ? 'bad-text' : 'ok-text')] : []),
+        ...(sl.journal ? [row('Journal, the evening before', noteList(sl.journal), `${sign(sl.journal.points)} ${plural(Math.abs(sl.journal.points), 'point')}`, 'Alcohol, caffeine after 2 pm, a late meal and screens before bed cost points; daylight, stretching and meditation add a few. Up to 10 either way.', sl.journal.points < 0 ? 'bad-text' : 'ok-text')] : []),
       ],
       maxNote: `The most is 100: sleep ${sl.goalH} hours or more, at the same time each night.`,
       note: 'Sleep counts on the morning you wake up.',

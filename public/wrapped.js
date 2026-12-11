@@ -1,6 +1,7 @@
 // Year in review: a full-screen story you tap through, ending in a shareable image.
 // Tap right / left (or arrow keys) to move, hold to pause, Esc to close.
 import { framed } from './axes.js';
+import { count as countOf } from './format.js';
 
 const APP_NAME = document.title || 'Voyageur';
 const SPORT = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga', row: 'Paddling', ski: 'Snow sports', cardio: 'Cardio', other: 'Other' };
@@ -129,7 +130,7 @@ export function buildSlides(w, f) {
   slide(2,
     h('p', { class: 'w-kicker' }, 'You showed up'),
     h('div', { class: 'w-big' }, count(t.active_days), h('small', {}, ' days')),
-    h('p', { class: 'w-lead w-rise d2' }, `for ${t.sessions.toLocaleString()} sessions.`),
+    h('p', { class: 'w-lead w-rise d2' }, `for ${countOf(t.sessions, 'session')}.`),
     w.weeksElapsed > 4 ? h('p', { class: 'w-note w-rise d3' }, `You were active in ${w.activeWeeks} of ${w.weeksElapsed} weeks.`) : null,
     w.sources.merged ? h('p', { class: 'w-fine w-rise d4' }, `${w.sources.merged} of them were recorded by both Garmin and Apple. We counted each once.`) : null);
 
@@ -206,7 +207,7 @@ export function buildSlides(w, f) {
       h('p', { class: 'w-kicker' }, 'Your number one'),
       h('div', { class: 'w-emoji w-pop' }, SPORT_ICON[top.sport] || '✨'),
       h('h2', { class: 'w-title w-rise' }, SPORT[top.sport] || top.sport),
-      h('p', { class: 'w-lead w-rise d2' }, `${Math.round(top.share * 100)}% of your training time · ${top.sessions} sessions`),
+      h('p', { class: 'w-lead w-rise d2' }, `${Math.round(top.share * 100)}% of your training time · ${countOf(top.sessions, 'session')}`),
       w.topSports.length > 1 ? h('ol', { class: 'w-rank w-rise d3' }, w.topSports.slice(0, 4).map((s) => h('li', {},
         h('span', {}, `${SPORT_ICON[s.sport] || ''} ${SPORT[s.sport] || s.sport}`),
         h('span', { class: 'w-rank-bar' }, h('span', { style: `--w:${Math.max(4, (s.share / top.share) * 100).toFixed(1)}%` })),
@@ -217,7 +218,7 @@ export function buildSlides(w, f) {
   slide(7,
     h('p', { class: 'w-kicker' }, 'Your biggest month'),
     h('h2', { class: 'w-title w-rise' }, MONTHS[bm.index]),
-    h('p', { class: 'w-lead w-rise d2' }, `${bm.sessions} sessions · ${Math.round(bm.duration_s / 3600)} hours`),
+    h('p', { class: 'w-lead w-rise d2' }, `${countOf(bm.sessions, 'session')} · ${countOf(Math.round(bm.duration_s / 3600), 'hour')}`),
     bars(w.months.map((m) => m.duration_s), { labels: MONTHS.map((m) => m[0]), highlight: bm.index, x: 'Month', y: 'Training time', top: (v) => `${Math.round(v / 3600)} h` }));
 
   const bw = w.biggestWeek;
@@ -226,7 +227,7 @@ export function buildSlides(w, f) {
     slide(8,
       h('p', { class: 'w-kicker' }, 'Your biggest week'),
       h('h2', { class: 'w-title w-rise' }, `Week of ${shortDate(bw.start)}`),
-      h('p', { class: 'w-lead w-rise d2' }, `${bw.sessions} sessions · ${Math.round(bw.duration_s / 3600)} hours${bw.distance_m > 0 ? ` · ${f.distText(bw.distance_m)}, all sports` : ''}`),
+      h('p', { class: 'w-lead w-rise d2' }, `${countOf(bw.sessions, 'session')} · ${countOf(Math.round(bw.duration_s / 3600), 'hour')}${bw.distance_m > 0 ? ` · ${f.distText(bw.distance_m)}, all sports` : ''}`),
       bars(bw.days, { labels: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], highlight: hot, x: 'Day of the week', y: 'Training time', top: (v) => `${Math.round((v / 3600) * 10) / 10} h` }));
   }
 
@@ -352,7 +353,7 @@ export async function drawShareCard(w, f) {
     [f.dist(t.distance_m).unit === 'mi' ? 'Miles' : 'Kilometres', Math.round(f.dist(t.distance_m).value).toLocaleString()],
     ['Hours', Math.round(t.duration_s / 3600).toLocaleString()],
     ['Climbed', f.elevText(t.elevation_m)],
-    ['Longest streak', `${w.streak.days} days`],
+    ['Longest streak', countOf(w.streak.days, 'day')],
   ];
   stats.forEach(([label, value], i) => {
     const x = 90 + (i % 2) * 470;
