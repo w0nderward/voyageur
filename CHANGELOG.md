@@ -5,6 +5,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
 ### Changed
 - The Strength page is shorter. It opens on This week (sessions, sets and which muscles are still recovering), your last three sessions and a list of exercises. Logging a session and the plate calculator open from buttons, all muscles and older sessions from links, and exercises not done in three months from a button.
 - Each exercise has its own page: heaviest set and estimated 1-rep max with the day each was set, what you did last time, a chart of the heaviest set each day, and every day you did it. Rename and Combine with are there too.
