@@ -5,6 +5,17 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
+### Security
+- The server only believes the visitor address in X-Forwarded-For when the request comes from a proxy listed in the new TRUSTED_PROXIES setting. New installs listen on 127.0.0.1 behind a local proxy. The older TRUST_PROXY=1 still works but now trusts private network addresses only, and the server warns about it at start.
+- `vy update` installs the latest release instead of the newest commit on main. After `vy set-signer`, it installs only releases whose tag is signed with that key, and stops otherwise. Releases are now published by pushing a signed version tag.
+- Making a read key, unlinking Authentik and deleting your account ask for your password again. Changing your password, or signing out your other devices, also removes read keys and the widget and calendar addresses. Sessions end after 48 hours without use (SESSION_IDLE_HOURS).
+- Shared routes and friends' routes hide a fixed 600 to 900 m zone near where you usually start and finish, placed so its middle is not your door, instead of a 200 m circle centred on the start.
+- At most four password checks run at once, with a short queue; the rest get "server busy". Imports are limited to five an hour per person, and the service has a memory cap.
+- When email is set up, someone joining from a copied invite link confirms their email address with a code first.
+- Only the first sign-in on a new server becomes admin. A device that gets one account's reminders cannot be moved to another account by someone who only knows its address. Password reset answers take the same time whether or not the account exists.
+
 ## [0.10.11] - 2026-12-09
 
 ### Changed
