@@ -3,7 +3,7 @@
 // The parser is the same one the browser uses for imported files.
 import { parseFit, summarise } from '../public/tracks.js';
 import { fitBytes } from './garmin-files.js';
-import { setsFromFile } from './garmin-sets.js';
+import { setsFromFile, rememberedNames } from './garmin-sets.js';
 import { parseTrack } from './files.js';
 import { now } from './db.js';
 
@@ -94,8 +94,7 @@ export function createFileSync({ cfg, db, garmin, log }) {
   async function strength(userId, apiKey) {
     const wanted = q.strength.all(userId);
     // Names the person has given exercises carry over to the next import.
-    const known = new Map();
-    for (const row of wanted.length ? q.sessions.all(userId) : []) for (const x of JSON.parse(row.data).sets) if (x.code) known.set(x.code, x.exercise);
+    const known = wanted.length ? rememberedNames(q.sessions.all(userId).map((row) => JSON.parse(row.data))) : new Map();
     const r = await drain(userId, apiKey, wanted, q.setsTried, async (w, file) => {
       const sets = await setsFromFile(file, known);
       return sets.length > 0 && q.addSets.run(userId, w.local_date, JSON.stringify({ notes: '', sets }), now(), w.external_id).changes > 0;

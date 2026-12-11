@@ -1,7 +1,7 @@
 // Strength sessions and activity photos. Only their owner can read them.
 import { randomUUID } from 'node:crypto';
 import { HttpError } from './security.js';
-import { UNNAMED } from './garmin-sets.js';
+import { UNNAMED, LEAVE_SETS } from './garmin-sets.js';
 import { now } from './db.js';
 
 const bad = (m) => { throw new HttpError(400, m); };
@@ -125,7 +125,10 @@ export function createLog(db) {
       LEFT JOIN activities a ON a.id = x.activity_id AND a.hidden = 0
       WHERE s.user_id = ? AND (s.external_id IS NULL OR a.id IS NOT NULL) ORDER BY s.date DESC, s.id DESC`),
     update: db.prepare('UPDATE strength SET date = ?, data = ? WHERE id = ? AND user_id = ?'),
-    rows: db.prepare('SELECT id, date, data FROM strength WHERE user_id = ?'),
+    rows: db.prepare('SELECT id, date, data, external_id FROM strength WHERE user_id = ?'),
+    one: db.prepare('SELECT data, external_id FROM strength WHERE id = ? AND user_id = ?'),
+    // A session read from a Garmin file that the person changed is not read from the file again.
+    leave: db.prepare('INSERT INTO set_tries (user_id, external_id, tries) VALUES (?,?,?) ON CONFLICT(user_id, external_id) DO UPDATE SET tries = excluded.tries'),
     count: db.prepare('SELECT count(*) AS n FROM strength WHERE user_id = ?'),
     add: db.prepare('INSERT INTO strength (user_id, date, data, created_at) VALUES (?,?,?,?) RETURNING id'),
     del: db.prepare('DELETE FROM strength WHERE id = ? AND user_id = ?'),
@@ -139,6 +142,7 @@ export function createLog(db) {
   };
   const sessions = (userId) => q.sessions.all(userId).map((r) => ({ id: r.id, date: r.date, ...JSON.parse(r.data), ...(r.external_id ? { garmin: true, activity_id: r.activity_id } : {}) }));
   const missing = (what) => { throw new HttpError(404, `${what} not found`); };
+  const leave = (userId, externalId) => { if (externalId) q.leave.run(userId, externalId, LEAVE_SETS); };
   return {
     sessions,
     strength(userId) { const all = sessions(userId); return { sessions: all, ...exerciseBests(all) }; },
@@ -154,30 +158,50 @@ export function createLog(db) {
     addSession(userId, body) {
       const s = parseStrength(body);
       if (q.count.get(userId).n >= 3000) bad('The log is full');
-      return q.add.get(userId, s.date, JSON.stringify({ notes: s.notes, sets: s.sets }), now()).id;
+      const sets = s.sets.map((x) => (x.code ? { ...x, named: true } : x));
+      return q.add.get(userId, s.date, JSON.stringify({ notes: s.notes, sets }), now()).id;
     },
+    // A line keeps the watch's code. Its name counts as one the person chose unless it is the name the line
+    // already had and that name was not theirs.
     editSession(userId, id, body) {
       const s = parseStrength(body);
-      if (!q.update.run(s.date, JSON.stringify({ notes: s.notes, sets: s.sets }), id, userId).changes) missing('Session');
+      const old = q.one.get(id, userId) || missing('Session');
+      const before = new Map(JSON.parse(old.data).sets.filter((x) => x.code).map((x) => [`${x.code}|${x.exercise}`, x.named]));
+      const sets = s.sets.map((x) => {
+        if (!x.code) return x;
+        const was = before.get(`${x.code}|${x.exercise}`);
+        return before.has(`${x.code}|${x.exercise}`) ? (was === undefined ? x : { ...x, named: was }) : { ...x, named: true };
+      });
+      if (!q.update.run(s.date, JSON.stringify({ notes: s.notes, sets }), id, userId).changes) missing('Session');
+      leave(userId, old.external_id);
     },
-    // Renames an exercise everywhere, which also joins it to another of the new name.
+    // Renames an exercise everywhere, which also joins it to another of the new name. With `code`, only the
+    // lines the watch recorded with that exercise code change. The new name is remembered for later imports
+    // only when every line renamed has the same code; a name given to several watch exercises at once is not.
     rename(userId, body) {
       const from = nameKey(clean(body?.from, 60));
       const to = clean(body?.to, 60);
+      const code = /^\d{1,5}:\d{1,5}$/.test(body?.code) ? body.code : null;
       if (!from || !to) bad('Name the exercise');
-      let changed = 0;
-      for (const row of q.rows.all(userId)) {
-        const data = JSON.parse(row.data);
-        const hits = data.sets.filter((x) => nameKey(x.exercise) === from);
-        if (!hits.length) continue;
-        for (const x of hits) x.exercise = to;
-        changed += hits.length;
+      const rows = q.rows.all(userId).map((row) => ({ row, data: JSON.parse(row.data) }))
+        .map((r) => ({ ...r, hits: r.data.sets.filter((x) => nameKey(x.exercise) === from && (!code || x.code === code)) })).filter((r) => r.hits.length);
+      if (!rows.length) missing('Exercise');
+      const codes = new Set(rows.flatMap((r) => r.hits.map((x) => x.code).filter(Boolean)));
+      for (const { row, data, hits } of rows) {
+        for (const x of hits) {
+          x.exercise = to;
+          if (x.code) x.named = codes.size === 1;
+        }
         q.update.run(row.date, JSON.stringify(data), row.id, userId);
+        leave(userId, row.external_id);
       }
-      if (!changed) missing('Exercise');
     },
     forActivity: (userId, activityId) => sessions(userId).filter((s) => s.activity_id === activityId),
-    removeSession(userId, id) { if (!q.del.run(id, userId).changes) missing('Session'); },
+    removeSession(userId, id) {
+      const old = q.one.get(id, userId);
+      if (!q.del.run(id, userId).changes) missing('Session');
+      leave(userId, old.external_id);
+    },
     photos: (userId, activityId) => q.photos.all(activityId, userId).map((r) => r.token),
     addPhoto(userId, activityId, base64) {
       if (!q.activity.get(activityId, userId)) missing('Activity');

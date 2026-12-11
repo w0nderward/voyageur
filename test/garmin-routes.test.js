@@ -113,10 +113,10 @@ test('Garmin sets become strength sessions that can be corrected', async (t) => 
 
   assert.match((await sync.syncUser(me)).summary, /1 strength workout added/);
   const [session] = diary.strength(me).sessions;
-  assert.deepEqual(session.sets.map((x) => [x.exercise, x.sets, x.reps, x.weight_kg, x.code]), [['Squat', 2, 5, 100, '28:6'], ['Zercher hold', 1, 8, 40, null]]);
+  assert.deepEqual(session.sets.map((x) => [x.exercise, x.sets, x.reps, x.weight_kg, x.code]), [['Barbell back squat', 2, 5, 100, '28:6'], ['Zercher hold', 1, 8, 40, null]]);
   assert.equal(diary.forActivity(me, session.activity_id).length, 1);
 
-  diary.rename(me, { from: 'squat', to: 'Back squat' });
+  diary.rename(me, { from: 'barbell back squat', to: 'Back squat' });
   assert.equal(diary.lifts(me, []).find((l) => l.exercise === 'Back squat').heaviest.activity, session.activity_id);
   diary.removeSession(me, session.id);
   await sync.syncUser(me, { full: true });
