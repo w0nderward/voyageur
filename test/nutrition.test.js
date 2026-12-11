@@ -29,6 +29,14 @@ test('resting burn follows Mifflin-St Jeor and needs weight, height and age', ()
   assert.equal(restingKcal({ weightKg: 70, heightCm: null, age: 40 }), null);
 });
 
+test('the burn estimate counts the day’s active energy, not only workouts, like the Active calories ring', () => {
+  const daily = { '2026-12-06': { active_kcal: { value: 900 } }, '2026-12-07': { active_kcal: { value: 400 }, weight_kg: { value: 70 } } };
+  const activities = [{ id: 1, sport: 'run', local_date: '2026-12-07', duration_s: 3600, kcal: 650 }];
+  const r = nutritionDays({ daily, activities, profile: { birthYear: 1986, sex: 'male', heightCm: 175 }, today: '2026-12-07', days: 2 });
+  assert.deepEqual(r.days.map((d) => d.active_kcal), [900, 650], 'the larger of all-day active energy and workouts, never both added');
+  assert.equal(r.days[0].out_kcal, r.restingKcal + 900);
+});
+
 test('daily nutrition pairs intake with the estimated burn, and long runs show the food around them', () => {
   const daily = { '2026-12-05': { carbs_g: { value: 420 } }, '2026-12-06': { intake_kcal: { value: 3000 }, carbs_g: { value: 500 } }, '2026-12-07': { protein_g: { value: 140 }, weight_kg: { value: 70 } }, '2026-12-01': { weight_kg: { value: 70 } } };
   const activities = [{ id: 1, sport: 'run', local_date: '2026-12-06', duration_s: 7200, distance_m: 21000, kcal: 1400, name: 'Long' }, { id: 2, sport: 'run', local_date: '2026-12-02', duration_s: 1800, kcal: 300 }];

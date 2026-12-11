@@ -25,7 +25,8 @@ export function nutritionDays({ daily, activities, profile, today, days }) {
     const date = iso(n);
     const row = { date };
     for (const k of FOOD) row[k] = daily[date]?.[k]?.value ?? null;
-    row.active_kcal = Math.round(active.get(date) || 0);
+    // All-day active energy already includes workouts, so take the larger of the two, as the Active calories ring does.
+    row.active_kcal = Math.round(Math.max(daily[date]?.active_kcal?.value || 0, active.get(date) || 0));
     row.out_kcal = rest === null ? null : rest + row.active_kcal;
     out.push(row);
   }
