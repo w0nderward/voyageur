@@ -213,8 +213,11 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor:
       if (!u) return null;
       const s = parse(u.settings);
       const today = iso(Math.floor(at / 86400));
+      // Today here is the UTC date, which in the Americas turns over in the afternoon or evening. Planned days from
+      // the day before are kept too, so the workout planned for the person's own today stays in their calendar.
+      const yesterday = iso(Math.floor(at / 86400) - 1);
       const events = [];
-      plansFor(u.id, s, today).forEach(({ race, plan }) => events.push(...planEvents(u.id, race, plan, today)));
+      plansFor(u.id, s, today).forEach(({ race, plan }) => events.push(...planEvents(u.id, race, plan, yesterday)));
       // Only the kind of day off, never the private note.
       (s.timeOff || []).forEach((x) => events.push({ id: `off-${u.id}-${x.from}-${x.kind}`, from: x.from, to: x.to, title: { rest: 'Rest', illness: 'Day off', injury: 'Day off' }[x.kind] }));
       return calendarFeed(events, `${today.replaceAll('-', '')}T000000Z`);
