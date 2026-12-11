@@ -37,3 +37,14 @@ test('old TRUST_PROXY=1 trusts only private-network peers and says so', () => {
   assert.throws(() => loadConfig({ ...base, TRUSTED_PROXIES: 'proxy.lan' }), /TRUSTED_PROXIES/);
   assert.throws(() => loadConfig({ ...base, TRUSTED_PROXIES: '10.0.0.0/40' }), /TRUSTED_PROXIES/);
 });
+
+test('only a few password checks run at once; a flood gets "busy" instead of eating all memory', async () => {
+  const { hashPassword, verifyPassword, AT_ONCE, QUEUE } = await import('../server/passwords.js');
+  const h = await hashPassword('correct horse battery staple');
+  const all = await Promise.allSettled(Array.from({ length: AT_ONCE + QUEUE + 5 }, () => verifyPassword('correct horse battery staple', h)));
+  const busy = all.filter((r) => r.status === 'rejected');
+  assert.equal(busy.length, 5);
+  assert.ok(busy.every((r) => r.reason.status === 503));
+  assert.ok(all.filter((r) => r.status === 'fulfilled').every((r) => r.value === true));
+  assert.equal(await verifyPassword('correct horse battery staple', h), true, 'and it recovers afterwards');
+});

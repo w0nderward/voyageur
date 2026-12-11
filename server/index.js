@@ -327,6 +327,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     ingest: new RateLimiter(120, 60_000),
     garminKey: new RateLimiter(10, 3600_000),
     manualSync: new RateLimiter(6, 3600_000),
+    restore: new RateLimiter(5, 3600_000), // a full export restore is heavy: a few an hour per person
   };
 
   function send(res, status, body, extra = {}) {
@@ -1557,6 +1558,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/import' && m === 'POST') {
       const s = mutating(req);
+      if (!limits.restore.take(`u${s.userId}`)) throw new HttpError(429, 'Too many imports. Try again in an hour.');
       let r;
       try { r = store.restoreExport(s.userId, await readJson(req, 96 * 1024 * 1024), priorityOf(s.settings)); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, `That is not a Voyageur export: ${e.message}`); }
       audit.log('data.imported', { user: s.userId, detail: `${r.recordings} recordings, ${r.daily} daily values`, ip });
