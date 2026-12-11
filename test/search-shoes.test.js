@@ -46,3 +46,16 @@ test('each session goes to the newest pair that is still in use', () => {
   assert.equal(m.bbbbbbbb.last, '2026-12-02');
   assert.equal(m.cccccccc.used_m, 30000);
 });
+
+test('a trail run goes to the trail shoes even when a road pair is newer', () => {
+  const shoes = parseShoes([
+    { id: 'aaaaaaaa', name: 'Trail', type: 'run:trail', from: '2026-01-01' },
+    { id: 'bbbbbbbb', name: 'Road', type: 'run', from: '2026-06-01' },
+  ]);
+  const runs = [
+    { id: 1, sport: 'run', kind: 'trail', local_date: '2026-10-01', distance_m: 12000 },
+    { id: 2, sport: 'run', kind: null, local_date: '2026-10-02', distance_m: 5000 },
+  ];
+  const m = Object.fromEntries(shoeMileage(shoes, runs).map((s) => [s.id, s.used_m]));
+  assert.deepEqual(m, { aaaaaaaa: 12000, bbbbbbbb: 5000 });
+});
