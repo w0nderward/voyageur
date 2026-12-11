@@ -27,15 +27,19 @@ export function areaOf(route) {
   return 'today';
 }
 
-// A tab opens the view you last used in that area, like most apps do.
+// A tab opens the view you last used in that area, like most apps do. Activity is the exception: its other
+// views sit behind a link on the list, with no row of tabs, so landing on one of them from the tab bar is a
+// surprise (a visit through "Edit in the strength log" used to make the Activity tab open Strength later).
 const KEY = 'vy.view.';
+const keepsView = (area) => area !== 'activity';
 export function remember(route) {
   const area = areaOf(route);
-  if (!AREAS[area]?.views.some(([href]) => href === route)) return;
+  if (!keepsView(area) || !AREAS[area]?.views.some(([href]) => href === route)) return;
   try { localStorage.setItem(KEY + area, route); } catch { /* no storage */ }
 }
 export function areaHref(key) {
   const a = AREAS[key];
+  if (!keepsView(key)) return a.home;
   try {
     const last = localStorage.getItem(KEY + key);
     if (last && a.views.some(([href]) => href === last)) return last;
