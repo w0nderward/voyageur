@@ -754,7 +754,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
           const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
           const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
-          Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
+          const earlier = q.activitiesRange.all(s.userId, `${year - 2}-12-01`, `${year - 2}-12-31`);
+          Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily, earlier }));
         }
         if (part !== 'core') {
           // Scores, readiness and goals only look back a few months, so they read a recent window. Streaks need

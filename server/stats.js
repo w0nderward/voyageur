@@ -18,21 +18,24 @@ function median(xs) {
 }
 
 // This week and the same week a year ago (364 days earlier, so the same weekdays), for the Home page.
+// Both lists are searched for both weeks, since in early January this week starts in December.
 export function weekAgainstLastYear(activities, prevActivities, thisMondayN, todayN) {
+  const all = [...prevActivities, ...activities];
   const total = (list, from, to) => {
     const rows = list.filter((a) => { const n = dayNum(a.local_date); return n >= from && n <= to; });
     return { sessions: rows.length, distance_m: rows.reduce((t, a) => t + (a.distance_m || 0), 0), duration_s: rows.reduce((t, a) => t + (a.duration_s || 0), 0) };
   };
   const back = 364;
   return {
-    now: total(activities, thisMondayN, todayN),
-    then: total(prevActivities, thisMondayN - back, todayN - back),
-    thenWeek: total(prevActivities, thisMondayN - back, thisMondayN - back + 6),
+    now: total(all, thisMondayN, todayN),
+    then: total(all, thisMondayN - back, todayN - back),
+    thenWeek: total(all, thisMondayN - back, thisMondayN - back + 6),
     from: iso((thisMondayN - back) * DAY),
   };
 }
 
-export function buildDashboard({ year, today, activities, prevActivities, daily }) {
+// `earlier` is the December before last year, for comparing an early-January week with a year before.
+export function buildDashboard({ year, today, activities, prevActivities, daily, earlier = [] }) {
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
   const lastDay = today < yearEnd ? today : yearEnd;
@@ -153,7 +156,7 @@ export function buildDashboard({ year, today, activities, prevActivities, daily 
     today: lastDay,
     totals,
     ytdCompare,
-    onTrack: { thisWeek: weekCount(thisMonday), usualWeek, lastYear: weekAgainstLastYear(activities, prevActivities, thisMonday, dayNum(lastDay)), days: Array.from({ length: 7 }, (_, i) => secondsOn.get(iso((thisMonday + i) * DAY)) || 0) },
+    onTrack: { thisWeek: weekCount(thisMonday), usualWeek, lastYear: weekAgainstLastYear(activities, [...earlier, ...prevActivities], thisMonday, dayNum(lastDay)), days: Array.from({ length: 7 }, (_, i) => secondsOn.get(iso((thisMonday + i) * DAY)) || 0) },
     weeks,
     byMonth,
     bySport,

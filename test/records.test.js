@@ -78,3 +78,15 @@ test('an entered time replaces a faster estimate', () => {
   assert.equal(withOwnRaces([half(computed)], own, 2026)[0].fastest.time_s, slower);
   assert.equal(withOwnRaces([half(computed)], own, 2025)[0].fastest.estimated, true);
 });
+
+const day = (date, extra = {}) => ({ id: date, local_date: date, sport: 'run', sources: 'garmin', distance_m: 5000, duration_s: 1800, ...extra });
+const between = (from, to, every = 1) => { const out = []; for (let t = Date.parse(from); t <= Date.parse(to); t += every * 86400_000) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
+
+test('this week against a year ago works in early January', () => {
+  const d = buildDashboard({
+    year: 2027, today: '2027-01-02', daily: {},
+    activities: [day('2027-01-01')], prevActivities: [day('2026-12-28'), day('2026-01-02')], earlier: [day('2025-12-30')],
+  }).onTrack.lastYear;
+  assert.equal(d.now.sessions, 2, 'the December days of this week count');
+  assert.equal(d.then.sessions, 2, 'and so do those of the week a year ago');
+});
