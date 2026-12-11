@@ -32,3 +32,16 @@ test('activities deleted at Garmin are hidden after a whole re-read, unless too 
   assert.deepEqual(store.hideGone(1, 'garmin', new Set(['ga_17']), Date.UTC(2026, 9, 1) / 1000), { hidden: 0, held: 6 }, 'a list missing most of them is not trusted');
   assert.deepEqual(store.hideGone(1, 'garmin', new Set(), 0), { hidden: 0, held: 0 });
 });
+
+test('a recording started by accident for a minute or two does not swallow the real workout', async () => {
+  const { normalizeApplePayload } = await import('../server/apple.js');
+  const { db, store } = setup();
+  const blip = mapActivity({ activityId: 50, beginTimestamp: Date.UTC(2026, 11, 1, 23, 0, 30), duration: 90, distance: 200, activityType: { typeKey: 'running' } });
+  store.ingest(1, 'garmin', P, { activities: [blip] });
+  const id = db.prepare('SELECT id FROM activities').get().id;
+  store.setHidden(1, id, true);
+  const run = { workouts: [{ type: 'HKWorkoutActivityTypeRunning', start: '2026-12-01 17:00:00 -0600', end: '2026-12-01 17:40:00 -0600', distance_m: 6000 }] };
+  assert.equal(store.ingest(1, 'apple', P, normalizeApplePayload(run)).created, 1);
+  const shown = db.prepare('SELECT duration_s, distance_m FROM activities WHERE hidden = 0').all().map((r) => ({ ...r }));
+  assert.deepEqual(shown, [{ duration_s: 2400, distance_m: 6000 }], 'the 40-minute run stays, visible, with its own numbers');
+});

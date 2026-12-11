@@ -42,10 +42,11 @@ export function overlapScore(a, b) {
 }
 
 // A recording many times longer than another (a watch left running) covers other workouts without
-// being a copy of any of them.
+// being a copy of any of them. Nor is one under a quarter of the other's length (a recording started by
+// accident for a minute or two), however close their starts.
 const differentLengths = (a, b) => {
   const [short, long] = [a.end_utc - a.start_utc, b.end_utc - b.start_utc].sort((x, y) => x - y);
-  return long > 3 * Math.max(1, short) && long - short > 3600;
+  return 4 * Math.max(1, short) < long || (long > 3 * Math.max(1, short) && long - short > 3600);
 };
 
 export function isSameSession(a, b) {
@@ -87,7 +88,7 @@ export function createStore(db) {
     dropSrcTrack: db.prepare('DELETE FROM source_tracks WHERE activity_id = ? AND source = ?'),
     dropMainTrack: db.prepare('DELETE FROM activity_tracks WHERE activity_id = ? AND source = ?'),
     dropBatch: db.prepare('DELETE FROM import_batches WHERE user_id = ? AND id = ?'),
-    candidates: db.prepare(`SELECT a.id, a.start_utc, a.end_utc, COALESCE(a.auto_sport, a.sport) AS sport,
+    candidates: db.prepare(`SELECT a.id, a.start_utc, a.end_utc, a.hidden, COALESCE(a.auto_sport, a.sport) AS sport,
         (SELECT json_group_array(json_extract(s.data, '$.device_id')) FROM activity_sources s WHERE s.activity_id = a.id AND s.source = 'garmin') AS garmin
       FROM activities a WHERE a.user_id = ? AND a.start_utc < ? AND a.end_utc > ?`),
     // Activities only one source recorded, from a time on, with that source's id for each.
@@ -184,8 +185,9 @@ export function createStore(db) {
     for (const c of q.candidates.all(userId, rec.end_utc + 300, rec.start_utc - 300)) {
       if (source === 'garmin' && JSON.parse(c.garmin).some((d) => sameGarminDevice(d, rec.device_id))) continue;
       if (!isSameSession(rec, c)) continue;
-      const s = overlapScore(rec, c);
-      if (!best || s.ratio > best.ratio || (s.ratio === best.ratio && s.startDelta < best.startDelta)) best = { id: c.id, ...s };
+      // A removed activity is only chosen when no other fits, so a new recording does not vanish into it.
+      const s = { ...overlapScore(rec, c), hidden: c.hidden };
+      if (!best || s.hidden < best.hidden || (s.hidden === best.hidden && (s.ratio > best.ratio || (s.ratio === best.ratio && s.startDelta < best.startDelta)))) best = { id: c.id, ...s };
     }
     let activityId;
     let action;
