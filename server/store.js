@@ -337,6 +337,8 @@ export function createStore(db) {
     // other source, so importing twice or into an account that already has the data adds nothing twice.
     // A person's own corrections on a workout are only restored where it has none yet.
     restoreExport(userId, body, priority) {
+      // Workouts typed in by hand and ones read from a file come back too, not only synced ones.
+      const RESTORABLE = [...SOURCES, 'manual', 'file'];
       const list = (k, max) => { const v = body?.[k]; if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) throw new Error(`${k} is not a valid list`); return v; };
       const sources = list('activity_sources', 100000);
       const acts = list('activities', 100000);
@@ -346,7 +348,7 @@ export function createStore(db) {
       return tx(db, () => {
         const map = new Map();
         for (const r of sources) {
-          if (!r || !SOURCES.includes(r.source) || typeof r.external_id !== 'string' || !r.data || typeof r.data !== 'object') continue;
+          if (!r || !RESTORABLE.includes(r.source) || typeof r.external_id !== 'string' || !r.data || typeof r.data !== 'object') continue;
           if (!Number.isFinite(r.data.start_utc) || !Number.isFinite(r.data.end_utc) || r.data.end_utc <= r.data.start_utc) continue;
           const res = upsertActivity(userId, r.source, r.external_id, r.data, priority);
           counts.recordings += 1;
@@ -362,6 +364,7 @@ export function createStore(db) {
             recompute(id, priority);
           }
           if (a.hidden === 1 && !cur.hidden) q.setHidden.run(1, now(), id, userId);
+          if (a.private === 1 && !cur.private) q.setPrivate.run(1, now(), id, userId);
         }
         for (const t of tracks) {
           const id = map.get(t.activity_id);

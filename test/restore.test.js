@@ -37,6 +37,26 @@ test('an export restores into a fresh account, once, with corrections and routes
   assert.throws(() => b.store.restoreExport(1, { activity_sources: 'nope' }, P));
 });
 
+test('hand-entered and file workouts come back from an export, and stay private', () => {
+  const a = account();
+  const start = 1_800_000_000;
+  const manualId = a.store.addManual(1, { start_utc: start, end_utc: start + 3600, local_date: '2027-01-15', sport: 'strength', sport_raw: 'manual', duration_s: 3600 }, { notes: 'Legs' }, P);
+  a.store.setPrivate(1, manualId, true);
+  const track = { points: [[0, 44, -93, 0, 250, 120], [60, 44.001, -93, 100, 251, 130]], efforts: {} };
+  a.store.addFile(1, { external_id: `f_${start + 86400}`, rec: { start_utc: start + 86400, end_utc: start + 88200, local_date: '2027-01-16', sport: 'run', sport_raw: 'file', duration_s: 1800, distance_m: 5000 }, track }, P);
+  const exported = {
+    activities: a.db.prepare('SELECT * FROM activities').all().map((r) => ({ ...r })),
+    activity_sources: a.db.prepare('SELECT activity_id, source, external_id, data FROM activity_sources').all().map((r) => ({ ...r, data: JSON.parse(r.data) })),
+    activity_tracks: a.db.prepare('SELECT activity_id, points, efforts FROM activity_tracks').all().map((r) => ({ ...r, points: JSON.parse(r.points), efforts: JSON.parse(r.efforts) })),
+    photos: null,
+  };
+  const b = account();
+  assert.deepEqual(b.store.restoreExport(1, JSON.parse(JSON.stringify(exported)), P), { workouts: 2, recordings: 2, tracks: 1, daily: 0 });
+  const rows = b.db.prepare('SELECT sources, private, notes FROM activities ORDER BY start_utc').all().map((r) => ({ ...r }));
+  assert.deepEqual(rows, [{ sources: 'manual', private: 1, notes: 'Legs' }, { sources: 'file', private: 0, notes: null }]);
+  assert.equal(b.store.restoreExport(1, JSON.parse(JSON.stringify(exported)), P).workouts, 0, 'a second import adds nothing');
+});
+
 test('a private workout is kept from friends and still counts for its owner', async () => {
   const db = openDb(':memory:');
   db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','a',0), (2,'i','b',0)").run();
