@@ -6,14 +6,18 @@ import { createFileSync } from './garmin-routes.js';
 
 const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
 const ACTIVITIES_PATH = '/activitylist-service/activities/search/activities';
+// The daily summaries are needed for a sync to count; the others are skipped with a warning when Garmin
+// will not give them.
 const RANGES = [
-  { name: 'daily', path: (s, e) => ['/usersummary-service/v2/dailysummaries', { startDate: s, endDate: e }], maxDays: 60 },
+  { name: 'daily', path: (s, e) => ['/usersummary-service/v2/dailysummaries', { startDate: s, endDate: e }], maxDays: 60, core: true },
   { name: 'sleep', path: (s, e) => ['/sleep-service/sleep/dailySleepSummariesByDate', { startDate: s, endDate: e }], maxDays: 31 },
   { name: 'hrv', path: (s, e) => [`/hrv-service/hrv/daily/${s}/${e}`, {}], maxDays: 31 },
   { name: 'weight', path: (s, e) => [`/weight-service/weight/range/${s}/${e}`, {}], maxDays: 60 },
   { name: 'vo2', path: (s, e) => [`/metrics-service/metrics/maxmet/daily/${s}/${e}`, {}], maxDays: 366 },
 ];
 const TOKEN_TTL_MS = 20 * 3600 * 1000;
+// Once a day a scheduled sync looks this far back, for workouts a watch uploads late (after a trip, say).
+export const WIDE_DAYS = 30;
 const UA = 'Voyageur (self-hosted, personal use)';
 
 export class GarminAuthError extends Error {}
@@ -102,6 +106,11 @@ export function effortOf(a) {
   return n >= 1 && n <= 10 ? n : null;
 }
 
+const garminId = (a) => `ga_${String(a.activityId).replace(/[^\w-]/g, '').slice(0, 40)}`;
+
+// A problem that may pass by itself (throttling, a server error, a timeout), as opposed to a refusal.
+export const passing = (e) => !e.status || e.status === 429 || e.status >= 500;
+
 export function mapActivity(a) {
   if (!a || a.activityId == null) return null;
   const start = garminUtc(a);
@@ -112,7 +121,7 @@ export function mapActivity(a) {
   const local = typeof a.startTimeLocal === 'string' ? a.startTimeLocal.slice(0, 10) : new Date(start * 1000).toISOString().slice(0, 10);
   const clamp = (v, max) => (v == null || v < 0 || v > max ? null : v);
   return {
-    external_id: `ga_${String(a.activityId).replace(/[^\w-]/g, '').slice(0, 40)}`,
+    external_id: garminId(a),
     rec: {
       start_utc: start,
       end_utc: start + Math.max(1, Math.round(elapsed)),
@@ -296,41 +305,57 @@ export function createGarminClient(cfg, log) {
       await apiGet(userId, apiKey, ACTIVITIES_PATH, { start: 0, limit: 1 });
     },
 
-    // Downloads everything newer than `sinceDate` and returns normalised records.
+    // Downloads everything newer than `sinceDate` and returns normalised records, with `warnings` for daily
+    // metrics Garmin would not give and `listed`, the ids of every activity the list showed. If it fails part
+    // way, the error carries what was fetched before as `partial`.
     async pull(userId, apiKey, sinceDate, untilDate) {
       const activities = [];
-      let hints = null;
-      const sinceUtc = Date.parse(`${sinceDate}T00:00:00Z`) / 1000 - 86400;
-      let limit = 20;
-      for (let start = 0; start < 20000;) {
-        let page;
-        try {
-          page = await apiGet(userId, apiKey, ACTIVITIES_PATH, { start, limit });
-        } catch (e) {
-          if (e.status === 500 && limit > 1) { limit = Math.max(1, Math.floor(limit / 2)); continue; }
-          throw e;
-        }
-        const list = Array.isArray(page) ? page : records(page);
-        let older = false;
-        if (!hints && list.length) hints = effortHints(list[0]);
-        for (const a of list) {
-          const m = mapActivity(a);
-          if (!m) continue;
-          if (m.rec.start_utc < sinceUtc) { older = true; continue; }
-          activities.push(m);
-        }
-        if (older || list.length < limit) break;
-        start += list.length;
-        await sleep(cfg.garminPauseMs);
-      }
       const daily = [];
-      for (const ds of RANGES) {
-        for (const [s, e] of chunks(sinceDate, untilDate, ds.maxDays)) {
+      const warnings = [];
+      const listed = new Set();
+      let hints = null;
+      try {
+        const sinceUtc = Date.parse(`${sinceDate}T00:00:00Z`) / 1000 - 86400;
+        let limit = 20;
+        for (let start = 0; start < 20000;) {
+          let page;
+          try {
+            page = await apiGet(userId, apiKey, ACTIVITIES_PATH, { start, limit });
+          } catch (e) {
+            if (e.status === 500 && limit > 1) { limit = Math.max(1, Math.floor(limit / 2)); continue; }
+            throw e;
+          }
+          const list = Array.isArray(page) ? page : records(page);
+          let older = false;
+          if (!hints && list.length) hints = effortHints(list[0]);
+          for (const a of list) {
+            if (a?.activityId != null) listed.add(garminId(a));
+            const m = mapActivity(a);
+            if (!m) continue;
+            if (m.rec.start_utc < sinceUtc) { older = true; continue; }
+            activities.push(m);
+          }
+          if (older || list.length < limit) break;
+          start += list.length;
           await sleep(cfg.garminPauseMs);
-          for (const payload of await fetchRange(userId, apiKey, ds, s, e)) daily.push(...mapDaily(ds.name, payload));
         }
+        for (const ds of RANGES) {
+          try {
+            for (const [s, e] of chunks(sinceDate, untilDate, ds.maxDays)) {
+              await sleep(cfg.garminPauseMs);
+              for (const payload of await fetchRange(userId, apiKey, ds, s, e)) daily.push(...mapDaily(ds.name, payload));
+            }
+          } catch (e) {
+            // A refusal of the key itself (no status: the token request) is never one metric's problem.
+            if (ds.core || (e instanceof GarminAuthError && !e.status)) throw e;
+            warnings.push({ text: `${ds.name}: ${e.message}`, passing: passing(e) });
+          }
+        }
+      } catch (e) {
+        e.partial = { activities, daily };
+        throw e;
       }
-      return { activities, daily, hints };
+      return { activities, daily, hints, warnings, listed };
     },
   };
 }
@@ -344,6 +369,8 @@ function splitRange(s, e) {
 
 export function createGarminSync({ cfg, db, store, garmin, sealer, log, priorityFor }) {
   const running = new Set();
+  const tried = new Map(); // userId -> when a sync last began, so a failing account is not retried every tick
+  const wideAt = new Map(); // userId -> when a sync last looked WIDE_DAYS back
   const fetchFiles = createFileSync({ cfg, db, garmin, log });
   const q = {
     account: db.prepare('SELECT * FROM garmin_accounts WHERE user_id = ?'),
@@ -352,29 +379,42 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
     log: db.prepare('INSERT INTO sync_log (user_id, source, at, ok, summary) VALUES (?,?,?,?,?)'),
   };
 
+  // last_sync_at is where the next sync starts from, so it only moves forward when everything up to now
+  // was fetched. A failed sync leaves it where it was, and the next one asks for the same days again.
   async function syncUser(userId, { full = false } = {}) {
     if (running.has(userId)) return { skipped: 'already running' };
     const acct = q.account.get(userId);
     if (!acct) return { skipped: 'not connected' };
     running.add(userId);
-    q.setStatus.run('syncing', null, null, null, userId);
+    tried.set(userId, now());
+    // Still the connection this sync began with: not removed, nor removed and made again.
+    const still = () => q.account.get(userId)?.key_enc === acct.key_enc;
     try {
+      q.setStatus.run('syncing', null, null, null, userId);
       const apiKey = sealer.open(acct.key_enc, `garmin:${userId}`);
       const today = new Date();
       const until = iso(new Date(today.getTime() + 86400_000));
       const firstRun = !acct.last_full_sync_at;
-      const since = full || firstRun
+      const whole = full || firstRun;
+      const wide = !whole && Date.now() - (wideAt.get(userId) || 0) > 86400_000;
+      const since = whole
         ? iso(new Date(today.getTime() - cfg.garminHistoryDays * 86400_000))
-        : iso(new Date(acct.last_sync_at * 1000 - 3 * 86400_000));
+        : iso(new Date(Math.min(acct.last_sync_at * 1000 - 3 * 86400_000, wide ? today.getTime() - WIDE_DAYS * 86400_000 : Infinity)));
       const data = await garmin.pull(userId, apiKey, since, until);
+      if (!still()) return { skipped: 'disconnected' };
       const counts = store.ingest(userId, 'garmin', priorityFor(userId), data);
       const t = now();
-      q.setStatus.run('ok', null, t, full || firstRun ? t : null, userId);
+      // A metric skipped for a passing problem is asked for again next time; a refused one is not waited for.
+      const advance = !data.warnings.some((w) => w.passing);
+      const skipped = data.warnings.length ? `Some data was skipped: ${data.warnings.map((w) => w.text).join('; ')}`.slice(0, 300) : null;
+      q.setStatus.run('ok', skipped, advance || firstRun ? t : null, whole && advance ? t : null, userId);
+      if (advance) wideAt.set(userId, Date.now());
       let summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched Apple Health, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
+      if (skipped) summary += `. ${skipped}`;
       if (data.hints) summary += `. Effort fields on the newest activity (${data.hints.fields} fields): ${data.hints.hits.length ? data.hints.hits.join(', ') : 'none found'}`;
       // Routes and sets come after the numbers are saved, and a problem with them never fails the sync.
       try {
-        const files = await fetchFiles(userId, apiKey);
+        const files = await fetchFiles(userId, apiKey, still);
         if (files) summary += `. ${files}`;
       } catch (e) { log.warn(`garmin files user=${userId} failed: ${e.message}`); }
       q.log.run(userId, 'garmin', t, 1, summary);
@@ -383,13 +423,31 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
     } catch (e) {
       const auth = e instanceof GarminAuthError;
       garmin.forget(userId);
-      q.setStatus.run(auth ? 'auth_error' : 'error', String(e.message).slice(0, 300), now(), null, userId);
-      q.log.run(userId, 'garmin', now(), 0, String(e.message).slice(0, 300));
-      log.warn(`garmin sync user=${userId} failed: ${e.message}`);
+      let msg = String(e.message).slice(0, 300);
+      // The account or the person may be gone by now, so nothing here may throw.
+      try {
+        // What came before the problem is kept. The cursor stays, so the next sync asks for it again anyway.
+        const part = e.partial;
+        if (part && (part.activities.length || part.daily.length) && still()) {
+          const c = store.ingest(userId, 'garmin', priorityFor(userId), part);
+          msg = `${msg} (kept ${part.activities.length} activities and ${c.daily} daily values fetched before it)`.slice(0, 300);
+        }
+      } catch (x) { log.warn(`garmin sync user=${userId}: could not keep what was fetched: ${x.message}`); }
+      try {
+        q.setStatus.run(auth ? 'auth_error' : 'error', msg, null, null, userId);
+        if (still()) q.log.run(userId, 'garmin', now(), 0, msg);
+      } catch (x) { log.warn(`garmin sync user=${userId}: could not record the failure: ${x.message}`); }
+      log.warn(`garmin sync user=${userId} failed: ${msg}`);
       return { ok: false, error: e.message };
     } finally {
       running.delete(userId);
     }
+  }
+
+  // Accounts a scheduled sync should run for: not synced lately, and not tried lately either.
+  function dueNow() {
+    const cutoff = now() - cfg.garminSyncHours * 3600;
+    return q.due.all(cutoff).map((r) => r.user_id).filter((u) => (tried.get(u) || 0) < cutoff);
   }
 
   function startScheduler() {
@@ -397,15 +455,15 @@ export function createGarminSync({ cfg, db, store, garmin, sealer, log, priority
     db.prepare("UPDATE garmin_accounts SET status = CASE WHEN last_sync_at IS NULL THEN 'new' ELSE 'ok' END WHERE status = 'syncing'").run();
     if (!cfg.garminSyncHours) return;
     const tick = async () => {
-      const cutoff = now() - cfg.garminSyncHours * 3600;
-      for (const { user_id } of q.due.all(cutoff)) {
-        await syncUser(user_id);
+      for (const userId of dueNow()) {
+        await syncUser(userId);
         await sleep(5000);
       }
     };
-    setTimeout(tick, 30_000 + Math.random() * 30_000).unref();
-    setInterval(tick, 15 * 60_000).unref();
+    const run = () => tick().catch((e) => log.warn(`garmin scheduled sync failed: ${e.message}`));
+    setTimeout(run, 30_000 + Math.random() * 30_000).unref();
+    setInterval(run, 15 * 60_000).unref();
   }
 
-  return { syncUser, startScheduler, isRunning: (u) => running.has(u) };
+  return { syncUser, startScheduler, dueNow, isRunning: (u) => running.has(u) };
 }

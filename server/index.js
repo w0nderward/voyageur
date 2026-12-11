@@ -1373,7 +1373,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (!providers.listFor(s.userId).find((x) => x.key === key)?.connected) throw new HttpError(400, `${PROVIDERS[key].label} is not connected`);
         if (!limits.manualSync.take(`u${s.userId}`)) throw new HttpError(429, 'Too many manual syncs. Try again later.');
         const b = await readJson(req, 1024).catch(() => ({}));
-        providers.syncUser(s.userId, key, { full: b.full === true });
+        providers.syncUser(s.userId, key, { full: b.full === true }).catch((e) => log.warn(`${key} sync failed: ${e.message}`));
         return send(res, 202, { ok: true });
       }
       if (p.startsWith('/api/providers/') && !action && m === 'DELETE') {
@@ -1398,7 +1398,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }
       q.garminUpsert.run(s.userId, sealer.seal(key, `garmin:${s.userId}`), now());
       audit.log('garmin.connected', { user: s.userId, ip });
-      sync.syncUser(s.userId, { full: true });
+      sync.syncUser(s.userId, { full: true }).catch((e) => log.warn(`garmin sync failed: ${e.message}`));
       return send(res, 200, { ok: true, message: 'Key saved. The first sync has started and can take several minutes.' });
     }
 
@@ -1417,7 +1417,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!q.garminAcct.get(s.userId)) throw new HttpError(400, 'Garmin is not connected');
       if (!limits.manualSync.take(`u${s.userId}`)) throw new HttpError(429, 'Too many manual syncs. Try again later.');
       const b = await readJson(req, 1024).catch(() => ({}));
-      sync.syncUser(s.userId, { full: b.full === true });
+      sync.syncUser(s.userId, { full: b.full === true }).catch((e) => log.warn(`garmin sync failed: ${e.message}`));
       return send(res, 202, { ok: true });
     }
 
@@ -1730,7 +1730,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           break;
         case 'sync':
           if (!q.garminAcct.get(target.id)) throw new HttpError(400, 'This person has not connected Garmin');
-          sync.syncUser(target.id);
+          sync.syncUser(target.id).catch((e) => log.warn(`garmin sync failed: ${e.message}`));
           break;
         default: throw new HttpError(400, 'Unknown action');
       }
@@ -1754,7 +1754,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       let result;
       if (job === 'sync_all') {
         const ids = q.garminAll.all().map((r) => r.user_id);
-        (async () => { for (const id of ids) await sync.syncUser(id); })();
+        (async () => { for (const id of ids) await sync.syncUser(id); })().catch((e) => log.warn(`garmin sync failed: ${e.message}`));
         result = `Garmin sync started for ${ids.length} account(s)`;
       } else if (job === 'backup') {
         let r;

@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto';
 import { now } from './db.js';
 import { normalizeSport } from './sports.js';
-import { chunks } from './garmin.js';
+import { chunks, passing } from './garmin.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -128,7 +128,7 @@ async function ouraAll(call, path, since, until) {
 async function pullOura(call, since, until, warn) {
   const activities = [];
   const daily = [];
-  const run = async (label, fn) => { try { await fn(); } catch (e) { if (e instanceof ProviderAuthError) throw e; warn(`${label}: ${e.message}`); } };
+  const run = async (label, fn) => { try { await fn(); } catch (e) { if (e instanceof ProviderAuthError) throw e; warn(`${label}: ${e.message}`, e); } };
   await run('workouts', async () => { for (const w of await ouraAll(call, 'workout', since, until)) { const m = mapOuraWorkout(w); if (m) activities.push(m); } });
   await run('sleep', async () => { daily.push(...mapOuraDaily('sleep', await ouraAll(call, 'sleep', since, until))); });
   await run('steps', async () => { daily.push(...mapOuraDaily('activity', await ouraAll(call, 'daily_activity', since, until))); });
@@ -234,7 +234,7 @@ async function pullGoogle(call, since, until, warn) {
   };
   const activities = [];
   const daily = [];
-  const run = async (label, fn) => { try { await fn(); } catch (e) { if (e instanceof ProviderAuthError) throw e; warn(`${label}: ${e.message}`); } };
+  const run = async (label, fn) => { try { await fn(); } catch (e) { if (e instanceof ProviderAuthError) throw e; warn(`${label}: ${e.message}`, e); } };
   await run('exercise', async () => { for (const dp of await list('exercise', 'interval.civil_start_time')) { const m = mapGoogleExercise(dp); if (m && m.rec.local_date >= since) activities.push(m); } });
   await run('steps', async () => {
     for (const [from, to] of chunks(since, until, 90)) {
@@ -361,6 +361,7 @@ export const PROVIDER_KEYS = Object.keys(PROVIDERS);
 
 export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetchImpl = fetch }) {
   const running = new Set();
+  const tried = new Map(); // `${userId}:${provider}` -> when a sync last began, so a failing one is not retried every tick
   const states = new Map(); // sign-in attempts in progress: state -> { userId, provider, until }
   const q = {
     account: db.prepare('SELECT * FROM provider_accounts WHERE user_id = ? AND provider = ?'),
@@ -459,7 +460,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     const tokens = toTokens(body);
     if (PROVIDERS[p].afterAuth) await PROVIDERS[p].afterAuth({ fetchImpl, token: tokens.access_token, userId });
     q.upsert.run(userId, p, sealer.seal(JSON.stringify(tokens), `oauth:${p}:${userId}`), now());
-    syncUser(userId, p, { full: true });
+    syncUser(userId, p, { full: true }).catch((e) => log.warn(`${p} first sync user=${userId} failed: ${e.message}`));
   }
 
   async function accessToken(userId, p, acct) {
@@ -479,9 +480,12 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     const acct = q.account.get(userId, p);
     if (!acct) return { skipped: 'not connected' };
     running.add(id);
-    q.status.run('syncing', null, null, null, userId, p);
+    tried.set(id, now());
+    // Still the connection this sync began with: not removed, nor removed and made again.
+    const still = () => q.account.get(userId, p)?.created_at === acct.created_at;
     const warnings = [];
     try {
+      q.status.run('syncing', null, null, null, userId, p);
       let token = await accessToken(userId, p, acct);
       const call = async (url, { method = 'GET', body } = {}) => {
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -513,10 +517,14 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
       const since = full || firstRun
         ? iso(new Date(today.getTime() - cfg.garminHistoryDays * 86400_000))
         : iso(new Date((acct.last_sync_at || now()) * 1000 - 3 * 86400_000));
-      const data = await def.pull(call, since, until, (m) => warnings.push(m));
+      const data = await def.pull(call, since, until, (m, err) => warnings.push({ text: m, passing: !err || passing(err) }));
+      if (!still()) return { skipped: 'disconnected' };
       const counts = store.ingest(userId, p, priorityFor(userId), data);
       const t = now();
-      q.status.run('ok', warnings.length ? `Some data was skipped: ${warnings.join('; ').slice(0, 250)}` : null, t, full || firstRun ? t : null, userId, p);
+      // last_sync_at is where the next sync starts from. When part of the data was skipped for a problem
+      // that may pass, it stays, so the next sync asks for those days again.
+      const advance = !warnings.some((w) => w.passing);
+      q.status.run('ok', warnings.length ? `Some data was skipped: ${warnings.map((w) => w.text).join('; ').slice(0, 250)}` : null, advance || firstRun ? t : null, (full || firstRun) && advance ? t : null, userId, p);
       const summary = `${data.activities.length} activities (${counts.created} new, ${counts.merged} matched other sources, ${counts.updated} updated), ${counts.daily} daily values since ${since}`;
       q.log.run(userId, p, t, 1, summary);
       log.info(`${p} sync user=${userId}: ${summary}`);
@@ -524,8 +532,11 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     } catch (e) {
       const authFail = e instanceof ProviderAuthError;
       const msg = String(e.message).slice(0, 300);
-      q.status.run(authFail ? 'auth_error' : 'error', msg, now(), null, userId, p);
-      q.log.run(userId, p, now(), 0, msg);
+      // A failed sync leaves the cursor where it was. The account or the person may be gone by now.
+      try {
+        q.status.run(authFail ? 'auth_error' : 'error', msg, null, null, userId, p);
+        if (still()) q.log.run(userId, p, now(), 0, msg);
+      } catch (x) { log.warn(`${p} sync user=${userId}: could not record the failure: ${x.message}`); }
       log.warn(`${p} sync user=${userId} failed: ${msg}`);
       return { ok: false, error: msg };
     } finally {
@@ -564,13 +575,14 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     const tick = async () => {
       const cutoff = now() - cfg.garminSyncHours * 3600;
       for (const { user_id, provider } of q.due.all(cutoff)) {
-        if (!PROVIDERS[provider]) continue;
+        if (!PROVIDERS[provider] || (tried.get(`${user_id}:${provider}`) || 0) >= cutoff) continue;
         await syncUser(user_id, provider);
         await sleep(5000);
       }
     };
-    setTimeout(tick, 45_000 + Math.random() * 30_000).unref();
-    setInterval(tick, 15 * 60_000).unref();
+    const run = () => tick().catch((e) => log.warn(`scheduled sync failed: ${e.message}`));
+    setTimeout(run, 45_000 + Math.random() * 30_000).unref();
+    setInterval(run, 15 * 60_000).unref();
   }
 
   return { listFor, setApp, startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
