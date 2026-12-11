@@ -348,7 +348,7 @@ export async function viewActivity(c, id) {
     a.tags ? tagChips(c, a.tags.split(',')) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     a.hidden ? null : reflectionCard(c, a.id, a.effort),
-    d.track ? h('p', { class: 'small' }, h('a', { href: `/api/activities/${a.id}/gpx`, download: `voyageur-${a.id}.gpx` }, 'Download route (GPX)')) : null,
+    d.track?.points.some((p) => p[1] != null && p[2] != null) ? h('p', { class: 'small' }, h('a', { href: `/api/activities/${a.id}/gpx`, download: `voyageur-${a.id}.gpx` }, 'Download route (GPX)')) : null,
     charts,
     d.lifting?.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Sets'), d.lifting.map((s) => h('div', {}, liftList(c, s), h('a', { class: 'small', href: `/strength?session=${s.id}`, onclick: nav }, 'Edit in the strength log')))) : null,
     photoCard(c, d, () => viewActivity(c, id)),

@@ -35,7 +35,7 @@ import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
 import { metricHistory, HISTORY_METRICS } from './history.js';
 import { heatPace, routeGroups, predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth, zonesByWeek, baselines } from './analysis.js';
-import { csvOf, gpxOf } from './exporting.js';
+import { csvOf, gpxOf, hasPosition } from './exporting.js';
 import { workoutSteps, encodeWorkout } from './workout-file.js';
 import { parseFilters } from './filters.js';
 import { parseShoes, shoeMileage } from './shoes.js';
@@ -947,7 +947,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const gpx = p.match(/^\/api\/activities\/(\d{1,12})\/gpx$/);
     if (gpx && m === 'GET') {
       const found = store.activity(requireSession(req).userId, Number(gpx[1])) || (() => { throw new HttpError(404, 'Activity not found'); })();
-      if (!found.track) throw new HttpError(404, 'This activity has no route');
+      if (!found.track || !found.track.points.some(hasPosition)) throw new HttpError(404, 'This activity has no route');
       return send(res, 200, gpxOf(found.activity, found.track.points), { 'Content-Type': 'application/gpx+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="voyageur-${found.activity.id}.gpx"` });
     }
 
