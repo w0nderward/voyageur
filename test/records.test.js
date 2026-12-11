@@ -90,3 +90,12 @@ test('this week against a year ago works in early January', () => {
   assert.equal(d.now.sessions, 2, 'the December days of this week count');
   assert.equal(d.then.sessions, 2, 'and so do those of the week a year ago');
 });
+
+test('day streaks reach back past last year when every date is given', () => {
+  const dates = between('2024-12-20', '2026-12-09');
+  const d = buildDashboard({ year: 2026, today: '2026-12-09', daily: {}, activities: dates.filter((x) => x >= '2026').map((x) => day(x)), prevActivities: dates.filter((x) => x < '2026' && x >= '2025').map((x) => day(x)), activityDates: dates.map((x) => ({ local_date: x })) });
+  assert.equal(d.streaks.current, dates.length);
+  assert.equal(d.streaks.longest, dates.length);
+  const past = buildDashboard({ year: 2025, today: '2026-12-09', daily: {}, activities: [], prevActivities: [], activityDates: dates.map((x) => ({ local_date: x })) });
+  assert.equal(past.streaks.longest, between('2024-12-20', '2025-12-31').length, 'a past year stops at its last day');
+});

@@ -35,7 +35,8 @@ export function weekAgainstLastYear(activities, prevActivities, thisMondayN, tod
 }
 
 // `earlier` is the December before last year, for comparing an early-January week with a year before.
-export function buildDashboard({ year, today, activities, prevActivities, daily, earlier = [] }) {
+// `activityDates` is every activity date the person has ({ local_date }), for the streaks.
+export function buildDashboard({ year, today, activities, prevActivities, daily, earlier = [], activityDates = null }) {
   const yearStart = `${year}-01-01`;
   const yearEnd = `${year}-12-31`;
   const lastDay = today < yearEnd ? today : yearEnd;
@@ -94,11 +95,13 @@ export function buildDashboard({ year, today, activities, prevActivities, daily,
   const weeks = [];
   for (let m = mondayOf(yearStart); m <= thisMonday; m += 7) weeks.push({ start: iso(m * DAY), sessions: weekCount(m) });
 
-  // Streaks (consecutive active days).
+  // Streaks (consecutive active days), up to the last day of the year shown, from every date when given,
+  // otherwise from the two years read here.
+  const everyDate = new Set(activityDates ? activityDates.map((a) => a.local_date) : allDays.keys());
   let longest = 0;
   let run = 0;
   let prev = null;
-  for (const d of [...allDays.keys()].sort()) {
+  for (const d of [...everyDate].filter((x) => x <= lastDay).sort()) {
     const n = dayNum(d);
     run = prev !== null && n === prev + 1 ? run + 1 : 1;
     longest = Math.max(longest, run);
@@ -107,8 +110,8 @@ export function buildDashboard({ year, today, activities, prevActivities, daily,
   // A streak is still alive if today has no activity yet but yesterday did.
   let current = 0;
   let n = dayNum(lastDay);
-  if (!allDays.has(iso(n * DAY))) n -= 1;
-  while (allDays.has(iso(n * DAY))) {
+  if (!everyDate.has(iso(n * DAY))) n -= 1;
+  while (everyDate.has(iso(n * DAY))) {
     current += 1;
     n -= 1;
   }
