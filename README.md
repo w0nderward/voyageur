@@ -143,12 +143,16 @@ first person to sign in becomes admin, and admins can promote others on the Admi
 `voyageur make-admin`.
 
 **Update:** run `vy update` on the Proxmox host. It takes a container snapshot (keeping the newest three),
-backs up the database, downloads the latest version from your GitHub repository, installs it and checks
+backs up the database, downloads the latest release from your GitHub repository, installs it and checks
 that it starts. If it does not start, the previous version is put back automatically. Settings and data are
 kept. `vy update --check` only tells you whether a newer version exists.
 
-- The repository it pulls from is in `/etc/voyageur/update.conf` inside the container (`VY_UPDATE_REPO`,
-  `VY_UPDATE_BRANCH`). If your repo is **private**, run `vy set-token` once and paste a fine-grained GitHub
+- **Signed updates:** run `vy set-signer` once inside the container and paste the SSH public key you sign
+  release tags with. From then on `vy update` refuses any release whose tag is not signed with that key, so a
+  stolen GitHub account or a bad commit can't push code to your server. Without it, updates still work but
+  print a warning that the signature wasn't checked.
+- The repository it pulls from is in `/etc/voyageur/update.conf` inside the container (`VY_UPDATE_REPO`;
+  `VY_UPDATE_FROM=branch` with `VY_UPDATE_BRANCH` follows a branch instead of releases, unsigned). If your repo is **private**, run `vy set-token` once and paste a fine-grained GitHub
   token with read-only *Contents* access to that one repository. The token is stored root-only in the container.
 - Testing changes that are not on GitHub yet? `bash deploy/proxmox/update-lxc.sh <CTID>` updates from a local copy.
 - If an update changed the database and you want to go back further than `vy rollback`, restore the Proxmox
@@ -175,10 +179,13 @@ Voyageur uses [semantic versions](https://semver.org/); changes are listed in [C
 
 1. Describe your change under `## [Unreleased]` in `CHANGELOG.md`.
 2. Run `npm run release -- patch` (fixes) or `minor` (features), then commit and open a pull request.
-3. When it reaches `main`, GitHub runs the tests, creates the tag `vX.Y.Z` and publishes the release.
+3. Once it is merged, tag that commit on `main` with a signed tag and push it:
+   `git pull && git tag -s vX.Y.Z -m "Voyageur X.Y.Z" && git push origin vX.Y.Z`.
+   GitHub then runs the tests and publishes the release, and `vy update` picks it up.
 
 A pull request that changes `server/`, `public/` or `deploy/` without a new version fails its check.
-`vy update` still follows the `main` branch.
+One-time setup for signed tags with an SSH key: `git config --global gpg.format ssh`,
+`git config --global user.signingkey ~/.ssh/id_ed25519.pub`, then give the same public key to `vy set-signer`.
 
 ## Syncing
 
@@ -239,8 +246,10 @@ so this is built into the storage layer, not bolted on:
   no capabilities, syscall filter, private /tmp and devices); data dir `0700`, settings `0600`;
   automatic Debian security updates. Config is validated at start and refuses http or weak keys.
 
-Recommended: keep the container reachable only from your reverse proxy (Proxmox firewall on the
-container, allow TCP 3000 from the proxy's IP).
+Set `TRUSTED_PROXIES` in `/etc/voyageur/voyageur.env` (`vy config`) to your reverse proxy's IP address.
+Only connections from that address may pass on a visitor's address (`X-Forwarded-For`); anyone else is
+counted by their own address for the sign-in limits. Also keep the container reachable only from your
+reverse proxy (Proxmox firewall on the container, allow TCP 3000 from the proxy's IP).
 
 ## Local development
 

@@ -42,7 +42,7 @@ fi
 say "Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg openssl rsync sqlite3 unattended-upgrades >/dev/null
+apt-get install -y -qq ca-certificates curl gnupg openssh-client openssl rsync sqlite3 unattended-upgrades >/dev/null
 
 node_major() { command -v node >/dev/null && node -p 'process.versions.node.split(".")[0]' || echo 0; }
 if (( $(node_major) < 22 )); then
@@ -149,7 +149,10 @@ ln -sf /usr/local/bin/voyageur /usr/sbin/vy
 if [[ ! -f "$ENV_DIR/update.conf" ]]; then
   cat > "$ENV_DIR/update.conf" <<EOF
 # Where "vy update" gets new versions. Change these if you keep the code in another repository.
+# VY_UPDATE_FROM=releases installs the latest GitHub release (checked against your signing key, see
+# vy set-signer); VY_UPDATE_FROM=branch follows VY_UPDATE_BRANCH and can't be signature-checked.
 VY_UPDATE_REPO="${VY_UPDATE_REPO:-w0nderward/voyageur}"
+VY_UPDATE_FROM="${VY_UPDATE_FROM:-releases}"
 VY_UPDATE_BRANCH="${VY_UPDATE_BRANCH:-main}"
 EOF
   chmod 0644 "$ENV_DIR/update.conf"

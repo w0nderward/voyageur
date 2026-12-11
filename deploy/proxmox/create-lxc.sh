@@ -123,6 +123,7 @@ VY_PORT="$VY_PORT"
 VY_TRUSTED_PROXIES="${VY_TRUSTED_PROXIES:-}"
 VY_UPDATE_REPO="${VY_UPDATE_REPO:-w0nderward/voyageur}"
 VY_UPDATE_BRANCH="${VY_UPDATE_BRANCH:-main}"
+VY_UPDATE_FROM="${VY_UPDATE_FROM:-releases}"
 VY_UPDATE_TOKEN="${VY_UPDATE_TOKEN:-}"
 EOF
 pct push "$CTID" "$TMP/voyageur.tgz" /root/voyageur.tgz
