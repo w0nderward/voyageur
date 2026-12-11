@@ -3,6 +3,7 @@
 import { periodDates, isoOf } from './range.js';
 import { recapCard } from './analysis.js';
 import { openModal, tappable } from './scores.js';
+import { plural, count } from './format.js';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -135,7 +136,7 @@ export async function viewTrends(c, body, key) {
         const u = tr.usualWeek % 1 ? tr.usualWeek.toFixed(1) : String(tr.usualWeek);
         if (tr.usualWeek === 0) return 'After a few weeks of history, this compares each week with your usual one.';
         const n = Math.ceil(tr.usualWeek - tr.thisWeek);
-        return `Your usual week is ${u} sessions. ${tr.thisWeek >= tr.usualWeek ? 'On track: you have matched your usual week.' : `${n} more session${n === 1 ? '' : 's'} to reach your usual week.`}`;
+        return `Your usual week is ${u} ${plural(tr.usualWeek, 'session')}. ${tr.thisWeek >= tr.usualWeek ? 'On track: you have matched your usual week.' : `${count(n, 'more session', 'more sessions')} to reach your usual week.`}`;
       })();
       if (!th.sessions && !usualLine) return;
       const row = (label, a, b) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', { class: 'r' }, a), h('td', { class: 'r' }, b));

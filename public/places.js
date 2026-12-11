@@ -2,6 +2,7 @@
 import { mapCard } from './route.js';
 import { skeleton } from './skeleton.js';
 import { areaTabs } from './areas.js';
+import { count } from './format.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -43,7 +44,7 @@ export function placeCards(c, d) {
     const select = h('select', { 'aria-label': 'Workout to compare with' }, r.others.map((o) => h('option', { value: o.id }, `${c.fmtDate(o.local_date)} · ${o.name || c.sports[o.sport] || o.sport}`)));
     const here = r.sameRoute.find((x) => x.current);
     c.fill(box,
-      r.sameRoute.length ? h('div', { class: 'card stack' }, h('h2', {}, `This route (${r.sameRoute.length} times)`), h('table', { class: 'list' }, h('tbody', {}, r.sameRoute.slice(0, 12).map((x) => h('tr', {},
+      r.sameRoute.length ? h('div', { class: 'card stack' }, h('h2', {}, `This route (${count(r.sameRoute.length, 'time')})`), h('table', { class: 'list' }, h('tbody', {}, r.sameRoute.slice(0, 12).map((x) => h('tr', {},
         h('td', {}, x.current ? h('strong', {}, `${c.fmtDate(x.local_date)} (this one)`) : h('a', { href: `/compare?a=${a.id}&b=${x.id}`, onclick: nav }, c.fmtDate(x.local_date))),
         h('td', { class: 'r' }, clock(x.duration_s || 0)),
         h('td', { class: 'r muted' }, x.current || !here ? '' : `${x.duration_s > here.duration_s ? '+' : '−'}${clock(Math.abs(x.duration_s - here.duration_s))}`)))))) : null,

@@ -7,6 +7,9 @@
   --line: #dce6e0;
   --accent: #14794f;
   --accent-soft: #d3eddf;
+  /* Text on a solid accent background. Every light accent is dark and every dark one is light, so one value per
+     theme reads at 4.5:1 or better on all of them. */
+  --on-accent: #fff;
   --lake: #1a62a8;
   --sun: #b4570a;
   --warn: #9a4a00;
@@ -29,6 +32,7 @@
     --line: #26352f;
     --accent: #5fd38d;
     --accent-soft: #173a2a;
+    --on-accent: #0d1f1a;
     --lake: #5ab0ff;
     --sun: #ffa24a;
     --warn: #ffab5e;
@@ -48,6 +52,7 @@
   --line: #26352f;
   --accent: #5fd38d;
   --accent-soft: #173a2a;
+  --on-accent: #0d1f1a;
   --lake: #5ab0ff;
   --sun: #ffa24a;
   --warn: #ffab5e;
@@ -129,9 +134,7 @@ button, .btn, select, input[type="text"], input[type="email"], input[type="passw
   padding: .5rem .85rem; min-height: 40px;
 }
 button, .btn { cursor: pointer; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
-button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) button.primary, :root:not([data-theme="light"]) .btn.primary { color: #0d1f1a; } }
-:root[data-theme="dark"] button.primary, :root[data-theme="dark"] .btn.primary { color: #0d1f1a; }
+button.primary, .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 button.danger { color: var(--danger); }
 button:disabled { opacity: .55; cursor: not-allowed; }
 input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="url"] { width: 100%; }
@@ -302,9 +305,7 @@ body.w-open { overflow: hidden; }
 
 /* ---------- Profile & admin ---------- */
 .profile-head { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
-.avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 1.4rem; background: var(--accent); color: #fff; flex: none; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .avatar { color: #0d1f1a; } }
-:root[data-theme="dark"] .avatar { color: #0d1f1a; }
+.avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 1.4rem; background: var(--accent); color: var(--on-accent); flex: none; }
 nav.subtabs { display: flex; gap: .35rem; flex-wrap: wrap; margin: .25rem 0 1rem; border-bottom: 1px solid var(--line); }
 nav.subtabs a { padding: .5rem .8rem; color: var(--muted); text-decoration: none; font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 nav.subtabs a[aria-current="page"] { color: var(--text); border-bottom-color: var(--accent); }
@@ -448,9 +449,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
 .cal .l2, .heat .l2 { background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); }
 .cal .l3, .heat .l3 { background: color-mix(in srgb, var(--accent) 70%, var(--surface-2)); }
 .cal .l4, .heat .l4 { background: var(--accent); }
-.cal-day.l3, .cal-day.l4 { color: #fff; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .cal-day.l3, :root:not([data-theme="light"]) .cal-day.l4 { color: #0d1f1a; } }
-:root[data-theme="dark"] .cal-day.l3, :root[data-theme="dark"] .cal-day.l4 { color: #0d1f1a; }
+.cal-day.l3, .cal-day.l4 { color: var(--on-accent); }
 .heat-scroll { overflow-x: auto; padding-bottom: .4rem; }
 .heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 13px); grid-auto-columns: 13px; gap: 3px; width: max-content; }
 button.heat-day { min-height: 0; height: 13px; width: 13px; padding: 0; border: 0; border-radius: 3px; }
@@ -564,10 +563,8 @@ svg.route.heat-lines path { opacity: .55; stroke-width: 2; }
 .dash-goal { display: flex; gap: 1rem; align-items: flex-start; padding: .95rem 1rem; }
 .dots7 { display: flex; gap: 5px; margin-top: .55rem; }
 .dots7 span { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: .7rem; font-weight: 600; background: var(--surface-2); color: var(--muted); }
-.dots7 .hit { background: var(--accent); color: #fff; }
+.dots7 .hit { background: var(--accent); color: var(--on-accent); }
 .dots7 .off { background: transparent; border: 1px dashed var(--warn); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dots7 .hit { color: #0d1f1a; } }
-:root[data-theme="dark"] .dots7 .hit { color: #0d1f1a; }
 button.linkish { background: none; border: 0; padding: .35rem 0 0; min-height: 30px; color: var(--accent); font-size: .85rem; }
 .dash-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem .75rem; }
 @media (min-width: 800px) { .dash-stats { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -1127,6 +1124,7 @@ dl.facts dd { margin: 0; text-align: right; overflow-wrap: break-word; }
 .section-title:has(> h1) { margin-top: 0; min-height: 2.5rem; align-items: center; }
 /* Five choices fit on one row on a phone. */
 .seg label { flex: 1 1 3.4rem; padding-inline: .2rem; }
+/* Initials and icons sit on the soft accent (above), so they take the page's text color, which reads on it in every theme. */
 .avatar { color: var(--text); }
 /* A form's last field fills the row when it would sit alone. */
 .form-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -1298,7 +1296,6 @@ a.back { display: inline-block; padding: .3rem 0; font-weight: 600; }
 :root[data-theme="dark"][data-accent="silver"] { --accent: #d5dbe0; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
 :root[data-theme="dark"][data-accent="grey"] { --accent: #a3adb3; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
 :root[data-theme="dark"][data-accent="black"] { --accent: #f1f4f2; --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--surface)); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-accent="black"] button.primary, :root:not([data-theme="light"])[data-accent="black"] .btn.primary { color: #0d1f1a; } }
 
 .swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem .3rem; }
 .swatch { display: flex; flex-direction: column; align-items: center; gap: .35rem; min-height: 44px; padding: .4rem 0; border: 0; background: transparent; color: var(--text); font-size: .78rem; font-weight: 600; cursor: pointer; }
@@ -1509,7 +1506,7 @@ circle.rg-2, i.rg-2 { stroke: hsl(196 80% 54%); background: hsl(196 80% 54%); }
 .rg-day { display: flex; flex-direction: column; align-items: center; gap: .15rem; background: none; border: 1px solid transparent; border-radius: .6rem; padding: .2rem .15rem; color: inherit; font: inherit; cursor: pointer; }
 .rg-day.here { border-color: var(--accent); }
 .rg-day i { width: 1.7rem; height: 1.7rem; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: .75rem; border: 1px solid var(--line); color: var(--muted); }
-.rg-day.all i { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rg-day.all i { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .rings-svg circle.rg-fill.lap1 { filter: brightness(1.25) saturate(.9); }
 .rings-svg circle.rg-fill.lap2 { filter: brightness(1.5) saturate(.8); }
 .rings-svg circle.rg-fill.lap3 { filter: brightness(1.75) saturate(.7); }

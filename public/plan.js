@@ -1,6 +1,7 @@
 // The training plan: the race, today's workout, every week, and the choices that shape it.
 import { framed, tidy } from './axes.js';
 import { skeleton } from './skeleton.js';
+import { count } from './format.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const DAY_MS = 86400_000;
@@ -112,7 +113,7 @@ function planVsActual(c, weeks, unit, today) {
   return h('div', { class: 'stack' },
     framed(h, svg, { y: `Distance (${c.mi() ? 'mi' : 'km'})`, x: 'Week starting (month/day)', yTicks: [max, max / 2, 0].map(tidy), xTicks: [first, weeks[Math.floor(weeks.length / 2)]?.start, last].map(md) }),
     h('div', { class: 'small row wrap' }, h('span', {}, h('span', { class: 'swatch pb-plan-sw' }), ' Planned'), h('span', {}, h('span', { class: 'swatch pb-done-sw' }), ' Ran')),
-    past.length ? h('p', { class: 'small muted' }, `You reached at least 80% of the plan in ${hit} of ${past.length} weeks so far.`) : null);
+    past.length ? h('p', { class: 'small muted' }, `You reached at least 80% of the plan in ${hit} of ${count(past.length, 'week')} so far.`) : null);
 }
 
 // Type a different goal time to see the pace it needs and how it compares with your current form.
@@ -286,7 +287,7 @@ export async function viewPlan(c) {
       h('div', { class: 'row' }, upcoming.length > 1 ? h('select', { 'aria-label': 'Race', onchange: (e) => { chosen = Number(e.target.value); draw(all); } }, upcoming.map((r) => h('option', { value: r.n, selected: r.n === race.n }, r.name))) : h('h2', { class: 'grow' }, race.name),
         upcoming.length > 1 ? h('span', { class: 'spacer' }) : null,
         h('button', { class: 'quiet', 'aria-label': 'Delete race', onclick: () => { if (confirm(`Delete ${race.name} and its plan?`)) send('/api/races', 'PUT', { races: all.filter((r) => r.n !== race.n).map(plain) }); } }, '✕')),
-      h('div', {}, h('strong', { class: 'big' }, race.daysLeft === 0 ? 'Race day' : `${race.daysLeft} days to go`), h('span', { class: 'muted' }, ` · ${c.fmtDate(race.date)} · ${c.fmtDist(race.distance_m, 1)}`)),
+      h('div', {}, h('strong', { class: 'big' }, race.daysLeft === 0 ? 'Race day' : `${count(race.daysLeft, 'day')} to go`), h('span', { class: 'muted' }, ` · ${c.fmtDate(race.date)} · ${c.fmtDist(race.distance_m, 1)}`)),
       race.goal_s ? h('div', { class: 'small muted' }, `Goal ${clock(race.goal_s)}, which is ${clock(Math.round(race.goal_s / (race.distance_m / unit)))} per ${c.mi() ? 'mile' : 'km'}.`) : null,
       plan.forecast ? h('div', { class: 'small' }, `🔮 Forecast finish: about ${clock(plan.forecast.time_s)}, from ${plan.forecast.source}.`, race.goal_s ? ` ${plan.forecast.time_s <= race.goal_s ? 'That beats your goal.' : `Your goal is ${clock(Math.round(race.goal_s))}, which is ${Math.round(((plan.forecast.time_s - race.goal_s) / plan.forecast.time_s) * 100)}% faster.`}` : '') : null,
       plan.startsLater ? h('p', { class: 'small' }, `The plan starts ${c.fmtDate(plan.start)}. Until then, keep running comfortably.`) : null,
@@ -307,7 +308,7 @@ export async function viewPlan(c) {
     const cu = plan.catchUp;
     const KIND_WORD = { illness: ' for illness', injury: ' for injury' };
     const catching = !cu ? null : h('div', { class: 'card stack' }, h('h2', {}, '🧭 Catching up'),
-      cu.easeBack ? h('p', { class: 'small' }, `Welcome back after ${cu.easeBack.away} days off${KIND_WORD[cu.easeBack.kind] || ''}. Keep your next ${cu.easeBack.runs} runs easy, and skip any tempo or interval session until then.`) : null,
+      cu.easeBack ? h('p', { class: 'small' }, `Welcome back after ${count(cu.easeBack.away, 'day')} off${KIND_WORD[cu.easeBack.kind] || ''}. Keep your next ${count(cu.easeBack.runs, 'run')} easy, and skip any tempo or interval session until then.`) : null,
       cu.suggestions.map((x) => h('div', { class: 'row wrap' }, h('div', { class: 'grow small' }, h('strong', {}, `${weekday(x.date)}: ${x.title}`), h('div', { class: 'muted' }, x.text)),
         x.action === 'move' ? h('button', { type: 'button', onclick: () => set({ moves: { ...race.moves, [x.orig]: x.to } }) }, `Move to ${weekday(x.to)}`) : h('button', { type: 'button', onclick: () => toggle('skips', x.orig, true) }, 'Skip it'))),
       cu.effort ? h('p', { class: 'small' }, `${cu.effort.kind === 'ease' ? '🥵' : '😌'} ${cu.effort.text}`) : null,
@@ -398,7 +399,7 @@ export async function viewPlan(c) {
       if (!confirm(changed ? 'Saving rebuilds the plan from the start date. Your moves, skips and changed distances from then on are cleared. Past weeks stay. Rebuild it?' : 'Saving rebuilds the saved plan from the start date. Past weeks stay. Rebuild it?')) return;
       send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set: now, rebuild: 'future' });
     };
-    const summary = (s) => `${s.weeks} weeks · ${s.runs_per_week} runs a week · busiest week ${c.fmtDist(s.peak_week_m, 0)} · longest run ${c.fmtDist(s.peak_long_m, 0)} · starts ${c.fmtDate(s.start)}`;
+    const summary = (s) => `${count(s.weeks, 'week')} · ${count(s.runs_per_week, 'run')} a week · busiest week ${c.fmtDist(s.peak_week_m, 0)} · longest run ${c.fmtDist(s.peak_long_m, 0)} · starts ${c.fmtDate(s.start)}`;
     const preview = async (rebuild) => {
       if (!check()) return;
       let r;
@@ -465,7 +466,7 @@ export function planGlance(c, side) {
   if (!p) return h('div', { class: 'card stack' }, h('h2', {}, 'Training plan'), h('p', { class: 'small muted' }, 'Add a race to get a day-by-day plan.'), h('a', { class: 'btn', href: '/plan', onclick: c.nav }, 'Open the plan'));
   const todays = p.today.filter((d) => d.type !== 'rest');
   return h('div', { class: 'card stack' }, h('h2', {}, 'Training plan'),
-    h('div', {}, p.daysLeft === 0 ? h('strong', {}, `Race day: ${p.name}`) : [h('strong', {}, `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`), h('span', { class: 'muted' }, ` to ${p.name}`)]),
+    h('div', {}, p.daysLeft === 0 ? h('strong', {}, `Race day: ${p.name}`) : [h('strong', {}, count(p.daysLeft, 'day')), h('span', { class: 'muted' }, ` to ${p.name}`)]),
     todays.length ? todays.map((d) => h('div', { class: 'small' }, `${SESSION[d.type]} Today: ${d.title}`, STATUS[d.status] && d.status !== 'today' ? ` · ${STATUS[d.status][1]}` : '')) : h('div', { class: 'small muted' }, 'No workout today.'),
     p.week.length ? h('ul', { class: 'glance' }, p.week.map((d) => h('li', {}, h('span', { 'aria-hidden': 'true' }, SESSION[d.type]), h('span', { class: 'grow small' }, `${weekday(d.date)} ${d.title}`), STATUS[d.status] && d.status !== 'today' ? h('span', { class: 'small' }, STATUS[d.status][1].slice(0, 2)) : null))) : null,
     h('a', { class: 'small', href: '/plan', onclick: c.nav }, 'Open the plan'));

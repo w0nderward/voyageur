@@ -2,10 +2,10 @@
 import { reactionBar } from './social.js';
 import { routeMap } from './map.js';
 import { skeleton } from './skeleton.js';
+import { minSec as clock } from './format.js';
 
 const ICON = { run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', strength: '🏋️', yoga: '🧘', row: '🚣', ski: '⛷️', cardio: '❤️', other: '⭐' };
 
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 // Pace for going on foot or in the water, speed on wheels.
 function rate(c, a) {
@@ -73,7 +73,7 @@ export function friendCards(c, { sport = '', compact = false } = {}) {
     more.disabled = false;
     more.hidden = !next;
     if (!first) return;
-    const invite = !r.friends ? h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link and their workouts appear here.'), h('a', { class: 'btn primary', href: '/profile#friends', onclick: c.nav }, 'Invite a friend')) : null;
+    const invite = !r.friends ? h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link and their workouts appear here.'), h('a', { class: 'btn primary', href: '/friends/people#friends', onclick: c.nav }, 'Invite a friend')) : null;
     if (!r.items.length) return c.fill(box, invite || h('div', { class: 'card empty' }, h('p', { class: 'muted' }, `No friend workouts in the last ${r.days} days.`)));
     c.fill(box, invite, compact ? h('div', { class: 'card' }, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Workout'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'))), rows)) : cards, msg, h('div', {}, more),
       h('p', { class: 'muted small' }, `Friends’ workouts from the last ${r.days} days.${compact ? '' : ' Map tiles come from OpenStreetMap, which can see the area shown.'}`));
@@ -135,7 +135,10 @@ export function ownCards(c, { year, sport, source = '', tag = '' }) {
   const cards = h('div', { class: 'own-list' });
   const msg = h('div', { role: 'alert' });
   const pager = h('div', { class: 'pager row' });
-  let page = 0;
+  // The page is kept with this entry of the browser history, so Back from a workout returns to it.
+  const key = [year, sport, source, tag].join('|');
+  const kept = history.state?.cards;
+  let page = kept?.key === key && Number.isInteger(kept.page) && kept.page > 0 ? kept.page : 0;
   let more = false;
   let drawn = false;
   const go = (n) => load(n);
@@ -146,6 +149,7 @@ export function ownCards(c, { year, sport, source = '', tag = '' }) {
     if (!r.items.length) return c.fill(box, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
     page = n;
     more = r.more;
+    if (box.isConnected) { try { history.replaceState({ ...history.state, cards: { key, page } }, ''); } catch { /* history is full */ } }
     cards.replaceChildren(...r.items.map((a) => ownCard(c, a)));
     pager.hidden = page === 0 && !more;
     pager.replaceChildren(
@@ -164,6 +168,6 @@ export function ownCards(c, { year, sport, source = '', tag = '' }) {
     x0 = null;
     if (Math.abs(dx) > 60 && (dx < 0 ? more : page > 0)) go(page + (dx < 0 ? 1 : -1));
   }, { passive: true });
-  load(0);
+  load(page);
   return box;
 }

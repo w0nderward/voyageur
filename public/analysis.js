@@ -1,4 +1,5 @@
 import { skeleton } from './skeleton.js';
+import { count } from './format.js';
 // Cards built from your history: weekly recap, how you feel, race predictions, efficiency, sleep and sync health.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -122,7 +123,7 @@ export function zonesCard(c) {
       h('div', { class: 'zone-legend small' }, ZONE.map((z, i) => h('span', {}, h('i', { class: `zdot z${i + 1}`, 'aria-hidden': 'true' }), ` ${z}`))),
       h('div', { class: 'stack' }, d.weeks.map((w) => h('div', { class: 'zone-week' },
         h('span', { class: 'small muted zone-label' }, c.fmtDate(w.start)),
-        w.total_s ? h('div', { class: 'zone-bar', role: 'img', 'aria-label': `Week of ${c.fmtDate(w.start)}: ${w.zones.map((s, i) => `${ZONE[i]} ${Math.round(s / 60)} minutes`).join(', ')}` },
+        w.total_s ? h('div', { class: 'zone-bar', role: 'img', 'aria-label': `Week of ${c.fmtDate(w.start)}: ${w.zones.map((s, i) => `${ZONE[i]} ${count(Math.round(s / 60), 'minute')}`).join(', ')}` },
           w.zones.map((s, i) => (s ? h('span', { class: `z${i + 1}`, style: `width:${((s / w.total_s) * 100).toFixed(1)}%` }) : null))) : h('div', { class: 'zone-bar empty' }),
         h('span', { class: 'small num zone-total' }, w.total_s ? c.fmtDuration(w.total_s) : '–')))),
       h('p', { class: 'small' }, `Last 4 weeks: ${Math.round(share * 100)}% in zones 1 to 3. ${share >= 0.75 ? 'A good easy base.' : share >= 0.6 ? 'Fairly balanced. Easy days could be a little easier.' : 'Most of your time is hard. Slowing your easy runs usually helps you recover.'}`));

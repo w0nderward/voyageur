@@ -86,8 +86,10 @@ export function goalChips(c, d, reload) {
     'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
   for (const g of d.goals) {
     const tone = g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low';
-    const name = `${g.sport ? c.sports[g.sport] : 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`;
-    add(g.sport ? c.sports[g.sport] : MEASURE[g.metric][0].toUpperCase() + MEASURE[g.metric].slice(1), g.done / g.target, `${pct(g.done, g.target)}%`, tone,
+    // A sport this version does not know by name still reads as a word.
+    const sport = g.sport ? c.sports[g.sport] || g.sport[0].toUpperCase() + g.sport.slice(1) : null;
+    const name = `${sport || 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`;
+    add(sport || MEASURE[g.metric][0].toUpperCase() + MEASURE[g.metric].slice(1), g.done / g.target, `${pct(g.done, g.target)}%`, tone,
       goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${pct(g.done, g.target)}%`, { tone }), name, amount(g.metric, g.done),
         [`of ${amount(g.metric, g.target)}`, `${g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(g.metric, g.expected - g.done)} behind pace`} · ${plural(g.daysLeft, 'day')} left`]));
   }

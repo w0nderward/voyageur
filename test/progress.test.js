@@ -14,6 +14,7 @@ test('goals say what is still needed', () => {
   const g = goalProgress({ metric: 'distance', period: 'week', sport: 'run', target: 40000 }, runs, '2026-01-08'); // Thursday
   assert.equal(Math.round(g.need.remaining), 16000);
   assert.equal(g.need.days, 4); // Thursday to Sunday
+  assert.equal(g.daysLeft, g.need.days, 'days left and the days the plan spreads over agree');
   assert.equal(Math.round(g.need.perDay), 4000);
   assert.equal(g.need.perWeek, null);
   assert.equal(g.need.sessions, 2); // two usual 8 km runs

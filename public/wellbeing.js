@@ -3,6 +3,8 @@ import { skeleton } from './skeleton.js';
 import { ringsCard } from './rings.js';
 import { scoresCard } from './scores.js';
 import { autoSection } from './day-auto.js';
+import { dirtyForms, confirmLeave, forget } from './guard.js';
+import { count } from './format.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -14,6 +16,8 @@ const BAND = { normal: 'Normal', elevated: 'Elevated', stage1: 'High (stage 1)',
 
 export const healthTabs = (c, current) => areaTabs(c, current);
 
+// A chart needs readings on two different days: two on one day would draw a line straight up.
+const dayCount = (list) => new Set(list.map((r) => r.date)).size;
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
 const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small', role: 'status' }, text)); };
 
@@ -49,8 +53,14 @@ export async function viewJournal(c) {
     });
     const note = h('textarea', { rows: 3, maxlength: 500, 'aria-label': 'Note' }, entry.note || '');
     const moods = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Mood' }, MOOD.map((m, i) => h('label', {}, h('input', { type: 'radio', name: 'mood', value: i + 1, checked: mood === i + 1, onchange: () => { mood = i + 1; } }), m)));
-    const go = async (to) => { if (!to || to > localDate()) return; date = to; try { paint(await c.api(`/api/journal/day?date=${date}`)); } catch (x) { c.showError(msg, x); } };
-    const day = h('input', { type: 'date', value: date, max: localDate(), 'aria-label': 'Any day', onchange: (e) => go(e.target.value) });
+    // Another day replaces what is on the form, so unsaved changes get the usual question first.
+    const go = async (to) => {
+      if (!to || to > localDate()) return;
+      if (to !== date && dirtyForms().includes(form) && !(await confirmLeave())) { day.value = date; return; }
+      date = to;
+      try { paint(await c.api(`/api/journal/day?date=${date}`)); forget(form); } catch (x) { c.showError(msg, x); }
+    };
+    const day = h('input', { type: 'date', value: date, max: localDate(), 'aria-label': 'Any day', 'data-noguard': true, onchange: (e) => go(e.target.value) });
     // The week around the day you are on, with a tick on the days you logged.
     const logged = new Set([...d.recent.map((e) => e.date), ...(Object.keys(habits).length || mood || entry.note ? [date] : [])]);
     const dow = new Date(`${date}T12:00:00`).getDay();
@@ -89,7 +99,7 @@ export async function viewJournal(c) {
         h('td', { class: 'r' }, x.sleep ? `${x.sleep.diff < 0 ? '−' : '+'}${Math.round(Math.abs(x.sleep.diff) / 60)} min` : '–'),
         h('td', { class: 'r' }, x.resting_hr ? `${x.resting_hr.diff < 0 ? '−' : '+'}${Math.abs(x.resting_hr.diff).toFixed(1)} bpm` : '–'),
         h('td', { class: 'r' }, x.hrv ? `${x.hrv.diff < 0 ? '−' : '+'}${Math.abs(x.hrv.diff).toFixed(0)} ms` : '–')))))
-      : h('p', { class: 'muted' }, `Log for a few weeks and this fills in. It needs at least 4 days with and without a habit. You have ${d.days} days logged so far.`),
+      : h('p', { class: 'muted' }, `Log for a few weeks and this fills in. It needs at least 4 days with and without a habit. You have ${count(d.days, 'day')} logged so far.`),
     h('p', { class: 'tiny muted' }, 'The next morning on days you did it, against the next morning on days you did not. A pattern, not a cause.'));
   const on = c.settings().journalScores !== false;
   const scoresBox = h('input', { type: 'checkbox', id: 'journal-scores', checked: on, onchange: async (e) => {
@@ -134,8 +144,8 @@ async function pressure(c, body) {
   const readings = d.readings;
   c.fill(body,
     h('div', { class: 'card stack' }, h('h2', {}, 'Blood pressure'),
-      avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${avg.n} readings in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
-      readings.length > 1 ? [h('div', { class: 'small muted' }, 'Top number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.systolic]), { height: 90, y: 'Top number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) }),
+      avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${count(avg.n, 'reading')} in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
+      dayCount(readings) > 1 ? [h('div', { class: 'small muted' }, 'Top number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.systolic]), { height: 90, y: 'Top number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) }),
         h('div', { class: 'small muted' }, 'Bottom number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.diastolic]), { height: 90, y: 'Bottom number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) })] : null,
       h('p', { class: 'tiny muted' }, 'Bands follow the American Heart Association. A guide, not a diagnosis. For a reading of 180/120 or more, or with chest pain, breathlessness or weakness, get medical help.')),
     h('form', { class: 'card stack', onsubmit: async (e) => {
@@ -170,8 +180,8 @@ async function labs(c, body) {
       h('div', { class: 'dash-value' }, `${t.latest.value}`, h('span', { class: 'muted small' }, ` ${t.unit || ''} · ${c.fmtDate(t.latest.date)}`)),
       t.latest.low != null || t.latest.high != null ? h('div', { class: 'small muted' }, `Range ${t.latest.low ?? '…'} to ${t.latest.high ?? '…'}`) : null,
       t.change != null ? h('div', { class: 'small muted' }, `${t.change > 0 ? '+' : t.change < 0 ? '−' : ''}${Math.abs(Math.round(t.change * 100) / 100)} since the one before`) : null,
-      t.results.length > 1 ? c.lineChart(t.results.map((r) => [r.date, r.value]), { height: 80, y: t.unit || 'Result', x: 'Date', fmt: (v) => String(Math.round(v * 100) / 100) }) : null,
-      h('details', {}, h('summary', { class: 'small muted' }, `All ${t.results.length} results`), h('table', { class: 'list small' }, h('tbody', {}, t.results.slice().reverse().map((r) => h('tr', {}, h('td', {}, c.fmtDate(r.date)), h('td', { class: 'num' }, `${r.value} ${r.unit || ''}`), h('td', { class: 'muted' }, r.flag ? FLAG[r.flag] : ''),
+      dayCount(t.results) > 1 ? c.lineChart(t.results.map((r) => [r.date, r.value]), { height: 80, y: t.unit || 'Result', x: 'Date', fmt: (v) => String(Math.round(v * 100) / 100) }) : null,
+      h('details', {}, h('summary', { class: 'small muted' }, t.results.length === 1 ? 'The one result' : `All ${t.results.length} results`), h('table', { class: 'list small' }, h('tbody', {}, t.results.slice().reverse().map((r) => h('tr', {}, h('td', {}, c.fmtDate(r.date)), h('td', { class: 'num' }, `${r.value} ${r.unit || ''}`), h('td', { class: 'muted' }, r.flag ? FLAG[r.flag] : ''),
         h('td', { class: 'r' }, h('button', { class: 'quiet small', 'aria-label': `Delete ${t.name} from ${c.fmtDate(r.date)}`, onclick: async () => { try { await c.api(`/api/labs/${r.id}`, { method: 'DELETE' }); viewBody(c); } catch (x) { c.showError(msg, x); } } }, 'Delete')))))))))
       : h('div', { class: 'card' }, h('h2', {}, 'Lab results'), h('p', { class: 'muted' }, 'Add results from blood tests to follow them over time. They stay on your server and are never shared with friends.')),
     h('form', { class: 'card stack', onsubmit: async (e) => {

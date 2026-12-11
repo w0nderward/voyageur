@@ -112,7 +112,8 @@ export function goalProgress(goal, activities, today) {
   const done = sum(mine.filter((x) => x.local_date >= a && x.local_date <= b), GOAL_METRICS[goal.metric]);
   const elapsed = (dayNum(today) - from + 1) / (to - from + 1);
   const expected = goal.target * elapsed;
-  return { ...goal, done, expected, daysLeft: to - dayNum(today), state: done >= goal.target ? 'done' : done >= expected ? 'ahead' : 'behind', need: goalNeed(goal, mine, done, to - dayNum(today), today) };
+  // Days left count today, as the plan to reach the goal does ("4 days left": today and three more).
+  return { ...goal, done, expected, daysLeft: to - dayNum(today) + 1, state: done >= goal.target ? 'done' : done >= expected ? 'ahead' : 'behind', need: goalNeed(goal, mine, done, to - dayNum(today), today) };
 }
 
 // What it takes to still reach a goal: what is left, a daily and weekly share, and about how many usual sessions that is.

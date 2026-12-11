@@ -220,7 +220,7 @@ export async function viewProgress(c) {
     const have = d.recovery.filter((w) => w[key] != null);
     return have.length < 2 ? null : h('tr', {}, h('td', {}, label), h('td', { class: 'r' }, fmt(have[have.length - 1][key])), h('td', { class: 'r muted' }, fmt(have.reduce((s, w) => s + w[key], 0) / have.length)));
   };
-  const rows = [trend('Sleep a night', 'sleep_s', (v) => `${Math.floor(v / 3600)}h ${pad(Math.round((v % 3600) / 60) % 60)}m`), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
+  const rows = [trend('Sleep a night', 'sleep_s', (v) => { const m = Math.round(v / 60); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; }), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
     trend('Training a week', 'training_s', (v) => `${(v / 3600).toFixed(1)} h`)].filter(Boolean);
   c.fill(body,
     goalsCard(c, d.goals, reload),
@@ -253,7 +253,7 @@ export async function viewRecords(c) {
   const hrefOf = (x) => (x.activity || x.id ? `/activities/${x.activity || x.id}` : x.session ? `/strength?session=${x.session}` : '/profile');
   const when = (x) => [x.date ? c.fmtDate(x.date) : '', x.own ? 'entered by you' : ''].filter(Boolean).join(' · ');
   const rec = (label, x, value, group = '') => (x ? h('a', { class: 'card tile link', 'data-group': group, href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
-  const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '')),
+  const tiles = [...r.longest.map((x) => rec(`Longest ${(c.sports[x.sport] || x.sport).toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '')),
     rec('Longest strength session', r.longestStrength, clock(r.longestStrength?.value || 0), 'strength'),
     rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
   const link = (x, cls, ...kids) => h('a', { class: cls, href: hrefOf(x), onclick: nav }, ...kids);
