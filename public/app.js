@@ -495,7 +495,8 @@ function go(path) {
   if (path !== location.pathname + location.search + location.hash) {
     // Where the page was scrolled to stays with its history entry, for Back.
     try { history.replaceState({ ...history.state, scrollY: window.scrollY }, ''); } catch { /* history is full */ }
-    history.pushState({}, '', path);
+    // A link inside a pop-up takes the pop-up's own entry, so Back from the new page skips the closed pop-up.
+    if (history.state?.popup) history.replaceState({}, '', path); else history.pushState({}, '', path);
     if (!path.includes('#')) window.scrollTo(0, 0);
   }
   state.route = path.split(/[?#]/)[0];
@@ -519,7 +520,35 @@ function tidyTabs() {
 }
 new MutationObserver(() => requestAnimationFrame(tidyTabs)).observe(document.body, { childList: true, subtree: true });
 
+// A pop-up gets an entry of its own in the browser history, so the phone's Back button closes it instead of
+// leaving the page under it. The question about unsaved changes is left out: it answers Back itself.
+const POPUPS = 'dialog[open]:not(.unsaved)';
+let closingPopup = false;
+new MutationObserver(() => {
+  const open = !!document.querySelector(POPUPS);
+  try {
+    if (open && !history.state?.popup) {
+      history.replaceState({ ...history.state, scrollY: window.scrollY }, '');
+      history.pushState({ ...history.state, popup: true }, '');
+    } else if (!open && history.state?.popup && !closingPopup) {
+      // Closed some other way (✕, Escape, a button): drop its entry again.
+      closingPopup = true;
+      history.back();
+    }
+  } catch { /* history is full */ }
+}).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+
 window.addEventListener('popstate', () => {
+  const here = location.pathname + location.search + location.hash;
+  if (closingPopup) { closingPopup = false; return; }
+  // Back with a pop-up open closes it. A pop-up that answers Escape (its cancel event) is asked the same way.
+  const popups = [...document.querySelectorAll(POPUPS)];
+  for (const d of popups) if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
+  if (here === lastUrl && (popups.length || history.state?.popup)) {
+    // Forward onto the entry of a pop-up that is gone: nothing to open again.
+    if (history.state?.popup) history.replaceState({ ...history.state, popup: false }, '');
+    return;
+  }
   // Back and forward: if the page has unsaved edits, put the address back and ask.
   if (hasUnsaved()) {
     const target = location.pathname + location.search + location.hash;
