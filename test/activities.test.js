@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../server/db.js';
 import { createStore } from '../server/store.js';
 import { parseChanges, parseNewActivity } from '../server/manual.js';
+import { createWellbeing } from '../server/wellbeing.js';
 
 const P = ['garmin', 'apple'];
 const rec = (over = {}) => ({
@@ -61,4 +62,14 @@ test('typed input is checked', () => {
   assert.throws(() => parseNewActivity({ sport: 'run', duration_s: 60, date: '2026-02-31', time: '07:00' }), /date/);
   const n = parseNewActivity({ sport: 'run', duration_s: 60, date: '2026-02-01', time: '07:00', start_utc: 5 });
   assert.equal(n.rec.start_utc, Date.parse('2026-02-01T07:00:00Z') / 1000);
+});
+
+test('a removed workout no longer ticks Journal habits or counts in the day measures', () => {
+  const { db, store, me } = setup();
+  store.ingest(me, 'garmin', P, { activities: [{ external_id: 'y1', rec: rec({ sport: 'yoga', sport_raw: 'yoga', name: 'Yoga', distance_m: null }) }] });
+  db.prepare('INSERT INTO journal (user_id, date, data, updated_at) VALUES (?,?,?,0)').run(me, '2026-05-28', JSON.stringify({ habits: {}, mood: null, note: '' }));
+  const wellbeing = createWellbeing({ db });
+  assert.equal(wellbeing.habitMap(me, '2026-05-01', '2026-05-31')['2026-05-28'].stretching, true);
+  db.prepare('UPDATE activities SET hidden = 1 WHERE user_id = ?').run(me);
+  assert.equal(wellbeing.habitMap(me, '2026-05-01', '2026-05-31')['2026-05-28'].stretching, undefined);
 });
