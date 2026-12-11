@@ -1,6 +1,7 @@
 // Loads and validates configuration from environment variables.
 // The app refuses to start with an unsafe or incomplete config.
 import { readFileSync, existsSync } from 'node:fs';
+import { makeProxyTrust } from './security.js';
 
 function loadEnvFile(path) {
   if (!path || !existsSync(path)) return;
@@ -88,7 +89,8 @@ export function loadConfig(env = process.env) {
     port: num('PORT', 3000, 1, 65535),
     dataDir: env.DATA_DIR || './data',
     secretKey,
-    trustProxy: env.TRUST_PROXY === '1',
+    trustProxy: null,
+    trustProxyLegacy: false,
     devAuth,
     localLogin,
     oidc,
@@ -102,6 +104,14 @@ export function loadConfig(env = process.env) {
     backupHours: num('BACKUP_HOURS', 24, 0, 720),
     backupKeep: num('BACKUP_KEEP', 14, 1, 365),
   };
+  // TRUSTED_PROXIES lists the reverse proxy addresses allowed to set X-Forwarded-For. The older
+  // TRUST_PROXY=1 (trust any peer) now only trusts loopback and private-network peers, with a warning.
+  try {
+    if (env.TRUSTED_PROXIES) cfg.trustProxy = makeProxyTrust(env.TRUSTED_PROXIES);
+    else if (env.TRUST_PROXY === '1') { cfg.trustProxy = makeProxyTrust('private'); cfg.trustProxyLegacy = true; }
+  } catch (e) {
+    errors.push(`TRUSTED_PROXIES: ${e.message}`);
+  }
   if (errors.length) {
     const e = new Error('Invalid configuration:\n  - ' + errors.join('\n  - '));
     e.configErrors = errors;

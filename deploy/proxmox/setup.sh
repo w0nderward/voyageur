@@ -86,6 +86,7 @@ BRIDGE=${BRIDGE:-vmbr0}; NET=${NET:-dhcp}; VLAN=${VLAN:-}
 STORAGE=${STORAGE:-}; TEMPLATE_STORAGE=${TEMPLATE_STORAGE:-}
 VY_PORT=${VY_PORT:-3000}
 VY_OIDC_ALLOWED_GROUPS=${VY_OIDC_ALLOWED_GROUPS:-}; VY_OIDC_ADMIN_GROUPS=${VY_OIDC_ADMIN_GROUPS:-}
+VY_TRUSTED_PROXIES=${VY_TRUSTED_PROXIES:-}
 
 if ((USE_WT)); then
   whiptail --title "$TITLE" --msgbox "Voyageur: your training dashboard on your own server.\n\nThis creates a small Debian container on this Proxmox host and installs Voyageur in it. You need your Authentik details ready (docs/AUTHENTIK.md in the repository explains how to create the provider).\n\nSource: github.com/$REPO ($BRANCH)" 14 72
@@ -139,6 +140,10 @@ if [[ "$MODE" == advanced && $INTERACTIVE -eq 1 ]]; then
   ui_input VY_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = anyone who can use the app)" "$VY_OIDC_ALLOWED_GROUPS"
   ui_input VY_OIDC_ADMIN_GROUPS "Authentik group(s) for admins (empty = the first person to sign in is admin)" "$VY_OIDC_ADMIN_GROUPS"
 fi
+if [[ -z "$VY_TRUSTED_PROXIES" && $INTERACTIVE -eq 1 ]]; then
+  ui_input VY_TRUSTED_PROXIES "IP address of your reverse proxy (Nginx Proxy Manager, Caddy...). Only it may pass on visitors' addresses. Empty = set it later" ""
+fi
+[[ -z "$VY_TRUSTED_PROXIES" || "$VY_TRUSTED_PROXIES" =~ ^[0-9A-Fa-f:.,/\ ]+$ ]] || die "the reverse proxy address must be an IP address, like 192.168.1.10"
 for n in VY_APP_URL VY_OIDC_ISSUER VY_OIDC_CLIENT_ID VY_OIDC_CLIENT_SECRET VY_OIDC_ALLOWED_GROUPS VY_OIDC_ADMIN_GROUPS; do
   valid "${!n}" || die "$n must not contain quotes, backslashes, \$ or backticks"
 done
@@ -150,6 +155,7 @@ Network:     bridge $BRIDGE${VLAN:+, VLAN $VLAN}, $NET
 Public URL:  $VY_APP_URL
 Authentik:   $VY_OIDC_ISSUER
 Admins:      ${VY_OIDC_ADMIN_GROUPS:-first person to sign in}
+Proxy:       ${VY_TRUSTED_PROXIES:-not set yet}
 Source:      github.com/$REPO ($BRANCH)"
 if [[ "${VY_DRY_RUN:-}" == 1 ]]; then echo "$SUMMARY"; echo "(dry run: nothing was created)"; exit 0; fi
 if ((INTERACTIVE)) && [[ -z "${VY_YES:-}" ]]; then
@@ -177,7 +183,7 @@ tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1 --no-same-owner
 
 # ---------- hand over to the container creator ----------
 export CTID CT_HOSTNAME STORAGE TEMPLATE_STORAGE BRIDGE NET VLAN CORES MEMORY DISK
-export VY_APP_URL VY_OIDC_ISSUER VY_OIDC_CLIENT_ID VY_OIDC_CLIENT_SECRET VY_OIDC_ALLOWED_GROUPS VY_OIDC_ADMIN_GROUPS VY_PORT VY_REVISION
+export VY_APP_URL VY_OIDC_ISSUER VY_OIDC_CLIENT_ID VY_OIDC_CLIENT_SECRET VY_OIDC_ALLOWED_GROUPS VY_OIDC_ADMIN_GROUPS VY_PORT VY_REVISION VY_TRUSTED_PROXIES
 export DEBIAN_VERSION=${DEBIAN_VERSION:-13 12}
 export VY_UPDATE_REPO=$REPO VY_UPDATE_BRANCH=$BRANCH VY_UPDATE_TOKEN=${GITHUB_TOKEN:-}
 bash "$TMP/src/deploy/proxmox/create-lxc.sh"

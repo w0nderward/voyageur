@@ -1864,6 +1864,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   app.notifier.start();
   app.phone.start();
   app.startBackups();
+  if (cfg.trustProxyLegacy) {
+    console.warn('[warn] TRUST_PROXY=1 trusts X-Forwarded-For from any private-network address. Set TRUSTED_PROXIES to your reverse proxy\'s address instead (see .env.example).');
+  }
   app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop);
