@@ -8,6 +8,7 @@ import { areaTabs } from './areas.js';
 import { tagChips } from './analysis.js';
 import { reflectionCard } from './wellbeing.js';
 import { skeleton } from './skeleton.js';
+import { clock } from './format.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -18,7 +19,6 @@ let month = new Date().getMonth();
 // The home views, and under them the smaller row for the ways of looking at your own activities.
 export const activityTabs = (c, current, { small = true } = {}) => (small ? areaTabs(c, current) : null);
 
-const clock = (sec) => (sec == null ? '' : `${Math.floor(sec / 3600)}:${pad(Math.floor((sec % 3600) / 60))}:${pad(Math.round(sec) % 60)}`);
 function parseClock(v) {
   const parts = v.trim().split(':').map(Number);
   if (!v.trim() || parts.length > 3 || parts.some((n) => !Number.isFinite(n) || n < 0)) return NaN;

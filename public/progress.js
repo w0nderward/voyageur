@@ -220,7 +220,7 @@ export async function viewProgress(c) {
     const have = d.recovery.filter((w) => w[key] != null);
     return have.length < 2 ? null : h('tr', {}, h('td', {}, label), h('td', { class: 'r' }, fmt(have[have.length - 1][key])), h('td', { class: 'r muted' }, fmt(have.reduce((s, w) => s + w[key], 0) / have.length)));
   };
-  const rows = [trend('Sleep a night', 'sleep_s', (v) => `${Math.floor(v / 3600)}h ${pad(Math.round((v % 3600) / 60) % 60)}m`), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
+  const rows = [trend('Sleep a night', 'sleep_s', (v) => { const m = Math.round(v / 60); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; }), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
     trend('Training a week', 'training_s', (v) => `${(v / 3600).toFixed(1)} h`)].filter(Boolean);
   c.fill(body,
     goalsCard(c, d.goals, reload),

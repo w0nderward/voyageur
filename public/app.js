@@ -1,5 +1,6 @@
 // Voyageur PWA. Plain JS, no frameworks. All user data is inserted with textContent, never innerHTML.
 import { framed, tidy, niceScale } from './axes.js';
+import { fmtDuration } from './format.js';
 import { shoesCard } from './shoes.js';
 import { KINDS, kindLabel } from './kinds.js';
 import { exportCard } from './analysis.js';
@@ -172,12 +173,6 @@ function askPassword(text) {
 const mi = () => state.me?.settings.units !== 'km';
 const fmtDist = (m, digits = 1) => (m == null ? '—' : mi() ? `${(m / 1609.344).toFixed(digits)} mi` : `${(m / 1000).toFixed(digits)} km`);
 const fmtElev = (m) => (m == null ? '—' : mi() ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`);
-function fmtDuration(sec) {
-  if (sec == null) return '—';
-  const hrs = Math.floor(sec / 3600);
-  const mins = Math.round((sec % 3600) / 60);
-  return hrs ? `${hrs}h ${String(mins).padStart(2, '0')}m` : `${mins} min`;
-}
 const storyFormat = () => ({
   dist: (m) => (mi() ? { value: m / 1609.344, unit: 'mi' } : { value: m / 1000, unit: 'km' }),
   distText: (m) => fmtDist(m, 1),

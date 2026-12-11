@@ -1,5 +1,6 @@
 // The score rings at the top of the Overview: recovery, strain and sleep, then energy, stress and body age.
 import { skeleton } from './skeleton.js';
+import { hoursMinutes, spokenHm } from './format.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -25,7 +26,7 @@ export function tappable(el, name, open, hint = 'how it is worked out and how to
   return el;
 }
 
-const hm = (s) => `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`;
+const hm = (s) => { const [hrs, mins] = hoursMinutes(s); return `${hrs}:${pad(mins)}`; };
 const LEVEL = { good: 'Ready', fair: 'Fair', low: 'Take it easy' };
 
 const SKIES = [[1, 'clear', 'Clear'], [3, 'cloud', 'Cloudy'], [48, 'cloud', 'Fog'], [57, 'rain', 'Drizzle'], [67, 'rain', 'Rain'], [77, 'snow', 'Snow'], [82, 'rain', 'Showers'], [86, 'snow', 'Snow showers'], [99, 'storm', 'Thunderstorm']];
@@ -79,7 +80,7 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
   const sv = Number.isFinite(sc.strain.value) ? sc.strain.value : 0;
   const strain = gauge(h, sv / 10, 'strain', sv.toFixed(1), 'of 10', `Strain ${sv.toFixed(1)} out of 10, ${sc.strain.level || 'light'}`);
   const sleep = sc.sleep
-    ? gauge(h, sc.sleep.score / 100, 'sleep', hm(sc.sleep.seconds), `score ${sc.sleep.score}`, `Sleep ${hm(sc.sleep.seconds)} hours, score ${sc.sleep.score} out of 100`)
+    ? gauge(h, sc.sleep.score / 100, 'sleep', hm(sc.sleep.seconds), `score ${sc.sleep.score}`, `Sleep ${spokenHm(sc.sleep.seconds)}, score ${sc.sleep.score} out of 100`)
     : gauge(h, 0, 'none', '–', 'no data', 'No sleep recorded yet');
   const hd = sc.hardDay;
   const hard = hd ? gauge(h, hd.score / 100, hd.level, String(hd.score), 'of 100', `Readiness for a hard day ${hd.score} out of 100`) : gauge(h, 0, 'none', '–', 'no data', 'Readiness for a hard day is not available yet');

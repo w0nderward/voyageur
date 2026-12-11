@@ -2,10 +2,10 @@
 import { reactionBar } from './social.js';
 import { routeMap } from './map.js';
 import { skeleton } from './skeleton.js';
+import { minSec as clock } from './format.js';
 
 const ICON = { run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', strength: '🏋️', yoga: '🧘', row: '🚣', ski: '⛷️', cardio: '❤️', other: '⭐' };
 
-const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
 // Pace for going on foot or in the water, speed on wheels.
 function rate(c, a) {
