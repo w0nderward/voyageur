@@ -8,7 +8,7 @@ import { friendTabs } from './social.js';
 import { skeleton } from './skeleton.js';
 
 const PENDING = 'vy-pending';
-const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (first and last 200 m hidden)'], ['photos', 'Workout photos'], ['game', 'Your Journey level and weekly XP (friends league)']];
+const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (start and end areas hidden)'], ['photos', 'Workout photos'], ['game', 'Your Journey level and weekly XP (friends league)']];
 const store = {
   get() { try { return JSON.parse(sessionStorage.getItem(PENDING)); } catch { return null; } },
   set(v) { try { sessionStorage.setItem(PENDING, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -211,7 +211,7 @@ export function friendsCard({ h, api, fill, showError, flash, nav }) {
 
       h('fieldset', { class: 'share' }, h('legend', {}, 'What your friends can see'),
         SHARE_LABELS.map(([key, label]) => h('label', { class: 'radio' }, h('input', { type: 'checkbox', checked: d.share[key], onchange: (e) => run(() => api('/api/settings', { method: 'PUT', body: { share: { [key]: e.target.checked } } }), 'Saved.')() }), label)),
-        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also apply to the feed. Route maps leave out everything within 200 m of where you started and finished; photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
+        h('p', { class: 'muted small' }, 'Your choices apply to all friends. Distance and time also apply to the feed. Route maps leave out a zone of roughly 600 to 900 m around where you started and finished, placed so it doesn't point at your door; photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
   }
   load().then(() => { if (location.hash === '#friends') card.scrollIntoView(); });
   return card;

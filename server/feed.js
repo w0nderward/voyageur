@@ -1,13 +1,25 @@
 // The activity feed shared between friends, and the cards used for one's own activities.
 // Friends get only what the owner shares. Heart rate, notes and anything about the body never leave.
+import { createHmac, randomBytes } from 'node:crypto';
 import { HttpError } from './security.js';
 import { sharingOf } from './friends.js';
 import { iso } from './streaks.js';
 import { sourcePair } from './search.js';
 
 export const FEED_DAYS = 90;
-export const HIDE_M = 200;
+// The privacy zone around where a shared route starts and ends. The world is cut into CELL_M squares; each
+// square gets one circle of ZONE_MIN_M to ZONE_MAX_M around a point up to ZONE_SHIFT_M from its middle,
+// picked from the server's secret. Every route from the same door leaves the same circle, whose centre is
+// not the door, so routes put together don't point at it. The door is always at least ~230 m inside.
+export const CELL_M = 400;
+export const ZONE_MIN_M = 600;
+const ZONE_MAX_M = 900;
+const ZONE_SHIFT_M = 80;
+const M_PER_DEG = 111320;
 const PAGE = 12;
+
+// Used when no key is passed in (tests): zones then change each time the server starts.
+export const randomZoneKey = randomBytes(32);
 
 const metres = (a, b) => {
   const rad = Math.PI / 180;
@@ -15,23 +27,40 @@ const metres = (a, b) => {
   return 12742000 * Math.asin(Math.min(1, Math.sqrt(h)));
 };
 
+// The zone (centre and radius in metres) for the square a [latitude, longitude] falls in.
+export function privacyZone([lat, lon], key) {
+  const i = Math.floor((lat * M_PER_DEG) / CELL_M);
+  const midLat = ((i + 0.5) * CELL_M) / M_PER_DEG;
+  const cos = Math.max(0.01, Math.cos((midLat * Math.PI) / 180));
+  const lonStep = CELL_M / (M_PER_DEG * cos);
+  const j = Math.floor(lon / lonStep);
+  const r = createHmac('sha256', key).update(`zone:${i}:${j}`).digest();
+  const u = (k) => r.readUInt32BE(k * 4) / 2 ** 32;
+  const angle = u(0) * 2 * Math.PI;
+  const shift = Math.sqrt(u(1)) * ZONE_SHIFT_M;
+  return {
+    centre: [midLat + (shift * Math.cos(angle)) / M_PER_DEG, (j + 0.5) * lonStep + (shift * Math.sin(angle)) / (M_PER_DEG * cos)],
+    radius: ZONE_MIN_M + u(2) * (ZONE_MAX_M - ZONE_MIN_M),
+  };
+}
+
 // The stretches of a route as [latitude, longitude] pairs, at most about `most` points in all. With
-// `hide`, everything within that many metres of where it started or finished is cut out, including
-// places the route passes again, since those are often home or work.
-export function routeLines(points, { hide = 0, most = 200 } = {}) {
+// `hide` (the server's zone key), the privacy zones around where it started and finished are cut out,
+// including where the route passes through them again, since those are often home or work.
+export function routeLines(points, { hide = null, most = 200 } = {}) {
   const geo = points.filter((p) => p[1] != null && p[2] != null).map((p) => [p[1], p[2]]);
   if (geo.length < 2) return [];
-  const ends = [geo[0], geo[geo.length - 1]];
+  const zones = hide ? [privacyZone(geo[0], hide), privacyZone(geo[geo.length - 1], hide)] : [];
   const lines = [[]];
   for (const g of geo) {
-    if (hide && ends.some((e) => metres(g, e) <= hide)) { if (lines[lines.length - 1].length) lines.push([]); } else lines[lines.length - 1].push(g);
+    if (zones.some((z) => metres(g, z.centre) <= z.radius)) { if (lines[lines.length - 1].length) lines.push([]); } else lines[lines.length - 1].push(g);
   }
   const kept = lines.filter((l) => l.length > 1);
   const every = Math.max(1, Math.ceil(kept.reduce((s, l) => s + l.length, 0) / most));
   return kept.map((l) => l.filter((_, i) => i % every === 0 || i === l.length - 1));
 }
 
-export function createFeed({ db, friends, social }) {
+export function createFeed({ db, friends, social, zoneKey = randomZoneKey }) {
   const q = {
     user: db.prepare('SELECT id, settings FROM users WHERE id = ? AND disabled = 0'),
     friendIds: db.prepare('SELECT CASE WHEN user_a = ?1 THEN user_b ELSE user_a END AS id FROM friendships WHERE user_a = ?1 OR user_b = ?1'),
@@ -59,7 +88,7 @@ export function createFeed({ db, friends, social }) {
       distance_m: may('distance') ? a.distance_m : null,
       duration_s: may('time') ? a.duration_s : null,
       ...(mine ? { elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, effort: a.effort, sources: a.sources, tags: a.tags ? a.tags.split(',') : [] } : {}),
-      route: points ? routeLines(JSON.parse(points), { hide: mine ? 0 : HIDE_M }) : [],
+      route: points ? routeLines(JSON.parse(points), { hide: mine ? null : zoneKey }) : [],
       photos: may('photos') ? q.photos.all(a.id).map((p) => p.token) : [],
       reactions: social.reactions(a.id, a.user_id, viewer),
     };

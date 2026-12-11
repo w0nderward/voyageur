@@ -1,12 +1,12 @@
 // A read-only page for one workout, on a secret address the owner can revoke. It shows the name, the totals and a
 // route that stops short of where it started and finished. No heart rate, notes, photos or account details.
 import { randomBytes } from 'node:crypto';
-import { routeLines, HIDE_M } from './feed.js';
+import { routeLines, randomZoneKey } from './feed.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 
-export function createShare({ db }) {
+export function createShare({ db, zoneKey = randomZoneKey }) {
   const q = {
     find: db.prepare('SELECT token FROM activity_shares WHERE activity_id = ? AND user_id = ?'),
     add: db.prepare('INSERT INTO activity_shares (token, activity_id, user_id, created_at) VALUES (?,?,?,?)'),
@@ -40,7 +40,7 @@ export function createShare({ db }) {
       const time = s ? (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`) : null;
       let svg = '';
       const row = q.track.get(a.id);
-      const lines = row ? routeLines(JSON.parse(row.points), { hide: HIDE_M, most: 400 }) : [];
+      const lines = row ? routeLines(JSON.parse(row.points), { hide: zoneKey, most: 400 }) : [];
       if (lines.length) {
         const all = lines.flat();
         const lat0 = Math.min(...all.map((g) => g[0])); const lat1 = Math.max(...all.map((g) => g[0]));

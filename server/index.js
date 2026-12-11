@@ -4,7 +4,7 @@ import { findDuplicates } from './duplicates.js';
 import { workoutRecovery } from './recovery-time.js';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, hkdfSync } from 'node:crypto';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
@@ -139,7 +139,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
-  const share = createShare({ db });
+  // Picks where each privacy zone sits on shared routes; stays the same as long as SECRET_KEY does.
+  const zoneKey = Buffer.from(hkdfSync('sha256', cfg.secretKey, Buffer.alloc(0), 'voyageur/privacy-zones/v1', 32));
+  const share = createShare({ db, zoneKey });
   const journey = createJourney({ db, friends });
   const changelog = loadChangelog(join(ROOT, 'CHANGELOG.md'));
   const reset = createReset({ cfg, db, auth, mailer, audit, log });
@@ -153,7 +155,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       } catch { return null; }
     },
   });
-  const feed = createFeed({ db, friends, social });
+  const feed = createFeed({ db, friends, social, zoneKey });
   friends.attach(social);
   const notifier = createNotifier({ cfg, db, mailer, log });
   const garmin = createGarminClient(cfg, log);
