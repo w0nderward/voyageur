@@ -130,6 +130,8 @@ function localToday(url) {
 // A year's review can only be watched during December of that year.
 // The year in review is open from December 15 to the end of the year and gone on New Year's Day.
 export const reviewOpen = (year, today) => today >= `${year}-12-15` && today.startsWith(`${year}-12-`);
+// A finished year can be replayed any time; the year under way only in its review window.
+export const reviewAllowed = (year, today, open = reviewOpen) => Number(year) < Number(today.slice(0, 4)) || open(year, today);
 
 export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {} } = {}) {
   const audit = createAudit(db);
@@ -785,7 +787,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/wrapped' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
-      if (!reviewWindow(year, localToday(url))) throw new HttpError(403, 'A year in review is only available from December 15 to the end of that year');
+      if (!reviewAllowed(year, localToday(url), reviewWindow)) throw new HttpError(403, 'A year in review opens on December 15 of that year');
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));

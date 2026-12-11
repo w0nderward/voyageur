@@ -1618,7 +1618,7 @@ async function viewProfile() {
         group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
           row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes'), row('/more', 'more', 'Customize your tab bar', 'Choose which pages sit on the bar')]),
         group('Data', [row('/profile?tab=connections', 'sync', 'Connections', 'Add or remove services'), row('/records', 'gift', 'Records', 'Your personal bests'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
-        group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), row('/wrapped', 'gift', 'Year in review')]),
+        group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), reviewRow(row)]),
         signOut,
       ];
     },
@@ -1977,8 +1977,15 @@ async function adminAudit(body) {
       r.more ? h('a', { class: 'btn', href: link(page + 1), onclick: nav }, 'Older →') : null));
 }
 
+// This year's review opens from December 15; a past year with workouts can be replayed any time.
+function reviewRow(row) {
+  const last = new Date().getFullYear() - 1;
+  if (reviewOn()) return row('/wrapped', 'gift', 'Year in review');
+  return (state.me.years || []).includes(last) ? row(`/wrapped?year=${last}`, 'gift', `Your ${last} in review`) : null;
+}
+
 async function viewWrapped() {
-  const year = Number(new URLSearchParams(location.search).get('year')) || state.year;
+  const year = Number(new URLSearchParams(location.search).get('year')) || new Date().getFullYear();
   state.year = year;
   state.route = '/';
   viewDashboard();
