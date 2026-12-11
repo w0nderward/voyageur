@@ -78,6 +78,10 @@ const TYPES = {
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
 const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
+// Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
+const LONG_UPLOADS = new Set(['/api/import', '/api/apple/import', '/api/ingest/apple']);
+const REQUEST_TIMEOUT_MS = 120_000;
+const LONG_UPLOAD_TIMEOUT_MS = 30 * 60_000;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
 export const NAV_KEYS = ['today', 'activity', 'journal', 'body', 'nutrition', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
 export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
@@ -131,7 +135,7 @@ function localToday(url) {
 // The year in review is open from December 15 to the end of the year and gone on New Year's Day.
 export const reviewOpen = (year, today) => today >= `${year}-12-15` && today.startsWith(`${year}-12-`);
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {} } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {}, requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -1804,6 +1808,19 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     } catch {
       return send(res, 400, 'Bad request');
     }
+    // Node's own limit for receiving a request is long enough for big imports and Shortcut uploads; any
+    // other request still has two minutes to arrive.
+    if (!LONG_UPLOADS.has(url.pathname)) {
+      const timer = setTimeout(() => {
+        if (req.complete) return;
+        if (res.headersSent) { req.socket?.destroy(); return; }
+        res.writeHead(408, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' });
+        res.end('Request timeout', () => req.socket?.destroy());
+      }, requestTimeoutMs);
+      timer.unref();
+      req.on('end', () => clearTimeout(timer));
+      res.on('close', () => clearTimeout(timer));
+    }
     try {
       if (!limits.global.take(ip)) throw new HttpError(429, 'Too many requests');
       const p = url.pathname;
@@ -1865,7 +1882,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
   }
 
-  const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
+  const server = createServer({ requestTimeout: LONG_UPLOAD_TIMEOUT_MS, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
   return { server, db, sync, providers, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 

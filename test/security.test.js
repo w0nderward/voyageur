@@ -1,7 +1,7 @@
 // Security fixes from the December 2026 review: client address behind proxies, and friends.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { clientIp, makeProxyTrust } from '../server/security.js';
 import { loadConfig } from '../server/config.js';
 
@@ -77,4 +77,31 @@ test('a body that is too large is answered with 413, even without Content-Length
     assert.equal(r.status, 413);
     assert.equal(await r.text(), 'too large');
   } finally { srv.close(); }
+});
+
+test('a slow request gets 408, but a big import is given longer to arrive', async () => {
+  const net = await import('node:net');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createApp } = await import('../server/index.js');
+  const dataDir = mkdtempSync(join(tmpdir(), 'voyageur-timeout-'));
+  const cfg = loadConfig({ APP_URL: 'http://127.0.0.1:3999', ALLOW_INSECURE_HTTP: '1', SECRET_KEY: randomBytes(32).toString('base64'), DATA_DIR: dataDir });
+  const app = createApp(cfg, { log: { debug() {}, info() {}, warn() {}, error() {} }, requestTimeoutMs: 150 });
+  await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
+  const { port } = app.server.address();
+  // Sends the headers and part of a body, then waits.
+  app.db.prepare("INSERT INTO users (id, iss, sub, created_at) VALUES (1,'i','s',0)").run();
+  app.db.prepare("INSERT INTO api_tokens (user_id, token_hash, label, prefix, created_at, scope) VALUES (1, ?, 'x', 'vy_x', 0, 'ingest')").run(createHash('sha256').update('vy_test').digest('hex'));
+  const partial = (path, wait) => new Promise((resolve) => {
+    const sock = net.connect(port, '127.0.0.1', () => sock.write(`POST ${path} HTTP/1.1\r\nHost: x\r\nOrigin: http://127.0.0.1:3999\r\nAuthorization: Bearer vy_test\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{"a":`));
+    let got = '';
+    sock.on('data', (d) => { got += d; });
+    sock.on('close', () => resolve(got));
+    setTimeout(() => { sock.destroy(); }, wait);
+  });
+  try {
+    assert.match(await partial('/api/auth/forgot', 2000), /^HTTP\/1\.1 408/);
+    assert.equal(await partial('/api/ingest/apple', 600), '', 'still waiting for the rest of the upload');
+  } finally { app.close(); rmSync(dataDir, { recursive: true, force: true }); }
 });
