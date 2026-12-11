@@ -31,17 +31,15 @@ export function createReset({ cfg, db, auth, mailer, audit, log }) {
     q.tidy.run(now());
     q.drop.run(user.id); // only the newest link works
     q.add.run(sha256(token), user.id, now(), now() + RESET_MINUTES * 60);
-    try {
-      await mailer.send({
-        to: user.email,
-        subject: 'Reset your Voyageur password',
-        text: `Someone asked to reset the password for this Voyageur account. If it was you, open this link and choose a new one:\n${cfg.appUrl}/reset#${token}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If it was not you, ignore this message; your password has not changed.\n`,
-      });
-      audit.log('password.reset_requested', { user: user.id, ip });
-    } catch (e) {
+    // The email goes out in the background, so the answer takes as long whether or not the account exists.
+    mailer.send({
+      to: user.email,
+      subject: 'Reset your Voyageur password',
+      text: `Someone asked to reset the password for this Voyageur account. If it was you, open this link and choose a new one:\n${cfg.appUrl}/reset#${token}\n\nThe link works once and expires in ${RESET_MINUTES} minutes. If it was not you, ignore this message; your password has not changed.\n`,
+    }).then(() => audit.log('password.reset_requested', { user: user.id, ip }), (e) => {
       q.drop.run(user.id);
       log.warn('password reset email failed', e.message);
-    }
+    });
     return SAME_ANSWER;
   }
 

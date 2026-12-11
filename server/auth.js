@@ -138,7 +138,9 @@ export function createAuth(cfg, db, log, audit) {
     insertSession: db.prepare('INSERT INTO sessions (id_hash, user_id, csrf, id_token, created_at, expires_at, last_seen_at, user_agent, ip) VALUES (?,?,?,?,?,?,?,?,?)'),
     getSession: db.prepare(`SELECT s.id_hash, s.user_id, s.csrf, s.created_at AS signed_in_at, s.expires_at, s.last_seen_at, s.id_token, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.must_change_password, u.settings, u.created_at
       FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`),
-    anyAdmin: db.prepare('SELECT 1 FROM users WHERE (is_admin = 1 OR admin_local = 1) AND disabled = 0 LIMIT 1'),
+    anyAdmin: db.prepare('SELECT 1 FROM users WHERE is_admin = 1 OR admin_local = 1 LIMIT 1'),
+    adminClaimed: db.prepare("SELECT 1 FROM meta WHERE k = 'admin_claimed'"),
+    claimAdmin: db.prepare("INSERT OR IGNORE INTO meta (k, v) VALUES ('admin_claimed', '1')"),
     makeLocalAdmin: db.prepare('UPDATE users SET admin_local = 1 WHERE id = ?'),
     touch: db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?'),
     delSession: db.prepare('DELETE FROM sessions WHERE id_hash = ? RETURNING id_token'),
@@ -164,11 +166,13 @@ export function createAuth(cfg, db, log, audit) {
     return stmt.upsertUser.get(iss, sub, email || null, name || null, isAdmin ? 1 : 0, now(), now());
   }
   // The very first person to sign in becomes admin when no Authentik admin group is configured.
+  // Only the very first sign-in on a new server is made admin. Once a server has had an admin, losing
+  // that admin (disabled, removed) never hands admin rights to whoever signs in next: use `vy make-admin`.
   function bootstrapAdmin(uid, ip) {
-    if (!stmt.anyAdmin.get()) {
-      stmt.makeLocalAdmin.run(uid);
-      audit.log('admin.bootstrap', { user: uid, detail: 'First sign-in on a server with no admin: made admin', ip });
-    }
+    if (stmt.adminClaimed.get()) return;
+    if (stmt.anyAdmin.get()) { stmt.claimAdmin.run(); return; }
+    tx(db, () => { stmt.makeLocalAdmin.run(uid); stmt.claimAdmin.run(); });
+    audit.log('admin.bootstrap', { user: uid, detail: 'First sign-in on a new server: made admin', ip });
   }
 
   // Wrong-password attempts per email address (counted whether or not the account exists, so this

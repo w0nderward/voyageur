@@ -42,7 +42,13 @@ test('a reminder is sent once in the evening, in the person’s own time zone', 
   const sent = [];
   const phone = createPhone({ cfg: { appUrl: 'https://v.test' }, db, store, sealer: makeSealer(randomBytes(32).toString('base64')), log: { warn() {} }, priorityOf: () => ['garmin', 'apple'], fetchImpl: async (url) => { sent.push(url); return { ok: true, status: 201 }; } });
   const ua = newVapidKeys();
-  phone.subscribe(me, { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: ua.publicKey, auth: randomBytes(16).toString('base64url') } });
+  const authKey = randomBytes(16).toString('base64url');
+  phone.subscribe(me, { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: ua.publicKey, auth: authKey } });
+  // Someone who only knows this device's address cannot move its reminders to their own account.
+  const other = db.prepare("INSERT INTO users (iss, sub, created_at) VALUES ('t','b',0) RETURNING id").get().id;
+  assert.throws(() => phone.subscribe(other, { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: newVapidKeys().publicKey, auth: randomBytes(16).toString('base64url') } }), { status: 409 });
+  assert.equal(phone.status(me, settings).devices, 1);
+  phone.subscribe(me, { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh: ua.publicKey, auth: authKey } });
   const at = (iso) => Date.parse(iso) / 1000;
   assert.deepEqual(localNow(at('2026-12-05T01:30:00Z'), 'America/Chicago'), { date: '2026-12-04', hour: 19 });
   assert.equal(await phone.run(at('2026-12-04T20:00:00Z')), 0, 'too early');

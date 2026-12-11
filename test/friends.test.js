@@ -305,6 +305,8 @@ test('forgot password by email, the About page and the new-person checklist', as
 
   const g = s.guest();
   assert.equal((await call(g, 'POST', '/api/auth/forgot', { email: 'Bob@Example.com' })).status, 200);
+  // The email goes out after the answer, so the answer cannot tell whether the account exists.
+  for (let i = 0; i < 50 && !smtp.mails.length; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(smtp.mails.length, 1);
   const token = /reset#([A-Za-z0-9_-]+)/.exec(bodyOf(smtp.mails[0]))[1];
   assert.equal((await call(g, 'POST', '/api/auth/reset', { token, password: 'short' })).status, 400);

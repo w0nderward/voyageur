@@ -79,7 +79,9 @@ const commands = {
     console.log(`  Activities:     ${c.activities} (${c.merged} recorded by both Garmin and Apple, kept once)`);
     console.log(`  Garmin:         ${c.garmin} connected, last sync ${fmt(c.garmin_last)} UTC${c.garmin_err ? `, ${c.garmin_err} with errors` : ''}`);
     console.log(`  Last backup:    ${fmt(Number(c.last_backup))} UTC, ${b.length} kept in ${cfg.dataDir}/backups`);
-    if (!c.admins) console.log('  !! No admin yet: the next person to sign in becomes admin (or run: voyageur make-admin EMAIL)');
+    if (!c.admins) console.log(db.prepare("SELECT 1 FROM meta WHERE k = 'admin_claimed'").get()
+      ? '  !! No admin: run voyageur make-admin EMAIL'
+      : '  !! No admin yet: the next person to sign in becomes admin (or run: voyageur make-admin EMAIL)');
   },
 
   users() {

@@ -309,3 +309,15 @@ test('a session that is not used for two days ends', async (t) => {
   s.app.db.prepare('UPDATE sessions SET last_seen_at = last_seen_at - 49 * 3600').run();
   assert.equal(await s.me(b), null);
 });
+
+test('only the first sign-in on a new server becomes admin, not whoever signs in after the admin is gone', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  await s.app.auth.createLocalUser({ email: 'ann@example.com', name: 'Ann', password: PW });
+  await s.app.auth.createLocalUser({ email: 'ben@example.com', name: 'Ben', password: PW });
+  const ann = (await s.passwordLogin('ann@example.com', PW)).b;
+  assert.equal((await s.me(ann)).user.isAdmin, true);
+  s.app.db.prepare("UPDATE users SET admin_local = 0 WHERE email = 'ann@example.com'").run();
+  const ben = (await s.passwordLogin('ben@example.com', PW)).b;
+  assert.equal((await s.me(ben)).user.isAdmin, false);
+});
