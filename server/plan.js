@@ -1,7 +1,7 @@
 // A day-by-day running plan for an upcoming race, built from recent running, past times and the goal.
 // A guide only: it raises volume gently, eases every fourth week and tapers before the race.
 import { dayNum, iso } from './streaks.js';
-import { countsForRecords } from './wrapped.js';
+import { countsForRecords, plausibleRunPace } from './wrapped.js';
 import { shoeMileage } from './shoes.js';
 
 const monday = (n) => n - ((n + 3) % 7);
@@ -39,7 +39,7 @@ export function assess(race, activities, today) {
   const weekly_km = recent.reduce((s, a) => s + a.distance_m / 1000, 0) / 4;
   const longest_km = Math.max(0, ...recent.map((a) => a.distance_m / 1000));
   // Very short or implausibly fast recordings would skew every pace, as would a treadmill's guess.
-  const timed = runs.filter((a) => countsForRecords(a) && a.distance_m >= 3000 && a.duration_s / (a.distance_m / 1000) >= 150 && a.duration_s / (a.distance_m / 1000) <= 900);
+  const timed = runs.filter((a) => countsForRecords(a) && a.distance_m >= 3000 && plausibleRunPace(a));
   const lately = timed.filter((a) => dayNum(a.local_date) > t - 180);
   const from = (lately.length ? lately : timed).reduce((best, a) => {
     const s = convert(a.duration_s, a.distance_m, race.distance_m);

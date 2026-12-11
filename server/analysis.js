@@ -1,6 +1,6 @@
 // Read-only analysis built from activities and daily values: race predictions, weekly recap, illness warning,
 // efficiency, sleep against running, and how fresh each synced value is. Pure functions, easy to test.
-import { countsForRecords } from './wrapped.js';
+import { countsForRecords, plausibleRunPace } from './wrapped.js';
 
 const DAY = 86400_000;
 const dayNum = (iso) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY);
@@ -11,7 +11,7 @@ const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 export const riegel = (seconds, from_m, to_m) => seconds * (to_m / from_m) ** 1.06;
 
 const TARGETS = [['5K', 5000], ['10K', 10000], ['Half marathon', 21097.5], ['Marathon', 42195]];
-const goodRun = (a) => a.sport === 'run' && a.distance_m >= 3000 && a.duration_s > 0 && countsForRecords(a);
+const goodRun = (a) => a.sport === 'run' && a.distance_m >= 3000 && a.duration_s > 0 && countsForRecords(a) && plausibleRunPace(a);
 
 // The best time you could run each distance now, from your recent runs. A run must be at least a quarter of the
 // distance to count toward it, since predictions from much shorter runs are unreliable.
