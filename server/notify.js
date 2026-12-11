@@ -82,7 +82,7 @@ export function createNotifier({ cfg, db, mailer, log }) {
         const from = isoDay((monday - 7) * DAY);
         await recap('weekly', from, `your week from ${from}`, from, isoDay((monday - 1) * DAY));
       }
-      if (want.monthly && date.getUTCDate() <= 3) {
+      if (want.monthly && date.getUTCDate() <= 3 && (date.getUTCDate() > 1 || date.getUTCHours() >= 12)) {
         const end = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 0));
         const month = end.toISOString().slice(0, 7);
         const label = end.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
