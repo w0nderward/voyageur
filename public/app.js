@@ -141,8 +141,31 @@ async function api(path, { method = 'GET', body, headers: extra } = {}) {
   let data = null;
   try { data = await res.json(); } catch { /* empty */ }
   if (res.status === 401 && path !== '/api/me') { location.reload(); throw new Error('Signed out'); }
+  // A sensitive change (read key, removing a sign-in method, deleting the account) asks for the password again.
+  if (res.status === 403 && data?.reauth === 'password' && method !== 'GET') {
+    const password = await askPassword(data.error);
+    if (password) return api(path, { method, body: { ...(body || {}), password }, headers: extra });
+    throw Object.assign(new Error('Cancelled'), { status: 403, cancelled: true });
+  }
   if (!res.ok) throw Object.assign(new Error(data?.error || `Request failed (${res.status})`), { status: res.status });
   return data;
+}
+
+// Resolves to the password typed, or null when cancelled.
+function askPassword(text) {
+  return new Promise((resolve) => {
+    let value = null;
+    const input = h('input', { type: 'password', autocomplete: 'current-password', required: true, maxlength: 200 });
+    const popup = h('dialog', { class: 'modal', 'aria-labelledby': 'ask-pw', onclose: () => { resolve(value); popup.remove(); } },
+      h('form', { class: 'stack', onsubmit: (e) => { e.preventDefault(); value = input.value; popup.close(); } },
+        h('h2', { id: 'ask-pw' }, 'Confirm it’s you'),
+        h('p', {}, text || 'Enter your password to confirm'),
+        h('label', { class: 'field' }, h('span', {}, 'Password'), input),
+        h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { type: 'button', onclick: () => popup.close() }, 'Cancel'), h('button', { type: 'submit', class: 'primary' }, 'Confirm'))));
+    document.body.append(popup);
+    popup.showModal();
+    input.focus();
+  });
 }
 
 // ---------- formatting ----------

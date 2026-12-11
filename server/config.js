@@ -95,6 +95,7 @@ export function loadConfig(env = process.env) {
     localLogin,
     oidc,
     sessionHours: num('SESSION_HOURS', 24 * 7, 1, 24 * 90),
+    sessionIdleHours: num('SESSION_IDLE_HOURS', 48, 1, 24 * 90),
     garminSyncHours: num('GARMIN_SYNC_HOURS', 6, 0, 168),
     garminHistoryDays: num('GARMIN_HISTORY_DAYS', 1095, 30, 7300),
     garminBase: env.GARMIN_BASE_URL || 'https://personal.connectapi.garmin.com',

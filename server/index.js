@@ -1527,6 +1527,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (q.tokenCount.get(s.userId).n >= 10) throw new HttpError(400, 'You already have 10 tokens. Revoke one first.');
       const token = `vy_${randomToken(32)}`;
       const scope = b.scope === 'read' ? 'read' : 'ingest';
+      if (scope === 'read') await auth.confirmIdentity(s, b.password, ip);
       const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now(), scope).id;
       audit.log('token.created', { user: s.userId, detail: label, ip });
       return send(res, 201, { id, token, label });
@@ -1564,6 +1565,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       const b = await readJson(req, 1024).catch(() => ({}));
       if (b.confirm !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm');
+      await auth.confirmIdentity(s, b.password, ip);
       garmin.forget(s.userId);
       q.deleteUser.run(s.userId);
       audit.log('account.deleted', { actor: null, detail: `${s.email || s.name || 'user'} deleted their own account`, ip });
@@ -1603,6 +1605,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       if (!limits.garminKey.take(`pw${s.userId}`)) throw new HttpError(429, 'Too many attempts. Try again later.');
       const b = await readJson(req, 2048);
+      // Setting a first password (Authentik-only account) needs a fresh sign-in, as there is no old one to check.
+      if (!q.userRow.get(s.userId).has_password) await auth.confirmIdentity(s, null, ip);
       await auth.changePassword(s.userId, { current: b.current, next: b.next, keepSession: s.idHash, ip });
       return send(res, 200, { ok: true });
     }
@@ -1634,6 +1638,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!u.has_password || !cfg.localLogin) throw new HttpError(400, 'Set a password first, otherwise you would be locked out');
       const n = q.identitiesOf.all(s.userId).length;
       if (!n) throw new HttpError(400, 'Authentik is not linked to this account');
+      await auth.confirmIdentity(s, (await readJson(req, 1024).catch(() => ({}))).password, ip);
       q.delIdentities.run(s.userId);
       audit.log('identity.unlinked', { user: s.userId, detail: 'Authentik unlinked', ip });
       return send(res, 200, { ok: true });
@@ -1647,7 +1652,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/sessions/revoke-others' && m === 'POST') {
       const s = mutating(req);
       const n = q.delOtherSessions.run(s.userId, s.idHash).changes;
-      audit.log('session.revoked', { user: s.userId, detail: `signed out ${n} other device(s)`, ip });
+      const keys = auth.revokeReadKeys(s.userId);
+      audit.log('session.revoked', { user: s.userId, detail: `signed out ${n} other device(s)${keys ? `, removed ${keys} read key(s)` : ''}`, ip });
       return send(res, 200, { ok: true, revoked: n });
     }
 
