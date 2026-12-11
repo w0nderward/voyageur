@@ -63,14 +63,15 @@ export function workoutRecovery(a, { daily, journal = null, today, now, maxHr, g
 
 // When you are ready for another hard day: the workout that needs longest sets the clock and earlier ones from
 // the last few days add a little on top. Nothing when everything is already recovered.
+// `recent` is how many workouts the last few days held, so a page can say nothing when there were none.
 export function readyClock(activities, ctx) {
   const t = dayNum(ctx.today);
-  const left = activities.filter((a) => dayNum(a.local_date) >= t - 3 && a.local_date <= ctx.today)
-    .map((a) => workoutRecovery(a, ctx)).filter((r) => r && !r.done).map((r) => (r.readyAt - ctx.now) / HOUR);
-  if (!left.length) return { hours: 0, readyAt: ctx.now };
+  const lately = activities.filter((a) => dayNum(a.local_date) >= t - 3 && a.local_date <= ctx.today);
+  const left = lately.map((a) => workoutRecovery(a, ctx)).filter((r) => r && !r.done).map((r) => (r.readyAt - ctx.now) / HOUR);
+  if (!left.length) return { hours: 0, readyAt: ctx.now, recent: lately.length };
   const top = Math.max(...left);
   const hours = Math.round(Math.min(96, top + 0.35 * (left.reduce((s, x) => s + x, 0) - top)));
-  return { hours, readyAt: ctx.now + hours * HOUR };
+  return { hours, readyAt: ctx.now + hours * HOUR, recent: lately.length };
 }
 
 // The effort that suits today's Recovery (0 to 100) on the same 0 to 10 scale as Strain.

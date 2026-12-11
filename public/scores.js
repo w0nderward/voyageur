@@ -137,7 +137,8 @@ function readyLines(c, sc) {
     const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range ✅' : 'over, so rest up';
     lines.push(`🎯 Strain target ${tg.low} to ${tg.high} · ${state}`);
   }
-  if (rd) lines.push(rd.hours > 0 ? `🔋 Ready for a hard day in about ${rd.hours} h (${readyAtText(rd.readyAt)})` : '🔋 Recovered from your recent workouts');
+  // With no workouts in the last few days there is nothing to have recovered from, so say nothing.
+  if (rd && (rd.hours > 0 || rd.recent !== 0)) lines.push(rd.hours > 0 ? `🔋 Ready for a hard day in about ${rd.hours} h (${readyAtText(rd.readyAt)})` : '🔋 Recovered from your recent workouts');
   if (!lines.length) return null;
   return tappable(h('div', { class: 'ready-lines' }, lines.map((l) => h('div', {}, l))), 'Strain', () => scoreDialog(c, 'strain', sc));
 }

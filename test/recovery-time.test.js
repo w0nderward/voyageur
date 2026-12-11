@@ -45,6 +45,8 @@ test('the ready clock is set by the hardest recent workout, with earlier ones ad
   assert.ok(one.hours > 0);
   assert.ok(two.hours >= one.hours);
   assert.equal(readyClock([], ctx()).hours, 0);
+  assert.equal(readyClock([], ctx()).recent, 0, 'no workouts lately, so nothing to have recovered from');
+  assert.equal(two.recent, 2);
 });
 
 test('the strain target follows Recovery', () => {
