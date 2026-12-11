@@ -700,7 +700,8 @@ async function viewDashboard(trends = false) {
   const reload = () => viewDashboard(trends);
   if (!trends) state.year = new Date().getFullYear();
   const now = state.year === new Date().getFullYear();
-  const eyebrow = trends ? (now ? `${state.year} so far` : String(state.year)) : now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
+  // Trends always shows the year under way, whichever year Activities was last showing.
+  const eyebrow = trends ? `${new Date().getFullYear()} so far` : now ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : String(state.year);
   const params = new URLSearchParams(location.search);
   const period = ['year', 'month', 'week'].includes(params.get('period')) ? params.get('period') : 'year';
   const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : undefined);
