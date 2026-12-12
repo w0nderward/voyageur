@@ -415,16 +415,18 @@ export async function viewConnections(c) {
   }
 
   // ---- Imports ----
+  // "3 recordings and 120 daily readings", leaving out a part with none.
+  const what = (n, days) => [n || !days ? count(n, 'recording') : null, days ? count(days, 'daily reading') : null].filter(Boolean).join(' and ');
   // The imports of one kind, newest first, each with Undo.
   function recentImports(kind) {
     const mine = imports.filter((x) => x.kind === kind);
     if (!mine.length) return null;
     const msg = h('div', { role: 'status' });
     return h('div', { class: 'stack' }, h('h3', {}, 'Recent imports'), h('ul', { class: 'plain source-health' }, mine.map((x) => h('li', {},
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'small' }, when(x.at)), h('div', { class: 'muted small' }, `${count(x.n, 'recording')} added`)),
+      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('div', { class: 'small' }, when(x.at)), h('div', { class: 'muted small' }, `${what(x.n, x.days)} added`)),
         h('button', { class: 'danger small', onclick: async () => {
-          if (!confirm(`Take back the ${count(x.n, 'recording')} this import added? Workouts that other sources also recorded stay. Daily readings from an Apple Health export are not removed.`)) return;
-          try { const r = await api(`/api/imports/${x.id}/undo`, { method: 'POST' }); toast(`Removed ${count(r.removed, 'recording')}`); load(); } catch (e) { showError(msg, e); }
+          if (!confirm(`Take back the ${what(x.n, x.days)} this import added? Workouts that other sources also recorded stay. Daily readings go back to what they were before the import, and any that came in after it stay.`)) return;
+          try { const r = await api(`/api/imports/${x.id}/undo`, { method: 'POST' }); toast(`Took back ${what(r.removed, r.daily || 0)}`); load(); } catch (e) { showError(msg, e); }
         } }, 'Undo'))))), msg);
   }
 

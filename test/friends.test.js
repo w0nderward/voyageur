@@ -322,6 +322,14 @@ test('forgot password by email, the About page and the new-person checklist', as
   assert.equal((await call(ada, 'PUT', '/api/admin/about', { contact: ' me@example.com ', note: 'Be kind' })).status, 200);
   assert.deepEqual([(await call(ada, 'GET', '/api/about')).body.contact, (await call(ada, 'GET', '/api/about')).body.note], ['me@example.com', 'Be kind']);
   assert.equal((await call(s.guest(), 'GET', '/api/about')).status, 401);
+  // An admin's name is listed only once that admin chooses to show it.
+  assert.deepEqual(about.body.admins, []);
+  assert.equal(about.body.showName, false);
+  assert.equal((await call(ada, 'PUT', '/api/settings', { aboutShowName: 'yes' })).status, 400);
+  assert.equal((await call(ada, 'PUT', '/api/settings', { aboutShowName: true })).status, 200);
+  const shown = (await call(ada, 'GET', '/api/about')).body;
+  assert.equal(shown.admins.length, 1);
+  assert.equal(shown.showName, true);
 
   // The checklist ticks off by itself and can be hidden.
   const gs = (await call(ada, 'GET', '/api/getting-started')).body;

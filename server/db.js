@@ -528,6 +528,21 @@ const MIGRATIONS = [
   ALTER TABLE activity_shares_new RENAME TO activity_shares;
   CREATE UNIQUE INDEX activity_shares_activity ON activity_shares(activity_id);
   `,
+  // v: which import last wrote each daily reading, and what each import wrote over, so undoing an Apple Health
+  // import takes back its steps, sleep and other daily numbers too and puts back what was there before.
+  `
+  ALTER TABLE daily_values ADD COLUMN batch TEXT;
+  CREATE TABLE daily_batch (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    batch TEXT NOT NULL,
+    date TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    source TEXT NOT NULL,
+    prev REAL,
+    prev_batch TEXT,
+    PRIMARY KEY (user_id, batch, date, metric, source)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

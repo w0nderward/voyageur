@@ -247,7 +247,7 @@ export function friendsCard({ h, api, fill, showError, flash, nav }) {
         h('label', { class: 'stack' }, 'Hidden zone around where your routes start and finish',
           h('select', { onchange: (e) => run(() => api('/api/settings', { method: 'PUT', body: { zoneSize: e.target.value } }), 'Saved.')() },
             ZONE_LABELS.map(([v, label]) => h('option', { value: v, selected: d.zoneSize === v }, label)))),
-        h('p', { class: 'muted small' }, 'Your choices apply to all friends and to workout pages you share. Distance and time also apply to the feed. Route maps leave out the hidden zone around where you started and finished, placed so it doesn’t point at your door. A larger zone hides more, but short routes may not show at all. Photos are shown as they are, so check what is in them. Heart rate, sleep, weight, steps and your email are never shared.')));
+        h('p', { class: 'muted small' }, 'Your choices apply to all friends and to workout pages you share. Distance and time also apply to the feed. Route maps leave out the hidden zone around where you started and finished, placed so it doesn’t point at your door. A larger zone hides more, but short routes may not show at all. Photos are shown as they are, so check what is in them. Heart rate, sleep, weight and your email are never shared, and steps only as a total in a steps challenge you joined.')));
   }
   load().then(() => { if (location.hash === '#friends') card.scrollIntoView(); });
   return card;

@@ -521,6 +521,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (typeof b.homeWeather !== 'boolean') throw new HttpError(400, 'homeWeather must be true or false');
         next.homeWeather = b.homeWeather;
       }
+      if (b.aboutShowName !== undefined) {
+        if (typeof b.aboutShowName !== 'boolean') throw new HttpError(400, 'aboutShowName must be true or false');
+        next.aboutShowName = b.aboutShowName;
+      }
       if (b.cycleTracking !== undefined) {
         if (typeof b.cycleTracking !== 'boolean') throw new HttpError(400, 'cycleTracking must be true or false');
         next.cycleTracking = b.cycleTracking;
@@ -688,12 +692,16 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!seen && joined > Math.floor(Date.now() / 1000) - 86400) return send(res, 200, { version: VERSION, entries: [] });
       return send(res, 200, { version: VERSION, entries: unseen(changelog, seen || '0.0.0', seen ? 2 : 1) });
     }
-    // Who runs this server and how to reach them: written by an admin, shown to everyone who signs in.
+    // Who runs this server and how to reach them: written by an admin, shown to everyone who signs in. An admin's
+    // name is listed only when that admin chose to show it.
     if (p === '/api/about' && m === 'GET') {
       const s = requireSession(req);
       const get = (k) => db.prepare('SELECT v FROM meta WHERE k = ?').get(k)?.v || '';
-      const admins = db.prepare('SELECT name, settings FROM users WHERE is_admin = 1 AND disabled = 0 ORDER BY id').all().map((u) => { let n = null; try { n = JSON.parse(u.settings || '{}').nickname; } catch { /* none */ } return String(n || u.name || '').slice(0, 60); }).filter(Boolean);
-      return send(res, 200, { version: VERSION, contact: get('about_contact'), note: get('about_note'), admins, canEdit: s.isAdmin });
+      const admins = db.prepare('SELECT name, settings FROM users WHERE (is_admin = 1 OR admin_local = 1) AND disabled = 0 ORDER BY id').all().map((u) => {
+        let st = {}; try { st = JSON.parse(u.settings || '{}') || {}; } catch { /* none */ }
+        return st.aboutShowName === true ? String(st.nickname || u.name || '').slice(0, 60) : '';
+      }).filter(Boolean);
+      return send(res, 200, { version: VERSION, contact: get('about_contact'), note: get('about_note'), admins, canEdit: s.isAdmin, showName: s.isAdmin ? s.settings.aboutShowName === true : undefined });
     }
     if (p === '/api/admin/about' && m === 'PUT') {
       const s = requireAdmin(req); mutating(req);
@@ -1494,9 +1502,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const undoMatch = p.match(/^\/api\/imports\/([A-Za-z0-9-]{8,40})\/undo$/);
     if (undoMatch && m === 'POST') {
       const s = mutating(req);
-      const removed = store.undoBatch(s.userId, undoMatch[1], priorityOf(s.settings));
-      audit.log('import.undone', { user: s.userId, detail: `${removed} recordings`, ip });
-      return send(res, 200, { ok: true, removed });
+      const { removed, daily } = store.undoBatch(s.userId, undoMatch[1], priorityOf(s.settings));
+      audit.log('import.undone', { user: s.userId, detail: `${removed} recordings, ${daily} daily readings`, ip });
+      return send(res, 200, { ok: true, removed, daily });
     }
     if (p === '/api/files' && m === 'DELETE') {
       const s = mutating(req);
