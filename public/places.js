@@ -69,7 +69,7 @@ export function weatherCard(c, d) {
   const show = (w) => {
     const temp = c.mi() ? `${Math.round(w.temp_c * 1.8 + 32)} °F` : `${Math.round(w.temp_c)} °C`;
     const wind = w.wind_kmh == null ? null : c.mi() ? `wind ${Math.round(w.wind_kmh / 1.609)} mph` : `wind ${Math.round(w.wind_kmh)} km/h`;
-    c.fill(box, h('h2', {}, 'Weather'), h('p', {}, [SKY.find(([max]) => w.code <= max)?.[1], temp, w.humidity == null ? null : `${Math.round(w.humidity)}% humidity`, wind, w.rain_mm ? `${w.rain_mm} mm rain` : null].filter(Boolean).join(' · ')),
+    c.fill(box, h('h2', {}, 'Weather'), h('p', {}, [SKY.find(([max]) => w.code <= max)?.[1], temp, w.humidity == null ? null : `${Math.round(w.humidity)}% humidity`, wind, w.rain_mm ? (c.mi() ? `${(w.rain_mm / 25.4).toFixed(2)} in rain` : `${w.rain_mm} mm rain`) : null].filter(Boolean).join(' · ')),
       d.heat ? h('p', { class: 'small' }, `🌡️ About ${Math.round((d.heat.factor - 1) * 100)}% slower than cool weather. That pace would have been around ${coolPace(c, d.heat.cool_pace_s_per_km)} in cool weather. A rule of thumb, not a measurement.`) : null,
       h('p', { class: 'muted small' }, h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener noreferrer' }, 'Weather data by Open-Meteo.com')));
   };

@@ -1922,6 +1922,8 @@ svg.glyph { width: 20px; height: 20px; flex: none; fill: none; stroke: currentCo
 .feed-card .feed-title { font-size: 1.15rem; }
 .feed-card .feed-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
 .feed-card .feed-stats dd { font-size: .95rem; }
+/* Four stats side by side do not fit a phone: a pace like "10:45 /mi" ran into the next one. */
+@media (max-width: 420px) { .feed-card .feed-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .feed-card .feed-map { height: 130px; }
 .feed-card .feed-map .map { height: 130px; }
 .react-row { gap: .5rem; }

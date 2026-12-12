@@ -170,7 +170,9 @@ function askPassword(text) {
 
 // ---------- formatting ----------
 const mi = () => state.me?.settings.units !== 'km';
-const fmtDist = (m, digits = 1) => (m == null ? '—' : mi() ? `${(m / 1609.344).toFixed(digits)} mi` : `${(m / 1000).toFixed(digits)} km`);
+// "1,093.3 mi": fixed decimals, with a thousands comma like every other number in the app.
+const grouped = (v, digits) => v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const fmtDist = (m, digits = 1) => (m == null ? '—' : mi() ? `${grouped(m / 1609.344, digits)} mi` : `${grouped(m / 1000, digits)} km`);
 const fmtElev = (m) => (m == null ? '—' : mi() ? `${Math.round(m * 3.28084).toLocaleString()} ft` : `${Math.round(m).toLocaleString()} m`);
 const storyFormat = () => ({
   dist: (m) => (mi() ? { value: m / 1609.344, unit: 'mi' } : { value: m / 1000, unit: 'km' }),
