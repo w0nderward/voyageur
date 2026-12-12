@@ -2,7 +2,7 @@
 import { reactionBar } from './social.js';
 import { routeMap } from './map.js';
 import { skeleton } from './skeleton.js';
-import { minSec as clock } from './format.js';
+import { minSec as clock, stopwatch, initials, feedWhen } from './format.js';
 
 const ICON = { run: '🏃', ride: '🚴', swim: '🏊', walk: '🚶', hike: '🥾', strength: '🏋️', yoga: '🧘', row: '🚣', ski: '⛷️', cardio: '❤️', other: '⭐' };
 
@@ -27,27 +27,31 @@ function laterMap(c, lines) {
   return holder;
 }
 
+// One friend's workout in the feed: who and when, the name, up to four figures, the map and pictures, then
+// kudos and comments.
 export function activityCard(c, a) {
   const { h, nav } = c;
   const sport = c.sports[a.sport] || 'Other';
+  // A workout with a distance shows distance, time, pace or speed and climb; one without, like strength,
+  // shows time and heart rate. Friends never get heart rate, so for them it is time alone.
   const stats = [
     a.distance_m ? ['Distance', c.fmtDist(a.distance_m, 2)] : null,
-    a.duration_s ? ['Time', c.fmtDuration(a.duration_s)] : null,
+    a.duration_s ? ['Time', stopwatch(a.duration_s)] : null,
     rate(c, a),
     a.elevation_m ? ['Climb', c.fmtElev(a.elevation_m)] : null,
     a.avg_hr ? ['Avg HR', `${Math.round(a.avg_hr)}`] : null,
-  ].filter(Boolean);
+  ].filter(Boolean).slice(0, 4);
   const title = a.name || sport;
-  const when = `${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time.slice(0, 5)}` : ''}`;
+  const when = feedWhen(a.local_date, a.local_time, { fmtDate: c.fmtDate });
   return h('article', { class: 'card feed-card' },
     h('header', { class: 'feed-head' },
-      c.pic(a.owner.id, ICON[a.sport] || ICON.other),
+      c.pic(a.owner.id, initials(a.owner.name)),
       h('div', { class: 'grow' }, h('strong', {}, a.owner.name), h('div', { class: 'muted small' }, `${when} · ${sport}`))),
     h('h2', { class: 'feed-title' }, a.mine ? h('a', { href: `/activities/${a.id}`, onclick: nav }, title) : title),
     stats.length ? h('dl', { class: 'feed-stats' }, stats.map(([label, value]) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value)))) : null,
     a.route.length ? laterMap(c, a.route) : null,
     a.photos.length ? h('div', { class: 'feed-photos' }, a.photos.map((token) => h('a', { href: `/api/photos/${token}`, target: '_blank', rel: 'noopener' }, h('img', { src: `/api/photos/${token}`, alt: `Photo from ${title}`, loading: 'lazy' })))) : null,
-    reactionBar(c, a.id, a.reactions, { own: a.mine, open: false }));
+    reactionBar(c, a.id, a.reactions, { own: a.mine, open: false, who: a.owner.name }));
 }
 
 // Your friends' workouts, newest first. Never yours.
@@ -56,7 +60,9 @@ export function friendCards(c, { sport = '', compact = false } = {}) {
   const box = h('div', { class: 'feed' }, skeleton(h, 'feed'));
   const cards = h('div', { class: 'feed' });
   const rows = h('tbody');
+  const foot = h('p', { class: 'muted small feed-foot' });
   let next = null;
+  let maps = false;
   const msg = h('div', { role: 'alert' });
   const more = h('button', { onclick: () => load() }, 'Show more');
   async function load() {
@@ -70,13 +76,18 @@ export function friendCards(c, { sport = '', compact = false } = {}) {
         h('td', {}, h('div', {}, a.name || c.sports[a.sport] || a.sport), h('div', { class: 'muted small' }, `${a.owner.name} · ${c.fmtDate(a.local_date)} · ${c.sports[a.sport] || a.sport}`)),
         h('td', { class: 'r' }, a.distance_m ? c.fmtDist(a.distance_m, 2) : '—'), h('td', { class: 'r hide-sm' }, a.duration_s ? c.fmtDuration(a.duration_s) : '—'))));
     } else cards.append(...r.items.map((a) => activityCard(c, a)));
+    maps ||= !compact && r.items.some((a) => a.route.length);
+    foot.textContent = `Friends’ workouts from the last ${r.days} days.${maps ? ' Map tiles come from OpenStreetMap, which can see the area shown.' : ''}`;
     more.disabled = false;
     more.hidden = !next;
     if (!first) return;
-    const invite = !r.friends ? h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, 'Invite someone by email or with a link and their workouts appear here.'), h('a', { class: 'btn primary', href: '/friends/people#friends', onclick: c.nav }, 'Invite a friend')) : null;
-    if (!r.items.length) return c.fill(box, invite || h('div', { class: 'card empty' }, h('p', { class: 'muted' }, `No friend workouts in the last ${r.days} days.`)));
-    c.fill(box, invite, compact ? h('div', { class: 'card' }, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Workout'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'))), rows)) : cards, msg, h('div', {}, more),
-      h('p', { class: 'muted small' }, `Friends’ workouts from the last ${r.days} days.${compact ? '' : ' Map tiles come from OpenStreetMap, which can see the area shown.'}`));
+    if (!r.friends) {
+      return c.fill(box, h('div', { class: 'card empty stack' }, h('h2', {}, 'No friends yet'),
+        h('p', { class: 'muted' }, 'Add a friend or invite someone, and their workouts show up here.'),
+        h('div', {}, h('a', { class: 'btn primary', href: '/friends/people', onclick: c.nav }, 'Add a friend'))));
+    }
+    if (!r.items.length) return c.fill(box, h('div', { class: 'card empty' }, h('p', { class: 'muted' }, sport ? `No ${String(c.sports[sport] || sport).toLowerCase()} workouts from friends in the last ${r.days} days.` : `No friend workouts in the last ${r.days} days.`)));
+    c.fill(box, compact ? h('div', { class: 'card' }, h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Workout'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'))), rows)) : cards, msg, h('div', {}, more), foot);
   }
   load();
   return box;

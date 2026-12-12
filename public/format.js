@@ -44,3 +44,28 @@ export function minSec(sec) {
 export const plural = (n, one, many = `${one}s`) => (Number(n) === 1 ? one : many);
 // The number and its word: count(1, 'activity', 'activities') is "1 activity".
 export const count = (n, one, many) => `${typeof n === 'number' ? n.toLocaleString() : n} ${plural(n, one, many)}`;
+
+// Up to two initials for a stand-in picture: "Maya Rivera" is "MR", "theo" is "T".
+export function initials(name) {
+  const words = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '?';
+  const picked = words.length > 1 ? [words[0], words[words.length - 1]] : [words[0]];
+  return picked.map((w) => [...w][0].toUpperCase()).join('');
+}
+
+// A workout's time as a stopwatch shows it: "49:36", or "1:02:15" from an hour up.
+export const stopwatch = (sec) => (sec >= 3600 ? clock(sec) : minSec(sec));
+
+// When a workout happened, as a feed card says it: "Today at 7:05 AM", "Yesterday", "Wed at 12:30 PM",
+// or the date for anything a week old or more. `date` is the local day (YYYY-MM-DD), `time` its local
+// start (HH:MM), when it is known.
+export function feedWhen(date, time, { now = new Date(), locale, fmtDate = (d) => d } = {}) {
+  const [y, m, d] = String(date).split('-').map(Number);
+  const day = new Date(y, m - 1, d, 12);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  const ago = Math.round((today - day) / 86400000);
+  const label = ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 1 && ago < 7 ? day.toLocaleDateString(locale, { weekday: 'short' }) : fmtDate(date);
+  const hm = /^(\d{1,2}):(\d{2})/.exec(time || '');
+  if (!hm) return label;
+  return `${label} at ${new Date(y, m - 1, d, Number(hm[1]), Number(hm[2])).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}`;
+}

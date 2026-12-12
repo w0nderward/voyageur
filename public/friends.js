@@ -1,10 +1,12 @@
 import { qrSvg } from './qr.js';
 import { canScan, scanFriendCode } from './scan.js';
 import { loginBackdrop } from './photos.js';
-// Friends: the Friends page, the card on Profile, invitation pages and the admin Email tab.
-// Everything shared with app.js is passed in, so this file has no state of its own.
+// Friends: the feed, the Add friends page, the username card on Profile, invitation pages and the admin Email tab.
+// Everything shared with app.js is passed in. The only state here is the feed's filter and layout.
 
-import { friendTabs } from './social.js';
+import { friendTabs, glyph } from './social.js';
+import { friendCards } from './feed.js';
+import { count } from './format.js';
 import { skeleton } from './skeleton.js';
 
 const PENDING = 'vy-pending';
@@ -110,37 +112,57 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
     h('button', { class: form ? '' : 'primary', onclick: signIn }, 'I already have an account'));
 }
 
-export async function viewFriends({ h, api, shell, fill, showError, fmtDist, fmtDuration, nav }) {
-  const c = { h, api, fill, showError, nav };
-  const wrap = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'feed'));
-  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends'), wrap));
-  let d;
-  try { d = await api('/api/friends'); } catch (e) { return showError(wrap, e); }
-  const manage = h('a', { class: 'btn', href: '/friends/people', onclick: nav }, 'Add a friend or invite');
-  const waiting = d.requests.length ? h('div', { class: 'notice' }, `${d.requests.length} friend request${d.requests.length === 1 ? '' : 's'} waiting. Open the bell to answer.`) : null;
-  if (!d.friends.length) {
-    return fill(wrap, waiting, h('div', { class: 'card empty' }, h('h2', {}, 'No friends yet'), h('p', { class: 'muted' }, d.handle ? 'Share your link or QR code, or invite someone by email.' : 'Choose a username in Profile, then add or invite someone.'), manage, d.handle ? null : h('a', { class: 'btn', href: '/profile', onclick: nav }, 'Choose a username')));
-  }
-  // A null value means the friend chose not to share it.
-  const stat = (value, label, fmt = (x) => x) => (value === null ? null : h('div', {}, h('div', { class: 'value num' }, fmt(value)), h('div', { class: 'muted small' }, label)));
-  fill(wrap, waiting,
-    h('div', { class: 'grid cols-2' }, d.friends.map((f) => h('div', { class: 'card stack' },
-      h('h2', {}, f.name),
-      h('div', { class: 'friend-stats' },
-        stat(f.thisWeek, 'this week'), stat(f.streak, 'day streak'), stat(f.totals.sessions, `sessions in ${f.year}`),
-        stat(f.totals.distance_m, `distance in ${f.year}`, (m) => fmtDist(m, 0)), stat(f.totals.duration_s, `time in ${f.year}`, fmtDuration))))),
-    h('div', {}, manage));
+// The Friends home page: friends' workouts as cards, newest first, with an Add button for finding people.
+let feedSport = ''; // the sport filter, kept while the app is open
+let feedCompact = false; // a short list instead of cards
+export function viewFriends(c) {
+  const { h, api, shell, nav } = c;
+  const requests = h('div', { class: 'friend-requests' });
+  const list = h('div', {});
+  const sportSel = h('select', { class: 'small-select', 'aria-label': 'Sport', onchange: (e) => { feedSport = e.target.value; draw(); } },
+    h('option', { value: '' }, 'All sports'), Object.entries(c.sports).map(([k, v]) => h('option', { value: k, selected: k === feedSport }, v)));
+  const layout = h('button', { type: 'button', class: 'quiet small', onclick: () => { feedCompact = !feedCompact; draw(); } });
+  const tools = h('div', { class: 'row feed-tools', hidden: true }, h('span', { class: 'spacer' }), sportSel, layout);
+  const draw = () => {
+    layout.textContent = feedCompact ? 'Show cards' : 'Show a list';
+    list.replaceChildren(friendCards(c, { sport: feedSport, compact: feedCompact }));
+  };
+  shell(h('div', {},
+    h('div', { class: 'section-title page-title' }, h('h1', {}, 'Friends'),
+      h('a', { class: 'btn add-btn', href: '/friends/people', onclick: nav, 'aria-label': 'Add friends or find people' }, glyph('addFriend'), 'Add')),
+    friendTabs(c, '/friends'),
+    h('div', { class: 'stack page-stack narrow friends-feed' }, requests, tools, list)));
+  draw();
+  // Requests are answered on the Add friends page, so point there when some are waiting.
+  api('/api/friends').then((d) => {
+    tools.hidden = !d.friends.length && !feedSport;
+    if (d.requests.length) requests.replaceChildren(h('a', { class: 'btn small', href: '/friends/people', onclick: nav }, `${count(d.requests.length, 'friend request')} waiting`));
+  }).catch(() => { /* the feed still shows */ });
 }
 
-// "Find people": invite someone, share your personal address and answer friend requests.
-export function viewFindPeople({ h, api, shell, fill, showError, nav, flash }) {
-  const c = { h, api, fill, showError, nav };
-  shell(h('div', {}, h('h1', {}, 'Friends'), friendTabs(c, '/friends/people'), h('div', { class: 'stack page-stack narrow' }, friendsCard({ h, api, fill, showError, flash, nav }))));
+// Add friends: answer requests, find someone, invite people, share your friend link, see and remove your
+// friends, choose what they see, and how each friend is doing this year.
+export function viewFindPeople(c) {
+  const { h, api, shell, fill, showError, nav } = c;
+  const totals = h('div', { class: 'stack' });
+  shell(h('div', {}, h('a', { class: 'back', href: '/friends', onclick: nav }, '‹ Friends'), h('h1', {}, 'Add friends'),
+    h('div', { class: 'stack page-stack narrow' }, friendsCard(c), totals)));
+  api('/api/friends').then((d) => {
+    if (!d.friends.length) return;
+    // A null value means the friend chose not to share it.
+    const stat = (value, label, fmt = (x) => x) => (value === null ? null : h('div', {}, h('div', { class: 'value num' }, fmt(value)), h('div', { class: 'muted small' }, label)));
+    fill(totals, h('h2', {}, 'How your friends are doing'),
+      h('div', { class: 'grid cols-2' }, d.friends.map((f) => h('div', { class: 'card stack' },
+        h('h3', {}, f.name),
+        h('div', { class: 'friend-stats' },
+          stat(f.thisWeek, 'this week'), stat(f.streak, 'day streak'), stat(f.totals.sessions, `sessions in ${f.year}`),
+          stat(f.totals.distance_m, `distance in ${f.year}`, (m) => c.fmtDist(m, 0)), stat(f.totals.duration_s, `time in ${f.year}`, c.fmtDuration))))));
+  }).catch((e) => showError(totals, e));
 }
 
-// The Friends card on the Find people page.
+// Everything for managing friends, on the Add friends page.
 export function friendsCard({ h, api, fill, showError, flash, nav }) {
-  const card = h('div', { class: 'card stack', id: 'friends' }, h('h2', {}, 'Friends'), skeleton(h, 'lines'));
+  const card = h('div', { class: 'card stack', id: 'friends' }, skeleton(h, 'lines'));
   const msg = h('div', { role: 'status' });
   let stopScan = null; // the camera, while scanning
   let link = null; // shown once: the server keeps only a hash of it
@@ -162,7 +184,6 @@ export function friendsCard({ h, api, fill, showError, flash, nav }) {
     const row = (title, sub, ...buttons) => h('tr', {}, h('td', {}, h('div', {}, title), sub ? h('div', { class: 'muted small' }, sub) : null), h('td', { class: 'r' }, h('div', { class: 'row end' }, buttons)));
     const table = (rows) => h('table', { class: 'list' }, h('tbody', {}, rows));
     fill(card,
-      h('h2', {}, 'Friends'),
       msg,
       d.requests.length ? h('div', { class: 'stack' }, h('h3', {}, 'Friend requests'), table(d.requests.map((r) => row(r.name, [r.username ? `@${r.username}` : null, r.email].filter(Boolean).join(' · '),
         h('button', { class: 'primary', onclick: run(() => api(`/api/friends/requests/${r.id}`, { method: 'POST' }), 'You are now friends.') }, 'Accept'),
@@ -274,7 +295,7 @@ export async function adminEmail(body, msg, { h, api, fill, showError, flash, my
             : 'Password accounts are turned off (LOCAL_LOGIN=0), so invitations only work for people who can already sign in.')))));
 }
 
-// The username, on the Profile page. The friend link and QR code that use it are on Friends → Find people.
+// The username, on the Profile page. The friend link and QR code that use it are on Friends → Add.
 export function usernameCard({ h, api, fill, showError, flash, nav }) {
   const card = h('div', { class: 'card stack', id: 'username' }, h('h2', {}, 'Username'), skeleton(h, 'lines'));
   const msg = h('div', { role: 'status' });
