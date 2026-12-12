@@ -31,7 +31,11 @@ export function lineIcon(name) {
 }
 
 function amount(c, metric, v) {
-  if (metric === 'distance') return c.fmtDist(v, v >= (c.mi() ? 16093 : 10000) ? 0 : 1);
+  if (metric === 'distance') {
+    // With a thousands comma, like the amount done beside it: "1,093.3 of 1,250 mi".
+    const d = v >= (c.mi() ? 16093 : 10000) ? 0 : 1;
+    return `${(v / targetScale(metric, c.mi())).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })} ${c.mi() ? 'mi' : 'km'}`;
+  }
   if (metric === 'time') return `${Math.round((v / 3600) * 10) / 10} h`;
   return count(Math.round(v * 10) / 10, 'workout');
 }

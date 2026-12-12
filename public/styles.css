@@ -443,7 +443,7 @@ ul.plain { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .3rem; max-width: 560px; }
 .cal-dow { text-align: center; font-size: .75rem; color: var(--muted); }
 .cal-day { flex-direction: column; gap: 0; padding: 0; min-height: 46px; font-size: .9rem; line-height: 1.15; border-color: transparent; }
-.cal-day small { font-size: .7rem; font-weight: 500; }
+.cal-day small { font-size: .7rem; font-weight: 500; white-space: nowrap; }
 .cal-day.today { outline: 2px solid var(--text); outline-offset: -2px; }
 .cal .l1, .heat .l1 { background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
 .cal .l2, .heat .l2 { background: color-mix(in srgb, var(--accent) 45%, var(--surface-2)); }
@@ -1824,6 +1824,9 @@ button.wk-more[aria-expanded="true"] { background: var(--accent-soft); border-co
 .wk-row:hover { background: var(--surface-2); }
 .wk-row.picking input { flex: none; width: 20px; height: 20px; margin: 0; }
 .wk-ico { flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; font-size: 1.25rem; }
+.wk-ico.has-route { width: 56px; height: 48px; }
+.wk-ico svg { width: 100%; height: 100%; }
+.wk-line { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .wk-main { flex: 1; min-width: 0; display: grid; }
 .wk-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wk-when { display: flex; align-items: center; gap: 8px; font-size: .82rem; color: var(--muted); }
@@ -1838,7 +1841,11 @@ button.link-btn { background: transparent; border-color: transparent; color: var
 button.wide-btn { width: 100%; margin-top: .5rem; }
 .goals-card .card-head, .pb-card .card-head { margin-bottom: 0; flex-wrap: nowrap; }
 .goal-row .goal-tap { display: grid; justify-items: start; gap: .1rem; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font-weight: inherit; }
-.goal-row .goal-pencil { min-width: 44px; min-height: 44px; }
+.goal-row .goal-pencil { min-width: 44px; min-height: 44px; align-self: flex-start; }
+/* A long goal line wraps under the title instead of running off the card and pushing the pencil out. */
+.goal-row .row.tight { align-items: flex-start; }
+.goal-row .row.tight > .goal-tap { flex: 1 1 0; min-width: 0; padding: 0; }
+.goal-row .goal-tap > span { overflow-wrap: anywhere; }
 .goal-edit { background: var(--surface-2); border-radius: 14px; padding: .75rem; }
 .goal-edit .goal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .goal-edit .goal-actions { flex-wrap: nowrap; gap: .5rem; }
@@ -1915,6 +1922,8 @@ svg.glyph { width: 20px; height: 20px; flex: none; fill: none; stroke: currentCo
 .feed-card .feed-title { font-size: 1.15rem; }
 .feed-card .feed-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
 .feed-card .feed-stats dd { font-size: .95rem; }
+/* Four stats side by side do not fit a phone: a pace like "10:45 /mi" ran into the next one. */
+@media (max-width: 420px) { .feed-card .feed-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .feed-card .feed-map { height: 130px; }
 .feed-card .feed-map .map { height: 130px; }
 .react-row { gap: .5rem; }

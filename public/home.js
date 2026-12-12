@@ -74,7 +74,7 @@ export function goalChips(c, d, reload) {
   const lb = c.mi();
   const w = d.weekly;
   const kg = (v) => `${(lb ? v * 2.20462 : v).toFixed(1)} ${lb ? 'lb' : 'kg'}`;
-  const amount = (m, v) => (m === 'distance' ? c.fmtDist(v, 0) : m === 'time' ? `${Math.round(v / 360) / 10} h` : `${Math.round(v * 10) / 10}`);
+  const amount = (m, v) => (m === 'distance' ? `${Math.round(v / (c.mi() ? 1609.344 : 1000)).toLocaleString('en-US')} ${c.mi() ? 'mi' : 'km'}` : m === 'time' ? `${Math.round(v / 360) / 10} h` : `${Math.round(v * 10) / 10}`);
   const pct = (v, t) => Math.floor(Math.min(1, (v || 0) / t) * 100);
   const items = [];
   const add = (title, share, short, tone, card) => { if (card) items.push({ title, share, short, tone, card }); };

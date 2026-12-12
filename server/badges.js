@@ -12,9 +12,11 @@ const MI = 1609.344;
 const RANKS = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Master', 'Grandmaster', 'Legend', 'Mythic'];
 const km = (m) => m / 1000;
 const mi = (m) => m / MI;
-const kmText = (k) => `${k} km (${Math.round(k / 1.609344)} mi)`;
+const kmText = (k) => `${k.toLocaleString('en-US')} km (${Math.round(k / 1.609344).toLocaleString('en-US')} mi)`;
 const miText = (n) => `${n.toLocaleString('en-US')} mi (${Math.round(n * 1.609344).toLocaleString('en-US')} km)`;
 const n0 = (n) => n.toLocaleString('en-US');
+// Climbing in both units, like the distance badges: "500 m (1,640 ft)".
+const climbText = (m) => `${n0(m)} m (${n0(Math.round(m * 3.28084))} ft)`;
 
 // ---------- a period's numbers ----------
 const SPORT_NAME = { run: 'run', ride: 'ride', swim: 'swim', walk: 'walk', hike: 'hike', strength: 'strength', yoga: 'yoga', row: 'row', ski: 'ski', cardio: 'cardio' };
@@ -51,7 +53,7 @@ const WEEK = [
   ['mi', 'Distance week', '🗺️', 'Distance', [10, 25, 50, 75, 100, 150], (t) => `Cover ${miText(t)} in one week`],
   ['run_km', 'Running week', '🏃', 'Running', [10, 20, 30, 50, 80], (t) => `Run ${kmText(t)} in one week`],
   ['ride_km', 'Riding week', '🚴', 'Riding', [50, 100, 150, 250], (t) => `Ride ${kmText(t)} in one week`],
-  ['climb', 'Climbing week', '⛰️', 'Climbing', [250, 500, 1000, 2500, 5000], (t) => `Climb ${n0(t)} m in one week`],
+  ['climb', 'Climbing week', '⛰️', 'Climbing', [250, 500, 1000, 2500, 5000], (t) => `Climb ${climbText(t)} in one week`],
   ['xp', 'Effort week', '⚡', 'Effort', [200, 500, 1000, 1500, 2500], (t) => `Earn ${n0(t)} XP in one week`],
   ['sports', 'Mixed week', '🎒', 'Variety', [2, 3, 4, 5], (t) => `Try ${t} kinds of workout in one week`],
   ['strength', 'Strong week', '🏋️', 'Strength', [2, 3, 4, 5], (t) => `Do ${t} strength sessions in one week`],
@@ -69,7 +71,7 @@ const MONTH = [
   ['swim_km', 'Swimming month', '🏊', 'Swimming', [2, 5, 10, 20, 40], (t) => `Swim ${kmText(t)} in one month`],
   ['hikes', 'Hiking month', '🥾', 'Hiking', [2, 4, 6, 10], (t) => `Go on ${t} hikes in one month`],
   ['strength', 'Strong month', '🏋️', 'Strength', [8, 12, 16, 20, 30], (t) => `Do ${t} strength sessions in one month`],
-  ['climb', 'Climbing month', '⛰️', 'Climbing', [1000, 2500, 5000, 8849, 17698], (t) => `Climb ${n0(t)} m in one month${t === 8849 ? ', one Mount Everest' : ''}`],
+  ['climb', 'Climbing month', '⛰️', 'Climbing', [1000, 2500, 5000, 8849, 17698], (t) => `Climb ${climbText(t)} in one month${t === 8849 ? ', one Mount Everest' : ''}`],
   ['xp', 'Effort month', '⚡', 'Effort', [1000, 2500, 4000, 6000, 10000], (t) => `Earn ${n0(t)} XP in one month`],
   ['sports', 'Mixed month', '🎒', 'Variety', [3, 4, 5, 6, 8], (t) => `Try ${t} kinds of workout in one month`],
   ['early', 'Early month', '🌅', 'Habits', [5, 10, 15, 20], (t) => `Start ${t} workouts before 6 am in one month`],
@@ -86,7 +88,7 @@ const YEAR = [
   ['swim_km', 'Swimming year', '🏊', 'Swimming', [10, 25, 50, 100, 200], (t) => `Swim ${kmText(t)} in one year`],
   ['hikes', 'Hiking year', '🥾', 'Hiking', [5, 10, 25, 50], (t) => `Go on ${t} hikes in one year`],
   ['strength', 'Strong year', '🏋️', 'Strength', [25, 50, 100, 150, 200], (t) => `Do ${t} strength sessions in one year`],
-  ['climb', 'Climbing year', '⛰️', 'Climbing', [5000, 10000, 25000, 44245, 88490], (t) => `Climb ${n0(t)} m in one year${t === 44245 ? ', five Everests' : t === 88490 ? ', ten Everests' : ''}`],
+  ['climb', 'Climbing year', '⛰️', 'Climbing', [5000, 10000, 25000, 44245, 88490], (t) => `Climb ${climbText(t)} in one year${t === 44245 ? ', five Everests' : t === 88490 ? ', ten Everests' : ''}`],
   ['xp', 'Effort year', '⚡', 'Effort', [5000, 10000, 25000, 50000, 100000], (t) => `Earn ${n0(t)} XP in one year`],
   ['sports', 'Mixed year', '🎒', 'Variety', [3, 5, 7, 9], (t) => `Try ${t} kinds of workout in one year`],
   ['early', 'Early year', '🌅', 'Habits', [25, 50, 100, 150], (t) => `Start ${t} workouts before 6 am in one year`],
@@ -182,7 +184,7 @@ const LIFE = [
   ['long.hike', 'Long hike', '🏕️', 'Hiking', [5, 10, 20, 30], (t) => `Hike ${kmText(t)} in one go`, (acts) => best(acts, (a) => km(a.distance_m), Math.max, (a) => a.sport === 'hike')],
   ['long.swim', 'Long swim', '🏊‍♂️', 'Swimming', [1, 2, 3.8, 5], (t) => `Swim ${kmText(t)} in one go`, (acts) => best(acts, (a) => km(a.distance_m), Math.max, (a) => a.sport === 'swim')],
   ['long.time', 'Endurance', '🕰️', 'Time', [30, 60, 90, 120, 180, 240, 360, 480], (t) => `Do one workout of ${t >= 60 ? `${t / 60} hour${t === 60 ? '' : 's'}` : `${t} minutes`} or more`, (acts) => best(acts, (a) => (a.duration_s || 0) / 60)],
-  ['big.climb', 'Big climb', '🧗', 'Climbing', [100, 250, 1000, 1500, 2000], (t) => `Climb ${n0(t)} m in one workout`, (acts) => best(acts, (a) => a.elevation_m || 0)],
+  ['big.climb', 'Big climb', '🧗', 'Climbing', [100, 250, 1000, 1500, 2000], (t) => `Climb ${climbText(t)} in one workout`, (acts) => best(acts, (a) => a.elevation_m || 0)],
   ['big.xp', 'Big effort', '💥', 'Effort', [100, 200, 300, 500], (t) => `Earn ${n0(t)} XP in one workout`, (acts) => best(acts, (a) => a.xp)],
   ['streak', 'On a roll', '🔗', 'Consistency', [3, 5, 14, 21, 30, 60, 100, 200, 365], (t) => `Work out on ${t} days in a row (rest days are always fine)`, streakSeries],
   ['weekstreak', 'Week after week', '📈', 'Consistency', [2, 4, 8, 12, 26, 52, 104], (t) => `Work out 3 or more times a week, ${t} weeks in a row`, weekStreakSeries],

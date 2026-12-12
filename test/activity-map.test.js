@@ -92,3 +92,30 @@ test('the year map shows only your own routes, leaves out removed ones and needs
   assert.equal(list.find((a) => a.id === older).local_time, '06:42');
   assert.equal((await s.call(ada.b, '/api/search?q=early')).body.items[0].local_time, '06:42');
 });
+
+test('the Activity list gets a small drawing of each of your own routes, and of no one else\'s', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  const ada = await s.person('ada@example.com', 'Ada');
+  const bob = await s.person('bob@example.com', 'Bob');
+  const add = (user, date, track) => {
+    const at = Date.parse(`${date}T07:00:00Z`) / 1000;
+    const id = s.app.db.prepare(`INSERT INTO activities (user_id, start_utc, end_utc, local_date, local_time, sport, name, duration_s, distance_m, sources, updated_at)
+      VALUES (?,?,?,?,'07:00','run','Loop',1800,4000,'garmin',0) RETURNING id`).get(user, at, at + 1800, date).id;
+    if (track) s.app.db.prepare("INSERT INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,'{}',0)").run(id, user, JSON.stringify(track));
+    return id;
+  };
+  const mine = add(ada.id, '2026-03-02', line(200));
+  const indoor = add(ada.id, '2026-03-03', line().map((p) => [p[0], null, null, p[3], null, null]));
+  const none = add(ada.id, '2026-03-04', null);
+  const bobs = add(bob.id, '2026-03-02', line());
+
+  const r = await s.call(ada.b, `/api/activities/sketches?ids=${mine},${indoor},${none},${bobs}`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.body.sketches).map(Number), [mine], 'only your own routes that have positions');
+  const pts = r.body.sketches[mine].flat();
+  assert.ok(pts.length >= 2 && pts.length <= 70, 'thinned to a few dozen points');
+  assert.deepEqual((await s.call(ada.b, '/api/activities/sketches?ids=')).body, { sketches: {} });
+  assert.equal((await s.call(ada.b, `/api/activities/sketches?ids=${Array.from({ length: 101 }, (_, i) => i + 1).join(',')}`)).status, 400);
+  assert.equal((await s.call(new Browser(s.cfg.appUrl), `/api/activities/sketches?ids=${mine}`)).status, 401);
+});

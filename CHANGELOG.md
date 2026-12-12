@@ -5,6 +5,18 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-12
+
+### Fixed
+- **Ski distance:** a day at a ski resort recorded by both Garmin and Apple now shows the distance of your runs, as Apple Health does, instead of Garmin's total, which counts the lift rides too. Ski days already stored are put right when the server starts. A ski day from Garmin alone still uses Garmin's figure.
+
+### Changed
+- **Activity list:** each workout with a route shows a small drawing of it again in place of the sport icon.
+- **Goals card:** a long goal line, such as a yearly distance with its pace and days left, now wraps under the goal's name instead of running off the card. Every goal's edit button sits at the right edge, level with its name. Distance targets have a thousands comma, as in "1,093.3 of 1,250 mi".
+- **Numbers across the app:** distances over 1,000 have a thousands comma everywhere, including week and year totals, shoes and friends' totals. Rain in a workout's weather shows in inches when you use miles. Climbing badges give feet as well as metres, and distance badges have commas.
+- **Friends feed on a phone:** a card's stats sit two to a row on a narrow screen, so a pace like "10:45 /mi" no longer runs into the next stat.
+- **Calendar:** each day shows its workout time as "2h 48m" or "59 min" instead of "168m", which could be read as meters.
+
 ## [0.12.0] - 2026-12-11
 
 ### Changed

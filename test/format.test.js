@@ -62,3 +62,9 @@ test('feed cards say today, yesterday or the weekday, then the date', () => {
   assert.equal(feedWhen('2026-12-05', null, opts), 'on 2026-12-05');
   assert.equal(feedWhen('2026-12-13', null, opts), 'on 2026-12-13', 'a day ahead (another time zone) shows its date');
 });
+
+test('a calendar day reads as time, never as a distance in meters', () => {
+  assert.equal(fmtDuration(168 * 60), '2h 48m');
+  assert.equal(fmtDuration(59 * 60), '59 min');
+  assert.equal(spokenHm(168 * 60), '2 hours 48 minutes');
+});

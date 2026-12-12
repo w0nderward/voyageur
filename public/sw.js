@@ -1,6 +1,6 @@
 // Caches only the app shell so the PWA opens fast and offline. API responses (your health data)
 // are never cached by the service worker.
-const VERSION = 'voyageur-0.12.0';
+const VERSION = 'voyageur-0.12.1';
 // The server fills this in with the current build's address prefix.
 const BASE = '';
 // Each build gets its own cache, so a new release never serves the last one's scripts offline,

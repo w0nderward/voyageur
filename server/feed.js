@@ -75,6 +75,7 @@ export function createFeed({ db, friends, social, zoneKey = randomZoneKey }) {
       AND (?7 = '' OR sources LIKE '%' || ?7 || '%') AND (?8 = '' OR sources LIKE '%' || ?8 || '%') AND (?9 = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ?9 || ',%')
       ORDER BY start_utc DESC, id DESC LIMIT ?5 OFFSET ?6`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
+    mine: db.prepare('SELECT id FROM activities WHERE id = ? AND user_id = ?'),
     photos: db.prepare('SELECT token FROM photos WHERE activity_id = ? ORDER BY id'),
     photo: db.prepare('SELECT p.data, a.id AS activity_id, a.user_id, a.hidden, a.private, a.local_date FROM photos p JOIN activities a ON a.id = p.activity_id WHERE p.token = ?'),
   };
@@ -113,6 +114,17 @@ export function createFeed({ db, friends, social, zoneKey = randomZoneKey }) {
     own(userId, year, sport, offset, source = '', tag = '', per = PAGE) {
       const rows = q.own.all(userId, `${year}-01-01`, `${year}-12-31`, sport, per + 1, offset, ...sourcePair(source), tag);
       return { items: rows.slice(0, per).map((a) => card(a, userId)), more: rows.length > per };
+    },
+    // Small drawings of the routes of your own workouts, for the Activity list. Only routes with a position come back.
+    sketches(userId, ids) {
+      const out = {};
+      for (const id of ids) {
+        const a = q.mine.get(id, userId);
+        const points = a && q.track.get(id)?.points;
+        const lines = points ? routeLines(JSON.parse(points), { most: 60 }) : [];
+        if (lines.length) out[id] = lines.map((l) => l.map(([lat, lon]) => [Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5]));
+      }
+      return { sketches: out };
     },
     // A picture, for its owner or a friend who is shown that activity and its pictures.
     photo(viewer, token) {

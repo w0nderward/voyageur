@@ -57,6 +57,37 @@ export function rowWhen(date, time, locale = undefined) {
   return `${day} · ${at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}`;
 }
 
+// A small drawing of a route (lines of [lat, lon]) that fits a W by H box, or null with fewer than two points.
+export function sketchPath(lines, W = 56, H = 48, P = 5) {
+  const pts = lines.flat();
+  if (pts.length < 2) return null;
+  const kx = Math.cos((pts.reduce((t, p) => t + p[0], 0) / pts.length) * Math.PI / 180);
+  const xs = pts.map((p) => p[1] * kx);
+  const ys = pts.map((p) => -p[0]);
+  const x0 = Math.min(...xs);
+  const y0 = Math.min(...ys);
+  const w = Math.max(...xs) - x0;
+  const hh = Math.max(...ys) - y0;
+  const k = Math.min((W - 2 * P) / (w || 1), (H - 2 * P) / (hh || 1));
+  const ox = (W - w * k) / 2;
+  const oy = (H - hh * k) / 2;
+  return lines.filter((l) => l.length).map((line) => line.map((p, i) => `${i ? 'L' : 'M'}${((p[1] * kx - x0) * k + ox).toFixed(1)} ${((-p[0] - y0) * k + oy).toFixed(1)}`).join('')).join('');
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sketchSvg(lines) {
+  const d = sketchPath(lines);
+  if (!d) return null;
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 56 48');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVGNS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('class', 'wk-line');
+  svg.append(path);
+  return svg;
+}
+
 // "36:12" under an hour, "1:38:40" from an hour up.
 export const rowTime = (sec) => (!sec ? '—' : sec < 3600 ? minSec(sec) : clock(sec));
 
@@ -122,9 +153,32 @@ export function viewActivityList(c, f) {
 
   // Rows and week sections. New pages add to the last week or start new ones below it.
   const title = (a) => a.name || c.sports[a.sport] || a.sport;
+  // Route drawings arrive after each page of rows, and are kept so a redraw does not ask again.
+  const routes = new Map();
+  const thumbs = new Map();
+  const thumb = (a) => {
+    const svg = routes.get(a.id) && sketchSvg(routes.get(a.id));
+    const el = h('span', { class: svg ? 'wk-ico has-route' : 'wk-ico', 'aria-hidden': 'true' }, svg || ICON[a.sport] || ICON.other);
+    thumbs.set(a.id, el);
+    return el;
+  };
+  async function fetchSketches(got, my) {
+    const ids = got.filter((a) => a.distance_m > 0 && !routes.has(a.id)).map((a) => a.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      let r;
+      try { r = await c.api(`/api/activities/sketches?ids=${ids.slice(i, i + 100).join(',')}`); } catch { return; /* the icons stay */ }
+      if (my !== gen) return;
+      for (const id of ids.slice(i, i + 100)) {
+        routes.set(id, r.sketches[id] || null);
+        const svg = r.sketches[id] && sketchSvg(r.sketches[id]);
+        const el = thumbs.get(id);
+        if (svg && el?.isConnected) { el.classList.add('has-route'); el.replaceChildren(svg); }
+      }
+    }
+  }
   const row = (a) => {
     const inner = [
-      h('span', { class: 'wk-ico', 'aria-hidden': 'true' }, ICON[a.sport] || ICON.other),
+      thumb(a),
       h('span', { class: 'wk-main' }, h('span', { class: 'wk-name' }, title(a)), h('span', { class: 'wk-when' }, rowWhen(a.local_date, a.local_time), c.sourceBadge(a.sources))),
       h('span', { class: 'wk-nums' }, h('span', { class: 'wk-dist' }, a.distance_m ? c.fmtDist(a.distance_m, 1) : '—'), h('span', { class: 'wk-time' }, rowTime(a.duration_s))),
     ];
@@ -204,7 +258,7 @@ export function viewActivityList(c, f) {
   async function load(reset) {
     if (!reset && busy) return;
     if (reset) {
-      gen += 1; items = []; offset = 0; more = false; sections.clear(); msg.replaceChildren();
+      gen += 1; items = []; offset = 0; more = false; sections.clear(); thumbs.clear(); msg.replaceChildren();
       list.replaceChildren(skeleton(h, 'list')); foot.replaceChildren();
     }
     const my = gen;
@@ -230,6 +284,7 @@ export function viewActivityList(c, f) {
     items.push(...r.items);
     if (!items.length) list.append(emptyCard());
     else add(r.items);
+    fetchSketches(r.items, my);
     showBar();
     drawFoot();
     // The observer only speaks up when the end comes into view, so on a tall screen keep going while it already is.
