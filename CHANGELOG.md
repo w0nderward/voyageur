@@ -12,6 +12,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Changed
 - **Activity list:** each workout with a route shows a small drawing of it again in place of the sport icon.
+- **Calendar:** each day shows its workout time as "2h 48m" or "59 min" instead of "168m", which could be read as meters.
 
 ## [0.12.0] - 2026-12-11
 
