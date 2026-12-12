@@ -1905,3 +1905,25 @@ button.ach-row > .grow { display: grid; gap: .05rem; }
 .conn-health .conn-text h2 { font-size: 1rem; margin: 0; }
 .conn-health .conn-text p { margin: 0; }
 .conn-health > .conn-panel { margin: .75rem 0 0; }
+/* Friends: the feed and the Add friends page */
+svg.glyph { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.add-btn { min-height: 44px; padding-inline: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.friends-feed .feed { gap: 12px; }
+.feed-card { gap: .6rem; }
+.feed-card .feed-head .avatar { width: 40px; height: 40px; font-size: .9rem; font-weight: 700; }
+.feed-card .feed-head strong { display: block; }
+.feed-card .feed-title { font-size: 1.15rem; }
+.feed-card .feed-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.feed-card .feed-stats dd { font-size: .95rem; }
+.feed-card .feed-map { height: 130px; }
+.feed-card .feed-map .map { height: 130px; }
+.react-row { gap: .5rem; }
+button.chip.react { min-height: 44px; padding: 0 14px; gap: .4rem; font-size: .9rem; }
+button.chip.react svg.glyph { width: 18px; height: 18px; }
+.react-ico { display: flex; color: var(--accent); }
+.react-ico.muted { color: var(--muted); }
+.comment-peek { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.feed-foot { text-align: center; margin: 0; }
+.feed-tools { gap: .5rem; }
+.feed-tools .small-select { width: auto; min-height: 36px; padding-block: 0; font-size: .85rem; }
+.friend-requests:empty, .feed-tools[hidden] { display: none; }

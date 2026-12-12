@@ -1,12 +1,32 @@
 import { areaTabs } from './areas.js';
 import { skeleton } from './skeleton.js';
+import { count } from './format.js';
 // Kudos, comments and monthly challenges.
 const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Time', steps: 'Steps' };
 
 export const friendTabs = (c, current) => areaTabs(c, current);
 
-// Kudos button and comments under one workout. `own` is true on your own activity page.
-export function reactionBar(c, activityId, start, { own = false, open: startOpen = own } = {}) {
+// Small line icons for the kudos and comment buttons.
+export const GLYPHS = {
+  kudos: 'M7 11v9H4v-9zM7 11l4-7c1.5 0 2.5 1 2 3l-1 3h6a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7',
+  comment: 'M4 5h16v11H9l-5 4z',
+  addFriend: 'M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M3 20c0-3.5 3-6 7-6M18 13v7M14.5 16.5h7',
+};
+export function glyph(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'glyph');
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', GLYPHS[name]);
+  svg.append(path);
+  return svg;
+}
+
+// Kudos button and comments under one workout. `own` is true on your own activity page. On a friend's
+// workout the first comment shows under the buttons until the comments are opened; `who` names the owner.
+export function reactionBar(c, activityId, start, { own = false, open: startOpen = own, who = '' } = {}) {
   const { h } = c;
   const box = h('div', { class: 'reactions' });
   const msg = h('div', { role: 'alert' });
@@ -17,10 +37,15 @@ export function reactionBar(c, activityId, start, { own = false, open: startOpen
     };
     const input = h('input', { type: 'text', maxlength: 500, placeholder: own ? 'Reply' : 'Say something', 'aria-label': 'Comment' });
     c.fill(box,
-      h('div', { class: 'row' },
-        own ? h('span', {}, r.kudos ? `👏 ${r.from.join(', ')}` : 'No kudos yet')
-          : h('button', { class: `chip${r.mine ? ' on' : ''}`, 'aria-pressed': String(r.mine), onclick: () => act(r.mine ? 'DELETE' : 'POST', `/api/activities/${activityId}/kudos`) }, `👏 ${r.kudos || 'Kudos'}`),
-        own && startOpen ? null : h('button', { class: 'chip', onclick: () => { open = !open; draw(r); } }, `💬 ${r.comments.length || 'Comment'}`)),
+      own ? h('div', { class: 'row' },
+        h('span', {}, r.kudos ? `👏 ${r.from.join(', ')}` : 'No kudos yet'),
+        startOpen ? null : h('button', { class: 'chip', onclick: () => { open = !open; draw(r); } }, `💬 ${r.comments.length || 'Comment'}`))
+        : h('div', { class: 'row react-row' },
+          h('button', { class: `chip react${r.mine ? ' on' : ''}`, 'aria-pressed': String(r.mine), 'aria-label': `${r.kudos ? `Kudos ${r.kudos}` : 'Kudos'}${who ? `, for ${who}` : ''}`, onclick: () => act(r.mine ? 'DELETE' : 'POST', `/api/activities/${activityId}/kudos`) },
+            h('span', { class: 'react-ico' }, glyph('kudos')), r.kudos ? `Kudos ${r.kudos}` : 'Kudos'),
+          h('button', { class: 'chip react', 'aria-expanded': String(open), 'aria-label': r.comments.length ? count(r.comments.length, 'comment') : 'Comment', onclick: () => { open = !open; draw(r); if (open) box.querySelector('input')?.focus(); } },
+            h('span', { class: 'react-ico muted' }, glyph('comment')), r.comments.length ? String(r.comments.length) : 'Comment')),
+      !own && !open && r.comments.length ? h('p', { class: 'comment-peek' }, h('strong', {}, r.comments[0].mine ? 'You' : r.comments[0].name), ` ${r.comments[0].text}`) : null,
       open ? [r.comments.map((x) => h('div', { class: 'comment' }, h('span', { class: 'grow' }, h('strong', {}, x.mine ? 'You' : x.name), ` ${x.text}`),
         x.mine || own ? h('button', { class: 'quiet', 'aria-label': 'Delete comment', onclick: () => act('DELETE', `/api/comments/${x.id}`) }, '✕') : null)),
       h('form', { class: 'row', onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) act('POST', `/api/activities/${activityId}/comments`, { text: input.value }); } }, h('span', { class: 'grow' }, input), h('button', { type: 'submit' }, 'Send'))] : null,
