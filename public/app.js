@@ -71,9 +71,9 @@ import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
-import { AREAS, areaOf, areaHref, cleanNav, reviewOn } from './areas.js';
+import { AREAS, TABS, areaOf, areaHref, areaTabs, moreGroups, reviewOn } from './areas.js';
 import { bell, refreshUnread } from './notifications.js';
-import { viewMore, openMore } from './more.js';
+import { viewMore } from './more.js';
 
 applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '', unread: 0 };
@@ -364,12 +364,12 @@ const refreshIcon = () => s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true'
 // Pages with no tab of their own light up the tab of the area they belong to, or More.
 const reviewDismissed = (year) => { try { return localStorage.getItem(`vy.review.${year}`) === '1'; } catch { return false; } };
 
+// The desktop sidebar: the four areas with their views, then everything under More.
 const SIDE = [
-  [null, [['today', '/', 'Overview', 'home']]],
-  ['Training', [['activity', '/activities', 'Activities', 'act'], ['activity', '/progress', 'Progress', 'chart'], ['activity', '/strength', 'Strength', 'act'], ['plan', '/plan', 'Plan', 'plan']]],
-  ['Health', [['journal', '/journal', 'Journal', 'list'], ['body', '/body', 'Body', 'heart'], ['nutrition', '/nutrition', 'Nutrition', 'chart']]],
-  ['Friends', [['friends', '/friends', 'Friends', 'friends'], ['friends', '/challenges', 'Challenges', 'gift'], ['friends', '/compare', 'Compare', 'chart'], ['friends', '/friends/people', 'Find people', 'friends']]],
-  ['Account', [['sync', '/sync', 'Sync', 'sync'], ['profile', '/profile', 'Profile', 'profile']]],
+  [null, [['/', 'Today', 'home']]],
+  ['Activity', [['/activities', 'Activities', 'act'], ['/calendar', 'Calendar', 'cal'], ['/map', 'Map', 'grid'], ['/strength', 'Strength', 'act']]],
+  ['Progress', [['/progress', 'Fitness', 'chart'], ['/records', 'Records', 'trophy'], ['/trends', 'Trends', 'chart']]],
+  ['Friends', [['/friends', 'Feed', 'friends'], ['/challenges', 'Challenges', 'gift']]],
 ];
 let lastUnreadAt = 0;
 function shell(content) {
@@ -377,26 +377,21 @@ function shell(content) {
   syncThemeColor();
   if (state.me.settings.frame) document.documentElement.dataset.frame = state.me.settings.frame; else delete document.documentElement.dataset.frame;
   const area = areaOf(state.route);
-  const gameOn = state.me.settings.game !== false;
-  const pinned = cleanNav(state.me.settings.nav).filter((k) => gameOn || k !== 'journey');
-  const moreOn = area === 'more' || area === 'admin' || !pinned.includes(area);
   const tab = (key) => {
     const a = AREAS[key];
     return h('a', { href: areaHref(key), 'aria-current': area === key ? 'page' : null, onclick: nav }, tabIcon(a.icon), h('span', {}, a.label));
   };
   const side = (href, label, ic) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
-  const admin = state.me.user.isAdmin;
+  const more = moreGroups({ admin: state.me.user.isAdmin, game: state.me.settings.game !== false, review: reviewOn() });
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
-      h('nav', { class: 'tabs', 'aria-label': 'Main' }, pinned.map(tab),
-        h('a', { href: '/more', 'aria-current': moreOn ? 'page' : null, onclick: (e) => { if (state.route === '/more' || e.metaKey || e.ctrlKey || e.shiftKey) return nav(e); e.preventDefault(); openMore(activityContext()); } }, tabIcon('more'), h('span', {}, 'More'))),
+      h('nav', { class: 'tabs', 'aria-label': 'Main' }, TABS.map(tab)),
       state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state),
       h('a', { class: 'top-avatar', href: '/profile', 'aria-label': 'Profile', 'aria-current': state.route === '/profile' ? 'page' : null, onclick: nav }, pic(state.me.user.id, (state.me.user.name || state.me.user.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''), 'avatar'))),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
-      SIDE.filter(([, items]) => gameOn || items[0][0] !== 'journey').map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([, href, label, ic]) => side(href, label, ic)))),
-      h('div', { class: 'side-group' }, h('div', { class: 'side-title' }, 'More'), reviewOn() ? side('/wrapped', 'Year in review', 'gift') : null, side('/about', 'About this server', 'list'), admin ? side('/admin', 'Admin', 'shield') : null, side('/more', 'Customize tab bar', 'more'))),
+      [...SIDE, ...more.map(([title, rows]) => [title, rows.map(([href, ic, label]) => [href, label, ic])])].map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([href, label, ic]) => side(href, label, ic))))),
     h('main', { class: 'page' }, content),
   );
   if (Date.now() - lastUnreadAt > 15_000) { lastUnreadAt = Date.now(); refreshUnread(activityContext(), state); }
@@ -804,9 +799,6 @@ function sidePanels(side, ctx) {
   return [left, right];
 }
 
-// The other ways of looking at your activities, one row instead of seven tabs.
-const EXPLORE = [['/progress', 'Progress'], ['/strength', 'Strength']];
-const exploreRow = () => h('nav', { class: 'explore-row', 'aria-label': 'Explore your activities' }, EXPLORE.map(([href, label]) => h('a', { href, onclick: nav }, label)));
 
 async function viewActivities() {
   const ctx = activityContext();
@@ -847,12 +839,12 @@ async function viewActivities() {
   const countFilters = () => { const n = [state.sport, state.from, state.tag].filter(Boolean).length; filterBtn.replaceChildren('Filters', n ? h('span', { class: 'filter-count' }, String(n)) : ''); };
   countFilters();
   if (mine && (state.sport || state.from || state.tag)) { panel.hidden = false; filterBtn.setAttribute('aria-expanded', 'true'); }
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary plus-btn', href: '/activities/new', onclick: nav, 'aria-label': 'Add an activity' }, '+')), exploreRow(),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary plus-btn', href: '/activities/new', onclick: nav, 'aria-label': 'Add an activity' }, '+')), areaTabs(activityContext(), '/activities'),
     sides(h('div', {},
       mine ? h('div', { class: 'filter-top' }, search, filterBtn) : null,
       mine ? panel : null,
       h('div', { class: 'row filter-bar' }, who, mine ? null : sportSel, h('span', { class: 'spacer' }), mine ? choose : null, mine ? null : views), bar,
-      mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? calendarSection(ctx) : null, mine ? removed : null))));
+      mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
   if (mine) { removedList(ctx, removed); api('/api/filters').then((r) => { filters = r.filters; drawSaved(); }).catch(() => { /* optional */ }); }
 
   async function load(reset) {
@@ -917,6 +909,12 @@ async function viewActivities() {
     }
   }
   load(true);
+}
+
+// Calendar: the month grid and the year heat map, as their own page in the Activity row.
+function viewCalendar() {
+  const ctx = activityContext();
+  shell(h('div', {}, h('h1', {}, 'Calendar'), areaTabs(ctx, '/calendar'), h('div', { class: 'stack page-stack' }, calendarSection(ctx))));
 }
 
 // A square 256 px copy of a chosen picture. Drawing it again also drops its camera details.
@@ -1440,7 +1438,7 @@ function viewGuides() {
           step(1, 'Connect where your data lives.', 'Garmin, Apple Health, Strava and more.', '/profile?tab=connections', 'Open Connections'),
           step(2, 'Set a goal.', 'Steps, sleep, workouts or weight.', '/profile?tab=goals', 'Open Goals'),
           step(3, 'Log your day.', 'The Journal fills in what it can see and nudges your scores.', '/journal', 'Open the Journal'),
-          step(4, 'Pick what is on your tab bar.', 'Everything else stays one tap away under More.', '/more', 'Customize'))),
+          step(4, 'Find everything else under More.', 'Journal, Body, Nutrition, Plan and your account.', '/more', 'Open More'))),
       h('div', { class: 'card stack' }, h('h2', {}, 'Guides for each service'),
         h('p', { class: 'small muted' }, 'Services that cannot sign in directly have a step-by-step guide.'),
         h('ul', { class: 'plain' }, Object.entries(GUIDES).map(([k, g]) => h('li', {}, h('a', { href: `/profile?tab=connections&c=${k}`, onclick: nav }, `${g.icon} ${g.name}`), h('span', { class: 'muted small' }, ` · ${g.sub}`)))),
@@ -1617,7 +1615,7 @@ async function viewProfile() {
         h('a', { class: 'card profile-head set-head', href: '/profile?tab=account', onclick: nav }, pic(u.id, initials, 'avatar big'),
           h('div', { class: 'grow' }, h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null), h('p', { class: 'muted small' }, u.email || '')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
         group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
-          row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes'), row('/more', 'more', 'Customize your tab bar', 'Choose which pages sit on the bar')]),
+          row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes')]),
         group('Data', [row('/profile?tab=connections', 'sync', 'Connections', 'Add or remove services'), row('/records', 'gift', 'Records', 'Your personal bests'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
         group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), reviewRow(row)]),
         signOut,
@@ -2140,7 +2138,9 @@ function render() {
   if (state.route === '/history') return viewHistory(activityContext());
   // Old addresses: the calendar and the year heat map now fold out under Activities, and route repeats show on
   // each workout, so these open Activities without leaving an entry that Back would bounce off.
-  if (state.route === '/calendar' || state.route === '/heatmap') return moveTo('/activities#calendar');
+  if (state.route === '/heatmap') return moveTo('/calendar');
+  if (state.route === '/calendar') return viewCalendar();
+  if (state.route === '/connections') return moveTo('/profile?tab=connections');
   if (state.route === '/segments') return moveTo('/activities');
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());

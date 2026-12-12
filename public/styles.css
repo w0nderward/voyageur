@@ -1092,15 +1092,6 @@ dialog.modal.notif .modal-head { margin-bottom: .25rem; }
 .more-row .ico { width: 38px; height: 38px; padding: 9px; box-sizing: border-box; border-radius: 12px; background: var(--accent-soft); color: var(--accent); }
 .more-label { display: block; font-weight: 600; }
 .more-row .tiny { display: block; }
-.tabs-editor > summary { font-weight: 600; cursor: pointer; }
-.pin-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.pin-list li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
-.pin-list li:last-child { border-bottom: 0; }
-.pin-list li:not(.on) { color: var(--muted); }
-.pin-pick { display: flex; align-items: center; gap: .7rem; min-height: 44px; flex: 1; cursor: pointer; }
-.pin-pick input { width: 20px; height: 20px; }
-.pin-move { display: flex; gap: .25rem; }
-.pin-move button { min-width: 44px; }
 
 /* The desktop sidebar lists every page. The tab bar and the rows of views are for smaller screens. */
 .sidenav { display: none; }
@@ -1537,10 +1528,6 @@ button.rm-day:hover { background: var(--surface-2); }
 .trends-stats strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 520px) { .trends-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
-dialog.modal.more-pop { width: min(420px, calc(100% - 1.5rem)); margin: auto auto calc(5.75rem + env(safe-area-inset-bottom, 0px)); padding: .9rem 1rem .75rem; }
-dialog.modal.more-pop .more-list { padding: 0; }
-dialog.modal.more-pop .more-row { padding: .65rem 0; }
-dialog.modal.more-pop > .stack > p, dialog.modal.more-pop a.small { display: block; padding-top: .25rem; }
 
 .trends-big { font-size: 2rem; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .trends-hero .trends-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: .25rem; }
@@ -1810,3 +1797,7 @@ svg.spark-mini polyline { fill: none; stroke: var(--accent); stroke-width: 2; st
 .ex-tile strong { font-size: 1.1rem; }
 .muscle-note { white-space: nowrap; }
 .muscles .muscle { grid-template-columns: 5.6rem minmax(0, 1fr) auto; }
+
+/* More: four groups of rows */
+.more-group { gap: .4rem; }
+.more-title { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .5rem .25rem 0; }

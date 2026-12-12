@@ -448,7 +448,7 @@ async function drawCalendar(c, body, year) {
       h('p', { class: 'muted small' }, `${count(days.size, 'active day')}. Darker means more time.`)));
 }
 
-// The calendar, folded away under the list. It loads when first opened.
+// The calendar page: a year picker, the month grid and the year heat map.
 export function calendarSection(c) {
   const { h } = c;
   let year = new Date().getFullYear();
@@ -457,9 +457,6 @@ export function calendarSection(c) {
   const years = new Set([year, ...(c.me().years || [])]);
   const pick = h('select', { 'aria-label': 'Year', onchange: (e) => { year = Number(e.target.value); load(); } },
     [...years].sort((a, b) => b - a).map((y) => h('option', { value: y, selected: y === year }, y)));
-  const box = h('details', { class: 'card calendar-fold', id: 'calendar' }, h('summary', {}, 'Calendar'), h('div', { class: 'stack' }, h('div', { class: 'row' }, pick), body));
-  box.addEventListener('toggle', () => { if (box.open && !body.childElementCount) load(); });
-  // Activities#calendar (where the old Calendar and Heatmap pages lead) opens it.
-  if (location.hash === '#calendar') { box.open = true; requestAnimationFrame(() => box.scrollIntoView({ block: 'start' })); }
-  return box;
+  load();
+  return h('div', { class: 'stack', id: 'calendar' }, h('div', { class: 'row' }, pick), body);
 }

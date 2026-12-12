@@ -69,16 +69,15 @@ test('chart axes end on round numbers', () => {
   }
 });
 
-test('the Activity tab opens the list, even after a visit to Strength', async () => {
-  const store = new Map();
+test('every tab opens its first page, even after a visit to another view', async () => {
+  const store = new Map([['vy.view.activity', '/strength'], ['vy.view.friends', '/challenges']]); // kept by an older version
   globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   try {
-    const { remember, areaHref } = await import('../public/areas.js');
-    remember('/strength');
-    assert.equal(areaHref('activity'), '/activities');
-    store.set('vy.view.activity', '/strength'); // kept by an older version
-    assert.equal(areaHref('activity'), '/activities');
-    remember('/challenges');
-    assert.equal(areaHref('friends'), '/challenges', 'other areas still open where you left them');
+    const { areaHref, areaOf, TABS, moreGroups } = await import('../public/areas.js');
+    assert.deepEqual(TABS.map(areaHref), ['/', '/activities', '/progress', '/friends', '/more']);
+    for (const [route, tab] of [['/strength', 'activity'], ['/calendar', 'activity'], ['/compare', 'activity'], ['/records', 'progress'], ['/trends', 'progress'], ['/challenges', 'friends'], ['/friends/people', 'friends'], ['/connections', 'more'], ['/journal', 'more'], ['/history', 'today']]) assert.equal(areaOf(route), tab, route);
+    const flat = (o) => moreGroups(o).flatMap(([, rows]) => rows.map((r) => r[0]));
+    assert.ok(!flat({}).includes('/admin') && flat({ admin: true }).includes('/admin'), 'Admin only for admins');
+    assert.ok(flat({ game: false }).every((href) => href !== '/journey'), 'Journey hides with the game off');
   } finally { delete globalThis.localStorage; }
 });

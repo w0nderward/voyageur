@@ -245,7 +245,7 @@ export async function viewRecords(c) {
   const { predictCard, trendsCard, zonesCard, baselinesCard, routesCard } = await import('./analysis.js');
   const { h, nav } = c;
   const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), c.sides(body)));
+  c.shell(h('div', {}, h('h1', {}, 'Records'), homeTabs(c, '/records'), c.sides(body)));
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
   const r = d.records;
