@@ -197,7 +197,9 @@ test('addresses left behind by deleted workouts are cleared when the database is
       CREATE TABLE activity_shares (token TEXT PRIMARY KEY, activity_id INTEGER NOT NULL, user_id INTEGER NOT NULL, created_at INTEGER NOT NULL);
       CREATE UNIQUE INDEX activity_shares_activity ON activity_shares(activity_id);`);
     db.prepare("INSERT INTO activity_shares VALUES ('good', ?, 2, 0), ('gone', 999, 1, 0), ('other', ?, 1, 0)").run(id, other);
-    db.prepare('UPDATE schema_version SET v = ?').run(v - 1);
+    // Step back before the shares upgrade, and undo the one after it (which import wrote a daily reading).
+    db.exec('ALTER TABLE daily_values DROP COLUMN batch; DROP TABLE daily_batch;');
+    db.prepare('UPDATE schema_version SET v = ?').run(v - 2);
     db.close();
     db = openDb(dir);
     assert.deepEqual(db.prepare('SELECT token FROM activity_shares').all().map((r) => r.token), ['good']);

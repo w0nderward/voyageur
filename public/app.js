@@ -74,7 +74,7 @@ import { viewMore } from './more.js';
 import { viewConnections, fromProfile } from './connections.js';
 
 applyIcon();
-const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '', unread: 0 };
+const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '', page: null, unread: 0 };
 const $app = document.getElementById('app');
 const SPORT_LABEL = { run: 'Running', ride: 'Cycling', swim: 'Swimming', walk: 'Walking', hike: 'Hiking', strength: 'Strength', yoga: 'Yoga & mobility', row: 'Rowing & paddling', ski: 'Snow sports', cardio: 'Cardio', ball: 'Ball sports', other: 'Other' };
 const METRIC = {

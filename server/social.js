@@ -1,6 +1,6 @@
 // Kudos, comments and challenges between friends: monthly races, team goals and one-week duels.
 // A friend can react only to a workout they are shown, and a challenge shows a member's total only
-// to people who joined it.
+// to people who joined it, with a name only to that member's friends.
 import { now } from './db.js';
 import { HttpError, readJson, RateLimiter } from './security.js';
 import { SPORTS } from './sports.js';
@@ -69,7 +69,9 @@ export function createSocial({ db, friends, stepsOf }) {
     // Steps are shown only here, only as a total for the period, and only among people who joined.
     const score = (u) => c.metric === 'steps' ? stepsOf(u, from, to) : q.range.all(u, from, to).filter((a) => !c.sport || a.sport === c.sport)
       .reduce((s, a) => s + (c.metric === 'sessions' ? 1 : a[METRICS[c.metric]] || 0), 0);
-    const board = joined ? members.map((u) => ({ name: friends.nameOf(u), me: u === viewer, value: score(u) })).sort((a, b) => b.value - a.value) : null;
+    // Someone who joined but is not the viewer's friend shows without a name.
+    const nameFor = (u) => (u === viewer || u === c.creator_id || friends.areFriends(viewer, u) ? friends.nameOf(u) : 'Another member');
+    const board = joined ? members.map((u) => ({ name: nameFor(u), me: u === viewer, value: score(u) })).sort((a, b) => b.value - a.value) : null;
     return {
       id: c.id, title: c.title, metric: c.metric, sport: c.sport, month: c.month, kind: c.kind || 'race', from, to: c.to_date || null, goal: c.goal ?? null,
       creator: friends.nameOf(c.creator_id), opponent: c.opponent_id ? friends.nameOf(c.opponent_id) : null, mine: c.creator_id === viewer, joined, members: members.length,

@@ -79,7 +79,8 @@ export function createStore(db) {
     insertLink: db.prepare('INSERT INTO activity_sources (user_id, activity_id, source, external_id, data, updated_at, batch) VALUES (?,?,?,?,?,?,?)'),
     addTrackIfNone: db.prepare('INSERT OR IGNORE INTO activity_tracks (activity_id, user_id, points, efforts, updated_at) VALUES (?,?,?,?,?)'),
     addBatch: db.prepare('INSERT OR IGNORE INTO import_batches (id, user_id, kind, at) VALUES (?,?,?,?)'),
-    batches: db.prepare(`SELECT b.id, b.kind, b.at, (SELECT COUNT(*) FROM activity_sources s WHERE s.user_id = b.user_id AND s.batch = b.id) AS n
+    batches: db.prepare(`SELECT b.id, b.kind, b.at, (SELECT COUNT(*) FROM activity_sources s WHERE s.user_id = b.user_id AND s.batch = b.id) AS n,
+        (SELECT COUNT(*) FROM daily_batch d WHERE d.user_id = b.user_id AND d.batch = b.id) AS days
       FROM import_batches b WHERE b.user_id = ? AND b.at >= ? ORDER BY b.at DESC LIMIT 10`),
     batchLinks: db.prepare('SELECT id, activity_id, source FROM activity_sources WHERE user_id = ? AND batch = ?'),
     linkCount: db.prepare('SELECT COUNT(*) AS n FROM activity_sources WHERE activity_id = ?'),
@@ -118,8 +119,16 @@ export function createStore(db) {
       ON CONFLICT(activity_id) DO UPDATE SET points = excluded.points, efforts = excluded.efforts, updated_at = excluded.updated_at WHERE activity_tracks.source = 'apple'`),
     setPrivate: db.prepare('UPDATE activities SET private = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
     setHidden: db.prepare('UPDATE activities SET hidden = ?, updated_at = ? WHERE id = ? AND user_id = ?'),
-    upsertDaily: db.prepare(`INSERT INTO daily_values (user_id, date, metric, source, value, updated_at) VALUES (?,?,?,?,?,?)
-      ON CONFLICT(user_id, date, metric, source) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`),
+    upsertDaily: db.prepare(`INSERT INTO daily_values (user_id, date, metric, source, value, updated_at, batch) VALUES (?,?,?,?,?,?,?)
+      ON CONFLICT(user_id, date, metric, source) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, batch = excluded.batch`),
+    dailyOne: db.prepare('SELECT value, batch FROM daily_values WHERE user_id = ? AND date = ? AND metric = ? AND source = ?'),
+    // The first time an import writes a reading, what was there before it (and which import wrote that).
+    dailyBefore: db.prepare('INSERT OR IGNORE INTO daily_batch (user_id, batch, date, metric, source, prev, prev_batch) VALUES (?,?,?,?,?,?,?)'),
+    batchDaily: db.prepare('SELECT date, metric, source, prev, prev_batch FROM daily_batch WHERE user_id = ? AND batch = ?'),
+    passBefore: db.prepare('UPDATE daily_batch SET prev = ?, prev_batch = ? WHERE user_id = ? AND prev_batch = ? AND date = ? AND metric = ? AND source = ?'),
+    restoreDaily: db.prepare('UPDATE daily_values SET value = ?, batch = ?, updated_at = ? WHERE user_id = ? AND date = ? AND metric = ? AND source = ?'),
+    deleteDaily: db.prepare('DELETE FROM daily_values WHERE user_id = ? AND date = ? AND metric = ? AND source = ?'),
+    dropBatchDaily: db.prepare('DELETE FROM daily_batch WHERE user_id = ? AND batch = ?'),
     dailyRange: db.prepare('SELECT date, metric, source, value FROM daily_values WHERE user_id = ? AND date >= ? AND date <= ?'),
     activityIdsForSource: db.prepare('SELECT DISTINCT activity_id FROM activity_sources WHERE user_id = ? AND source = ?'),
     deleteLinksForSource: db.prepare('DELETE FROM activity_sources WHERE user_id = ? AND source = ?'),
@@ -136,6 +145,25 @@ export function createStore(db) {
       .sort((a, b) => (rankOf(priority, a.source) - rankOf(priority, b.source))
         || (completeness(b.d) - completeness(a.d))
         || ((b.d.end_utc - b.d.start_utc) - (a.d.end_utc - a.d.start_utc)));
+  }
+
+  // Puts each daily reading an import wrote back as it was before. A reading something newer has written since
+  // stays; if that newer import is undone later, it goes back to what was there before this one.
+  function undoDaily(userId, batchId) {
+    let n = 0;
+    const t = now();
+    for (const r of q.batchDaily.all(userId, batchId)) {
+      const cur = q.dailyOne.get(userId, r.date, r.metric, r.source);
+      if (cur && cur.batch !== batchId) {
+        q.passBefore.run(r.prev, r.prev_batch, userId, batchId, r.date, r.metric, r.source);
+        continue;
+      }
+      if (r.prev == null) q.deleteDaily.run(userId, r.date, r.metric, r.source);
+      else q.restoreDaily.run(r.prev, r.prev_batch, t, userId, r.date, r.metric, r.source);
+      n += 1;
+    }
+    q.dropBatchDaily.run(userId, batchId);
+    return n;
   }
 
   function recompute(activityId, priority) {
@@ -389,7 +417,7 @@ export function createStore(db) {
         for (const d of daily) {
           const lim = METRICS[d?.metric];
           if (!lim || !SOURCES.includes(d.source) || !/^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) || !Number.isFinite(d.value) || d.value < lim.min || d.value > lim.max) continue;
-          q.upsertDaily.run(userId, d.date, d.metric, d.source, d.value, now());
+          q.upsertDaily.run(userId, d.date, d.metric, d.source, d.value, now(), null);
           counts.daily += 1;
         }
         return counts;
@@ -397,9 +425,11 @@ export function createStore(db) {
     },
 
     // Imports from the last 30 days that can still be undone.
-    importBatches: (userId) => q.batches.all(userId, now() - 30 * 86400).filter((b) => b.n > 0),
+    importBatches: (userId) => q.batches.all(userId, now() - 30 * 86400).filter((b) => b.n > 0 || b.days > 0),
 
     // Takes back what one import added. A workout another source also recorded stays, without this recording.
+    // Each daily reading it wrote goes back to what was there before, or goes, unless something newer has
+    // written it since. Returns how many recordings and daily readings it took back.
     undoBatch(userId, batchId, priority) {
       return tx(db, () => {
         const links = q.batchLinks.all(userId, batchId);
@@ -412,8 +442,9 @@ export function createStore(db) {
           if (others <= 0) q.deleteActivity.run(l.activity_id, userId); else recompute(l.activity_id, priority);
           removed += 1;
         }
+        const daily = undoDaily(userId, batchId);
         q.dropBatch.run(userId, batchId);
-        return removed;
+        return { removed, daily };
       });
     },
 
@@ -444,7 +475,11 @@ export function createStore(db) {
         for (const x of tracks) if (source === 'apple') addAppleRoute(userId, x.external_id, x.track);
         const t = now();
         for (const d of daily) {
-          q.upsertDaily.run(userId, d.date, d.metric, source, d.value, t);
+          if (batch) {
+            const was = q.dailyOne.get(userId, d.date, d.metric, source);
+            if (was?.batch !== batch) q.dailyBefore.run(userId, batch, d.date, d.metric, source, was?.value ?? null, was?.batch ?? null);
+          }
+          q.upsertDaily.run(userId, d.date, d.metric, source, d.value, t, batch);
           counts.daily += 1;
         }
       });

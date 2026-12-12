@@ -19,8 +19,10 @@ test('a goal target is typed in miles, kilometres, hours or workouts', () => {
 });
 
 test('the weekly workouts goal shows this week and the streak', () => {
-  assert.equal(weeklyLine({ goal: 4, thisWeek: 3, current: 6 }), '3 of 4 this week · 6-week streak');
-  assert.equal(weeklyLine({ goal: 4, thisWeek: 0, current: 0 }), '0 of 4 this week');
+  assert.equal(weeklyLine({ goal: 4, thisWeek: 3, current: 6 }), '3 of 4 workouts this week · 6-week streak');
+  assert.equal(weeklyLine({ goal: 4, thisWeek: 0, current: 0 }), '0 of 4 workouts this week');
+  assert.equal(weeklyLine({ goal: 1, thisWeek: 1, current: 2 }), '1 workout this week, goal of 1 met · 2-week streak');
+  assert.equal(weeklyLine({ goal: 1, thisWeek: 13, current: 351 }), '13 workouts this week, goal of 1 met · 351-week streak', 'not "13 of 1"');
 });
 
 test('training load says how this week compares in a word and a sentence', () => {

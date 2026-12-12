@@ -5,6 +5,23 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-12
+
+### Changed
+- **Activity list:** shows one month at a time instead of the whole year in one long scroll. Previous and next buttons above the list and at its end move a month back or forward, skip months with no workouts and carry on into the year before or after. The year chip opens that year's latest month with workouts. Weeks, their totals and the route drawings stay as they were. Search still looks through every year in one list.
+- **Goals card:** when you have met your weekly workout goal, the line reads "13 workouts this week, goal of 1 met" instead of "13 of 1 this week". The Today chip says the same in short.
+
+- **Undoing an Apple Health import:** it now takes back the import's daily readings, such as steps and sleep, as well as its workouts. Each reading goes back to what it was before the import, and a reading that came in after the import stays. An import that brought only daily readings can now be undone too. Imports made before this version can still be undone, but only their workouts.
+
+### Fixed
+- **Goals card:** the Weekly workouts row no longer sits indented from the other goals.
+
+### Security
+- **Challenges:** someone who joined a challenge shows by name only to their friends. Everyone else sees "Another member" with that person's total.
+- **About page:** an admin's name is shown only when that admin ticks "Show my name under Who runs it". Admins who sign in with a password are now included when they do.
+- **Privacy wording:** the About page now says that steps are shared only as a challenge total, how the hidden route zone works and that you choose its size, what a shared workout page shows, and that maps come from OpenStreetMap and weather from Open-Meteo.
+- **GitHub Actions:** the test and release workflows use actions/checkout and actions/setup-node pinned to fixed commits instead of a tag that can move.
+
 ## [0.12.1] - 2026-12-12
 
 ### Fixed

@@ -55,6 +55,19 @@ test('challenge totals are only shown to people who joined', async () => {
   assert.equal((await call(bob, 'DELETE', `/api/challenges/${id}`)).status, 403);
 });
 
+test('in a challenge, someone who joined shows by name only to their friends', async () => {
+  const { db, ann, bob, eve, call, month } = setup();
+  // Eve is Ann's friend but not Bob's.
+  db.prepare('INSERT INTO friendships (user_a, user_b, created_at) VALUES (?,?,0)').run(ann, eve);
+  const { id } = (await call(ann, 'POST', '/api/challenges', { title: 'Km', metric: 'distance', sport: 'run', month })).body;
+  await call(bob, 'POST', `/api/challenges/${id}/join`);
+  await call(eve, 'POST', `/api/challenges/${id}/join`);
+  const names = async (who) => (await call(who, 'GET', '/api/challenges')).body.items[0].board.map((r) => r.name).sort();
+  assert.deepEqual(await names(bob), ['Ann', 'Another member', 'Bob']);
+  assert.deepEqual(await names(eve), ['Ann', 'Another member', 'Eve']);
+  assert.deepEqual(await names(ann), ['Ann', 'Bob', 'Eve'], 'the creator is friends with everyone who could join');
+});
+
 test('steps are shared only as a month total, and only after joining a step challenge', async () => {
   const { store, ann, bob, call, today, month } = setup();
   store.ingest(ann, 'apple', ['apple'], { daily: [{ date: today, metric: 'steps', value: 4321 }] });

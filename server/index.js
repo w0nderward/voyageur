@@ -182,6 +182,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, local_time, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
+    activityMonths: db.prepare(`SELECT substr(local_date, 1, 7) AS m, COUNT(*) AS n
+      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') GROUP BY m`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
     activityDates: db.prepare('SELECT local_date, duration_s FROM activities WHERE user_id = ? AND hidden = 0'),
@@ -519,6 +521,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (typeof b.homeWeather !== 'boolean') throw new HttpError(400, 'homeWeather must be true or false');
         next.homeWeather = b.homeWeather;
       }
+      if (b.aboutShowName !== undefined) {
+        if (typeof b.aboutShowName !== 'boolean') throw new HttpError(400, 'aboutShowName must be true or false');
+        next.aboutShowName = b.aboutShowName;
+      }
       if (b.cycleTracking !== undefined) {
         if (typeof b.cycleTracking !== 'boolean') throw new HttpError(400, 'cycleTracking must be true or false');
         next.cycleTracking = b.cycleTracking;
@@ -686,12 +692,16 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!seen && joined > Math.floor(Date.now() / 1000) - 86400) return send(res, 200, { version: VERSION, entries: [] });
       return send(res, 200, { version: VERSION, entries: unseen(changelog, seen || '0.0.0', seen ? 2 : 1) });
     }
-    // Who runs this server and how to reach them: written by an admin, shown to everyone who signs in.
+    // Who runs this server and how to reach them: written by an admin, shown to everyone who signs in. An admin's
+    // name is listed only when that admin chose to show it.
     if (p === '/api/about' && m === 'GET') {
       const s = requireSession(req);
       const get = (k) => db.prepare('SELECT v FROM meta WHERE k = ?').get(k)?.v || '';
-      const admins = db.prepare('SELECT name, settings FROM users WHERE is_admin = 1 AND disabled = 0 ORDER BY id').all().map((u) => { let n = null; try { n = JSON.parse(u.settings || '{}').nickname; } catch { /* none */ } return String(n || u.name || '').slice(0, 60); }).filter(Boolean);
-      return send(res, 200, { version: VERSION, contact: get('about_contact'), note: get('about_note'), admins, canEdit: s.isAdmin });
+      const admins = db.prepare('SELECT name, settings FROM users WHERE (is_admin = 1 OR admin_local = 1) AND disabled = 0 ORDER BY id').all().map((u) => {
+        let st = {}; try { st = JSON.parse(u.settings || '{}') || {}; } catch { /* none */ }
+        return st.aboutShowName === true ? String(st.nickname || u.name || '').slice(0, 60) : '';
+      }).filter(Boolean);
+      return send(res, 200, { version: VERSION, contact: get('about_contact'), note: get('about_note'), admins, canEdit: s.isAdmin, showName: s.isAdmin ? s.settings.aboutShowName === true : undefined });
     }
     if (p === '/api/admin/about' && m === 'PUT') {
       const s = requireAdmin(req); mutating(req);
@@ -816,7 +826,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const tag = tagParam(url);
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, sport, ...src.flatMap((x) => [x, x]), tag, tag, limit, offset) });
+      // With month=1..12, only that month of the year: the Activity list shows a month a page.
+      const month = url.searchParams.get('month');
+      if (month !== null && !(Number.isInteger(Number(month)) && Number(month) >= 1 && Number(month) <= 12)) throw new HttpError(400, 'Invalid month');
+      const mm = month === null ? null : String(Number(month)).padStart(2, '0');
+      const [from, to] = mm ? [`${year}-${mm}-01`, `${year}-${mm}-31`] : [`${year}-01-01`, `${year}-12-31`];
+      const filters = [sport, sport, sport, ...src.flatMap((x) => [x, x]), tag, tag];
+      const items = q.activitiesPage.all(s.userId, from, to, ...filters, limit, offset);
+      if (!mm) return send(res, 200, { items });
+      // How many workouts each month of the year holds with these filters, so the pages can skip empty months.
+      const months = Object.fromEntries(q.activityMonths.all(s.userId, `${year}-01-01`, `${year}-12-31`, ...filters).map((r) => [r.m, r.n]));
+      return send(res, 200, { items, months });
     }
 
     if (p === '/api/range' && m === 'GET') {
@@ -1482,9 +1502,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const undoMatch = p.match(/^\/api\/imports\/([A-Za-z0-9-]{8,40})\/undo$/);
     if (undoMatch && m === 'POST') {
       const s = mutating(req);
-      const removed = store.undoBatch(s.userId, undoMatch[1], priorityOf(s.settings));
-      audit.log('import.undone', { user: s.userId, detail: `${removed} recordings`, ip });
-      return send(res, 200, { ok: true, removed });
+      const { removed, daily } = store.undoBatch(s.userId, undoMatch[1], priorityOf(s.settings));
+      audit.log('import.undone', { user: s.userId, detail: `${removed} recordings, ${daily} daily readings`, ip });
+      return send(res, 200, { ok: true, removed, daily });
     }
     if (p === '/api/files' && m === 'DELETE') {
       const s = mutating(req);
