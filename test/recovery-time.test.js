@@ -49,6 +49,16 @@ test('the ready clock is set by the hardest recent workout, with earlier ones ad
   assert.equal(two.recent, 2);
 });
 
+test('the ready time stays the same from one second to the next', () => {
+  const hard = run(150, '2026-12-05');
+  const easy = run(30, '2026-12-05', { id: 2, start_utc: base - 3600, end_utc: base - 1800, duration_s: 1800 });
+  for (const list of [[hard, easy], []]) {
+    const now = readyClock(list, ctx());
+    const later = readyClock(list, ctx({ now: ctx().now + 1 }));
+    assert.equal(later.readyAt, now.readyAt, 'the dashboard and its two halves must agree');
+  }
+});
+
 test('the strain target follows Recovery', () => {
   assert.equal(strainTarget(null, 3), null);
   assert.deepEqual(strainTarget(90, 2), { low: 7, high: 10, label: 'Go for it', state: 'below', left: 5 });

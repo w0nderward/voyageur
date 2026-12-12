@@ -67,11 +67,16 @@ export function workoutRecovery(a, { daily, journal = null, today, now, maxHr, g
 export function readyClock(activities, ctx) {
   const t = dayNum(ctx.today);
   const lately = activities.filter((a) => dayNum(a.local_date) >= t - 3 && a.local_date <= ctx.today);
-  const left = lately.map((a) => workoutRecovery(a, ctx)).filter((r) => r && !r.done).map((r) => (r.readyAt - ctx.now) / HOUR);
-  if (!left.length) return { hours: 0, readyAt: ctx.now, recent: lately.length };
-  const top = Math.max(...left);
-  const hours = Math.round(Math.min(96, top + 0.35 * (left.reduce((s, x) => s + x, 0) - top)));
-  return { hours, readyAt: ctx.now + hours * HOUR, recent: lately.length };
+  const open = lately.map((a) => workoutRecovery(a, ctx)).filter((r) => r && !r.done);
+  if (!open.length) return { hours: 0, readyAt: 0, recent: lately.length };
+  // Worked out from the workouts' own ready times, not from the clock, so the time is the same on every
+  // request and the hours left count down by themselves.
+  const ends = open.map((r) => r.readyAt);
+  const top = Math.max(...ends);
+  const from = Math.min(...ends);
+  const extra = 0.35 * ends.reduce((sum, x) => sum + (x - from), 0) - 0.35 * (top - from);
+  const readyAt = Math.round(Math.min(top + extra, top + 96 * HOUR) / 60) * 60;
+  return { hours: Math.max(0, Math.round((readyAt - ctx.now) / HOUR)), readyAt, recent: lately.length };
 }
 
 // The effort that suits today's Recovery (0 to 100) on the same 0 to 10 scale as Strain.
