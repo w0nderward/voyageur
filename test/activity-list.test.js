@@ -63,3 +63,15 @@ test('the year map opens where most routes start, and a tap picks the nearest li
   assert.equal(nearestLine(lines, view, 400, 300, x2 - 3, y2), 1);
   assert.equal(nearestLine(lines, view, 400, 300, (x1 + x2) / 2, y1), -1, 'nothing close enough');
 });
+
+test('a route drawing fits its box and keeps north up', async () => {
+  const { sketchPath } = await import('../public/activity-list.js');
+  assert.equal(sketchPath([]), null);
+  assert.equal(sketchPath([[[44.6, -92.7]]]), null, 'one point is not a route');
+  const d = sketchPath([[[44.60, -92.70], [44.61, -92.70]], [[44.61, -92.69], [44.60, -92.69]]]);
+  const nums = d.match(/-?\d+(\.\d+)?/g).map(Number);
+  assert.ok(nums.every((n) => n >= 0 && n <= 56), 'inside the 56 by 48 box');
+  assert.equal((d.match(/M/g) || []).length, 2, 'each line starts a new stroke');
+  const [, y1, , y2] = nums;
+  assert.ok(y2 < y1, 'going north draws upward');
+});

@@ -5,6 +5,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-12
+
+### Fixed
+- **Ski distance:** a day at a ski resort recorded by both Garmin and Apple now shows the distance of your runs, as Apple Health does, instead of Garmin's total, which counts the lift rides too. Ski days already stored are put right when the server starts. A ski day from Garmin alone still uses Garmin's figure.
+
+### Changed
+- **Activity list:** each workout with a route shows a small drawing of it again in place of the sport icon.
+
 ## [0.12.0] - 2026-12-11
 
 ### Changed

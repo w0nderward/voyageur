@@ -203,3 +203,42 @@ test('Health exercise-time minutes are not workouts, and old ones are cleared wi
   assert.equal(db.prepare('SELECT COUNT(*) n FROM activities').get().n, 1);
   assert.equal(db.prepare("SELECT distance_m FROM activities WHERE sport = 'strength'").get().distance_m, null);
 });
+
+// Garmin's total for a resort day counts the lift rides; the Apple Watch counts only the runs.
+const garminSki = {
+  activityId: 211, activityName: 'Welch Village Ski and Snowboard', startTimeLocal: '2026-12-11 19:41:00', startTimeGMT: '2026-12-12 01:41:00',
+  activityType: { typeKey: 'resort_skiing_snowboarding_ws' }, distance: 2253, duration: 1214, elapsedDuration: 1214,
+};
+const appleSki = {
+  workouts: [{ type: 'HKWorkoutActivityTypeDownhillSkiing', start: '2026-12-11 19:41:00 -0600', end: '2026-12-11 20:01:14 -0600', distance_m: 1271, source_name: "Matt's Apple Watch" }],
+};
+
+test('a resort ski day takes the run distance, not Garmin\'s total with the lift rides', () => {
+  for (const order of [['garmin', 'apple'], ['apple', 'garmin']]) {
+    const { db, store } = setup();
+    for (const s of order) store.ingest(1, s, P, s === 'garmin' ? { activities: [mapActivity(garminSki)] } : normalizeApplePayload(appleSki));
+    const row = db.prepare('SELECT distance_m, name, sources FROM activities').get();
+    assert.equal(row.distance_m, 1271);
+    assert.equal(row.name, 'Welch Village Ski and Snowboard');
+    assert.equal(row.sources, 'garmin,apple');
+  }
+});
+
+test('a ski day from Garmin alone keeps Garmin\'s distance, and other sports still take Garmin first', () => {
+  const { db, store } = setup();
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminSki)] });
+  assert.equal(db.prepare('SELECT distance_m FROM activities').get().distance_m, 2253);
+  const xc = { ...garminSki, activityId: 212, startTimeGMT: '2026-12-13 01:41:00', startTimeLocal: '2026-12-12 19:41:00', activityType: { typeKey: 'cross_country_skiing_ws' } };
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(xc)] });
+  store.ingest(1, 'apple', P, normalizeApplePayload({ workouts: [{ ...appleSki.workouts[0], type: 'HKWorkoutActivityTypeCrossCountrySkiing', start: '2026-12-12 19:41:00 -0600', end: '2026-12-12 20:01:14 -0600' }] }));
+  assert.equal(db.prepare('SELECT distance_m FROM activities WHERE local_date = ?').get('2026-12-12').distance_m, 2253);
+});
+
+test('a ski day stored before the fix is put right when the server starts', () => {
+  const { db, store } = setup();
+  store.ingest(1, 'garmin', P, { activities: [mapActivity(garminSki)] });
+  store.ingest(1, 'apple', P, normalizeApplePayload(appleSki));
+  db.prepare('UPDATE activities SET distance_m = 2253').run();
+  assert.equal(store.refreshSkiDistances(() => P), 1);
+  assert.equal(db.prepare('SELECT distance_m FROM activities').get().distance_m, 1271);
+});

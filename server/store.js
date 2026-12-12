@@ -147,6 +147,13 @@ export function createStore(db) {
       return null;
     };
     const sport = ranked.find((r) => r.d.sport !== 'other')?.d.sport || top.sport;
+    // Garmin's total for a day at a ski resort counts the lift rides too, so another source's distance, which
+    // counts only the runs, comes first there. With Garmin alone, its figure is still used.
+    const liftsCounted = (r) => r.source === 'garmin' && sport === 'ski' && !/backcountry|cross_country|nordic|skate/i.test(String(r.d.sport_raw || ''));
+    const pickDistance = () => {
+      for (const r of ranked) if (r.d.distance_m != null && !liftsCounted(r)) return r.d.distance_m;
+      return pick('distance_m');
+    };
     const sources = [...new Set(ranked.map((r) => r.source))].join(',');
     const edits = JSON.parse(q.edits.get(activityId)?.edits || '{}');
     const value = (f, auto) => (edits[f] !== undefined ? edits[f] : auto);
@@ -158,7 +165,7 @@ export function createStore(db) {
     let kind = edits.kind !== undefined ? edits.kind : (finalSport === sport ? autoKind : '');
     if (!KINDS[finalSport]?.[kind]) kind = '';
     q.updateActivity.run(top.start_utc, top.end_utc, top.local_date, top.local_time ?? null, finalSport, top.sport_raw ?? null,
-      value('name', pick('name')), value('duration_s', pick('duration_s')), value('distance_m', ['strength', 'yoga'].includes(sport) ? null : pick('distance_m')), value('elevation_m', pick('elevation_m')),
+      value('name', pick('name')), value('duration_s', pick('duration_s')), value('distance_m', ['strength', 'yoga'].includes(sport) ? null : pickDistance()), value('elevation_m', pick('elevation_m')),
       pick('avg_hr'), pick('kcal'), sources, sport, kind, now(), activityId);
   }
 
@@ -456,6 +463,16 @@ export function createStore(db) {
     },
 
     // Works out the kind (and any sport that used to be "other") of activities saved before kinds existed.
+    // Works out again every ski day recorded by more than one source, so one stored before Garmin's lift
+    // rides were left out of the distance is put right.
+    refreshSkiDistances(priorityFor) {
+      const rows = db.prepare(`SELECT a.id, a.user_id FROM activities a WHERE a.sport = 'ski'
+        AND (SELECT COUNT(DISTINCT s.source) FROM activity_sources s WHERE s.activity_id = a.id) > 1`).all();
+      if (!rows.length) return 0;
+      tx(db, () => { for (const r of rows) recompute(r.id, priorityFor(r.user_id)); });
+      return rows.length;
+    },
+
     fillKinds(priorityFor) {
       const rows = db.prepare('SELECT id, user_id FROM activities WHERE kind IS NULL').all();
       if (!rows.length) return 0;
