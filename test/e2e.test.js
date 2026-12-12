@@ -109,6 +109,10 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [] } })).status, 200);
   assert.equal((await (await b.fetch('/api/activities/removed')).json()).items.length, 1);
   assert.equal((await b.fetch(`/activities/${id}`)).status, 200);
+  // Connections is a page of the app, so opening its address directly loads the app.
+  const conn = await b.fetch('/connections');
+  assert.equal(conn.status, 200);
+  assert.match(conn.headers.get('content-type'), /text\/html/);
 
   // Security headers.
   const page = await b.fetch('/');
@@ -244,7 +248,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.match(stravaLink.url, /^https:\/\/www\.strava\.com\/oauth\/authorize\?/);
   const bad = await b.fetch('/api/oauth/strava/callback?code=x&state=nope', { redirect: 'manual' });
   assert.equal(bad.status, 302);
-  assert.match(bad.headers.get('location'), /oauth=failed/);
+  assert.equal(bad.headers.get('location'), '/connections?c=strava&oauth=failed', 'back to the Strava row on Connections');
   assert.equal((await b.fetch('/api/providers/nothing/connect', { method: 'POST', json: {} })).status, 404);
   assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: '', clientSecret: '' } })).status, 200);
   assert.equal(run.sources, 'garmin,apple');

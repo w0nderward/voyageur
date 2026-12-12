@@ -1801,3 +1801,45 @@ svg.spark-mini polyline { fill: none; stroke: var(--accent); stroke-width: 2; st
 /* More: four groups of rows */
 .more-group { gap: .4rem; }
 .more-title { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: .5rem .25rem 0; }
+
+/* ---------- Connections: one row per source, details open in place ---------- */
+.conn-page [hidden] { display: none !important; }
+.conn-section > h2 { font-size: 1.1rem; margin: 0 .25rem .5rem; }
+.conn-page .conn-list { padding: 0; overflow: hidden; }
+.conn-item + .conn-item { border-top: 1px solid var(--line); }
+.conn-head { display: flex; align-items: center; gap: .75rem; min-height: 64px; padding: .6rem .9rem; box-sizing: border-box; }
+.conn-ico { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
+.conn-ico .ico { width: 22px; height: 22px; stroke-width: 2; }
+.conn-ico.garmin { color: var(--garmin); }
+.conn-ico.apple { color: var(--apple); }
+.conn-ico.strava { color: var(--sun); }
+.conn-ico.history, .conn-ico.files, .conn-ico.tokens, .conn-ico.phone, .conn-ico.ok { color: var(--accent); }
+.conn-ico.ok { background: var(--accent-soft); }
+.conn-ico.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.conn-toggle { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 400; text-align: left; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.conn-toggle .conn-name { font-weight: 600; }
+.conn-status { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--muted); }
+.conn-status.ok { color: var(--accent); }
+.conn-status.warn { color: var(--warn); }
+.conn-dot { width: 8px; height: 8px; border-radius: 999px; background: currentColor; flex: none; }
+.conn-act { flex: none; min-height: 40px; padding: 0 .8rem; font-size: .9rem; }
+.conn-chev { display: grid; place-items: center; width: 40px; height: 40px; flex: none; color: var(--muted); cursor: pointer; transition: transform .15s; }
+.conn-item.open .conn-chev { transform: rotate(180deg); }
+.conn-panel { margin: 0 .9rem .8rem; padding: .8rem; border-radius: 14px; background: color-mix(in srgb, var(--surface-2) 60%, var(--surface)); }
+.conn-panel button:not(.primary):not(.danger), .conn-panel .btn:not(.primary) { background: var(--surface); }
+.conn-panel .conn-actions > button, .conn-panel .conn-actions > .btn { flex: 1 1 8rem; }
+.conn-fold-btn[aria-expanded]::after { content: "▾"; font-size: .8em; }
+.conn-fold-btn[aria-expanded="true"]::after { content: "▴"; }
+.conn-fold { padding-top: .25rem; }
+.conn-danger > summary { cursor: pointer; color: var(--danger); font-weight: 600; font-size: .9rem; padding: .4rem 0; min-height: 32px; }
+.conn-danger[open] > summary { margin-bottom: .5rem; }
+.conn-guide > summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+.conn-guide[open] > summary { margin-bottom: .4rem; }
+.conn-panel > .card { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.conn-panel > .card > h2:first-child { display: none; }
+.conn-health { padding: .75rem .9rem; }
+.conn-health > .conn-head { padding: 0; min-height: 0; }
+.conn-health .conn-text { flex: 1; min-width: 0; }
+.conn-health .conn-text h2 { font-size: 1rem; margin: 0; }
+.conn-health .conn-text p { margin: 0; }
+.conn-health > .conn-panel { margin: .75rem 0 0; }

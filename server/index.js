@@ -76,7 +76,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/connections', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
 const LONG_UPLOADS = new Set(['/api/import', '/api/apple/import', '/api/ingest/apple']);
@@ -708,7 +708,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const row = db.prepare('SELECT handle FROM users WHERE id = ?').get(s.userId);
       const steps = [
         { id: 'username', done: !!row?.handle, title: 'Choose a username', hint: 'Friends find you with it.', href: '/profile' },
-        { id: 'source', done: !!db.prepare('SELECT 1 FROM activities WHERE user_id = ? LIMIT 1').get(s.userId), title: 'Bring in your workouts', hint: 'Connect Garmin or import from Apple Health.', href: '/profile?tab=connections' },
+        { id: 'source', done: !!db.prepare('SELECT 1 FROM activities WHERE user_id = ? LIMIT 1').get(s.userId), title: 'Bring in your workouts', hint: 'Connect Garmin or import from Apple Health.', href: '/connections' },
         { id: 'heart', done: !!(st.birthday || st.maxHr), title: 'Add your birthday or maximum heart rate', hint: 'Heart rate zones, XP and your body age use it.', href: '/profile' },
         { id: 'friend', done: friends.league(s.userId).length > 0, title: 'Add a friend', hint: 'Scan their QR code or enter their username.', href: '/friends/people' },
       ];
@@ -1368,7 +1368,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }
       if (p.startsWith('/api/oauth/') && action === 'callback' && m === 'GET') {
         const s = requireSession(req);
-        const back = (note) => res.writeHead(302, { Location: `/profile?tab=connections&c=${key}${note}`, 'Cache-Control': 'no-store' }).end();
+        const back = (note) => res.writeHead(302, { Location: `/connections?c=${key}${note}`, 'Cache-Control': 'no-store' }).end();
         if (url.searchParams.get('error')) return back('&oauth=denied');
         try { await providers.finishAuth(s.userId, key, url.searchParams.get('state'), url.searchParams.get('code')); } catch (e) { log.warn(`${key} sign-in failed: ${e.message}`); return back(`&oauth=failed`); }
         audit.log('provider.connected', { user: s.userId, detail: key, ip });

@@ -56,16 +56,13 @@ import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './
 import { viewChallenges } from './social.js';
 import { viewJourney, journeyCard, startedCard } from './journey.js';
 import { viewAbout } from './about.js';
-import { shortcutGuide } from './shortcut-guide.js';
 import { friendCards, ownCards } from './feed.js';
 import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
-import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { onThisDayCard } from './insights.js';
 import { viewCompare } from './places.js';
 import { viewStrength } from './log.js';
-import { phoneCard } from './phone.js';
-import { providerCard, guideCard, GUIDES, SERVICE_ICONS } from './providers.js';
+import { GUIDES } from './providers.js';
 import { todaySection, goalChips } from './home.js';
 import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
@@ -74,6 +71,7 @@ import { skeleton } from './skeleton.js';
 import { AREAS, TABS, areaOf, areaHref, areaTabs, moreGroups, reviewOn } from './areas.js';
 import { bell, refreshUnread } from './notifications.js';
 import { viewMore } from './more.js';
+import { viewConnections, fromProfile } from './connections.js';
 
 applyIcon();
 const state = { me: null, year: new Date().getFullYear(), route: location.pathname, sport: '', refreshing: false, importing: false, from: '', tag: '', unread: 0 };
@@ -433,7 +431,7 @@ async function refreshData() {
       }
       if (garmin.running) note = 'Garmin is still syncing. Refresh again shortly.';
     }
-    if (garmin.status === 'error' || garmin.status === 'auth_error') { note = 'Garmin sync failed. See the Sync tab.'; failed = true; }
+    if (garmin.status === 'error' || garmin.status === 'auth_error') { note = 'Garmin sync failed. See Connections.'; failed = true; }
   } catch (e) {
     note = e.offline || e instanceof TypeError ? 'You appear to be offline.' : e.message;
     failed = true;
@@ -720,7 +718,7 @@ async function viewDashboard(trends = false) {
       fill(body, h('div', { class: 'card empty' },
         h('h2', {}, 'Nothing here yet'),
         h('p', { class: 'muted' }, 'Connect Garmin or import your Apple Health export to fill your dashboard.'),
-        h('a', { class: 'btn primary', href: '/profile?tab=connections', onclick: nav }, 'Set up sync')));
+        h('a', { class: 'btn primary', href: '/connections', onclick: nav }, 'Set up sync')));
       return;
     }
 
@@ -958,392 +956,6 @@ const activityContext = () => ({
 });
 
 
-// What each source has sent lately and anything that looks off.
-async function drawDataHealth(card) {
-  let r;
-  try { r = await api('/api/data-health'); } catch (e) { return card.remove(); }
-  const when = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
-  let imports = [];
-  try { imports = (await api('/api/imports')).items; } catch { /* the rest still shows */ }
-  const undoMsg = h('div', { role: 'status' });
-  const kinds = { files: 'Activity files', apple: 'Apple Health export' };
-  fill(card, h('h2', {}, 'Data health'),
-    r.sources.length ? h('ul', { class: 'plain source-health' }, r.sources.map((x) => h('li', {},
-      h('strong', {}, x.name),
-      h('span', { class: 'muted small' }, `${x.recent_activities} workout${x.recent_activities === 1 ? '' : 's'} and ${x.days_with_data} day${x.days_with_data === 1 ? '' : 's'} of readings in the last 14 days`),
-      h('span', { class: 'muted small' }, `Last received ${when(x.last_received)}`)))) : h('p', { class: 'muted' }, 'Nothing has come in yet.'),
-    r.issues.length ? h('ul', { class: 'plain health-issues' }, r.issues.map((i) => h('li', { class: i.level }, h('span', { 'aria-hidden': 'true' }, i.level === 'warn' ? '⚠️' : 'ℹ️'), h('span', {}, i.text)))) : h('p', { class: 'muted small' }, 'Everything that should be arriving is arriving.'),
-    imports.length ? h('div', { class: 'stack' }, h('h3', {}, 'Recent imports'), h('ul', { class: 'plain source-health' }, imports.map((x) => h('li', {},
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('strong', {}, kinds[x.kind] || x.kind), h('div', { class: 'muted small' }, `${when(x.at)} · ${x.n} recording${x.n === 1 ? '' : 's'} added`)),
-        h('button', { class: 'danger', onclick: async () => {
-          if (!confirm(`Take back the ${x.n} recording${x.n === 1 ? '' : 's'} this import added? Workouts that other sources also recorded stay. Daily readings from an Apple Health export are not removed.`)) return;
-          try { const r = await api(`/api/imports/${x.id}/undo`, { method: 'POST' }); toast(`Removed ${r.removed} recording${r.removed === 1 ? '' : 's'}`); drawDataHealth(card); } catch (e) { showError(undoMsg, e); }
-        } }, 'Undo'))))), undoMsg) : null);
-}
-
-// Workouts that look like one session recorded twice. Nothing is merged until the person says so.
-async function drawDuplicates(card) {
-  let r;
-  try { r = await api('/api/duplicates'); } catch { return card.replaceChildren(); }
-  if (!r.items.length) return card.replaceChildren();
-  const msg = h('div', { role: 'status' });
-  const brief = (x) => `${fmtDate(x.local_date)}${x.local_time ? ` at ${x.local_time}` : ''} · ${x.name || SPORT_LABEL[x.sport] || x.sport}${x.distance_m ? ` · ${fmtDist(x.distance_m, 1)}` : ''}${x.duration_s ? ` · ${Math.round(x.duration_s / 60)} min` : ''}`;
-  const names = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', manual: 'By hand', file: 'File' };
-  const row = ({ a, b }) => h('li', { class: 'dup' },
-    h('div', { class: 'dup-pair' }, [a, b].map((x) => h('div', {}, h('a', { href: `/activities/${x.id}`, onclick: nav }, brief(x)), h('div', { class: 'muted tiny' }, String(x.sources || '').split(',').filter(Boolean).map((s) => names[s] || s).join(' + '))))),
-    h('div', { class: 'dup-actions' },
-      h('a', { class: 'btn small', href: `/compare?a=${a.id}&b=${b.id}`, onclick: nav }, 'Compare'),
-      h('button', { class: 'small primary', onclick: async () => {
-        try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'merge', ids: [a.id, b.id] } }); toast('Put together'); drawDuplicates(card); } catch (e) { showError(msg, e); }
-      } }, 'Put together'),
-      h('button', { class: 'small', onclick: async () => {
-        try { await api('/api/duplicates/dismiss', { method: 'POST', body: { a: a.id, b: b.id } }); drawDuplicates(card); } catch (e) { showError(msg, e); }
-      } }, 'Not the same')));
-  const SHOWN = 3;
-  const list = h('ul', { class: 'plain dup-list' }, r.items.slice(0, SHOWN).map(row));
-  const more = r.items.length > SHOWN ? h('button', { class: 'small', onclick: () => { list.replaceChildren(...r.items.map(row)); more.remove(); } }, `Show ${r.items.length === r.total ? 'all ' : ''}${r.items.length}`) : null;
-  fill(card, h('h2', {}, `Possible duplicates (${r.total ?? r.items.length})`),
-    h('p', { class: 'small muted' }, 'Each pair looks like one session recorded twice. Put it together to keep one.'),
-    list, more, msg);
-}
-
-function haeCard() {
-  const haeUrl = `${location.origin}/api/ingest/apple`;
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Health Auto Export'),
-    h('p', { class: 'small' }, 'Instead of a Shortcut, the Health Auto Export app can send your Health data here by itself in the background. Its automations need the app’s Premium plan.'),
-    h('ol', { class: 'small steps' },
-      h('li', {}, 'In the app, open Automations and add a new one of type REST API.'),
-      h('li', {}, 'Set the URL to ', h('code', {}, haeUrl), ' and add the header ', h('code', {}, 'Authorization'), ' with the value ', h('code', {}, 'Bearer'), ' followed by a space and a token from the Shortcut card.'),
-      h('li', {}, 'Choose JSON. For Health Metrics pick steps, resting heart rate, sleep, weight, HRV, blood pressure and the food items, with the period set to the previous 7 days and the data grouped by day.'),
-      h('li', {}, 'Add a second automation for Workouts, with the same URL and header. Turn on Include Route Data to get each workout\'s map, and set the period to the previous 7 days.')),
-    h('p', { class: 'muted tiny' }, 'Both the Shortcut and this app can run together. Anything sent twice is kept once.'));
-}
-
-function drawSources(card, src) {
-  const g = src.garmin;
-  const ap = src.log.find((l) => l.source === 'apple');
-  const applePresent = src.activityRecords.apple || src.dailyRecords.apple;
-  const msg = h('div', { role: 'status' });
-  const run = (full) => async (e) => {
-    e.target.disabled = true;
-    try { await api('/api/garmin/sync', { method: 'POST', body: full ? { full: true } : {} }); toast(full ? 'Re-syncing everything…' : 'Syncing…'); setTimeout(viewSync, 800); } catch (err) { showError(msg, err); e.target.disabled = false; }
-  };
-  const syncService = async (key, full, e) => {
-    e.target.disabled = true;
-    try { await api(`/api/providers/${key}/sync`, { method: 'POST', body: full ? { full: true } : {} }); toast(full ? 'Re-syncing everything…' : 'Syncing…'); setTimeout(viewSync, 800); } catch (err) { showError(msg, err); e.target.disabled = false; }
-  };
-  const status = g.status === 'ok' ? h('span', { class: 'badge ok' }, 'OK') : g.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Key rejected') : g.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null;
-  fill(card, h('h2', {}, 'Last synced'),
-    h('div', { class: 'src-row' },
-      h('div', {}, h('span', { class: 'badge garmin' }, 'Garmin'), ' ', status),
-      h('div', { class: 'small' }, g.connected ? (g.running ? 'Syncing now…' : `Synced ${fmtWhen(g.last_sync_at)}`) : 'Not connected', g.last_error ? h('div', { class: 'notice err small' }, g.last_error) : null),
-      g.connected ? h('div', { class: 'row' }, h('button', { class: 'small', disabled: g.running, onclick: run(false) }, 'Sync now'), h('button', { class: 'small', disabled: g.running, onclick: run(true) }, 'Re-sync everything'))
-        : h('a', { class: 'btn small', href: '/profile?tab=connections', onclick: nav }, 'Connect')),
-    (src.providers || []).filter((x) => x.connected).map((x) => h('div', { class: 'src-row' },
-      h('div', {}, h('span', { class: `badge ${x.key}` }, x.label), ' ', x.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : x.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : x.status === 'ok' ? h('span', { class: 'badge ok' }, 'OK') : null),
-      h('div', { class: 'small' }, x.running ? 'Syncing now…' : `Synced ${fmtWhen(x.last_sync_at)}`, x.last_error ? h('div', { class: 'notice err small' }, x.last_error) : null),
-      h('div', { class: 'row' },
-        h('button', { class: 'small', disabled: x.running, onclick: (e) => syncService(x.key, false, e) }, 'Sync now'),
-        h('button', { class: 'small', disabled: x.running, onclick: (e) => syncService(x.key, true, e) }, 'Re-sync everything')))),
-    h('div', { class: 'src-row' },
-      h('div', {}, h('span', { class: 'badge apple' }, 'Apple Health')),
-      h('div', { class: 'small' }, applePresent ? `Last data ${src.dailyRecords.apple?.latest ? fmtDate(src.dailyRecords.apple.latest) : '—'}${ap ? ` · received ${fmtWhen(ap.at)}` : ''}` : 'No data yet',
-        h('div', { class: 'muted tiny' }, 'Your phone sends it. To resync, run the Shortcut in the Shortcuts app.')),
-      applePresent ? null : h('a', { class: 'btn small', href: '/profile?tab=connections', onclick: nav }, 'Set up')),
-    h('p', { class: 'small muted' }, `${count(src.merged, 'session')} recorded by both ${src.merged === 1 ? 'is' : 'are'} counted once. `, h('a', { href: '/profile?tab=connections', onclick: nav }, 'Manage connections and tokens in Profile'), '.'),
-    msg);
-}
-
-async function viewSync() {
-  const sourcesCard = h('div', { class: 'card stack' }, skeleton(h, 'lines'));
-  const logCard = h('div', { class: 'card' });
-  const healthCard = h('div', { class: 'card stack' }, h('h2', {}, 'Data health'), skeleton(h, 'lines'));
-  const dupCard = h('div', { class: 'card stack' });
-  shell(h('div', {}, h('h1', {}, 'Sync'),
-    h('div', { class: 'stack page-stack' },
-      h('p', { class: 'muted' }, 'When each source last brought in data. When both record the same workout or day, Voyageur keeps it once.'),
-      sourcesCard, healthCard, dupCard, logCard)));
-  drawDataHealth(healthCard);
-  drawDuplicates(dupCard);
-
-  let src;
-  try { src = await api('/api/sources'); } catch (e) { return showError(sourcesCard, e); }
-  drawSources(sourcesCard, src);
-  const drawLog = (src) => fill(logCard, h('h2', {}, 'Recent syncs'), src.log.length ? h('table', { class: 'list' }, h('tbody', {}, src.log.map((l) => h('tr', {},
-    h('td', {}, h('span', { class: `badge ${l.source}` }, ({ garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar' })[l.source] || l.source)),
-    h('td', { class: 'small' }, h('div', {}, l.summary || ''), h('div', { class: 'muted' }, fmtWhen(l.at))),
-    h('td', { class: 'r' }, h('span', { class: `badge ${l.ok ? 'ok' : 'err'}` }, l.ok ? 'OK' : 'Error')))))) : h('p', { class: 'muted' }, 'No syncs yet.'));
-  drawLog(src);
-}
-
-function renderGarmin(card, src) {
-  const g = src.garmin;
-  const msg = h('div');
-  const keyInput = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Paste your Garmin personal API key', 'aria-label': 'Garmin API key' });
-  const save = h('button', { class: 'primary', onclick: async () => {
-    save.disabled = true;
-    msg.replaceChildren(h('p', { class: 'muted' }, 'Checking the key with Garmin…'));
-    try {
-      const r = await api('/api/garmin', { method: 'PUT', body: { apiKey: keyInput.value } });
-      keyInput.value = '';
-      msg.replaceChildren(h('div', { class: 'notice' }, r.message));
-      setTimeout(viewProfile, 1500);
-    } catch (e) { showError(msg, e); }
-    save.disabled = false;
-  } }, g.connected ? 'Replace key' : 'Connect');
-
-  const statusBadge = g.status === 'ok' ? h('span', { class: 'badge ok' }, 'Connected')
-    : g.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Key rejected')
-      : g.status === 'error' ? h('span', { class: 'badge err' }, 'Last sync failed')
-        : g.connected ? h('span', { class: 'badge garmin' }, 'Syncing…') : null;
-
-  const purge = h('input', { type: 'checkbox', id: 'purge-garmin' });
-  fill(card, 
-    h('h2', {}, 'Garmin', statusBadge),
-    g.connected ? h('div', {},
-      h('p', { class: 'small' }, `Last sync: ${fmtWhen(g.last_sync_at)}. Syncs automatically every few hours.`),
-      g.last_error ? h('div', { class: 'notice err small' }, g.last_error) : null,
-      h('p', { class: 'muted small' }, `${count(src.activityRecords.garmin || 0, 'activity', 'activities')} and ${count(src.dailyRecords.garmin?.n || 0, 'daily value')} from Garmin.`),
-      h('div', { class: 'row' },
-        h('button', { onclick: async (e) => { e.target.disabled = true; try { await api('/api/garmin/sync', { method: 'POST', body: {} }); setTimeout(viewProfile, 800); } catch (err) { showError(msg, err); } } }, 'Sync now'),
-        h('button', { onclick: async (e) => { e.target.disabled = true; try { await api('/api/garmin/sync', { method: 'POST', body: { full: true } }); setTimeout(viewProfile, 800); } catch (err) { showError(msg, err); } } }, 'Full re-sync'))) : h('div', {},
-      h('ol', { class: 'steps small' },
-        h('li', {}, 'Sign in to Garmin Connect on the web and open your account settings.'),
-        h('li', {}, 'Create a personal API key (read-only access to your own data).'),
-        h('li', {}, 'Paste it below. It is checked with Garmin, then stored encrypted on this server.'))),
-    keyInput, h('div', { class: 'row' }, save), msg,
-    g.connected ? h('details', {}, h('summary', { class: 'small muted' }, 'Disconnect Garmin'),
-      h('div', { class: 'stack', style: null },
-        h('label', { class: 'radio small', for: 'purge-garmin' }, purge, 'Also delete the data that came from Garmin'),
-        h('button', { class: 'danger', onclick: async () => {
-          if (!confirm(purge.checked ? 'Disconnect Garmin and delete its data? Apple Health data stays.' : 'Disconnect Garmin? Your synced data stays.')) return;
-          try { await api(`/api/garmin${purge.checked ? '?purge=1' : ''}`, { method: 'DELETE' }); viewProfile(); } catch (e) { showError(msg, e); }
-        } }, 'Disconnect'))) : null,
-  );
-}
-
-function renderApple(card, src) {
-  const fileInput = h('input', { type: 'file', accept: '.zip,.xml,application/zip,text/xml' });
-  const since = h('input', { type: 'date', 'aria-label': 'Only import from this date' });
-  const bar = h('div');
-  const progress = h('div', { class: 'progress', hidden: true }, bar);
-  const msg = h('div');
-  const go = h('button', { class: 'primary', onclick: () => importApple().finally(() => { state.importing = false; }) }, 'Import');
-
-  async function importApple() {
-    const file = fileInput.files[0];
-    if (!file) { msg.replaceChildren(h('div', { class: 'notice err' }, 'Choose your export.zip first.')); return; }
-    go.disabled = true;
-    state.importing = true;
-    progress.hidden = false;
-    msg.replaceChildren(h('p', { class: 'muted small' }, 'Reading the export on this device. Nothing leaves your phone until it is summarised. Keep this screen open.'));
-    const worker = new Worker(new URL('./apple-worker.js', import.meta.url), { type: 'module' });
-    const result = await new Promise((resolve, reject) => {
-      worker.onmessage = ({ data }) => {
-        if (data.type === 'progress') bar.style.width = `${(data.p * 90).toFixed(1)}%`;
-        else if (data.type === 'done') resolve(data.result);
-        else if (data.type === 'error') reject(new Error(data.message));
-      };
-      worker.onerror = (e) => reject(new Error(e.message || 'The import failed in the browser.'));
-      worker.postMessage({ file, since: since.value || '' });
-    }).catch((e) => { showError(msg, e); return null; }).finally(() => worker.terminate());
-    if (!result) { go.disabled = false; return; }
-
-    msg.replaceChildren(h('p', { class: 'muted small' }, `Found ${count(result.workouts.length, 'workout')} and ${count(result.daily.length, 'day')}. Uploading…`));
-    try {
-      const totals = { created: 0, merged: 0, updated: 0, daily: 0 };
-      const batch = crypto.randomUUID();
-      const W = 1000;
-      const D = 4000;
-      const batches = Math.max(Math.ceil(result.workouts.length / W), Math.ceil(result.daily.length / D), 1);
-      for (let i = 0; i < batches; i++) {
-        const last = i === batches - 1;
-        const r = await api('/api/apple/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: {
-          workouts: result.workouts.slice(i * W, (i + 1) * W).map(({ route, ...w }) => w),
-          daily: result.daily.slice(i * D, (i + 1) * D),
-          ...(i === 0 && result.bp?.length ? { bp: result.bp.slice(-2000) } : {}),
-          final: last,
-          summary: last ? `Export file: ${result.workouts.length} workouts, ${result.daily.length} days` : undefined,
-        } });
-        for (const k of Object.keys(totals)) totals[k] += r.counts[k];
-        bar.style.width = `${90 + ((i + 1) / batches) * 10}%`;
-      }
-      let routes;
-      try { routes = await uploadRoutes(file, result.workouts.filter((w) => w.route)); } catch (e) { throw new Error(`Your workouts were imported, but adding routes stopped: ${e.message}`); }
-      msg.replaceChildren(h('div', { class: 'notice' },
-        `Done. ${totals.created} new workouts, ${totals.merged} matched ones already here (kept once), ${totals.updated} unchanged or updated, ${totals.daily} daily values, ${routes} routes.`));
-      fileInput.value = '';
-    } catch (e) { showError(msg, e); }
-    go.disabled = false;
-  }
-
-  async function uploadRoutes(file, workouts) {
-    if (!workouts.length || !/\.zip$/i.test(file.name)) return 0;
-    let n = 0;
-    for await (const r of readAppleRoutes(file, workouts)) {
-      const send = () => api('/api/apple/route', { method: 'POST', body: r });
-      try {
-        let res;
-        try { res = await send(); } catch (e) {
-          if (!/Too many requests/.test(e.message)) throw e;
-          await new Promise((ok) => setTimeout(ok, 61_000));
-          res = await send();
-        }
-        if (res.attached) n += 1;
-      } catch (e) { if (!/could not be accepted/.test(e.message)) throw e; }
-      msg.replaceChildren(h('p', { class: 'muted small' }, `Adding routes: ${n} of ${workouts.length}. Keep this screen open.`));
-    }
-    return n;
-  }
-
-  fill(card, 
-    h('h2', {}, 'Apple Health history', src.activityRecords.apple || src.dailyRecords.apple ? h('span', { class: 'badge apple' }, 'Has data') : null),
-    h('p', { class: 'small' }, 'Use this to bring in your past Apple Health data, once. Import the export file from the Health app. It is read on your phone; only summaries and workout routes are uploaded.'),
-    h('p', { class: 'small muted' }, 'To keep adding new Health data every day, use the Shortcuts in “Automatic Apple Health sync” below.'),
-    h('ol', { class: 'steps small' },
-      h('li', {}, 'Open the Health app, tap your picture (top right).'),
-      h('li', {}, 'Tap “Export All Health Data”, then “Save to Files”.'),
-      h('li', {}, 'Come back here and choose the export.zip.')),
-    fileInput,
-    h('label', { class: 'field small' }, h('span', {}, 'Only import from (optional, faster on large exports)'), since),
-    h('div', { class: 'row' }, go), progress, msg,
-    src.activityRecords.apple || src.dailyRecords.apple ? h('p', { class: 'muted small' },
-      `${count(src.activityRecords.apple || 0, 'workout')} and ${count(src.dailyRecords.apple?.n || 0, 'daily value')} from Apple Health (latest ${src.dailyRecords.apple?.latest || '—'}).`) : null,
-    src.activityRecords.apple || src.dailyRecords.apple ? h('details', {}, h('summary', { class: 'small muted' }, 'Remove Apple Health data'),
-      h('button', { class: 'danger', style: null, onclick: async () => {
-        if (!confirm('Delete all data that came from Apple Health? Garmin data stays.')) return;
-        try { await api('/api/apple', { method: 'DELETE' }); viewProfile(); } catch (e) { showError(msg, e); }
-      } }, 'Delete Apple Health data')) : null,
-  );
-}
-
-function renderFiles(card, src) {
-  const input = h('input', { type: 'file', multiple: true, accept: '.gpx,.tcx,.fit,.gz,.zip', 'aria-label': 'Activity files' });
-  const msg = h('div', { role: 'status' });
-  const button = h('button', { class: 'primary', onclick: async () => {
-    if (!input.files.length) return fill(msg, h('div', { class: 'notice err' }, 'Choose one or more files first.'));
-    button.disabled = true;
-    state.importing = true;
-    const n = { created: 0, merged: 0, updated: 0 };
-    const failed = [];
-    const batch = crypto.randomUUID();
-    try {
-      for await (const r of readActivityFiles([...input.files])) {
-        if (r.error) { failed.push(`${r.name}: ${r.error}`); continue; }
-        try {
-          let res;
-          try { res = await api('/api/files/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: r.activity }); } catch (e) {
-            if (!/Too many requests/.test(e.message)) throw e;
-            await new Promise((ok) => setTimeout(ok, 61_000));
-            res = await api('/api/files/import', { method: 'POST', headers: { 'X-Import-Batch': batch }, body: r.activity });
-          }
-          n[res.action] += 1;
-        } catch (e) { failed.push(`${r.name}: ${e.message}`); }
-        fill(msg, h('p', { class: 'muted small' }, `Imported ${n.created + n.merged + n.updated} so far. Keep this screen open.`));
-      }
-      fill(msg, h('div', { class: 'notice' }, `${n.created} new, ${n.merged} matched an existing activity, ${n.updated} updated.`),
-        failed.length ? h('details', {}, h('summary', { class: 'small' }, `${failed.length} could not be read`), h('ul', { class: 'small' }, failed.slice(0, 50).map((f) => h('li', {}, f)))) : null);
-    } finally { state.importing = false; button.disabled = false; }
-  } }, 'Import files');
-  fill(card, h('h2', {}, 'Activity files'),
-    h('p', { class: 'small' }, 'Add GPX, TCX or FIT files, or a Strava export ZIP. You get routes, splits and exact best efforts. A workout you already have is matched, not duplicated.'),
-    input, h('div', { class: 'row' }, button), msg,
-    src.activityRecords.file ? h('details', {}, h('summary', { class: 'small muted' }, `Remove imported files (${src.activityRecords.file})`),
-      h('button', { class: 'danger', onclick: async () => {
-        if (!confirm('Delete everything that came from imported files, including routes? Synced data stays.')) return;
-        try { await api('/api/files', { method: 'DELETE' }); viewProfile(); } catch (e) { showError(msg, e); }
-      } }, 'Delete imported files')) : null);
-}
-
-// Keys that only read: for other apps and scripts that want your workouts and daily readings.
-async function renderApiKeys(card) {
-  const msg = h('div', { role: 'status' });
-  const label = h('input', { type: 'text', placeholder: 'What will use it, e.g. “Home dashboard”', maxlength: 60, 'aria-label': 'Name for the key' });
-  let keys = [];
-  try { keys = (await api('/api/tokens')).items.filter((t) => t.scope === 'read'); } catch (e) { return showError(card, e); }
-  fill(card, h('h2', {}, 'Read-only API keys'),
-    h('p', { class: 'small' }, 'Let another app or script read your workouts and daily readings. A read key can never send or change anything.'),
-    h('div', { class: 'row' }, label, h('button', { onclick: async () => {
-      try {
-        const r = await api('/api/tokens', { method: 'POST', body: { label: label.value || 'Read key', scope: 'read' } });
-        let copied = false;
-        try { await navigator.clipboard.writeText(r.token); copied = true; } catch { /* shown below */ }
-        await renderApiKeys(card);
-        card.append(h('div', { class: 'notice stack' }, h('strong', {}, copied ? 'Key copied. It will not be shown again.' : 'Copy this key now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
-      } catch (e) { showError(msg, e); }
-    } }, 'Create read key')), msg,
-    keys.length ? h('table', { class: 'list' }, h('tbody', {}, keys.map((t) => h('tr', {},
-      h('td', {}, h('div', {}, t.label), h('div', { class: 'muted small' }, `${t.prefix}… · last used ${fmtWhen(t.last_used_at)}`)),
-      h('td', { class: 'r' }, h('button', { class: 'danger', onclick: async () => {
-        if (!confirm(`Revoke “${t.label}”? Anything using it will stop working.`)) return;
-        await api(`/api/tokens/${t.id}`, { method: 'DELETE' });
-        renderApiKeys(card);
-      } }, 'Revoke')))))) : null,
-    h('details', {}, h('summary', { class: 'small muted' }, 'How to use a key'),
-      h('p', { class: 'small' }, 'Send it as a Bearer token. Add from and to (YYYY-MM-DD) to limit the dates.'),
-      h('pre', { class: 'small code-block' }, `curl -H "Authorization: Bearer YOUR_KEY" \\\n  "${location.origin}/api/v1/activities?limit=10"\n\ncurl -H "Authorization: Bearer YOUR_KEY" \\\n  "${location.origin}/api/v1/daily?from=2026-12-01"`)));
-}
-
-async function renderShortcut(card) {
-  const msg = h('div');
-  const label = h('input', { type: 'text', placeholder: 'Name, e.g. “Jane’s iPhone”', maxlength: 60 });
-  let link = null; let bpLink = null; let nutritionLink = null;
-  try { ({ url: link, bpUrl: bpLink, nutritionUrl: nutritionLink } = await api('/api/shortcut-link')); } catch { /* the page still works without it */ }
-  const copy = async (text, note) => {
-    try { await navigator.clipboard.writeText(text); flash(msg, note); } catch { showError(msg, new Error('Copying was blocked. Select the text and copy it by hand.')); }
-  };
-  const linkInput = h('input', { type: 'url', placeholder: 'https://www.icloud.com/shortcuts/…', value: link || '', 'aria-label': 'Shared Shortcut link' });
-  fill(card, h('h2', {}, 'Automatic Apple Health sync'),
-    link ? h('div', { class: 'stack' },
-      h('p', { class: 'small' }, 'Install the ready-made Shortcut, then type your server address and token into it once. After that it runs by itself, with no questions.'),
-      h('ol', { class: 'small steps' },
-        h('li', {}, 'Tap ', h('strong', {}, 'Add the Shortcut'), ', then ', h('strong', {}, 'Add Shortcut'), ' in the Shortcuts app.'),
-        h('li', {}, 'Tap ', h('strong', {}, 'Copy server address'), ' here. In Shortcuts, open the new Shortcut for editing (tap ⋯ on it) and scroll to the last action, ', h('strong', {}, 'Get contents of URL'), '. Tap ', h('strong', {}, 'Ask Each Time'), ' in the URL box, clear it, and paste the address.'),
-        h('li', {}, 'Come back and tap ', h('strong', {}, 'Create token and copy'), ' below. In the same action, tap ', h('strong', {}, 'Ask Each Time'), ' after ', h('code', {}, 'Bearer'), ', clear it, and paste the token. Keep the space after ', h('code', {}, 'Bearer'), '.'),
-        h('li', {}, 'In the steps section, set the ', h('strong', {}, 'Source'), ' filter to your Apple Watch or iPhone (not both), or remove it.'),
-        h('li', {}, 'Tap ▶ to run it once and tap ', h('strong', {}, 'Always Allow'), ' each time it asks about Health or the server, so it never asks again. A checkmark means it worked, and the token below shows “last used just now”.'),
-        h('li', {}, 'In Shortcuts, open Automation → Time of Day → run the Shortcut, and turn off Ask Before Running.')),
-      h('p', { class: 'muted tiny' }, 'Your copy of the Shortcut now holds your token, so do not share it.'),
-      h('div', { class: 'row' },
-        h('button', { type: 'button', onclick: () => copy(`${location.origin}/api/ingest/apple`, 'Server address copied.') }, 'Copy server address'),
-        h('a', { class: 'btn primary', href: link, rel: 'noopener' }, 'Add the Shortcut')),
-      bpLink || nutritionLink ? h('div', { class: 'stack' },
-        bpLink ? h('div', {}, h('p', { class: 'small muted' }, 'Blood pressure readings from Health use a second Shortcut. Set it up the same way.'),
-          h('div', { class: 'row' }, h('a', { class: 'btn primary', href: bpLink, rel: 'noopener' }, 'Add the blood pressure Shortcut'))) : null,
-        nutritionLink ? h('div', {}, h('p', { class: 'small muted' }, 'Calories and macros from Health use a third Shortcut, set up the same way.'),
-          h('div', { class: 'row' }, h('a', { class: 'btn primary', href: nutritionLink, rel: 'noopener' }, 'Add the nutrition Shortcut'))) : null) : null)
-      : h('p', { class: 'small' }, 'A Shortcut on your iPhone can send your Health data here every morning. Make a token below, then follow the steps. An admin can also add a ready-made Shortcut link so this is one tap.'),
-    shortcutGuide(activityContext(), { open: !link }),
-    h('p', { class: 'small' }, 'Endpoint: ', h('code', {}, `${location.origin}/api/ingest/apple`)),
-    state.me.user.isAdmin ? h('details', {}, h('summary', { class: 'small muted' }, 'Use a different Shortcut link (admin)'),
-      h('div', { class: 'stack', style: 'margin-top:.5rem' }, h('p', { class: 'small muted' }, 'Voyageur ships with a ready-made Shortcut. To use your own copy instead, share it from the Shortcuts app (Share → Copy iCloud Link) and paste the link here. Leave it empty to go back to the built-in one.'),
-        h('div', { class: 'row' }, linkInput, h('button', { type: 'button', onclick: async () => {
-          try { await api('/api/admin/shortcut-link', { method: 'PUT', body: { url: linkInput.value } }); await renderShortcut(card); } catch (e) { showError(msg, e); }
-        } }, 'Save')))) : null,
-    h('div', { class: 'row' }, label, h('button', { onclick: async () => {
-      try {
-        const r = await api('/api/tokens', { method: 'POST', body: { label: label.value } });
-        label.value = '';
-        let copied = false;
-        try { await navigator.clipboard.writeText(r.token); copied = true; } catch { /* shown below to copy by hand */ }
-        await renderShortcut(card);
-        card.append(h('div', { class: 'notice stack' }, h('strong', {}, copied ? 'Token copied. It will not be shown again.' : 'Copy this token now. It will not be shown again.'), h('div', { class: 'secret' }, r.token)));
-      } catch (e) { showError(msg, e); }
-    } }, link ? 'Create token and copy' : 'Create token')), msg);
-  try {
-    const items = (await api('/api/tokens')).items.filter((t) => t.scope !== 'read');
-    if (items.length) {
-      card.append(h('table', { class: 'list' }, h('tbody', {}, items.map((t) => h('tr', {},
-        h('td', {}, h('div', {}, t.label), h('div', { class: 'muted small' }, `${t.prefix}… · last used ${fmtWhen(t.last_used_at)}`)),
-        h('td', { class: 'r' }, h('button', { class: 'danger', onclick: async () => {
-          if (!confirm(`Revoke “${t.label}”? Shortcuts using it will stop working.`)) return;
-          await api(`/api/tokens/${t.id}`, { method: 'DELETE' });
-          renderShortcut(card);
-        } }, 'Revoke')))))));
-    }
-  } catch (e) { showError(msg, e); }
-}
-
 // ---------- Profile ----------
 function passwordInput(id, label, auto) {
   const input = h('input', { type: 'password', id, autocomplete: auto, required: true });
@@ -1424,7 +1036,7 @@ function signInCard(p) {
   return h('div', { class: 'card stack' }, parts, msg);
 }
 
-const PROFILE_TABS = [['account', 'Account'], ['appearance', 'Appearance'], ['preferences', 'Preferences'], ['goals', 'Goals'], ['connections', 'Connections'], ['data', 'Data']];
+const PROFILE_TABS = [['account', 'Account'], ['appearance', 'Appearance'], ['preferences', 'Preferences'], ['goals', 'Goals'], ['data', 'Data']];
 // /profile alone is the menu; each tab is one page of it.
 const profileTab = () => { const t = new URLSearchParams(location.search).get('tab'); return PROFILE_TABS.some(([k]) => k === t) ? t : 'menu'; };
 
@@ -1435,14 +1047,14 @@ function viewGuides() {
     h('div', { class: 'stack page-stack narrow' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Getting started'),
         h('ol', { class: 'bullets' },
-          step(1, 'Connect where your data lives.', 'Garmin, Apple Health, Strava and more.', '/profile?tab=connections', 'Open Connections'),
+          step(1, 'Connect where your data lives.', 'Garmin, Apple Health, Strava and more.', '/connections', 'Open Connections'),
           step(2, 'Set a goal.', 'Steps, sleep, workouts or weight.', '/profile?tab=goals', 'Open Goals'),
           step(3, 'Log your day.', 'The Journal fills in what it can see and nudges your scores.', '/journal', 'Open the Journal'),
           step(4, 'Find everything else under More.', 'Journal, Body, Nutrition, Plan and your account.', '/more', 'Open More'))),
       h('div', { class: 'card stack' }, h('h2', {}, 'Guides for each service'),
         h('p', { class: 'small muted' }, 'Services that cannot sign in directly have a step-by-step guide.'),
-        h('ul', { class: 'plain' }, Object.entries(GUIDES).map(([k, g]) => h('li', {}, h('a', { href: `/profile?tab=connections&c=${k}`, onclick: nav }, `${g.icon} ${g.name}`), h('span', { class: 'muted small' }, ` · ${g.sub}`)))),
-        h('p', { class: 'small' }, 'Apple Health sends data through a Shortcut on your iPhone. ', h('a', { href: '/profile?tab=connections', onclick: nav }, 'Open Connections'), ' and choose Apple Health for the steps.')))));
+        h('ul', { class: 'plain' }, Object.entries(GUIDES).map(([k, g]) => h('li', {}, h('a', { href: `/connections?c=${k}`, onclick: nav }, `${g.icon} ${g.name}`), h('span', { class: 'muted small' }, ` · ${g.sub}`)))),
+        h('p', { class: 'small' }, 'Apple Health sends data through a Shortcut on your iPhone. ', h('a', { href: '/connections?c=apple', onclick: nav }, 'Open Connections'), ' and open Apple Health for the steps.')))));
 }
 // Recent releases, newest first.
 async function viewWhatsNew() {
@@ -1460,8 +1072,7 @@ async function viewProfile() {
   shell(h('div', {}, here === 'menu' ? null : h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('h1', {}, here === 'menu' ? 'Profile' : (PROFILE_TABS.find(([k]) => k === here) || [, 'Profile'])[1]),
     msg, wrap));
   let p;
-  let src;
-  try { [p, src] = await Promise.all([api('/api/profile'), api('/api/sources')]); } catch (e) { return showError(wrap, e); }
+  try { p = await api('/api/profile'); } catch (e) { return showError(wrap, e); }
   const st = state.me.settings;
   const save = async (patch, note = 'Saved.') => {
     try {
@@ -1562,7 +1173,6 @@ async function viewProfile() {
     h('p', { class: 'muted small' }, 'Sessions end on their own after a week. Signing out here doesn’t sign you out of Authentik.'));
   renderSessions(p.sessions);
 
-  const g = src.garmin;
   const confirmBox = h('input', { type: 'text', placeholder: 'Type DELETE', autocomplete: 'off' });
   const actionLabel = (a) => ({
     login: 'Signed in', logout: 'Signed out', 'login.blocked': 'Sign-in blocked (account disabled)', 'settings.changed': 'Changed settings',
@@ -1616,7 +1226,7 @@ async function viewProfile() {
           h('div', { class: 'grow' }, h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null), h('p', { class: 'muted small' }, u.email || '')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
         group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
           row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes')]),
-        group('Data', [row('/profile?tab=connections', 'sync', 'Connections', 'Add or remove services'), row('/records', 'gift', 'Records', 'Your personal bests'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
+        group('Data', [row('/connections', 'sync', 'Connections', 'Add or remove services'), row('/records', 'gift', 'Records', 'Your personal bests'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
         group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), reviewRow(row)]),
         signOut,
       ];
@@ -1641,40 +1251,6 @@ async function viewProfile() {
         h('p', { class: 'muted small' }, 'Applies to this device. To change the icon on your home screen, remove the app and add it again.')),
     ],
     goals: () => [goalSettings(activityContext()), shoesCard(activityContext())],
-    connections: () => {
-      const ap = src.log.find((l) => l.source === 'apple');
-      const applePresent = src.activityRecords.apple || src.dailyRecords.apple;
-      const gStatus = g.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Key rejected') : g.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null;
-      const items = [
-        { k: 'garmin', group: 'Wearables and apps', icon: '⌚', name: 'Garmin Connect', sub: g.connected ? `Synced ${fmtWhen(g.last_sync_at)}` : 'Not connected', connected: !!g.connected, badge: gStatus, render: renderGarmin },
-        ...(src.providers || []).map((x) => ({ k: x.key, group: 'Wearables and apps', icon: SERVICE_ICONS[x.key] || '🔗', name: x.label,
-          sub: x.connected ? (x.running ? 'Syncing now…' : `Synced ${fmtWhen(x.last_sync_at)}`) : x.configured ? 'Not connected' : (!x.shared ? 'Add your own app to connect' : u.isAdmin ? 'Add the app to enable' : 'Not set up by the admin'), connected: x.connected,
-          badge: x.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : x.status === 'error' ? h('span', { class: 'badge err' }, 'Failed') : null,
-          build: () => (providerCard({ h, api, fill, showError, flash, nav, toast, fmtWhen, isAdmin: u.isAdmin, info: x, reload: viewProfile, copy: async (text, note) => { try { await navigator.clipboard.writeText(text); toast(note); } catch { toast('Copy failed. Select it by hand.'); } } })) })),
-        ...Object.entries(GUIDES).map(([k, g]) => ({ k, group: 'Other watches and apps', icon: g.icon, name: g.name, sub: g.sub, action: 'How to', build: () => guideCard({ h, nav, guide: g }) })),
-        { k: 'shortcuts', group: 'Wearables and apps', icon: '⚡', name: 'Apple Health Shortcuts', sub: ap ? `Last data received ${fmtWhen(ap.at)}` : 'Not set up', connected: !!ap, render: (c) => renderShortcut(c) },
-        { k: 'hae', group: 'Wearables and apps', icon: '📲', name: 'Health Auto Export', sub: 'An app that sends Health data in the background', build: () => haeCard() },
-        { k: 'apple', group: 'Import', icon: '❤️', name: 'Apple Health history', sub: applePresent ? `${count(src.activityRecords.apple || 0, 'workout')}, ${count(src.dailyRecords.apple?.n || 0, 'daily value')}` : 'Bring in your past data, once', connected: !!applePresent, render: renderApple },
-        { k: 'files', group: 'Import', icon: '📁', name: 'Activity files', sub: 'GPX, TCX, FIT or a Strava ZIP', render: renderFiles },
-        { k: 'tokens', group: 'Access', icon: '🔑', name: 'API tokens', sub: 'Tokens that let Shortcuts and apps send data', render: (c) => renderApiKeys(c) },
-      ];
-      const pick = items.find((x) => x.k === new URLSearchParams(location.search).get('c'));
-      if (pick) {
-        let card = pick.build ? pick.build() : null;
-        if (!card) { card = h('div', { class: 'card stack' }); pick.render(card, src); }
-        return [h('a', { class: 'back', href: '/profile?tab=connections', onclick: nav }, '‹ Connections'), card];
-      }
-      const groups = [...new Set(items.map((x) => x.group))];
-      return [
-        h('p', { class: 'muted small' }, 'Where your data comes from. Last synced times and resync buttons are on the ', h('a', { href: '/sync', onclick: nav }, 'Sync'), ' page.'),
-        groups.map((gr) => h('div', { class: 'stack tight' }, h('h2', { class: 'conn-group' }, gr),
-          h('div', { class: 'card conn-list' }, items.filter((x) => x.group === gr).map((x) => h('div', { class: 'conn-row' },
-            h('span', { class: 'conn-tile', 'aria-hidden': 'true' }, x.icon),
-            h('div', { class: 'conn-text' }, h('div', { class: 'conn-name' }, x.name, ' ', x.badge || null), h('div', { class: 'muted small' }, x.sub)),
-            h('a', { class: 'btn small', href: `/profile?tab=connections&c=${x.k}`, onclick: nav }, x.action || (x.connected === false ? 'Connect' : 'Manage'))))))),
-        phoneCard(activityContext()),
-      ];
-    },
     data: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Your data'),
         h('p', { class: 'small' }, 'Download everything stored about you as a JSON file.'),
@@ -2140,7 +1716,8 @@ function render() {
   // each workout, so these open Activities without leaving an entry that Back would bounce off.
   if (state.route === '/heatmap') return moveTo('/calendar');
   if (state.route === '/calendar') return viewCalendar();
-  if (state.route === '/connections') return moveTo('/profile?tab=connections');
+  if (state.route === '/connections') return viewConnections({ ...activityContext(), fmtWhen, flash, importing: (on) => { if (on !== undefined) state.importing = on; return state.importing; } });
+  if (state.route === '/sync') return moveTo('/connections');
   if (state.route === '/segments') return moveTo('/activities');
   if (state.route === '/journal') return viewJournal(activityContext());
   if (state.route === '/body') return viewBody(activityContext());
@@ -2155,7 +1732,7 @@ function render() {
   if (state.route === '/compare') return viewCompare(activityContext());
   if (state.route === '/strength') return viewStrength(activityContext());
   if (state.route.startsWith('/activities/')) return viewActivity(activityContext(), state.route.split('/')[2]);
-  if (state.route === '/sync') return viewSync();
+  if ((state.route === '/settings' || state.route === '/profile') && new URLSearchParams(location.search).get('tab') === 'connections') return moveTo(fromProfile(location.search));
   if (state.route === '/settings' || state.route === '/profile') return viewProfile();
   if (state.route === '/admin') return viewAdmin();
   if (state.route === '/' || state.route === '/index.html' || state.route === '/reset') return viewDashboard();

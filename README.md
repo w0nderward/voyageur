@@ -190,7 +190,7 @@ One-time setup for signed tags with an SSH key: `git config --global gpg.format 
 
 ## Syncing
 
-**Garmin:** create a personal API key in Garmin Connect, paste it in Profile → Connections. Voyageur checks
+**Garmin:** create a personal API key in Garmin Connect, paste it in Connections (under More). Voyageur checks
 it with Garmin, stores it encrypted, pulls about 3 years of history, then syncs every 6 hours.
 It only makes read requests. For activities with a distance it also downloads the file your watch recorded,
 to get the route, elevation, heart rate and exact best efforts. Up to 300 are fetched per sync, newest first
@@ -201,7 +201,7 @@ summaries are uploaded) and/or a daily iOS Shortcut. See [docs/APPLE_HEALTH.md](
 
 **Strava, Google Health (Fitbit), Oura and Polar:** each person adds their own app's client ID and secret (kept private to them), then signs in. Google Health is the exception: an admin adds one app for everyone. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
 
-**Activity files:** in Profile → Connections, choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
+**Activity files:** in Connections (under More), choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
 account export. A file for a workout you already have is matched to it.
 
 ### How duplicates are avoided

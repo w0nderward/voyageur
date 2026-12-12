@@ -1,18 +1,30 @@
-// Strava, Google Health and Oura: one card each in Profile → Connections.
+// Strava, Google Health, Oura and Polar: one row each in Connections.
 // Google Health: an admin adds one app for the whole server. Strava, Oura and Polar: each person adds their own
 // app's client ID and secret (kept for them alone), then signs in to their own account.
 export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍', polar: '❄️' };
 
-export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWhen, isAdmin, info, reload, copy }) {
-  const card = h('div', { class: 'card stack' });
+// A button that shows or hides a box below it, for a setup guide inside a source's row.
+export function fold(h, label, kids, { open = false } = {}) {
+  const box = h('div', { class: 'stack conn-fold', hidden: !open }, kids);
+  const button = h('button', { type: 'button', class: 'small conn-fold-btn', 'aria-expanded': String(open), onclick: () => {
+    box.hidden = !box.hidden;
+    button.setAttribute('aria-expanded', String(!box.hidden));
+  } }, label);
+  return { button, box };
+}
+
+// Everything for one service inside its row on Connections: the latest sync, a full re-sync, signing in again,
+// its setup guide (the app's client ID and secret) and disconnecting.
+export function providerPanel({ h, api, showError, toast, fmtWhen, isAdmin, info, reload, copy, connect, guideOpen = false }) {
   const msg = h('div', { role: 'status' });
   const outcome = new URLSearchParams(location.search).get('oauth');
+  const mine = new URLSearchParams(location.search).get('c') === info.key;
   const idInput = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', placeholder: 'Client ID', 'aria-label': `${info.label} client ID` });
   const secretInput = h('input', { type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'Client secret', 'aria-label': `${info.label} client secret` });
+  const appUrl = info.shared ? `/api/admin/oauth/${info.key}` : `/api/providers/${info.key}/app`;
   const saveApp = h('button', { class: 'primary', onclick: async () => {
     try { await api(appUrl, { method: 'PUT', body: { clientId: idInput.value, clientSecret: secretInput.value } }); reload(); } catch (e) { showError(msg, e); }
   } }, 'Save');
-  const appUrl = info.shared ? `/api/admin/oauth/${info.key}` : `/api/providers/${info.key}/app`;
   const adminForm = () => h('div', { class: 'stack' },
     h('p', { class: 'small' }, info.help),
     h('p', { class: 'small' }, 'Redirect address: ', h('code', {}, info.redirectUri), ' ',
@@ -21,53 +33,51 @@ export function providerCard({ h, api, fill, showError, flash, nav, toast, fmtWh
     idInput, secretInput,
     h('div', { class: 'row' }, saveApp),
     h('p', { class: 'muted tiny' }, info.shared ? 'The secret is stored encrypted on this server. Never paste it anywhere else.' : 'Only you can use this. It is stored encrypted on this server and nobody else, including the admin, can see or change it. Never paste it anywhere else.'));
-  const status = info.status === 'auth_error' ? h('span', { class: 'badge err' }, 'Sign in again') : info.status === 'error' ? h('span', { class: 'badge err' }, 'Last sync failed') : info.connected ? h('span', { class: 'badge ok' }, 'Connected') : null;
+  const appSettings = () => (info.configured && (isAdmin || !info.shared) ? h('div', { class: 'stack' },
+    h('strong', { class: 'small' }, info.shared ? `${info.label} app settings (admin)` : `Your ${info.label} app`),
+    info.shared ? null : h('p', { class: 'small' }, 'Client ID: ', h('code', {}, info.clientId || '')),
+    adminForm(),
+    h('div', { class: 'row' }, h('button', { class: 'danger', onclick: async () => {
+      if (!confirm(info.shared ? `Remove the ${info.label} app from this server? Everyone will have to connect again.` : `Remove your ${info.label} app? This also disconnects ${info.label}. Data already synced stays.`)) return;
+      try { await api(appUrl, { method: 'PUT', body: { clientId: '', clientSecret: '' } }); reload(); } catch (err) { showError(msg, err); }
+    } }, 'Remove the app'))) : null);
+  const signIn = (label, primary) => h('button', { class: primary ? 'primary' : '', onclick: (e) => connect(e, msg) }, label);
   const purge = h('input', { type: 'checkbox', id: `purge-${info.key}` });
-  const act = (full) => async (e) => {
+  const full = async (e) => {
     e.target.disabled = true;
-    try { await api(`/api/providers/${info.key}/sync`, { method: 'POST', body: full ? { full: true } : {} }); toast(full ? 'Re-syncing everything…' : 'Syncing…'); setTimeout(reload, 1200); } catch (err) { showError(msg, err); e.target.disabled = false; }
-  };
-  const connect = async (e) => {
-    e.target.disabled = true;
-    try { const { url } = await api(`/api/providers/${info.key}/connect`, { method: 'POST', body: {} }); location.href = url; } catch (err) { showError(msg, err); e.target.disabled = false; }
+    try { await api(`/api/providers/${info.key}/sync`, { method: 'POST', body: { full: true } }); toast('Re-syncing everything…'); setTimeout(reload, 1200); } catch (err) { showError(msg, err); e.target.disabled = false; }
   };
   const body = [];
-  if (outcome === 'ok') body.push(h('div', { class: 'notice' }, `${info.label} is connected. The first sync can take a minute.`));
-  if (outcome === 'failed') body.push(h('div', { class: 'notice err' }, `Could not connect ${info.label}. Check the client ID, secret and redirect address, then try again.`));
-  if (outcome === 'denied') body.push(h('div', { class: 'notice err' }, `${info.label} was not allowed access.`));
+  if (mine && outcome === 'ok') body.push(h('div', { class: 'notice' }, `${info.label} is connected. The first sync can take a minute.`));
+  if (mine && outcome === 'failed') body.push(h('div', { class: 'notice err' }, `Could not connect ${info.label}. Check the client ID, secret and redirect address, then try again.`));
+  if (mine && outcome === 'denied') body.push(h('div', { class: 'notice err' }, `${info.label} was not allowed access.`));
+  const guideText = h('p', { class: 'small' }, `Voyageur signs in to your ${info.label} account and only reads your workouts and daily data. It cannot change anything.`);
   if (info.connected) {
-    body.push(h('p', { class: 'small' }, info.running ? 'Syncing now…' : `Last synced ${fmtWhen(info.last_sync_at)}. Syncs by itself every few hours.`));
+    body.push(h('p', { class: 'small muted' }, info.running ? 'Syncing now…' : `Last synced ${fmtWhen(info.last_sync_at)}. Syncs by itself every few hours.`));
     if (info.last_error) body.push(h('div', { class: 'notice err small' }, info.last_error));
-    body.push(h('div', { class: 'row' },
-      h('button', { disabled: info.running, onclick: act(false) }, 'Sync now'),
-      h('button', { disabled: info.running, onclick: act(true) }, 'Re-sync everything'),
-      info.status === 'auth_error' ? h('button', { class: 'primary', onclick: connect }, 'Sign in again') : null));
-    body.push(h('details', {}, h('summary', { class: 'small muted' }, `Disconnect ${info.label}`),
+    const guide = fold(h, 'Setup guide', [guideText, appSettings()], { open: guideOpen });
+    body.push(h('div', { class: 'row conn-actions' },
+      info.status === 'auth_error' ? signIn('Sign in again', true) : null,
+      h('button', { class: 'small', disabled: info.running, onclick: full }, 'Full re-sync'),
+      guide.button), guide.box);
+    body.push(h('details', { class: 'conn-danger' }, h('summary', {}, `Disconnect ${info.label}`),
       h('div', { class: 'stack' },
         h('label', { class: 'radio small', for: `purge-${info.key}` }, purge, `Also delete the data that came from ${info.label}`),
-        h('button', { class: 'danger', onclick: async () => {
+        h('div', { class: 'row' }, h('button', { class: 'danger', onclick: async () => {
           if (!confirm(purge.checked ? `Disconnect ${info.label} and delete its data?` : `Disconnect ${info.label}? Your synced data stays.`)) return;
           try { await api(`/api/providers/${info.key}${purge.checked ? '?purge=1' : ''}`, { method: 'DELETE' }); reload(); } catch (err) { showError(msg, err); }
-        } }, 'Disconnect'))));
+        } }, 'Disconnect')))));
   } else if (info.configured) {
-    body.push(h('p', { class: 'small' }, `Sign in to ${info.label} and allow Voyageur to read your workouts and daily data. It cannot change anything.`));
-    body.push(h('div', { class: 'row' }, h('button', { class: 'primary', onclick: connect }, `Connect ${info.label}`)));
+    const settings = appSettings();
+    const guide = settings ? fold(h, 'Setup guide', [settings], { open: guideOpen }) : null;
+    body.push(guideText, h('div', { class: 'row conn-actions' }, signIn(`Connect ${info.label}`, true), guide?.button), guide?.box);
   } else if (isAdmin || !info.shared) {
     body.push(adminForm());
   } else {
-    body.push(h('p', { class: 'small' }, `${info.label} is not set up on this server yet. Ask the admin to add it in Profile → Connections.`));
+    body.push(h('p', { class: 'small' }, `${info.label} is not set up on this server yet. Ask the admin to add it in Connections.`));
   }
-  if (info.configured && (isAdmin || !info.shared)) {
-    body.push(h('details', {}, h('summary', { class: 'small muted' }, info.shared ? `${info.label} app settings (admin)` : `Your ${info.label} app`),
-      info.shared ? null : h('p', { class: 'small' }, 'Client ID: ', h('code', {}, info.clientId || '')),
-      adminForm(),
-      h('div', { class: 'row' }, h('button', { class: 'danger', onclick: async () => {
-        if (!confirm(info.shared ? `Remove the ${info.label} app from this server? Everyone will have to connect again.` : `Remove your ${info.label} app? This also disconnects ${info.label}. Data already synced stays.`)) return;
-        try { await api(appUrl, { method: 'PUT', body: { clientId: '', clientSecret: '' } }); reload(); } catch (err) { showError(msg, err); }
-      } }, 'Remove the app'))));
-  }
-  fill(card, h('h2', {}, info.label, status), ...body, msg);
-  return card;
+  body.push(msg);
+  return body;
 }
 
 // COROS, Suunto and other apps with no personal API: how to get their workouts in another way.
@@ -101,10 +111,10 @@ export const GUIDES = {
   },
 };
 
-export function guideCard({ h, nav, guide }) {
-  const link = (c, label) => h('a', { class: 'btn', href: `/profile?tab=connections&c=${c}`, onclick: nav }, label);
-  return h('div', { class: 'card stack' }, h('h2', {}, guide.name),
+// How to bring in a watch that cannot be connected directly. `link(key, label)` opens another row on Connections.
+export function guidePanel({ h, guide, link }) {
+  return h('div', { class: 'stack' },
     h('p', { class: 'small' }, guide.intro),
     h('ol', { class: 'steps small' }, guide.steps.map((t) => h('li', {}, t))),
-    h('div', { class: 'row' }, link('shortcuts', 'Apple Health Shortcuts'), link('files', 'Activity files'), link('apple', 'Apple Health history')));
+    h('div', { class: 'row' }, link('apple', 'Apple Health Shortcut'), link('files', 'Activity files'), link('history', 'Apple Health history')));
 }
