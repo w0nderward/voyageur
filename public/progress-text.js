@@ -17,9 +17,11 @@ export const targetScale = (metric, mi) => (metric === 'distance' ? (mi ? 1609.3
 // The stored target shown in the box, without trailing zeros: 128748 m is "80" miles.
 export const shownTarget = (goal, mi) => String(Math.round((goal.target / targetScale(goal.metric, mi)) * 100) / 100);
 
-// "3 of 4 this week · 6-week streak" for the workouts-a-week goal.
+// "3 of 4 workouts this week · 6-week streak" for the workouts-a-week goal. Once the goal is met it says so,
+// rather than "13 of 1".
 export function weeklyLine(w) {
-  const parts = [`${w.thisWeek} of ${w.goal} this week`];
+  const met = w.thisWeek >= w.goal;
+  const parts = [met ? `${w.thisWeek.toLocaleString('en-US')} ${w.thisWeek === 1 ? 'workout' : 'workouts'} this week, goal of ${w.goal} met` : `${w.thisWeek} of ${w.goal} workouts this week`];
   if (w.current > 0) parts.push(`${w.current}-week streak`);
   return parts.join(' · ');
 }

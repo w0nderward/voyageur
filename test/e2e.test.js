@@ -165,6 +165,19 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
 
   const items = (await (await b.fetch('/api/activities?year=2026')).json()).items;
   assert.equal(items.length, 3, 'run (merged), ride, yoga');
+  // A month a page: that month's workouts, and how many each month holds.
+  const perMonth = {};
+  for (const a of items) perMonth[a.local_date.slice(0, 7)] = (perMonth[a.local_date.slice(0, 7)] || 0) + 1;
+  const [ym, n] = Object.entries(perMonth)[0];
+  const monthPage = await (await b.fetch(`/api/activities?year=2026&month=${Number(ym.slice(5))}`)).json();
+  assert.equal(monthPage.items.length, n);
+  assert.ok(monthPage.items.every((a) => a.local_date.startsWith(ym)));
+  assert.deepEqual(monthPage.months, perMonth, 'the counts cover the whole year');
+  const empty = [...Array(12).keys()].map((i) => i + 1).find((m) => !perMonth[`2026-${String(m).padStart(2, '0')}`]);
+  assert.equal((await (await b.fetch(`/api/activities?year=2026&month=${empty}`)).json()).items.length, 0);
+  const yogaMonth = items.find((a) => a.sport === 'yoga').local_date.slice(0, 7);
+  assert.deepEqual((await (await b.fetch(`/api/activities?year=2026&month=${Number(ym.slice(5))}&sport=yoga`)).json()).months, { [yogaMonth]: 1 }, 'the counts follow the filters');
+  for (const bad of ['0', '13', '1.5', 'x']) assert.equal((await b.fetch(`/api/activities?year=2026&month=${bad}`)).status, 400, bad);
   const run = items.find((a) => a.sport === 'run');
   const yoga = items.find((a) => a.sport === 'yoga');
   const bulk = (body) => b.fetch('/api/activities/bulk', { method: 'POST', json: body });

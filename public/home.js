@@ -81,7 +81,7 @@ export function goalChips(c, d, reload) {
   if (d.steps?.goal) add('Steps', (d.steps.today || 0) / d.steps.goal, plural(d.steps.current, 'day'), '', streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload));
   if (d.sleep?.goal) add('Sleep', (d.sleep.today || 0) / d.sleep.goal, plural(d.sleep.current, 'day'), '', streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload));
   if (w.goal) add('Workouts', w.thisWeek / w.goal, `${w.thisWeek} / ${w.goal}`, '', goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${pct(w.thisWeek, w.goal)}%`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
-    'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
+    'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek >= w.goal ? `${w.thisWeek} this week, goal of ${w.goal} met` : `${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
   else if (w.best) add('Weekly', w.thisWeek ? 1 : 0, plural(w.current, 'week'), '', goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
     'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
   for (const g of d.goals) {

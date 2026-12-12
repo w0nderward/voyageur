@@ -182,6 +182,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
     activitiesPage: db.prepare(`SELECT id, start_utc, local_date, local_time, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
+    activityMonths: db.prepare(`SELECT substr(local_date, 1, 7) AS m, COUNT(*) AS n
+      FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') GROUP BY m`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
     activityDates: db.prepare('SELECT local_date, duration_s FROM activities WHERE user_id = ? AND hidden = 0'),
@@ -816,7 +818,17 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const tag = tagParam(url);
       const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit')) || 50));
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
-      return send(res, 200, { items: q.activitiesPage.all(s.userId, `${year}-01-01`, `${year}-12-31`, sport, sport, sport, ...src.flatMap((x) => [x, x]), tag, tag, limit, offset) });
+      // With month=1..12, only that month of the year: the Activity list shows a month a page.
+      const month = url.searchParams.get('month');
+      if (month !== null && !(Number.isInteger(Number(month)) && Number(month) >= 1 && Number(month) <= 12)) throw new HttpError(400, 'Invalid month');
+      const mm = month === null ? null : String(Number(month)).padStart(2, '0');
+      const [from, to] = mm ? [`${year}-${mm}-01`, `${year}-${mm}-31`] : [`${year}-01-01`, `${year}-12-31`];
+      const filters = [sport, sport, sport, ...src.flatMap((x) => [x, x]), tag, tag];
+      const items = q.activitiesPage.all(s.userId, from, to, ...filters, limit, offset);
+      if (!mm) return send(res, 200, { items });
+      // How many workouts each month of the year holds with these filters, so the pages can skip empty months.
+      const months = Object.fromEntries(q.activityMonths.all(s.userId, `${year}-01-01`, `${year}-12-31`, ...filters).map((r) => [r.m, r.n]));
+      return send(res, 200, { items, months });
     }
 
     if (p === '/api/range' && m === 'GET') {

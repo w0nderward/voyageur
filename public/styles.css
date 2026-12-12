@@ -1835,6 +1835,13 @@ button.wk-more[aria-expanded="true"] { background: var(--accent-soft); border-co
 .wk-time { font-size: .82rem; color: var(--muted); }
 .wk-foot { display: grid; justify-items: center; gap: .4rem; padding: 1rem 0 .5rem; text-align: center; }
 .wk-foot p { margin: 0; }
+/* Month pages: previous, the month shown and its count, next. The bottom one sits in .wk-foot. */
+.wk-pager { display: grid; grid-template-columns: minmax(4.5rem, auto) 1fr minmax(4.5rem, auto); align-items: center; gap: .5rem; margin-bottom: .75rem; }
+.wk-pager[hidden] { display: none; }
+.wk-foot .wk-pager { width: 100%; margin: 0; }
+.wk-now { display: grid; justify-items: center; text-align: center; line-height: 1.3; }
+.wk-step { min-height: 44px; white-space: nowrap; }
+.wk-step:disabled { visibility: hidden; }
 .map.pick-map { cursor: pointer; }
 /* ---------- Progress: Fitness and Records ---------- */
 button.link-btn { background: transparent; border-color: transparent; color: var(--accent); min-height: 44px; padding: 0 .25rem; gap: .25rem; }
@@ -1844,7 +1851,8 @@ button.wide-btn { width: 100%; margin-top: .5rem; }
 .goal-row .goal-pencil { min-width: 44px; min-height: 44px; align-self: flex-start; }
 /* A long goal line wraps under the title instead of running off the card and pushing the pencil out. */
 .goal-row .row.tight { align-items: flex-start; }
-.goal-row .row.tight > .goal-tap { flex: 1 1 0; min-width: 0; padding: 0; }
+.goal-row .row.tight > .goal-tap { flex: 1 1 0; min-width: 0; padding: 0; justify-content: start; }
+/* Every button centres its content, so a goal with a short line sat indented; goals start at the left edge. */
 .goal-row .goal-tap > span { overflow-wrap: anywhere; }
 .goal-edit { background: var(--surface-2); border-radius: 14px; padding: .75rem; }
 .goal-edit .goal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }

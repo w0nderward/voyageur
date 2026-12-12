@@ -1,7 +1,7 @@
 // The Activity list's weeks and rows, and picking a line on the year map.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { weekStartOf, weekLabel, groupByWeek, weekSummary, rowWhen, rowTime } from '../public/activity-list.js';
+import { weekStartOf, weekLabel, groupByWeek, weekSummary, rowWhen, rowTime, monthKey, stepMonth, landMonth, monthLabel } from '../public/activity-list.js';
 import { busiestStart } from '../public/activity-map.js';
 import { fit, nearestLine } from '../public/map.js';
 import { fmtDuration } from '../public/format.js';
@@ -74,4 +74,20 @@ test('a route drawing fits its box and keeps north up', async () => {
   assert.equal((d.match(/M/g) || []).length, 2, 'each line starts a new stroke');
   const [, y1, , y2] = nums;
   assert.ok(y2 < y1, 'going north draws upward');
+});
+
+test('month pages skip empty months and land on one with workouts', () => {
+  const months = { '2026-03': 4, '2026-07': 2, '2026-11': 9, '2026-12': 3 };
+  assert.equal(monthKey(2026, 3), '2026-03');
+  assert.equal(stepMonth(months, '2026-11', -1), '2026-07');
+  assert.equal(stepMonth(months, '2026-07', 1), '2026-11');
+  assert.equal(stepMonth(months, '2026-03', -1), null, 'nothing earlier in the year');
+  assert.equal(stepMonth(months, '2026-11', 1, '2026-11'), null, 'nothing after this month');
+  assert.equal(landMonth(months, '2026-12'), '2026-12');
+  assert.equal(landMonth(months, '2026-10'), '2026-07', 'an empty month goes to the one before');
+  assert.equal(landMonth(months, '2026-01', 1), '2026-03', 'or after, coming from the year before');
+  assert.equal(landMonth(months, '2026-01'), '2026-03', 'and the other way when nothing is before it');
+  assert.equal(landMonth({}, '2026-12'), '2026-12', 'a year with nothing stays put');
+  assert.equal(monthLabel('2026-12', false, 'en-US'), 'December 2026');
+  assert.equal(monthLabel('2027-01', true, 'en-US'), 'Jan');
 });

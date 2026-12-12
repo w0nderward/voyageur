@@ -5,6 +5,15 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-12
+
+### Changed
+- **Activity list:** shows one month at a time instead of the whole year in one long scroll. Previous and next buttons above the list and at its end move a month back or forward, skip months with no workouts and carry on into the year before or after. The year chip opens that year's latest month with workouts. Weeks, their totals and the route drawings stay as they were. Search still looks through every year in one list.
+- **Goals card:** when you have met your weekly workout goal, the line reads "13 workouts this week, goal of 1 met" instead of "13 of 1 this week". The Today chip says the same in short.
+
+### Fixed
+- **Goals card:** the Weekly workouts row no longer sits indented from the other goals.
+
 ## [0.12.1] - 2026-12-12
 
 ### Fixed

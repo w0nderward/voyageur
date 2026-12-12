@@ -1,5 +1,5 @@
-// The Activity list: your own workouts as one continuous list grouped by week, with search, filter chips and
-// bulk select (merge, change type, remove). More weeks load as you scroll.
+// The Activity list: your own workouts a month a page, grouped by week, with search, filter chips and
+// bulk select (merge, change type, remove). Previous and next skip months with nothing in them.
 import { KINDS } from './kinds.js';
 import { areaTabs } from './areas.js';
 import { removedList } from './activities.js';
@@ -88,17 +88,47 @@ function sketchSvg(lines) {
   return svg;
 }
 
+// Months are "2026-12" keys. `months` maps a key to how many workouts it holds.
+export const monthKey = (y, m) => `${y}-${pad(m)}`;
+
+// The nearest month before (dir -1) or after (dir 1) `key` in the same year that has workouts, or null.
+// Nothing after `last` (this month) counts.
+export function stepMonth(months, key, dir, last = '9999-12') {
+  const keys = Object.keys(months).filter((k) => months[k] > 0 && k <= last && (dir < 0 ? k < key : k > key)).sort();
+  return (dir < 0 ? keys.at(-1) : keys[0]) ?? null;
+}
+
+// Where to land in a year: the nearest month with workouts at or before `key` (dir -1) or at or after it (dir 1),
+// then the other way, and `key` itself when the year has none.
+export function landMonth(months, key, dir = -1) {
+  if (months[key] > 0) return key;
+  return stepMonth(months, key, dir) ?? stepMonth(months, key, -dir) ?? key;
+}
+
+// "December 2026", or "Dec" with short.
+export function monthLabel(key, short = false, locale = undefined) {
+  const [y, m] = key.split('-').map(Number);
+  return new Date(y, m - 1, 15).toLocaleDateString(locale, short ? { month: 'short' } : { month: 'long', year: 'numeric' });
+}
+
 // "36:12" under an hour, "1:38:40" from an hour up.
 export const rowTime = (sec) => (!sec ? '—' : sec < 3600 ? minSec(sec) : clock(sec));
 
-const PAGE = 60;
+// A month rarely holds more than this; a busier one gets a Show more button.
+const PAGE = 200;
 const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
 
-// `f` holds the filters, kept while you move around the app: year, sport, from (the source) and tag.
+// `f` holds the filters, kept while you move around the app: year, page (the month shown), sport, from (the
+// source) and tag.
 export function viewActivityList(c, f) {
   const { h, nav } = c;
   const startDow = c.weekStart() === 'sun' ? 0 : 1;
   const today = isoOf(new Date());
+  const thisMonth = today.slice(0, 7);
+  const thisYear = Number(today.slice(0, 4));
+  let months = {};
+  // Which way to look for a month with workouts when the one asked for has none: -1 earlier, 1 later.
+  let land = -1;
   let query = '';
   let selecting = false;
   const picked = new Set();
@@ -111,6 +141,7 @@ export function viewActivityList(c, f) {
   const list = h('div', { class: 'wk-list' }, skeleton(h, 'list'));
   const msg = h('div', { role: 'alert' });
   const foot = h('div', { class: 'wk-foot' });
+  const pagerTop = h('nav', { class: 'wk-pager', 'aria-label': 'Months', hidden: true });
   const removed = h('div', { class: 'removed' });
   const bar = h('div', { class: 'row select-bar', role: 'region', 'aria-label': 'Selected workouts' });
 
@@ -148,7 +179,7 @@ export function viewActivityList(c, f) {
         h('div', { class: 'row wk-search' }, search, choose),
         h('div', { class: 'wk-chips', role: 'group', 'aria-label': 'Filters' }, sportSel, yearSel, sourceSel, moreBtn),
         panel, note),
-      bar, msg, list, foot, removed))));
+      pagerTop, bar, msg, list, foot, removed))));
   removedList(c, removed);
 
   // Rows and week sections. New pages add to the last week or start new ones below it.
@@ -208,7 +239,8 @@ export function viewActivityList(c, f) {
     add(items);
   }
   function emptyCard() {
-    const why = query ? `No workouts match “${query}”.` : f.sport || f.from || f.tag ? 'No workouts for these filters.' : `No workouts in ${f.year} yet.`;
+    const why = query ? `No workouts match “${query}”.` : f.sport || f.from || f.tag ? `No workouts for these filters in ${f.year}.`
+      : f.page === thisMonth ? `No workouts in ${monthLabel(f.page).split(' ')[0]} yet.` : `No workouts in ${monthLabel(f.page)}.`;
     return h('div', { class: 'card empty stack' }, h('p', { class: 'muted' }, why),
       query || f.sport || f.from || f.tag ? null : h('div', { class: 'row' }, h('a', { class: 'btn', href: '/activities/new', onclick: nav }, 'Add a workout')));
   }
@@ -236,24 +268,46 @@ export function viewActivityList(c, f) {
   };
   const removePicked = () => { if (picked.size && confirm(`Remove ${count(picked.size, 'workout')} from your totals? You can restore them from the Removed list at the end of this page.`)) bulk({ action: 'remove' }); };
 
-  // The end of the list: more weeks as it comes into view (or with Show more), then where the year ends.
+  // Previous and next month, above the list and again at its end. They skip months with nothing in them and
+  // carry on into the year before or after.
+  const years = () => [...new Set([thisYear, ...(c.me().years || []).map(Number)])];
+  const prevYear = () => years().filter((y) => y < f.year).sort((a, b) => b - a)[0];
+  const nextYear = () => years().filter((y) => y > f.year && y <= thisYear).sort((a, b) => a - b)[0];
+  function go(key, dir, top) {
+    f.page = key;
+    land = dir;
+    if (Number(key.slice(0, 4)) !== f.year) { f.year = Number(key.slice(0, 4)); yearSel.value = String(f.year); }
+    load(true);
+    if (top) window.scrollTo({ top: 0 });
+  }
+  function pager(top) {
+    const prev = stepMonth(months, f.page, -1);
+    const py = prev ? null : prevYear();
+    const next = stepMonth(months, f.page, 1, thisMonth);
+    const ny = next ? null : nextYear();
+    const n = months[f.page] || 0;
+    const btn = (key, text, label, dir) => h('button', { type: 'button', class: 'quiet wk-step', disabled: !key, 'aria-label': key ? label : undefined,
+      onclick: () => go(key, dir, top) }, key ? text : '');
+    return [
+      btn(prev || (py && monthKey(py, 12)), `‹ ${prev ? monthLabel(prev, true) : py}`, `Previous month: ${prev ? monthLabel(prev) : py}`, -1),
+      h('div', { class: 'wk-now' }, h('strong', {}, monthLabel(f.page)), h('span', { class: 'small muted' }, count(n, 'workout'))),
+      btn(next || (ny && monthKey(ny, 1)), `${next ? monthLabel(next, true) : ny} ›`, `Next month: ${next ? monthLabel(next) : ny}`, 1),
+    ];
+  }
   function drawFoot() {
-    if (more) {
-      foot.replaceChildren(h('p', { class: 'small muted' }, 'Earlier weeks load as you scroll'), h('button', { type: 'button', class: 'quiet small', disabled: busy, onclick: () => load(false) }, 'Show more'));
+    pagerTop.hidden = !!query;
+    if (query) {
+      pagerTop.replaceChildren();
+      foot.replaceChildren(...(items.length >= 100 ? [h('p', { class: 'small muted' }, 'Showing the newest 100 matches. Add a word to narrow it down.')] : []));
       return;
     }
-    const earlier = (c.me().years || []).map(Number).filter((y) => y < f.year).sort((a, b) => b - a)[0];
-    foot.replaceChildren(...[
-      query && items.length >= 100 ? h('p', { class: 'small muted' }, 'Showing the newest 100 matches. Add a word to narrow it down.') : null,
-      !query && items.length ? h('p', { class: 'small muted' }, `That’s every workout for ${f.year}${f.sport || f.from || f.tag ? ' with these filters' : ''}.`) : null,
-      !query && earlier ? h('button', { type: 'button', class: 'quiet small', onclick: () => { f.year = earlier; yearSel.value = String(earlier); load(true); window.scrollTo({ top: 0 }); } }, `Go on to ${earlier}`) : null,
-    ].filter(Boolean));
+    pagerTop.replaceChildren(...pager(false));
+    if (more) {
+      foot.replaceChildren(h('button', { type: 'button', class: 'quiet small', disabled: busy, onclick: () => load(false) }, 'Show more'));
+      return;
+    }
+    foot.replaceChildren(...(items.length ? [h('nav', { class: 'wk-pager', 'aria-label': 'Months' }, ...pager(true))] : []));
   }
-  const watch = 'IntersectionObserver' in window ? new IntersectionObserver((seen) => {
-    if (!foot.isConnected) return watch.disconnect();
-    if (seen.some((x) => x.isIntersecting) && more && !busy) load(false);
-  }, { rootMargin: '400px' }) : null;
-  watch?.observe(foot);
 
   async function load(reset) {
     if (!reset && busy) return;
@@ -265,10 +319,13 @@ export function viewActivityList(c, f) {
     drawMoreBtn();
     note.hidden = !query;
     busy = true;
+    // A month of another year (the year chip changed) starts from this month, or December of a past year.
+    if (!f.page || !f.page.startsWith(`${f.year}-`)) { f.page = f.year === thisYear ? thisMonth : monthKey(f.year, 12); land = -1; }
+    const key = f.page;
     const filter = `sport=${encodeURIComponent(f.sport)}&source=${encodeURIComponent(f.from)}&tag=${encodeURIComponent(f.tag || '')}`;
     let r;
     try {
-      r = await c.api(query ? `/api/search?q=${encodeURIComponent(query)}&${filter}` : `/api/activities?year=${f.year}&${filter}&offset=${offset}&limit=${PAGE}`);
+      r = await c.api(query ? `/api/search?q=${encodeURIComponent(query)}&${filter}` : `/api/activities?year=${f.year}&month=${Number(key.slice(5))}&${filter}&offset=${offset}&limit=${PAGE}`);
     } catch (e) {
       if (my !== gen) return;
       busy = false;
@@ -277,7 +334,14 @@ export function viewActivityList(c, f) {
       return drawFoot();
     }
     if (my !== gen) return;
+    if (!query) {
+      months = r.months || {};
+      // An empty month in a year that has workouts: show the nearest month that has some.
+      const to = reset ? landMonth(months, key, land) : key;
+      if (to !== key) { busy = false; f.page = to; return load(true); }
+    }
     busy = false;
+    land = -1;
     offset += r.items.length;
     more = !query && r.items.length === PAGE;
     if (!items.length) list.replaceChildren();
@@ -287,8 +351,6 @@ export function viewActivityList(c, f) {
     fetchSketches(r.items, my);
     showBar();
     drawFoot();
-    // The observer only speaks up when the end comes into view, so on a tall screen keep going while it already is.
-    if (more && watch) requestAnimationFrame(() => { if (foot.isConnected && foot.getBoundingClientRect().top < window.innerHeight + 400) load(false); });
   }
   load(true);
 }
