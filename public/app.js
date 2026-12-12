@@ -50,7 +50,7 @@ import { confirmLeave, hasUnsaved } from './guard.js';
 import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
-import { activityTabs, viewActivity, calendarSection } from './activities.js';
+import { viewActivity, calendarSection } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
 import { viewJourney, journeyCard, startedCard } from './journey.js';
