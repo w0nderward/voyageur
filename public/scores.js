@@ -1,5 +1,6 @@
 // The score rings at the top of the Overview: recovery, strain and sleep, then energy, stress and body age.
 import { skeleton } from './skeleton.js';
+import { hoursMinutes, spokenHm, plural } from './format.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -25,7 +26,7 @@ export function tappable(el, name, open, hint = 'how it is worked out and how to
   return el;
 }
 
-const hm = (s) => `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}`;
+const hm = (s) => { const [hrs, mins] = hoursMinutes(s); return `${hrs}:${pad(mins)}`; };
 const LEVEL = { good: 'Ready', fair: 'Fair', low: 'Take it easy' };
 
 const SKIES = [[1, 'clear', 'Clear'], [3, 'cloud', 'Cloudy'], [48, 'cloud', 'Fog'], [57, 'rain', 'Drizzle'], [67, 'rain', 'Rain'], [77, 'snow', 'Snow'], [82, 'rain', 'Showers'], [86, 'snow', 'Snow showers'], [99, 'storm', 'Thunderstorm']];
@@ -79,7 +80,7 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
   const sv = Number.isFinite(sc.strain.value) ? sc.strain.value : 0;
   const strain = gauge(h, sv / 10, 'strain', sv.toFixed(1), 'of 10', `Strain ${sv.toFixed(1)} out of 10, ${sc.strain.level || 'light'}`);
   const sleep = sc.sleep
-    ? gauge(h, sc.sleep.score / 100, 'sleep', hm(sc.sleep.seconds), `score ${sc.sleep.score}`, `Sleep ${hm(sc.sleep.seconds)} hours, score ${sc.sleep.score} out of 100`)
+    ? gauge(h, sc.sleep.score / 100, 'sleep', hm(sc.sleep.seconds), `score ${sc.sleep.score}`, `Sleep ${spokenHm(sc.sleep.seconds)}, score ${sc.sleep.score} out of 100`)
     : gauge(h, 0, 'none', '–', 'no data', 'No sleep recorded yet');
   const hd = sc.hardDay;
   const hard = hd ? gauge(h, hd.score / 100, hd.level, String(hd.score), 'of 100', `Readiness for a hard day ${hd.score} out of 100`) : gauge(h, 0, 'none', '–', 'no data', 'Readiness for a hard day is not available yet');
@@ -127,6 +128,8 @@ const AGE_FACTORS = {
 
 // Two short lines under the rings: the effort that suits today's Recovery, and when you are ready for a hard day.
 const readyAtText = (t) => new Date(t * 1000).toLocaleString(undefined, { weekday: 'short', hour: 'numeric' });
+// Hours until ready, counted from now rather than from when the server worked it out, since the scores are cached.
+export const hoursUntil = (readyAt, now = Date.now() / 1000) => Math.max(0, Math.round((readyAt - now) / 3600));
 function readyLines(c, sc) {
   const { h } = c;
   const tg = sc.strain.target;
@@ -136,7 +139,9 @@ function readyLines(c, sc) {
     const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range ✅' : 'over, so rest up';
     lines.push(`🎯 Strain target ${tg.low} to ${tg.high} · ${state}`);
   }
-  if (rd) lines.push(rd.hours > 0 ? `🔋 Ready for a hard day in about ${rd.hours} h (${readyAtText(rd.readyAt)})` : '🔋 Recovered from your recent workouts');
+  const rdHours = rd ? hoursUntil(rd.readyAt) : 0;
+  // With no workouts in the last few days there is nothing to have recovered from, so say nothing.
+  if (rd && (rdHours > 0 || rd.recent !== 0)) lines.push(rdHours > 0 ? `🔋 Ready for a hard day in about ${rdHours} h (${readyAtText(rd.readyAt)})` : '🔋 Recovered from your recent workouts');
   if (!lines.length) return null;
   return tappable(h('div', { class: 'ready-lines' }, lines.map((l) => h('div', {}, l))), 'Strain', () => scoreDialog(c, 'strain', sc));
 }
@@ -207,7 +212,7 @@ function scoreSpec(c, kind, sc) {
     return {
       title: `Recovery ${r.score}`, key: 'recovery', y: 'Recovery (score)', max: 100, best: '100',
       intro: 'Recovery starts at 70. Your sleep, resting heart rate and HRV today are each compared with your average for the 30 days before, and your last 7 days of training with your usual week. Each can add or take off up to 15 points. Habits you logged in the Journal the evening before add or take off a few more, up to 6.',
-      rows: (r.parts || []).map((p) => row(PART_LABEL[p.key], p.key === 'journal' ? partValue(p) : `${partValue(p)} (usual ${partUsual(p)})`, `${sign(p.points)} points`, PART_TIP[p.key], p.points > 0 ? 'ok-text' : p.points < 0 ? 'bad-text' : '')),
+      rows: (r.parts || []).map((p) => row(PART_LABEL[p.key], p.key === 'journal' ? partValue(p) : `${partValue(p)} (usual ${partUsual(p)})`, `${sign(p.points)} ${plural(Math.abs(p.points), 'point')}`, PART_TIP[p.key], p.points > 0 ? 'ok-text' : p.points < 0 ? 'bad-text' : '')),
       maxNote: 'The most it can show is 100. Sleep, resting heart rate and HRV all beating your usual by a good margin, with a lighter training week, reaches it.',
       note: 'Needs at least 7 days of earlier readings to compare with.',
     };
@@ -219,7 +224,7 @@ function scoreSpec(c, kind, sc) {
       intro: 'Strain is how much effort you put in today, from 0 to 10. Each workout counts its minutes, weighted up when your average heart rate shows a harder effort. The scale bends, so each extra hour adds less. About an hour of steady running is around 5.',
       rows: [row('Workload today', `${st.load} effort minutes`, st.level, 'Light is under 3.5, moderate under 6.5, high under 8.5, and all out above that.', ''),
         ...(st.target ? [row('Target for today', `${st.target.low} to ${st.target.high} · ${st.target.label}`, st.target.state === 'below' ? `${st.target.left} to go` : st.target.state === 'in' ? 'in range' : 'over', 'Picked from today’s Recovery: the higher it is, the more effort your body is ready for.', st.target.state === 'above' ? 'bad-text' : st.target.state === 'in' ? 'ok-text' : '')] : []),
-        ...(sc.ready ? [row('Ready for a hard day', sc.ready.hours > 0 ? `in about ${sc.ready.hours} h` : 'now', sc.ready.hours > 0 ? readyAtText(sc.ready.readyAt) : 'recovered', 'The workout that needs longest sets the clock, and earlier ones from the last 3 days add a little. Sleep, naps, stretching, sauna, massage and the like shorten it. Feeling ill, sore or injured lengthens it.', '')] : []),
+        ...(sc.ready ? [row('Ready for a hard day', hoursUntil(sc.ready.readyAt) > 0 ? `in about ${hoursUntil(sc.ready.readyAt)} h` : 'now', hoursUntil(sc.ready.readyAt) > 0 ? readyAtText(sc.ready.readyAt) : 'recovered', 'The workout that needs longest sets the clock, and earlier ones from the last 3 days add a little. Sleep, naps, stretching, sauna, massage and the like shorten it. Feeling ill, sore or injured lengthens it.', '')] : []),
         ...(st.journal ? [row('Journal today', noteList(st.journal), `${sign(st.journal.points)} strain`, 'A stressful day or travel adds a little, up to 1. Turn this off on the Journal page.', 'bad-text')] : [])],
       maxNote: 'The most is 10, and it is only approached with several hours of hard effort. Higher is not better: match it to your recovery.',
       note: 'Rest days score 0. That is a good thing when you are tired.',
@@ -234,9 +239,9 @@ function scoreSpec(c, kind, sc) {
       intro: `The score is your sleep against your goal of ${sl.goalH} hours, out of 100. It loses up to 10 points when your sleep length varies a lot from night to night, and 10 more if you sleep more than 2 hours over the goal.`,
       rows: [
         row('Last night', `${hm(sl.seconds)} of ${sl.goalH} h`, `${Math.round(Math.min(100, (sl.seconds / (sl.goalH * 3600)) * 100))} of 100 before adjusting`, 'Closer to your goal is better. Change the goal in Profile.', ''),
-        row('Steadiness', sl.steadyH == null ? 'Needs 4 nights' : `${sl.steadyH} h variation`, sl.steadyH == null ? 'Not counted yet' : `${sign(-Math.round(Math.min(10, sl.steadyH * 5)))} points`, 'A steady bedtime and wake time keeps this at zero.', sl.steadyH > 1 ? 'bad-text' : 'ok-text'),
+        row('Steadiness', sl.steadyH == null ? 'Needs 4 nights' : `${sl.steadyH} h variation`, sl.steadyH == null ? 'Not counted yet' : `${sign(-Math.round(Math.min(10, sl.steadyH * 5)))} ${plural(Math.round(Math.min(10, sl.steadyH * 5)), 'point')}`, 'A steady bedtime and wake time keeps this at zero.', sl.steadyH > 1 ? 'bad-text' : 'ok-text'),
         row('Too long', long ? 'Over the goal by 2 h or more' : 'Within range', long ? '−10 points' : '0', 'Sleeping much longer than your goal costs a little.', long ? 'bad-text' : 'ok-text'),
-        ...(sl.journal ? [row('Journal, the evening before', noteList(sl.journal), `${sign(sl.journal.points)} points`, 'Alcohol, caffeine after 2 pm, a late meal and screens before bed cost points; daylight, stretching and meditation add a few. Up to 10 either way.', sl.journal.points < 0 ? 'bad-text' : 'ok-text')] : []),
+        ...(sl.journal ? [row('Journal, the evening before', noteList(sl.journal), `${sign(sl.journal.points)} ${plural(Math.abs(sl.journal.points), 'point')}`, 'Alcohol, caffeine after 2 pm, a late meal and screens before bed cost points; daylight, stretching and meditation add a few. Up to 10 either way.', sl.journal.points < 0 ? 'bad-text' : 'ok-text')] : []),
       ],
       maxNote: `The most is 100: sleep ${sl.goalH} hours or more, at the same time each night.`,
       note: 'Sleep counts on the morning you wake up.',

@@ -146,6 +146,24 @@ test('invitations, sign-up rules, friend visibility and removal', async (t) => {
   assert.equal((await call(s.guest(), 'POST', '/api/invites/signup', { ...join1, token: again, email: 'eve@example.com', username: 'DEE-runs' })).status, 409, 'names are not case sensitive');
   assert.equal((await call(s.guest(), 'POST', '/api/invites/preview', { token: again })).status, 200);
 
+  // A copied link has no address on it, so the address typed gets a code first: nobody can take another
+  // person's email just by holding the link.
+  const guest = s.guest();
+  const join3 = { ...join1, token: again, email: 'fay@example.com', username: 'fay-runs' };
+  const first = await call(guest, 'POST', '/api/invites/signup', join3);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body, { needsCode: true, email: 'fay@example.com' });
+  const codeMail = smtp.mails.at(-1);
+  assert.equal(codeMail.to, 'fay@example.com');
+  const code = /\b(\d{6})\b/.exec(bodyOf(codeMail))[1];
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.equal((await call(guest, 'POST', '/api/invites/signup', { ...join3, code: wrong })).status, 400);
+  assert.equal((await call(guest, 'POST', '/api/invites/signup', { ...join3, email: 'gus@example.com', code })).body.needsCode, true, 'a code is for one address');
+  const gusCode = /\b(\d{6})\b/.exec(bodyOf(smtp.mails.at(-1)))[1];
+  assert.equal(s.app.db.prepare("SELECT COUNT(*) n FROM users WHERE email IN ('fay@example.com', 'gus@example.com')").get().n, 0);
+  assert.equal((await call(guest, 'POST', '/api/invites/signup', { ...join3, email: 'gus@example.com', username: 'gus-runs', code: gusCode })).status, 200);
+  assert.equal(s.app.db.prepare("SELECT COUNT(*) n FROM users WHERE email = 'gus@example.com'").get().n, 1);
+
   // Friends see summaries only.
   const bobId = s.app.db.prepare("SELECT id FROM users WHERE email = 'bob@example.com'").get().id;
   const today = new Date().toISOString().slice(0, 10);
@@ -287,6 +305,8 @@ test('forgot password by email, the About page and the new-person checklist', as
 
   const g = s.guest();
   assert.equal((await call(g, 'POST', '/api/auth/forgot', { email: 'Bob@Example.com' })).status, 200);
+  // The email goes out after the answer, so the answer cannot tell whether the account exists.
+  for (let i = 0; i < 50 && !smtp.mails.length; i++) await new Promise((r) => setTimeout(r, 20));
   assert.equal(smtp.mails.length, 1);
   const token = /reset#([A-Za-z0-9_-]+)/.exec(bodyOf(smtp.mails[0]))[1];
   assert.equal((await call(g, 'POST', '/api/auth/reset', { token, password: 'short' })).status, 400);
@@ -306,6 +326,7 @@ test('forgot password by email, the About page and the new-person checklist', as
   // The checklist ticks off by itself and can be hidden.
   const gs = (await call(ada, 'GET', '/api/getting-started')).body;
   assert.deepEqual(gs.steps.map((x) => [x.id, x.done]), [['username', false], ['source', false], ['heart', false], ['friend', false]]);
+  assert.equal(gs.steps.find((x) => x.id === 'source').href, '/connections');
   assert.equal((await call(ada, 'PUT', '/api/friends/handle', { handle: 'ada-runs' })).status, 200);
   assert.equal((await call(ada, 'PUT', '/api/settings', { startedDismissed: true, seenVersion: '0.10.1' })).status, 200);
   const gs2 = (await call(ada, 'GET', '/api/getting-started')).body;

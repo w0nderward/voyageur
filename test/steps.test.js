@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stepStreak, weekStreak, parseTimeOff } from '../server/streaks.js';
-import { reviewOpen } from '../server/index.js';
+import { reviewOpen, reviewAllowed } from '../server/index.js';
 
 const days = (o) => Object.fromEntries(Object.entries(o).map(([d, v]) => [`2026-12-${d}`, { steps: { value: v } }]));
 const at = (o, today = '2026-12-10') => stepStreak(days(o), 8000, today);
@@ -30,6 +30,14 @@ test('a year in review is open from December 15 to the end of that year', () => 
   assert.equal(reviewOpen(2026, '2026-11-30'), false);
   assert.equal(reviewOpen(2026, '2027-01-01'), false);
   assert.equal(reviewOpen(2025, '2026-12-04'), false);
+});
+
+test('a finished year can be replayed any time, the current one only from December 15', () => {
+  assert.equal(reviewAllowed(2025, '2026-03-04'), true);
+  assert.equal(reviewAllowed(2025, '2026-12-04'), true);
+  assert.equal(reviewAllowed(2026, '2026-12-04'), false);
+  assert.equal(reviewAllowed(2026, '2026-12-20'), true);
+  assert.equal(reviewAllowed(2027, '2026-12-20'), false);
 });
 
 test('time off protects a streak without adding to it', () => {

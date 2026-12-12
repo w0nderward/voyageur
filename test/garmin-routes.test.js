@@ -113,12 +113,62 @@ test('Garmin sets become strength sessions that can be corrected', async (t) => 
 
   assert.match((await sync.syncUser(me)).summary, /1 strength workout added/);
   const [session] = diary.strength(me).sessions;
-  assert.deepEqual(session.sets.map((x) => [x.exercise, x.sets, x.reps, x.weight_kg, x.code]), [['Squat', 2, 5, 100, '28:6'], ['Zercher hold', 1, 8, 40, null]]);
+  assert.deepEqual(session.sets.map((x) => [x.exercise, x.sets, x.reps, x.weight_kg, x.code]), [['Barbell back squat', 2, 5, 100, '28:6'], ['Zercher hold', 1, 8, 40, null]]);
   assert.equal(diary.forActivity(me, session.activity_id).length, 1);
 
-  diary.rename(me, { from: 'squat', to: 'Back squat' });
+  diary.rename(me, { from: 'barbell back squat', to: 'Back squat' });
   assert.equal(diary.lifts(me, []).find((l) => l.exercise === 'Back squat').heaviest.activity, session.activity_id);
   diary.removeSession(me, session.id);
   await sync.syncUser(me, { full: true });
   assert.deepEqual([diary.strength(me).sessions.length, files], [0, 1], 'a deleted import stays deleted');
+});
+
+test('a strength workout is read again for two days unless changed here, and a refused file does not block the rest', async (t) => {
+  let kg = 100;
+  const refused = new Set(['8']);
+  const asked = [];
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, 'http://x').pathname;
+    if (path.endsWith('/token')) return res.end('tok');
+    const file = path.match(/^\/download-service\/files\/activity\/(\d+)$/);
+    if (file) {
+      asked.push(file[1]);
+      if (refused.has(file[1])) return res.writeHead(403).end();
+      const f = liftingFit();
+      // The first set's weight, as edited in Garmin Connect.
+      f.writeUInt16LE(Math.round(kg * 16), 14 + 21 + 4);
+      f.writeUInt16LE(Math.round(kg * 16), 14 + 21 + 28 + 4);
+      return res.end(makeZip({ '1.fit': f }));
+    }
+    if (path.includes('activitylist')) return res.end(JSON.stringify([8, 7].map((id) => ({ activityId: id, beginTimestamp: Date.now() - (16 - id) * 3600_000, duration: 1800, activityType: { typeKey: 'strength_training' } }))));
+    return res.end('[]');
+  });
+  const port = await listen(server);
+  t.after(() => server.close());
+  const db = openDb(':memory:');
+  const store = createStore(db);
+  const sealer = makeSealer(randomBytes(32).toString('base64'));
+  const me = db.prepare("INSERT INTO users (iss, sub, created_at) VALUES ('t','a',0) RETURNING id").get().id;
+  db.prepare("INSERT INTO garmin_accounts (user_id, key_enc, status, created_at) VALUES (?,?,'ok',0)").run(me, sealer.seal('key', `garmin:${me}`));
+  const cfg = { garminBase: `http://127.0.0.1:${port}`, garminPauseMs: 0, garminHistoryDays: 30, garminRoutesPerSync: 300 };
+  const log = { info() {}, warn() {} };
+  const sync = createGarminSync({ cfg, db, store, garmin: createGarminClient(cfg, log), sealer, log, priorityFor: () => ['garmin', 'apple'] });
+  const diary = createLog(db);
+  const weights = () => diary.strength(me).sessions.map((s) => s.sets[0].weight_kg);
+
+  await sync.syncUser(me);
+  assert.deepEqual(weights(), [100], 'the refused file did not stop the other one');
+  assert.deepEqual(db.prepare('SELECT external_id, tries FROM set_tries ORDER BY external_id').all().map((r) => [r.external_id, r.tries]), [['ga_7', 3], ['ga_8', 1]]);
+  kg = 110;
+  await sync.syncUser(me);
+  assert.deepEqual(weights(), [110], 'a fix made in Garmin Connect arrives');
+  const [session] = diary.strength(me).sessions;
+  diary.editSession(me, session.id, { date: session.date, notes: 'felt strong', sets: session.sets });
+  kg = 120;
+  asked.length = 0;
+  await sync.syncUser(me);
+  assert.deepEqual(weights(), [110], 'a session changed here is left as it is');
+  assert.ok(!asked.includes('7'));
+  for (let i = 0; i < 12; i++) await sync.syncUser(me);
+  assert.equal(asked.filter((x) => x === '8').length, 2, 'the refused file used its three tries and was left');
 });

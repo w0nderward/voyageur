@@ -11,6 +11,8 @@
 #   VY_OIDC_ALLOWED_GROUPS  optional, comma separated Authentik group names
 #   VY_OIDC_ADMIN_GROUPS    optional, Authentik group(s) whose members are Voyageur admins
 #   VY_PORT               default 3000
+#   VY_TRUSTED_PROXIES    the reverse proxy's IP address(es), comma separated; "local" when the proxy runs
+#                         on this same machine (then the app only listens on 127.0.0.1)
 set -euo pipefail
 
 APP_DIR=/opt/voyageur
@@ -40,7 +42,7 @@ fi
 say "Installing system packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg openssl rsync sqlite3 unattended-upgrades >/dev/null
+apt-get install -y -qq ca-certificates curl gnupg openssh-client openssl rsync sqlite3 unattended-upgrades >/dev/null
 
 node_major() { command -v node >/dev/null && node -p 'process.versions.node.split(".")[0]' || echo 0; }
 if (( $(node_major) < 22 )); then
@@ -95,15 +97,25 @@ else
   ask VY_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = anyone the Authentik app allows)" ""
   ask VY_OIDC_ADMIN_GROUPS "Authentik group(s) for Voyageur admins (empty = the first person to sign in becomes admin)" ""
   ask VY_PORT "Port to listen on" "3000"
+  if [[ -z "${VY_TRUSTED_PROXIES+x}" && ! ( -t 0 || -e /dev/tty ) ]]; then VY_TRUSTED_PROXIES=""; fi
+  ask VY_TRUSTED_PROXIES "IP address of your reverse proxy (local if it runs on this machine, empty to set it later)" ""
   [[ "$VY_APP_URL" == https://* ]] || die "the public URL must start with https:// (PWAs and secure cookies need it)"
+  # Only the reverse proxy may say who the client is (X-Forwarded-For); see TRUSTED_PROXIES in .env.example.
+  if [[ "$VY_TRUSTED_PROXIES" == local ]]; then
+    LISTEN_LINES=$'HOST="127.0.0.1"\nTRUSTED_PROXIES="127.0.0.1,::1"'
+  elif [[ -n "$VY_TRUSTED_PROXIES" ]]; then
+    [[ "$VY_TRUSTED_PROXIES" =~ ^[0-9A-Fa-f:.,/\ ]+$ ]] || die "VY_TRUSTED_PROXIES must be IP addresses or ranges, like 192.168.1.10"
+    LISTEN_LINES="HOST=\"0.0.0.0\""$'\n'"TRUSTED_PROXIES=\"${VY_TRUSTED_PROXIES// /}\""
+  else
+    LISTEN_LINES=$'HOST="0.0.0.0"\n# Set TRUSTED_PROXIES to your reverse proxy\'s IP address, then remove TRUST_PROXY.\nTRUST_PROXY="1"'
+  fi
   install -d -m 0700 -o root -g root "$ENV_DIR"
   umask 077
   cat > "$ENV_FILE" <<EOF
 # Voyageur settings. Keep this file private: it holds the encryption key for stored Garmin keys.
 APP_URL="${VY_APP_URL%/}"
-HOST="0.0.0.0"
+$LISTEN_LINES
 PORT="$VY_PORT"
-TRUST_PROXY="1"
 DATA_DIR="$DATA_DIR"
 SECRET_KEY="$(openssl rand -base64 32)"
 OIDC_ISSUER="$VY_OIDC_ISSUER"
@@ -117,6 +129,10 @@ GARMIN_SYNC_HOURS="6"
 EOF
   chmod 0600 "$ENV_FILE"
   NEW_KEY=1
+fi
+
+if grep -q '^TRUST_PROXY=' "$ENV_FILE" && ! grep -q '^TRUSTED_PROXIES=' "$ENV_FILE"; then
+  NO_PROXY_SET=1
 fi
 
 if [[ -n "${VY_UPDATE_TOKEN:-}" ]]; then
@@ -133,7 +149,10 @@ ln -sf /usr/local/bin/voyageur /usr/sbin/vy
 if [[ ! -f "$ENV_DIR/update.conf" ]]; then
   cat > "$ENV_DIR/update.conf" <<EOF
 # Where "vy update" gets new versions. Change these if you keep the code in another repository.
+# VY_UPDATE_FROM=releases installs the latest GitHub release (checked against your signing key, see
+# vy set-signer); VY_UPDATE_FROM=branch follows VY_UPDATE_BRANCH and can't be signature-checked.
 VY_UPDATE_REPO="${VY_UPDATE_REPO:-w0nderward/voyageur}"
+VY_UPDATE_FROM="${VY_UPDATE_FROM:-releases}"
 VY_UPDATE_BRANCH="${VY_UPDATE_BRANCH:-main}"
 EOF
   chmod 0644 "$ENV_DIR/update.conf"
@@ -170,6 +189,15 @@ if [[ -n "${NEW_KEY:-}" ]]; then
 !! A new SECRET_KEY was created. Save a copy OFFLINE (password manager):
        voyageur show-key
    You need it to restore backups on a new install.
+EOF
+fi
+if [[ -n "${NO_PROXY_SET:-}" ]]; then
+  cat <<EOF
+
+!! Tell Voyageur which address your reverse proxy connects from, so nobody can fake their address
+   to get around the sign-in limits. In $ENV_FILE (or: vy config) add
+       TRUSTED_PROXIES="<your proxy's IP address>"
+   and remove TRUST_PROXY. Also firewall port ${PORT} so only the proxy can reach it.
 EOF
 fi
 if [[ -z "${NEW_KEY:-}" ]]; then

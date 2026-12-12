@@ -513,6 +513,21 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, date)
   );
   `,
+  // v: a shared address goes with its workout and its owner, so a new workout that gets the same id is never
+  // shown on an old address. Addresses left behind by workouts already deleted are dropped.
+  `
+  CREATE TABLE activity_shares_new (
+    token TEXT PRIMARY KEY,
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO activity_shares_new (token, activity_id, user_id, created_at)
+    SELECT s.token, s.activity_id, s.user_id, s.created_at FROM activity_shares s JOIN activities a ON a.id = s.activity_id AND a.user_id = s.user_id;
+  DROP TABLE activity_shares;
+  ALTER TABLE activity_shares_new RENAME TO activity_shares;
+  CREATE UNIQUE INDEX activity_shares_activity ON activity_shares(activity_id);
+  `,
 ];
 
 // Works out the figures for tracks that lack them (every older track the first time), a few at a

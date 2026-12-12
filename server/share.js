@@ -1,18 +1,18 @@
 // A read-only page for one workout, on a secret address the owner can revoke. It shows the name, the totals and a
 // route that stops short of where it started and finished. No heart rate, notes, photos or account details.
 import { randomBytes } from 'node:crypto';
-import { routeLines, HIDE_M } from './feed.js';
+import { routeLines, randomZoneKey, zoneSizeOf } from './feed.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 
-export function createShare({ db }) {
+export function createShare({ db, zoneKey = randomZoneKey }) {
   const q = {
     find: db.prepare('SELECT token FROM activity_shares WHERE activity_id = ? AND user_id = ?'),
     add: db.prepare('INSERT INTO activity_shares (token, activity_id, user_id, created_at) VALUES (?,?,?,?)'),
     del: db.prepare('DELETE FROM activity_shares WHERE activity_id = ? AND user_id = ?'),
     own: db.prepare('SELECT id FROM activities WHERE id = ? AND user_id = ? AND hidden = 0'),
-    page: db.prepare(`SELECT a.*, u.settings AS user_settings FROM activity_shares s JOIN activities a ON a.id = s.activity_id JOIN users u ON u.id = a.user_id WHERE s.token = ? AND a.hidden = 0`),
+    page: db.prepare(`SELECT a.*, u.settings AS user_settings FROM activity_shares s JOIN activities a ON a.id = s.activity_id AND a.user_id = s.user_id JOIN users u ON u.id = a.user_id WHERE s.token = ? AND a.hidden = 0`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
   };
   const missing = () => Object.assign(new Error('Activity not found'), { status: 404 });
@@ -32,15 +32,16 @@ export function createShare({ db }) {
       if (!TOKEN.test(token)) return null;
       const a = q.page.get(token);
       if (!a) return null;
-      let units = 'mi';
-      try { units = JSON.parse(a.user_settings || '{}').units === 'km' ? 'km' : 'mi'; } catch { /* default */ }
+      let owner = {};
+      try { owner = JSON.parse(a.user_settings || '{}') || {}; } catch { /* default */ }
+      const units = owner.units === 'km' ? 'km' : 'mi';
       const km = units === 'km';
       const dist = a.distance_m ? `${(a.distance_m / (km ? 1000 : 1609.344)).toFixed(2)} ${units}` : null;
       const s = a.duration_s || 0;
       const time = s ? (s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`) : null;
       let svg = '';
       const row = q.track.get(a.id);
-      const lines = row ? routeLines(JSON.parse(row.points), { hide: HIDE_M, most: 400 }) : [];
+      const lines = row ? routeLines(JSON.parse(row.points), { hide: zoneKey, size: zoneSizeOf(owner), most: 400 }) : [];
       if (lines.length) {
         const all = lines.flat();
         const lat0 = Math.min(...all.map((g) => g[0])); const lat1 = Math.max(...all.map((g) => g[0]));

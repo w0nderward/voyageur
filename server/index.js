@@ -4,7 +4,7 @@ import { findDuplicates } from './duplicates.js';
 import { workoutRecovery } from './recovery-time.js';
 import { createServer } from 'node:http';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, hkdfSync } from 'node:crypto';
 import { join, extname, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.js';
@@ -18,8 +18,8 @@ import { buildDashboard } from './stats.js';
 import { buildWrapped, RACE_MIN_M, INDOOR_SQL } from './wrapped.js';
 import { parseChanges, parseNewActivity } from './manual.js';
 import { parseGoals, parseRaces, stampRaces, goalProgress, trainingLoad, recoveryWeeks, racePlans, allTimeRecords, achievements } from './progress.js';
-import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso } from './streaks.js';
-import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist } from './insights.js';
+import { stepStreak, dayStreak, weekStreak, parseTimeOff, dayNum, iso, sleepGoalOf } from './streaks.js';
+import { readiness, fitnessSeries, weightTrend, onThisDay, zoneSeconds, zonesFromHist, SEEN_MAX_HR_SQL, seenMaxHr } from './insights.js';
 import { createSocial } from './social.js';
 import { createNotifications } from './notifications.js';
 import { createShare } from './share.js';
@@ -35,7 +35,7 @@ import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
 import { metricHistory, HISTORY_METRICS } from './history.js';
 import { heatPace, routeGroups, predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth, zonesByWeek, baselines } from './analysis.js';
-import { csvOf, gpxOf } from './exporting.js';
+import { csvOf, gpxOf, hasPosition } from './exporting.js';
 import { workoutSteps, encodeWorkout } from './workout-file.js';
 import { parseFilters } from './filters.js';
 import { parseShoes, shoeMileage } from './shoes.js';
@@ -52,7 +52,7 @@ import { loadCards } from './load-cards.js';
 import { createOffsite } from './offsite.js';
 import { trainingPlan } from './plan.js';
 import { editPlan } from './plan-edit.js';
-import { createFeed } from './feed.js';
+import { createFeed, ZONE_SIZES, zoneSizeOf } from './feed.js';
 import { createNotifier, notifyOf, NOTIFY_KEYS } from './notify.js';
 import { checkForUpdate, isNewer } from './updates.js';
 import { parseOwnRecords, matchRecords, withOwnRecords, withOwnRaces } from './own-records.js';
@@ -62,7 +62,7 @@ import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
 import { backupNow, listBackups } from './backup.js';
 import { statfsSync } from 'node:fs';
 import {
-  HttpError, RateLimiter, clientIp, readJson, securityHeaders, makeSealer, randomToken, sha256,
+  HttpError, RateLimiter, clientIp, readJson, dropJsonKeys, securityHeaders, makeSealer, randomToken, sha256,
 } from './security.js';
 
 // The ready-made Apple Health Shortcut. It asks for nothing when installed: each person types their server address and token into it once. An admin can point this at their own copy.
@@ -76,8 +76,12 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/map', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/connections', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
+// Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
+const LONG_UPLOADS = new Set(['/api/import', '/api/apple/import', '/api/ingest/apple']);
+const REQUEST_TIMEOUT_MS = 120_000;
+const LONG_UPLOAD_TIMEOUT_MS = 30 * 60_000;
 // The pages a person can pin to the bottom bar. Everything else sits under More, which is always there.
 export const NAV_KEYS = ['today', 'activity', 'journal', 'body', 'nutrition', 'friends', 'journey', 'trends', 'plan', 'sync', 'profile'];
 export const NAV_DEFAULT = ['today', 'activity', 'friends', 'plan'];
@@ -130,8 +134,10 @@ function localToday(url) {
 // A year's review can only be watched during December of that year.
 // The year in review is open from December 15 to the end of the year and gone on New Year's Day.
 export const reviewOpen = (year, today) => today >= `${year}-12-15` && today.startsWith(`${year}-12-`);
+// A finished year can be replayed any time; the year under way only in its review window.
+export const reviewAllowed = (year, today, open = reviewOpen) => Number(year) < Number(today.slice(0, 4)) || open(year, today);
 
-export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {} } = {}) {
+export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {}, requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -139,7 +145,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const mailer = createMailer(db, sealer, mailOptions);
   const friends = createFriends({ cfg, db, auth, audit, mailer, log });
   const social = createSocial({ db, friends, stepsOf: (userId, from, to) => Object.values(store.daily(userId, from, to, priorityFor(userId))).reduce((n, day) => n + (day.steps?.value || 0), 0) });
-  const share = createShare({ db });
+  // Picks where each privacy zone sits on shared routes; stays the same as long as SECRET_KEY does.
+  const zoneKey = Buffer.from(hkdfSync('sha256', cfg.secretKey, Buffer.alloc(0), 'voyageur/privacy-zones/v1', 32));
+  const share = createShare({ db, zoneKey });
   const journey = createJourney({ db, friends });
   const changelog = loadChangelog(join(ROOT, 'CHANGELOG.md'));
   const reset = createReset({ cfg, db, auth, mailer, audit, log });
@@ -153,7 +161,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       } catch { return null; }
     },
   });
-  const feed = createFeed({ db, friends, social });
+  const feed = createFeed({ db, friends, social, zoneKey });
   friends.attach(social);
   const notifier = createNotifier({ cfg, db, mailer, log });
   const garmin = createGarminClient(cfg, log);
@@ -172,7 +180,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       LEFT JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
     activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
-    activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
+    activitiesPage: db.prepare(`SELECT id, start_utc, local_date, local_time, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
@@ -262,8 +270,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const offsite = createOffsite({ db, sealer, dataDir: cfg.dataDir, log });
 
   const runBackup = (actor = null) => {
+    // The time it started is kept, so the next one is due exactly BACKUP_HOURS later, not that plus how long this took.
+    const started = now();
     const r = backupNow(db, cfg.dataDir, { keep: cfg.backupKeep });
-    q.metaSet.run('last_backup_at', String(now()));
+    q.metaSet.run('last_backup_at', String(started));
     audit.log('admin.backup', { actor, detail: `${r.file} (${Math.round(r.size / 1024)} KB)` });
     offsite.afterBackup();
     return r;
@@ -272,7 +282,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (cfg.dataDir === ':memory:' || !cfg.backupHours) return;
     const tick = () => {
       const last = Number(q.metaGet.get('last_backup_at')?.v || 0);
-      if (now() - last >= cfg.backupHours * 3600) {
+      // The hourly check drifts by a little each time, so a backup due within the next few minutes is made now.
+      if (now() - last >= cfg.backupHours * 3600 - 300) {
         try { runBackup(); log.info('automatic backup done'); } catch (e) { log.error('automatic backup failed', e.message); }
       }
     };
@@ -325,6 +336,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     ingest: new RateLimiter(120, 60_000),
     garminKey: new RateLimiter(10, 3600_000),
     manualSync: new RateLimiter(6, 3600_000),
+    restore: new RateLimiter(5, 3600_000), // a full export restore is heavy: a few an hour per person
   };
 
   function send(res, status, body, extra = {}) {
@@ -371,9 +383,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     .filter((d) => d.type !== 'rest' && !d.skipped && d.date >= today).map((d) => ({ date: d.date, title: d.title, type: d.type, detail: d.detail || '', race: race.name }))))
     .sort((a, b) => a.date.localeCompare(b.date));
   const places = createPlaces({ db, ...weatherOptions });
-  const topHr = db.prepare('SELECT MAX(max_hr) AS top FROM activity_tracks WHERE user_id = ?');
+  const topHr = db.prepare(SEEN_MAX_HR_SQL);
   const histRows = db.prepare('SELECT a.id, a.local_date AS date, t.hr_hist FROM activity_tracks t JOIN activities a ON a.id = t.activity_id WHERE t.user_id = ? AND a.hidden = 0 AND a.local_date >= ? AND t.hr_hist IS NOT NULL');
-  const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = topHr.get(s.userId)?.top || 0; return top >= 150 ? { value: top, estimated: true } : null; })());
+  const maxHrOf = (s) => (s.settings.maxHr ? { value: s.settings.maxHr, estimated: false } : (() => { const top = seenMaxHr(topHr.all(s.userId)); return top ? { value: top, estimated: true } : null; })());
   // Seconds in heart rate zone 2 on one day, or null when there is no maximum heart rate or no heart rate detail.
   function zone2On(s, date) {
     const max = maxHrOf(s);
@@ -449,6 +461,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           nav: navOf(s.settings),
           share: sharingOf(s.settings),
+          zoneSize: zoneSizeOf(s.settings),
           notify: notifyOf(s.settings),
           birthYear: Number.isInteger(s.settings.birthYear) ? s.settings.birthYear : null,
           birthday: /^\d{4}-\d{2}-\d{2}$/.test(s.settings.birthday || '') ? s.settings.birthday : null,
@@ -592,6 +605,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (!valid) throw new HttpError(400, `share can set ${SHARE_KEYS.join(', ')} to true or false`);
         next.share = { ...sharingOf(s.settings), ...b.share };
       }
+      if (b.zoneSize !== undefined) {
+        if (!Object.hasOwn(ZONE_SIZES, String(b.zoneSize))) throw new HttpError(400, `zoneSize is one of ${Object.keys(ZONE_SIZES).join(', ')}`);
+        next.zoneSize = b.zoneSize;
+      }
       if (b.nav !== undefined) {
         const ok = Array.isArray(b.nav) && b.nav.length >= 1 && b.nav.length <= 4 && new Set(b.nav).size === b.nav.length && b.nav.every((k) => NAV_KEYS.includes(k));
         if (!ok) throw new HttpError(400, 'Pin 1 to 4 pages from the list');
@@ -691,7 +708,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const row = db.prepare('SELECT handle FROM users WHERE id = ?').get(s.userId);
       const steps = [
         { id: 'username', done: !!row?.handle, title: 'Choose a username', hint: 'Friends find you with it.', href: '/profile' },
-        { id: 'source', done: !!db.prepare('SELECT 1 FROM activities WHERE user_id = ? LIMIT 1').get(s.userId), title: 'Bring in your workouts', hint: 'Connect Garmin or import from Apple Health.', href: '/profile?tab=connections' },
+        { id: 'source', done: !!db.prepare('SELECT 1 FROM activities WHERE user_id = ? LIMIT 1').get(s.userId), title: 'Bring in your workouts', hint: 'Connect Garmin or import from Apple Health.', href: '/connections' },
         { id: 'heart', done: !!(st.birthday || st.maxHr), title: 'Add your birthday or maximum heart rate', hint: 'Heart rate zones, XP and your body age use it.', href: '/profile' },
         { id: 'friend', done: friends.league(s.userId).length > 0, title: 'Add a friend', hint: 'Scan their QR code or enter their username.', href: '/friends/people' },
       ];
@@ -746,7 +763,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
           const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
           const daily = store.daily(s.userId, `${year - 1}-11-01`, `${year}-12-31`, prio);
-          Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily }));
+          const earlier = q.activitiesRange.all(s.userId, `${year - 2}-12-01`, `${year - 2}-12-31`);
+          Object.assign(out, buildDashboard({ year, today, activities, prevActivities, daily, earlier, activityDates: q.activityDates.all(s.userId) }));
         }
         if (part !== 'core') {
           // Scores, readiness and goals only look back a few months, so they read a recent window. Streaks need
@@ -760,7 +778,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const journal = journalFor(s, today, 9, history);
           Object.assign(out, {
             steps: stepStreak(history, stepGoal, today, timeOff),
-            sleep: dayStreak(history, 'sleep_s', sleepGoalH ? sleepGoalH * 3600 : null, today, timeOff),
+            // With no goal of their own, sleep is followed against the usual goal once there is sleep to follow.
+            sleep: dayStreak(history, 'sleep_s', sleepGoalH || Object.values(history).some((v) => v.sleep_s?.value != null) ? sleepGoalOf(s.settings) * 3600 : null, today, timeOff),
             weekly: weekStreak(q.activityDates.all(s.userId), weeklyGoal, today, timeOff),
             goals: (s.settings.goals || []).map((g) => goalProgress(g, recent, today)),
             weight: weightTrend(history, s.settings.weightGoalKg, today),
@@ -777,7 +796,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/wrapped' && m === 'GET') {
       const s = requireSession(req);
       const year = yearParam(url);
-      if (!reviewWindow(year, localToday(url))) throw new HttpError(403, 'A year in review is only available from December 15 to the end of that year');
+      if (!reviewAllowed(year, localToday(url), reviewWindow)) throw new HttpError(403, 'A year in review opens on December 15 of that year');
       const activities = q.activitiesRange.all(s.userId, `${year}-01-01`, `${year}-12-31`);
       const prevActivities = q.activitiesRange.all(s.userId, `${year - 1}-01-01`, `${year - 1}-12-31`);
       const daily = store.daily(s.userId, `${year}-01-01`, `${year}-12-31`, priorityOf(s.settings));
@@ -846,7 +865,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           const names = Object.entries(habits).filter(([k, v]) => v && labelOf.has(k) && NUDGING.includes(k) && !(typeof v === 'number' && k === 'water' && v < 8)).map(([k, v]) => (v === true ? labelOf.get(k) : `${labelOf.get(k)} ${v}`));
           if (names.length) marks[iso(dayNum(date) + 1)] = names;
         }
-        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8, days: 90, journal }), marks: journal ? marks : {} };
+        return { days: scoreHistory({ activities, daily, today, maxHr: maxHrOf(s)?.value ?? null, goalH: sleepGoalOf(s.settings), days: 90, journal }), marks: journal ? marks : {} };
       }));
     }
 
@@ -935,7 +954,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     const gpx = p.match(/^\/api\/activities\/(\d{1,12})\/gpx$/);
     if (gpx && m === 'GET') {
       const found = store.activity(requireSession(req).userId, Number(gpx[1])) || (() => { throw new HttpError(404, 'Activity not found'); })();
-      if (!found.track) throw new HttpError(404, 'This activity has no route');
+      if (!found.track || !found.track.points.some(hasPosition)) throw new HttpError(404, 'This activity has no route');
       return send(res, 200, gpxOf(found.activity, found.track.points), { 'Content-Type': 'application/gpx+xml; charset=utf-8', 'Content-Disposition': `attachment; filename="voyageur-${found.activity.id}.gpx"` });
     }
 
@@ -946,9 +965,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const srcF = sourcePair(url.searchParams.get('source') || '').filter(Boolean);
       const tagF = tagParam(url);
       const hasTag = (a) => String(a.tags || '').toLowerCase().split(',').map((t) => t.trim()).includes(tagF);
-      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '')
-        .filter((a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
-          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a))).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+      const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '', { filter: (a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
+          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a)) }).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, local_time: a.local_time, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
       return send(res, 200, { items });
     }
 
@@ -992,6 +1010,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         ready: (() => { const dm = store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)); const jn = journalFor(s, today, 2, dm); const r = readiness(activities, dm, today, jn?.[iso(dayNum(today) - 1)] || null); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
+        // The workouts-a-week goal, with this week's count and the weekly streak, for the Goals card.
+        weekly: weekStreak(activities, s.settings.weeklyGoal, today, s.settings.timeOff || []),
         fitness: fitnessSeries(activities, today, maxHrOf(s)?.value),
         weight: weightTrend(store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), s.settings.weightGoalKg, today),
         zones: zonesSince(s, activities, new Date(Date.now() - 28 * 86400_000).toISOString().slice(0, 10)),
@@ -1240,6 +1260,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (photo && m === 'GET') return send(res, 200, Buffer.from(feed.photo(requireSession(req).userId, photo[1])), { 'Content-Type': 'image/jpeg' });
     if (photo && m === 'DELETE') { diary.removePhoto(mutating(req).userId, photo[1]); return send(res, 200, { ok: true }); }
     if (p === '/api/heatmap' && m === 'GET') return send(res, 200, { tracks: places.heatmap(requireSession(req).userId) });
+    // Your own routes for one year, thinned, for the Map page. Removed workouts are left out; private ones are still yours.
+    if (p === '/api/activities/map' && m === 'GET') return send(res, 200, places.yearMap(requireSession(req).userId, yearParam(url)));
     if (p === '/api/segments' && m === 'GET') return send(res, 200, { items: places.segments(requireSession(req).userId) });
     if (p === '/api/segments' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: places.addSegment(s.userId, await readJson(req, 2048)) }); }
     const seg = p.match(/^\/api\/segments\/(\d{1,12})$/);
@@ -1271,7 +1293,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         let recovery = null;
         if (found.activity.local_date >= iso(dayNum(today) - 14) && found.activity.local_date <= today) {
           const history = store.daily(s.userId, iso(dayNum(found.activity.local_date) - 1), today, priorityOf(s.settings));
-          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: s.settings.sleepGoalH || 8 });
+          recovery = workoutRecovery(found.activity, { daily: history, journal: journalFor(s, today, 16, history), today, now: Math.floor(Date.now() / 1000), maxHr: maxHrOf(s)?.value ?? null, goalH: sleepGoalOf(s.settings) });
         }
         return send(res, 200, { ...found, recovery, weather: places.storedWeather(s.userId, id), heat: heatPace(found.activity, places.storedWeather(s.userId, id)), photos: diary.photos(s.userId, id), lifting: diary.forActivity(s.userId, id), zones: max && found.track.points.some((x) => x[5]) ? { max, seconds: zoneSeconds(found.track.points, max.value) } : null });
       }
@@ -1350,7 +1372,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }
       if (p.startsWith('/api/oauth/') && action === 'callback' && m === 'GET') {
         const s = requireSession(req);
-        const back = (note) => res.writeHead(302, { Location: `/profile?tab=connections&c=${key}${note}`, 'Cache-Control': 'no-store' }).end();
+        const back = (note) => res.writeHead(302, { Location: `/connections?c=${key}${note}`, 'Cache-Control': 'no-store' }).end();
         if (url.searchParams.get('error')) return back('&oauth=denied');
         try { await providers.finishAuth(s.userId, key, url.searchParams.get('state'), url.searchParams.get('code')); } catch (e) { log.warn(`${key} sign-in failed: ${e.message}`); return back(`&oauth=failed`); }
         audit.log('provider.connected', { user: s.userId, detail: key, ip });
@@ -1365,7 +1387,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         if (!providers.listFor(s.userId).find((x) => x.key === key)?.connected) throw new HttpError(400, `${PROVIDERS[key].label} is not connected`);
         if (!limits.manualSync.take(`u${s.userId}`)) throw new HttpError(429, 'Too many manual syncs. Try again later.');
         const b = await readJson(req, 1024).catch(() => ({}));
-        providers.syncUser(s.userId, key, { full: b.full === true });
+        providers.syncUser(s.userId, key, { full: b.full === true }).catch((e) => log.warn(`${key} sync failed: ${e.message}`));
         return send(res, 202, { ok: true });
       }
       if (p.startsWith('/api/providers/') && !action && m === 'DELETE') {
@@ -1390,7 +1412,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       }
       q.garminUpsert.run(s.userId, sealer.seal(key, `garmin:${s.userId}`), now());
       audit.log('garmin.connected', { user: s.userId, ip });
-      sync.syncUser(s.userId, { full: true });
+      sync.syncUser(s.userId, { full: true }).catch((e) => log.warn(`garmin sync failed: ${e.message}`));
       return send(res, 200, { ok: true, message: 'Key saved. The first sync has started and can take several minutes.' });
     }
 
@@ -1409,7 +1431,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!q.garminAcct.get(s.userId)) throw new HttpError(400, 'Garmin is not connected');
       if (!limits.manualSync.take(`u${s.userId}`)) throw new HttpError(429, 'Too many manual syncs. Try again later.');
       const b = await readJson(req, 1024).catch(() => ({}));
-      sync.syncUser(s.userId, { full: b.full === true });
+      sync.syncUser(s.userId, { full: b.full === true }).catch((e) => log.warn(`garmin sync failed: ${e.message}`));
       return send(res, 202, { ok: true });
     }
 
@@ -1422,7 +1444,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       if (body.final === true) audit.log('apple.imported', { user: s.userId, detail: String(body.summary || '').slice(0, 200), ip });
       if (body.final === true) q.log.run(s.userId, 'apple', now(), 1, String(body.summary || 'Apple Health export imported').slice(0, 300));
-      return send(res, 200, { ok: true, counts, rejected: norm.rejected });
+      return send(res, 200, { ok: true, counts, rejected: norm.rejected, ...(norm.why.length ? { why: norm.why } : {}) });
     }
 
     if (p === '/api/files/import' && m === 'POST') {
@@ -1493,7 +1515,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (norm.bp.length) counts.bp = wellbeing.addBpMany(row.user_id, norm.bp);
       if (norm.nutritionDays) counts.nutrition = norm.nutritionDays;
       q.log.run(row.user_id, 'apple', now(), 1, `${req.headers['user-agent']?.includes('Health Auto Export') ? 'Health Auto Export' : 'Shortcut'}: ${norm.activities.length} workouts, ${counts.daily} daily values`);
-      return send(res, 200, { ok: true, counts, rejected: norm.rejected });
+      return send(res, 200, { ok: true, counts, rejected: norm.rejected, ...(norm.why.length ? { why: norm.why } : {}) });
     }
 
     // Read-only access for other apps: a key made for reading, sent as a Bearer token.
@@ -1527,6 +1549,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (q.tokenCount.get(s.userId).n >= 10) throw new HttpError(400, 'You already have 10 tokens. Revoke one first.');
       const token = `vy_${randomToken(32)}`;
       const scope = b.scope === 'read' ? 'read' : 'ingest';
+      if (scope === 'read') await auth.confirmIdentity(s, b.password, ip);
       const id = q.addToken.get(s.userId, sha256(token), label, token.slice(0, 9), now(), scope).id;
       audit.log('token.created', { user: s.userId, detail: label, ip });
       return send(res, 201, { id, token, label });
@@ -1554,8 +1577,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     if (p === '/api/import' && m === 'POST') {
       const s = mutating(req);
+      if (!limits.restore.take(`u${s.userId}`)) throw new HttpError(429, 'Too many imports. Try again in an hour.');
       let r;
-      try { r = store.restoreExport(s.userId, await readJson(req, 96 * 1024 * 1024), priorityOf(s.settings)); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, `That is not a Voyageur export: ${e.message}`); }
+      // Pictures and strength sessions are not restored, so they are dropped as they arrive and do not count
+      // toward the limit: a file of several years with pictures in it can still be imported.
+      const body = await readJson(req, 256 * 1024 * 1024, { filter: dropJsonKeys(['photos', 'strength_sessions']), rawLimit: 1024 * 1024 * 1024 });
+      try { r = store.restoreExport(s.userId, body, priorityOf(s.settings)); } catch (e) { if (e instanceof HttpError) throw e; throw new HttpError(400, `That is not a Voyageur export: ${e.message}`); }
       audit.log('data.imported', { user: s.userId, detail: `${r.recordings} recordings, ${r.daily} daily values`, ip });
       return send(res, 200, { ok: true, counts: r });
     }
@@ -1564,6 +1591,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       const b = await readJson(req, 1024).catch(() => ({}));
       if (b.confirm !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm');
+      await auth.confirmIdentity(s, b.password, ip);
       garmin.forget(s.userId);
       q.deleteUser.run(s.userId);
       audit.log('account.deleted', { actor: null, detail: `${s.email || s.name || 'user'} deleted their own account`, ip });
@@ -1603,6 +1631,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = mutating(req);
       if (!limits.garminKey.take(`pw${s.userId}`)) throw new HttpError(429, 'Too many attempts. Try again later.');
       const b = await readJson(req, 2048);
+      // Setting a first password (Authentik-only account) needs a fresh sign-in, as there is no old one to check.
+      if (!q.userRow.get(s.userId).has_password) await auth.confirmIdentity(s, null, ip);
       await auth.changePassword(s.userId, { current: b.current, next: b.next, keepSession: s.idHash, ip });
       return send(res, 200, { ok: true });
     }
@@ -1634,6 +1664,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (!u.has_password || !cfg.localLogin) throw new HttpError(400, 'Set a password first, otherwise you would be locked out');
       const n = q.identitiesOf.all(s.userId).length;
       if (!n) throw new HttpError(400, 'Authentik is not linked to this account');
+      await auth.confirmIdentity(s, (await readJson(req, 1024).catch(() => ({}))).password, ip);
       q.delIdentities.run(s.userId);
       audit.log('identity.unlinked', { user: s.userId, detail: 'Authentik unlinked', ip });
       return send(res, 200, { ok: true });
@@ -1647,7 +1678,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (p === '/api/sessions/revoke-others' && m === 'POST') {
       const s = mutating(req);
       const n = q.delOtherSessions.run(s.userId, s.idHash).changes;
-      audit.log('session.revoked', { user: s.userId, detail: `signed out ${n} other device(s)`, ip });
+      const keys = auth.revokeReadKeys(s.userId);
+      audit.log('session.revoked', { user: s.userId, detail: `signed out ${n} other device(s)${keys ? `, removed ${keys} read key(s)` : ''}`, ip });
       return send(res, 200, { ok: true, revoked: n });
     }
 
@@ -1715,7 +1747,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           break;
         case 'sync':
           if (!q.garminAcct.get(target.id)) throw new HttpError(400, 'This person has not connected Garmin');
-          sync.syncUser(target.id);
+          sync.syncUser(target.id).catch((e) => log.warn(`garmin sync failed: ${e.message}`));
           break;
         default: throw new HttpError(400, 'Unknown action');
       }
@@ -1739,7 +1771,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       let result;
       if (job === 'sync_all') {
         const ids = q.garminAll.all().map((r) => r.user_id);
-        (async () => { for (const id of ids) await sync.syncUser(id); })();
+        (async () => { for (const id of ids) await sync.syncUser(id); })().catch((e) => log.warn(`garmin sync failed: ${e.message}`));
         result = `Garmin sync started for ${ids.length} account(s)`;
       } else if (job === 'backup') {
         let r;
@@ -1785,6 +1817,19 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       url = new URL(req.url, cfg.appUrl);
     } catch {
       return send(res, 400, 'Bad request');
+    }
+    // Node's own limit for receiving a request is long enough for big imports and Shortcut uploads; any
+    // other request still has two minutes to arrive.
+    if (!LONG_UPLOADS.has(url.pathname)) {
+      const timer = setTimeout(() => {
+        if (req.complete) return;
+        if (res.headersSent) { req.socket?.destroy(); return; }
+        res.writeHead(408, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' });
+        res.end('Request timeout', () => req.socket?.destroy());
+      }, requestTimeoutMs);
+      timer.unref();
+      req.on('end', () => clearTimeout(timer));
+      res.on('close', () => clearTimeout(timer));
     }
     try {
       if (!limits.global.take(ip)) throw new HttpError(429, 'Too many requests');
@@ -1839,14 +1884,15 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           res.writeHead(e.status, { ...headers, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
           return res.end(`<!doctype html><meta charset="utf-8"><title>Sign-in problem</title><link rel="stylesheet" href="/styles.css"><main class="center-card"><h1>Sign-in problem</h1><p>${escapeHtml(e.message)}</p><p><a class="btn" href="/">Back</a></p></main>`);
         }
-        return send(res, e.status, { error: e.message, ...(e.extra || {}) });
+        // A body that was too large may still be arriving: close the connection once the answer is sent.
+        return send(res, e.status, { error: e.message, ...(e.extra || {}) }, e.status === 413 ? { Connection: 'close' } : {});
       }
       log.error('unhandled error', req.method, url.pathname.replace(/^\/feed\/.*/, '/feed/…'), e);
       return send(res, 500, { error: 'Something went wrong' });
     }
   }
 
-  const server = createServer({ requestTimeout: 120_000, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
+  const server = createServer({ requestTimeout: LONG_UPLOAD_TIMEOUT_MS, headersTimeout: 20_000, maxHeaderSize: 16 * 1024 }, handle);
   return { server, db, sync, providers, store, audit, auth, notifier, phone, runBackup, overview, startBackups, close: () => { server.close(); db.close(); } };
 }
 
@@ -1864,7 +1910,17 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   app.notifier.start();
   app.phone.start();
   app.startBackups();
-  app.server.listen(cfg.port, cfg.host, () => console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`));
+  if (cfg.trustProxyLegacy) {
+    console.warn('[warn] TRUST_PROXY=1 trusts X-Forwarded-For from any private-network address. Set TRUSTED_PROXIES to your reverse proxy\'s address instead (see .env.example).');
+  }
+  // A thrown error still stops the server (systemd starts it again); this only makes sure the reason is in the log.
+  process.on('uncaughtExceptionMonitor', (e) => console.error('[error] Voyageur stopped on an uncaught error:', e));
+  app.server.listen(cfg.port, cfg.host, () => {
+    console.log(`[info] Voyageur listening on http://${cfg.host}:${cfg.port} (public URL ${cfg.appUrl})`);
+    // Once running, a promise that failed with nobody waiting for it (a background job) is logged instead of
+    // stopping the server. Before this point such a failure still stops start-up.
+    process.on('unhandledRejection', (e) => console.error('[error] unhandled rejection:', e));
+  });
   const stop = () => { app.server.close(() => { app.db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
   process.on('SIGTERM', stop);
   process.on('SIGINT', stop);

@@ -7,6 +7,7 @@ APP_DIR=/opt/voyageur
 ENV_FILE=/etc/voyageur/voyageur.env
 UPDATE_CONF=/etc/voyageur/update.conf
 TOKEN_FILE=/etc/voyageur/github-token
+SIGNERS_FILE=/etc/voyageur/allowed_signers
 REV_FILE=/etc/voyageur/revision
 PREV_DIR=/opt/voyageur.prev
 NODE=/usr/bin/node
@@ -19,6 +20,7 @@ Voyageur admin commands   (vy is a shortcut for voyageur)
   vy update [--check|--force]      get the newest version from GitHub (backs up first, rolls back on failure)
   vy rollback                      put the previous version of the app back
   vy set-token                     save a GitHub token so updates work from a private repo
+  vy set-signer                    trust a release-signing key; updates then refuse unsigned versions
 
   voyageur status                 is it running? users, Garmin syncs, last backup
   voyageur logs [-f]              recent log lines (-f to follow)
@@ -62,8 +64,9 @@ run_node() {
 
 # ---------- updates ----------
 load_update_conf() {
-  VY_UPDATE_REPO=w0nderward/voyageur; VY_UPDATE_BRANCH=main
+  VY_UPDATE_REPO=w0nderward/voyageur; VY_UPDATE_BRANCH=main; VY_UPDATE_FROM=releases
   [[ -r "$UPDATE_CONF" ]] && . "$UPDATE_CONF"
+  [[ "$VY_UPDATE_FROM" == releases || "$VY_UPDATE_FROM" == branch ]] || { echo "VY_UPDATE_FROM in $UPDATE_CONF must be releases or branch" >&2; exit 1; }
   [[ "$VY_UPDATE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "Bad VY_UPDATE_REPO in $UPDATE_CONF" >&2; exit 1; }
   [[ "$VY_UPDATE_BRANCH" =~ ^[A-Za-z0-9_./-]+$ ]] || { echo "Bad VY_UPDATE_BRANCH in $UPDATE_CONF" >&2; exit 1; }
 }
@@ -77,11 +80,69 @@ gh_get() {
   } | curl -fsSL --config - --proto '=https' --max-time 180 "$@" "$url"
 }
 
-latest_revision() {
-  local sha
-  sha=$(gh_get application/vnd.github.sha "https://api.github.com/repos/$VY_UPDATE_REPO/commits/$VY_UPDATE_BRANCH") || return 1
-  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
-  printf '%s' "$sha"
+# json_get PATH  - one value from the JSON on stdin (a.b.c), or nothing.
+json_get() {
+  "$NODE" -e 'let d="";process.stdin.on("data",(c)=>d+=c).on("end",()=>{let v;try{v=process.argv[1].split(".").reduce((o,k)=>o==null?o:o[k],JSON.parse(d))}catch{}
+    process.stdout.write(v==null?"":String(v))})' "$1"
+}
+
+# Sets LATEST (commit id), LATEST_NAME (what to show) and TAG_JSON (the annotated tag, if any).
+find_latest() {
+  local api="https://api.github.com/repos/$VY_UPDATE_REPO" ref type sha
+  TAG_JSON=""
+  if [[ "$VY_UPDATE_FROM" == branch ]]; then
+    LATEST=$(gh_get application/vnd.github.sha "$api/commits/$VY_UPDATE_BRANCH") || return 1
+    LATEST_NAME="$VY_UPDATE_BRANCH branch"
+  else
+    LATEST_NAME=$(gh_get application/vnd.github+json "$api/releases/latest" | json_get tag_name) || return 1
+    [[ "$LATEST_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+    ref=$(gh_get application/vnd.github+json "$api/git/ref/tags/$LATEST_NAME") || return 1
+    type=$(json_get object.type <<<"$ref"); sha=$(json_get object.sha <<<"$ref")
+    [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || return 1
+    if [[ "$type" == tag ]]; then      # an annotated (possibly signed) tag: follow it to its commit
+      TAG_JSON=$(gh_get application/vnd.github+json "$api/git/tags/$sha") || return 1
+      [[ "$(json_get object.type <<<"$TAG_JSON")" == commit ]] || return 1
+      LATEST=$(json_get object.sha <<<"$TAG_JSON")
+    elif [[ "$type" == commit ]]; then
+      LATEST=$sha
+    else
+      return 1
+    fi
+  fi
+  [[ "$LATEST" =~ ^[0-9a-f]{40}$ ]]
+}
+
+# verify_tag PAYLOAD_FILE SIGNATURE_FILE COMMIT TAG - true when the tag names this commit and is signed
+# by a key in $SIGNERS_FILE. The payload is the tag object without its signature, as git signed it.
+verify_tag() {
+  local payload=$1 sig=$2 commit=$3 tag=$4 head principal
+  head=$(awk 'NF == 0 { exit } { print }' "$payload")
+  grep -qx "object $commit" <<<"$head" && grep -qx 'type commit' <<<"$head" && grep -qx "tag $tag" <<<"$head" || return 1
+  grep -q -- '-----BEGIN SSH SIGNATURE-----' "$sig" || return 1
+  principal=$(ssh-keygen -Y find-principals -f "$SIGNERS_FILE" -s "$sig" 2>/dev/null | head -n 1)
+  [[ -n "$principal" ]] || return 1
+  ssh-keygen -Y verify -f "$SIGNERS_FILE" -I "$principal" -n git -s "$sig" <"$payload" >/dev/null 2>&1
+}
+
+# Refuses to go on unless the release is signed by a trusted key (when one is set with vy set-signer).
+check_signature() {
+  local dir=$1
+  if [[ ! -s "$SIGNERS_FILE" ]]; then
+    echo "!  This version's signature is not checked: no release-signing key is set (see: vy set-signer)." >&2
+    return 0
+  fi
+  command -v ssh-keygen >/dev/null || { echo "ssh-keygen is missing (apt install openssh-client), so the signature can't be checked. Nothing was changed." >&2; exit 1; }
+  if [[ "$VY_UPDATE_FROM" != releases || -z "$TAG_JSON" ]]; then
+    echo "$LATEST_NAME is not a signed release, and a release-signing key is set. Nothing was changed." >&2; exit 1
+  fi
+  json_get verification.payload <<<"$TAG_JSON" >"$dir/tag.payload"
+  json_get verification.signature <<<"$TAG_JSON" >"$dir/tag.sig"
+  if ! verify_tag "$dir/tag.payload" "$dir/tag.sig" "$LATEST" "$LATEST_NAME"; then
+    echo "The signature on $LATEST_NAME does not match your release-signing key. Nothing was changed." >&2
+    echo "If you did not publish this version yourself, someone else may have; check the repository." >&2
+    exit 1
+  fi
+  echo "==> Signature checked: $LATEST_NAME was signed by your release key"
 }
 
 healthy() {
@@ -109,21 +170,22 @@ do_update() {
   load_update_conf
   local cur=none; [[ -r "$REV_FILE" ]] && cur=$(cat "$REV_FILE")
   local oldver; oldver=$("$NODE" -p "require('$APP_DIR/package.json').version")
-  local latest
-  if ! latest=$(latest_revision); then
-    echo "Could not read $VY_UPDATE_REPO ($VY_UPDATE_BRANCH) on GitHub." >&2
+  if ! find_latest; then
+    echo "Could not find the latest version of $VY_UPDATE_REPO on GitHub ($VY_UPDATE_FROM)." >&2
     echo "  - Is the repository name right?  (see $UPDATE_CONF)" >&2
     echo "  - Private repository?  Run: vy set-token" >&2
     echo "  - Does this container have internet access?" >&2
     exit 1
   fi
   echo "Installed: $oldver (${cur:0:7})"
-  echo "Latest:    $VY_UPDATE_REPO@$VY_UPDATE_BRANCH (${latest:0:7})"
+  local latest=$LATEST
+  echo "Latest:    $VY_UPDATE_REPO $LATEST_NAME (${latest:0:7})"
   if [[ "$cur" == "$latest" && $force -eq 0 ]]; then echo "Already up to date."; return 0; fi
   if [[ $check -eq 1 ]]; then echo "A newer version is available. Run: vy update"; return 0; fi
 
   local tmp; tmp=$(mktemp -d /var/tmp/voyageur-update.XXXXXX)
   trap "rm -rf '$tmp'" EXIT
+  check_signature "$tmp"
   echo "==> Downloading"
   gh_get application/vnd.github+json "https://api.github.com/repos/$VY_UPDATE_REPO/tarball/$latest" -o "$tmp/src.tgz" \
     || { echo "Download failed." >&2; exit 1; }
@@ -189,6 +251,17 @@ case "$cmd" in
     printf '%s\n' "$tok" > "$TOKEN_FILE"
     echo "Saved to $TOKEN_FILE (readable by root only). Try: vy update --check"
     ;;
+  set-signer)
+    need_root
+    echo "Paste the public key you sign release tags with (one line, like: ssh-ed25519 AAAA... you@example.com)."
+    read -r -p "Key: " key
+    [[ "$key" =~ ^(ssh-ed25519|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519@openssh.com|ssh-rsa)\ [A-Za-z0-9+/=]+( .*)?$ ]] \
+      || { echo "That does not look like an SSH public key." >&2; exit 1; }
+    read -r ktype kdata _ <<<"$key"
+    install -m 0644 -o root -g root /dev/null "$SIGNERS_FILE"
+    printf 'voyageur-release namespaces="git" %s %s\n' "$ktype" "$kdata" > "$SIGNERS_FILE"
+    echo "Saved to $SIGNERS_FILE. From now on vy update only installs releases signed with this key."
+    ;;
   status)
     need_root
     . "$ENV_FILE"
@@ -231,10 +304,16 @@ case "$cmd" in
       || { echo "That file is not a healthy Voyageur database." >&2; exit 1; }
     read -r -p "Replace the current data with $(basename "$file")? Everything since then is lost. [y/N] " ok
     [[ "$ok" == [yY]* ]] || { echo "Cancelled."; exit 0; }
-    run_node backup
+    # Copy the chosen backup aside first: the safety backup below rotates old ones away, and the one being
+    # restored may be the oldest. If anything fails once Voyageur is stopped, it is started again.
+    staged="$DATA_DIR/voyageur.db.restoring"
+    trap 'rm -f "$staged"; systemctl start voyageur || true; echo "The restore did not finish. Voyageur runs with the data it had." >&2' ERR
+    install -m 0600 -o voyageur -g voyageur "$file" "$staged"
+    run_node backup --spare "$(basename "$file")"
     systemctl stop voyageur
     rm -f "$DATA_DIR/voyageur.db-wal" "$DATA_DIR/voyageur.db-shm"
-    install -m 0600 -o voyageur -g voyageur "$file" "$DATA_DIR/voyageur.db"
+    mv -f "$staged" "$DATA_DIR/voyageur.db"
+    trap - ERR
     systemctl start voyageur
     echo "Restored $(basename "$file"). (A safety backup of the replaced data was made first.)"
     ;;

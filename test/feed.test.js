@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { openDb } from '../server/db.js';
 import { createFriends } from '../server/friends.js';
 import { createSocial } from '../server/social.js';
-import { createFeed, routeLines, HIDE_M, FEED_DAYS } from '../server/feed.js';
+import { createFeed, routeLines, privacyZone, zoneSizeOf, CELL_M, ZONE_MIN_M, FEED_DAYS } from '../server/feed.js';
 import { iso } from '../server/streaks.js';
 
 // A straight line north, one point about every 50 m, then back past the start.
@@ -11,17 +11,56 @@ const north = (i) => [i, 45 + i * 0.00045, -93, i * 50];
 const METRE = 1 / 111195;
 const away = (g) => Math.abs(g[0] - 45) / METRE;
 
+const KEY = Buffer.alloc(32, 7);
+const HIDE_M = 200; // nothing shown this close to where a shared route starts or ends, whatever the zone
+
 test('a shared route loses everything near where it started and finished, also when passing again', () => {
-  const out = Array.from({ length: 41 }, (_, i) => north(i)); // 0 to 2 km
-  const back = Array.from({ length: 60 }, (_, i) => north(40 - i)); // back through the start and beyond
-  const lines = routeLines([...out, ...back], { hide: HIDE_M, most: 1000 });
-  const ends = [0, -19 * 0.00045 / METRE];
+  const out = Array.from({ length: 61 }, (_, i) => north(i)); // 0 to 3 km
+  const back = Array.from({ length: 90 }, (_, i) => north(60 - i)); // back through the start and beyond
+  const lines = routeLines([...out, ...back], { hide: KEY, most: 1000 });
+  const ends = [0, -29 * 0.00045 / METRE];
   const all = lines.flat();
   assert.ok(all.length > 20);
   for (const g of all) for (const e of ends) assert.ok(Math.abs((g[0] - 45) / METRE - e) > HIDE_M);
   assert.ok(lines.length > 1, 'cut into stretches, not joined across the hidden area');
-  assert.deepEqual(routeLines(out.slice(0, 7), { hide: HIDE_M }), [], 'too short to show at all');
+  assert.deepEqual(routeLines(out.slice(0, 7), { hide: KEY }), [], 'too short to show at all');
   assert.ok(away(routeLines(out)[0][0]) < 1, 'your own route is whole');
+});
+
+test('the privacy zone is not centred on the start, and is the same for every route from that door', () => {
+  const metresTo = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
+  let offCentre = 0;
+  for (let k = 0; k < 200; k++) {
+    const door = [44.9 + k * 0.0137, -93.2 + k * 0.0091];
+    const z = privacyZone(door, KEY);
+    assert.ok(z.radius >= ZONE_MIN_M && z.radius <= 900);
+    assert.ok(metresTo(door, z.centre) <= z.radius - 200, 'the door is well inside its zone');
+    if (metresTo(door, z.centre) > 20) offCentre++;
+    // A few metres away (GPS jitter at the same door) gives the very same zone unless it is another square.
+    const near = [door[0] + 0.00002, door[1]];
+    if (Math.floor((near[0] * 111320) / CELL_M) === Math.floor((door[0] * 111320) / CELL_M)) assert.deepEqual(privacyZone(near, KEY), z);
+  }
+  assert.ok(offCentre > 180, 'zones are not centred on the start point');
+  assert.notDeepEqual(privacyZone([45, -93], KEY), privacyZone([45, -93], Buffer.alloc(32, 8)), 'another server key moves the zones');
+});
+
+test('each person picks a small, medium or large privacy zone', () => {
+  const metresTo = (a, b) => Math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
+  for (const [size, scale] of [['small', 0.5], ['medium', 1], ['large', 2]]) {
+    for (let k = 0; k < 100; k++) {
+      const door = [44.9 + k * 0.0137, -93.2 + k * 0.0091];
+      const z = privacyZone(door, KEY, size);
+      assert.ok(z.radius >= ZONE_MIN_M * scale && z.radius <= 900 * scale, size);
+      assert.ok(metresTo(door, z.centre) <= z.radius - 200 * scale, `the door is well inside the ${size} zone`);
+    }
+  }
+  assert.deepEqual(privacyZone([45, -93], KEY, 'nonsense'), privacyZone([45, -93], KEY), 'an unknown size is medium');
+  assert.equal(zoneSizeOf({ zoneSize: 'toString' }), 'medium');
+  // A route that runs 1.2 km out from the door and back: a bigger zone hides more of it.
+  const out = Array.from({ length: 25 }, (_, i) => [i * 60, 45 + (i * 50) / 111320, -93]);
+  const route = [...out, ...out.slice().reverse().map(([t, la, lo]) => [t + 1500, la, lo])];
+  const shown = (size) => routeLines(route, { hide: KEY, size }).flat().length;
+  assert.ok(shown('small') > shown('medium') && shown('medium') > shown('large'), 'small shows more of the route than medium, and large less');
 });
 
 test('friends get only what is shared, and never heart rate', () => {
@@ -31,7 +70,7 @@ test('friends get only what is shared, and never heart rate', () => {
   db.prepare('INSERT INTO friendships (user_a, user_b, created_at) VALUES (?,?,0)').run(ann, bob);
   const friends = createFriends({ cfg: {}, db, auth: {}, audit: {}, mailer: {}, log: {} });
   const social = createSocial({ db, friends, stepsOf: () => 0 });
-  const feed = createFeed({ db, friends, social });
+  const feed = createFeed({ db, friends, social, zoneKey: KEY });
   const today = Math.floor(Date.now() / 86400_000);
   const add = (date, hidden = 0) => db.prepare("INSERT INTO activities (user_id, start_utc, end_utc, local_date, local_time, sport, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources, hidden, updated_at) VALUES (?,?,?,?,'07:00','run','Home loop',1800,5000,40,151,300,'garmin',?,0) RETURNING id")
     .get(ann, dayNumber(date) * 86400, dayNumber(date) * 86400 + 1800, date, hidden).id;

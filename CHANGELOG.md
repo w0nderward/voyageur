@@ -5,6 +5,77 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
+### Changed
+- **Tab bar:** it is now fixed at Today, Activity, Progress, Friends and More, and each tab always opens its first page. Activity, Progress and Friends share one row of views at the top. More lists everything else in four groups (Health, Training, Account, This server). Choosing your own tabs is gone.
+- **Activity:** one list grouped by week, each week with its totals, that keeps loading as you scroll. Search, sport, year and source sit at the top, with tags and saved filters under More filters. Calendar and a new Map of the year's routes are views of their own. Compare now starts from the workout page. Friends' workouts moved to the Friends tab.
+- **Progress:** Fitness holds your goals, which you can now edit in place, then training load, fitness and fatigue, heart rate zones and the race predictor. Records shows personal bests with each year's best, best efforts, strength records and achievements.
+- **Connections:** one page with a row per source, its status and a re-sync button. Each source's setup guide, re-sync and disconnect open inside its row. Data health, imports and API tokens follow. The old Sync page and the Connections section of Profile lead here.
+- **Friends:** the feed of friends' workouts is the Friends page, with kudos and comments on each card. Finding people, requests and invites are behind the Add button.
+- **Today:** the page is called Today, goal chips say "12 days" instead of "12 d", and their links lead to your goals.
+
+### Fixed
+**Sync and your data**
+- A Garmin sync that fails no longer moves the sync point forward, so a few failed days are fetched once Garmin works again. What a failed sync already fetched is kept. Strava, Oura and Google Health work the same way.
+- Once a day a sync looks back 30 days, so workouts your watch uploads late (after a trip) still arrive.
+- A refusal on one daily type, like HRV, is skipped with a warning instead of marking your Garmin key as rejected. One route or set file that Garmin refuses no longer blocks all the others.
+- Apple Health sleep is kept as one night, filed under the day you woke, instead of being split at midnight.
+- A very short recording (under a quarter of the other's length) is no longer merged into a full workout from another source, so a 90-second Garmin start can't replace a 40-minute Apple run.
+- A full re-sync hides workouts you deleted in Garmin Connect. Two Garmin devices recording the same session (watch and bike computer) are merged like any other duplicate.
+- Strength sets from Garmin get the exercise's full name, like "Barbell biceps curl", instead of "Curl". Renaming only remembers names you type, and sets are read again for 48 hours so fixes made in Garmin Connect come over.
+- Push-ups, pull-ups, chin-ups, sit-ups, step-ups, flyes, hip raises and similar now count toward muscle load.
+- Health Auto Export active calories are kept, Apple times without a time zone are refused instead of being read as UTC, and weight sent in pounds is converted.
+- Exporting and then importing keeps hand-entered and file-imported workouts and the private mark. Photos are skipped on import instead of making large exports too big.
+- `vy restore` of the oldest backup no longer deletes that backup, and the service restarts if a restore fails.
+- Deleting a workout removes its share link, so an old link can't show a newer workout.
+- Deleting an account or disconnecting Garmin during a sync no longer crashes the server or brings the data back. A stray error is logged instead of stopping the server.
+
+**Numbers**
+- Goals, the Journey week, rings and load cards use your own date, so they no longer roll over to tomorrow after 6 pm in the Americas.
+- The race plan stays on race day, and edits keep working after a moved workout's day has passed.
+- Removed workouts no longer count in Journal habits or scores, and max heart rate ignores removed workouts and single sensor spikes.
+- Nutrition's burned estimate uses your all-day active calories. Race predictions ignore impossible runs. Trail runs go to trail shoes.
+- "Your usual week" counts only weeks since your first workout. Search filters before it limits results, and "mar" also finds "Marathon".
+- One sleep goal of 7.5 hours is used everywhere when you haven't set one. Day streaks look back past last year. "Ready for a hard day in about N h" counts down.
+
+**Screens**
+- Times no longer show as "7h 60m". Words like "1 sets" and "1 days" read correctly.
+- Charts have round numbers on the side, and readings on one day no longer draw a lone line.
+- Back from a workout returns to where you were in the list. Refresh works on a workout page. The phone's back button closes a pop-up.
+- The Journal warns before you leave with unsaved + or − taps, and the privacy switch on a workout no longer gives a false unsaved warning.
+- Initials and other text on the accent colour are readable in dark mode and with every accent.
+- "Invite a friend" opens the invite card. Year in review shows in Profile only when it's available, and past years can be replayed. Trends shows the current year.
+- Back no longer bounces on Calendar, unknown addresses show "Page not found", and Records lights the Profile tab. Goals' days left agree.
+- The app works offline from a cold start, and each build gets its own offline cache.
+
+**Server**
+- The monthly recap waits until the month is over in the Americas. Daily backups no longer drift an hour later each day. The phone calendar keeps today's planned workout in the evening.
+- Downloaded GPX files leave out points with no GPS. Too-large uploads get a clear message, and big imports have more time.
+- Duel invites near the start of a month notify. The demo data script finishes.
+
+## [0.11.0] - 2026-12-11
+
+### Security
+- The server only believes the visitor address in X-Forwarded-For when the request comes from a proxy listed in the new TRUSTED_PROXIES setting. New installs listen on 127.0.0.1 behind a local proxy. The older TRUST_PROXY=1 still works but now trusts private network addresses only, and the server warns about it at start.
+- `vy update` installs the latest release instead of the newest commit on main. After `vy set-signer`, it installs only releases whose tag is signed with that key, and stops otherwise. Releases are now published by pushing a signed version tag.
+- Making a read key, unlinking Authentik and deleting your account ask for your password again. Changing your password, or signing out your other devices, also removes read keys and the widget and calendar addresses. Sessions end after 48 hours without use (SESSION_IDLE_HOURS).
+- Shared routes and friends' routes hide a fixed zone near where you usually start and finish, placed so its middle is not your door, instead of a 200 m circle centred on the start. Each person picks its size under Friends: small (about 300 to 450 m), medium (600 to 900 m, the default) or large (1.2 to 1.8 km).
+- At most four password checks run at once, with a short queue; the rest get "server busy". Imports are limited to five an hour per person, and the service has a memory cap.
+- When email is set up, someone joining from a copied invite link confirms their email address with a code first.
+- Only the first sign-in on a new server becomes admin. A device that gets one account's reminders cannot be moved to another account by someone who only knows its address. Password reset answers take the same time whether or not the account exists.
+
+### Changed
+- The Strength page is shorter. It opens on This week (sessions, sets and which muscles are still recovering), your last three sessions and a list of exercises. Logging a session and the plate calculator open from buttons, all muscles and older sessions from links, and exercises not done in three months from a button.
+- Each exercise has its own page: heaviest set and estimated 1-rep max with the day each was set, what you did last time, a chart of the heaviest set each day, and every day you did it. Rename and Combine with are there too.
+- Sessions list each exercise once, like "4 sets · 8–12 reps · 25–40 lb", instead of a line per set.
+
+### Fixed
+- The Activity tab no longer opens on Strength after you visited Strength from a workout or a record.
+- Strength charts have round numbers on the side and draw one point per day, so a single day no longer shows as a straight up-and-down line.
+- Lines your watch saved without an exercise name are no longer mixed into one "Unnamed exercise" with a best no single exercise reached. The page says how many there are.
+- When your watch recorded two names as the same exercise, the page offers to combine them. Renaming now also catches names that differ only in capitals or spaces.
+
 ## [0.10.11] - 2026-12-09
 
 ### Changed

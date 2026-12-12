@@ -1,6 +1,7 @@
 // Gear mileage. An item counts every activity from its "added on" day (until it is retired) that fits its
 // activity type: a sport such as 'run', or one kind of it such as 'run:trail'. Shoes are the exception: a session
-// goes to the pair started most recently, so two pairs in rotation do not both claim it.
+// goes to one pair only, so two pairs in rotation do not both claim it: a pair for that kind of session first, then
+// the pair started most recently.
 import { randomBytes } from 'node:crypto';
 import { SPORTS as ALL_SPORTS, KINDS } from './sports.js';
 
@@ -48,7 +49,9 @@ export function shoeMileage(shoes, activities) {
   for (const a of activities) {
     if (!a.distance_m) continue;
     const open = shoes.filter((s) => s.from <= a.local_date && (!s.to || a.local_date <= s.to) && fits(s.type || s.sport, a));
-    const newest = open.filter((s) => (s.category || 'shoes') === 'shoes').sort((x, y) => y.from.localeCompare(x.from))[0];
+    // A pair for this kind of session (trail shoes for a trail run) comes before a pair for the sport in general.
+    const exact = (s) => ((s.type || s.sport).includes(':') ? 0 : 1);
+    const newest = open.filter((s) => (s.category || 'shoes') === 'shoes').sort((x, y) => exact(x) - exact(y) || y.from.localeCompare(x.from))[0];
     for (const pick of open.filter((s) => (s.category || 'shoes') !== 'shoes').concat(newest || [])) {
       const u = used.get(pick.id);
       u.m += a.distance_m;

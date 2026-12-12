@@ -16,7 +16,7 @@ function demoGoals() {
   try { st = JSON.parse(row?.settings || '{}'); } catch { st = {}; }
   const fill = { stepGoal: 10000, sleepGoalH: 7.5, weeklyGoal: 4, weightGoalKg: 78, moveGoalMin: 45 };
   for (const [k, v] of Object.entries(fill)) if (st[k] == null) st[k] = v;
-  if (!Array.isArray(st.goals) || !st.goals.length) st.goals = [{ sport: 'running', metric: 'distance', period: 'year', target: 1_000_000 }, { sport: null, metric: 'sessions', period: 'month', target: 16 }];
+  if (!Array.isArray(st.goals) || !st.goals.length) st.goals = [{ sport: 'run', metric: 'distance', period: 'year', target: 1_000_000 }, { sport: '', metric: 'sessions', period: 'month', target: 16 }];
   db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify(st), uid);
 }
 if (process.argv.includes('--goals')) { demoGoals(); process.exit(0); }
@@ -69,5 +69,5 @@ for (let back = 480; back >= 0; back--) {
 const g1 = store.ingest(uid, 'garmin', P, { activities: garminActs, daily: mapDaily('daily', garminDaily) });
 const g2 = store.ingest(uid, 'apple', P, normalizeApplePayload({ workouts: appleWorkouts, daily: appleDaily }));
 console.log('Garmin:', g1, 'Apple:', g2);
-db.close();
 demoGoals();
+db.close();

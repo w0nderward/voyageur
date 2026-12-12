@@ -29,7 +29,7 @@ export async function viewAbout(c) {
       h('ul', { class: 'bullets' },
         h('li', {}, 'Friends only ever see training summaries: sessions, distance, time, streak and your level.'),
         h('li', {}, 'Heart rate, sleep, weight, steps, your email address and your notes are never shared.'),
-        h('li', {}, 'Workout names, route maps (the first and last 200 m are hidden) and photos are each behind a switch you control. A single workout can be kept from friends.'),
+        h('li', {}, 'Workout names, route maps (the area around where they start and end is hidden) and photos are each behind a switch you control. A single workout can be kept from friends.'),
         h('li', {}, 'Nobody can add you without your approval, and you can remove a friend any time.')),
       h('p', {}, h('a', { href: '/friends/people', onclick: nav }, 'Change what friends see'), '.')),
 

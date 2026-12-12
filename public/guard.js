@@ -18,20 +18,29 @@ function unitOf(el) {
   return null;
 }
 
+// A press that can change a field starts watching its part: the field itself, its label, or a button that steps
+// it (a +/− stepper, or any button marked data-guard).
+const changesField = (t) => ['INPUT', 'SELECT', 'TEXTAREA', 'LABEL'].includes(t?.tagName) || !!t?.closest?.('label, .stepper, [data-guard]');
 function begin(e) {
-  if (!['INPUT', 'SELECT', 'TEXTAREA', 'LABEL'].includes(e.target?.tagName) && !e.target?.closest?.('label')) return;
+  if (!changesField(e.target)) return;
   const u = unitOf(e.target);
   if (!u || baselines.has(u)) return;
   baselines.set(u, snap(u));
   touched.add(u);
 }
-document.addEventListener('focusin', begin, true);
-document.addEventListener('pointerdown', begin, true);
-document.addEventListener('keydown', begin, true);
 // Saving starts the part again from what it holds now.
 const settle = (u) => { if (u) { baselines.delete(u); touched.delete(u); } };
-document.addEventListener('submit', (e) => settle(e.target), true);
-document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b && /\bsave\b/i.test(b.textContent)) settle(unitOf(b) || b.closest('form')); }, true);
+// Only in a browser: the tests load pages that import this file.
+if (typeof document !== 'undefined') {
+  document.addEventListener('focusin', begin, true);
+  document.addEventListener('pointerdown', begin, true);
+  document.addEventListener('keydown', begin, true);
+  document.addEventListener('submit', (e) => settle(e.target), true);
+  document.addEventListener('click', (e) => { const b = e.target.closest?.('button'); if (b && /\bsave\b/i.test(b.textContent)) settle(unitOf(b) || b.closest('form')); }, true);
+}
+
+// For a part that the page fills in again (another day, say): what it now holds is the new starting point.
+export const forget = settle;
 
 // For a pane that is not a <form>: say when it has changes. `key` replaces an earlier watch of the same pane.
 export function watch(key, el, dirty) { extras.set(key, { el, dirty }); }
@@ -80,4 +89,4 @@ export function confirmLeave() {
   return asking;
 }
 
-window.addEventListener('beforeunload', (e) => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
+if (typeof window !== 'undefined') window.addEventListener('beforeunload', (e) => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });

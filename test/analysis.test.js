@@ -10,12 +10,21 @@ test('predictions come from recent runs and need a long enough run', () => {
   assert.equal(p['5K'].seconds, 1500);
   assert.ok(p['10K'].seconds > 3000 && p['10K'].seconds < 3200);
   assert.equal(p.Marathon.from.date, '2026-11-25'); // the 5K is too short to predict a marathon
+  assert.equal(predictRaces([run('2026-11-20', 5, 25, { name: 'Turkey Trot 5K' })], '2026-12-07')[0].from.name, 'Turkey Trot 5K', 'the predictor names the run it came from');
   assert.ok(Math.abs(riegel(1500, 5000, 10000) - 3123) < 5);
 });
 
 test('PR history only adds a point when a run is faster than all before', () => {
   const pts = prHistory([run('2026-01-01', 5, 26), run('2026-02-01', 5, 27), run('2026-03-01', 5, 24)]);
   assert.deepEqual(pts.map((x) => x.date), ['2026-01-01', '2026-03-01']);
+});
+
+test('runs with an impossible pace are left out of predictions and the PR history', () => {
+  const acts = [run('2026-11-20', 5, 25), run('2026-11-22', 10, 10), run('2026-11-24', 5, 90)];
+  const p = Object.fromEntries(predictRaces(acts, '2026-12-07').map((x) => [x.label, x]));
+  assert.equal(p['5K'].from.date, '2026-11-20', 'a 1:00 per km "run" was a ride');
+  assert.deepEqual(prHistory(acts).map((x) => x.date), ['2026-11-20']);
+  assert.deepEqual(prHistory([run('2026-01-01', 5, 90), run('2026-02-01', 5, 80)]), [], 'an 18:00 per km "run" was a walk or a paused watch');
 });
 
 test('weekly recap covers the last full week', () => {
@@ -83,6 +92,10 @@ test('gpx has a time and heart rate per point and escapes names', () => {
   assert.match(g, /A &amp; B &lt;x&gt;/);
   assert.match(g, /<gpxtpx:hr>140</);
   assert.equal((g.match(/<trkpt/g) || []).length, 2);
+  // Points with no position are left out, not written as 0,0.
+  const indoor = gpxOf({ start_utc: 1_700_000_000, sport: 'run' }, [[0, null, null, 0, null, 140], [5, 44.1, -88.2, 10, null, 141], [10, null, null, 30, 201, 150]]);
+  assert.equal((indoor.match(/<trkpt/g) || []).length, 1);
+  assert.doesNotMatch(indoor, /lat="0\.000000"|<ele>0\.0/);
 });
 
 test('tags are cleaned', () => {

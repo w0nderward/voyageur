@@ -224,8 +224,13 @@ test('a local account can link Authentik later, then use either', async (t) => {
   delete stranger.jar['voyageur'];
   assert.notEqual((await stranger.fetch(`/auth/callback?code=${code4}&state=${encodeURIComponent(new URL(loc4).searchParams.get('state'))}`)).status, 302);
 
-  // Unlink needs a password to fall back on. Carol has one, so it works; and then the refusal is back.
-  assert.equal((await b.fetch('/api/identity', { method: 'DELETE' })).status, 200);
+  // Unlink needs a password to fall back on. Carol has one, so it works once she types it again;
+  // and then the refusal is back.
+  const noPw = await b.fetch('/api/identity', { method: 'DELETE' });
+  assert.equal(noPw.status, 403);
+  assert.equal((await noPw.json()).reauth, 'password');
+  assert.equal((await b.fetch('/api/identity', { method: 'DELETE', json: { password: 'wrong password here' } })).status, 403);
+  assert.equal((await b.fetch('/api/identity', { method: 'DELETE', json: { password: PW } })).status, 200);
   assert.equal((await s.oidcLogin('carol')).r2.status, 409);
 
   // An Authentik-only person cannot unlink (they would be locked out) until they set a password.
@@ -234,7 +239,7 @@ test('a local account can link Authentik later, then use either', async (t) => {
   assert.equal((await eve.b.fetch('/api/identity', { method: 'DELETE' })).status, 400);
   assert.equal((await eve.b.fetch('/api/password', { method: 'PUT', json: { next: 'eve has a long passphrase' } })).status, 200);
   assert.equal((await s.passwordLogin('eve@example.com', 'eve has a long passphrase')).res.status, 200, 'an Authentik user can add a password');
-  assert.equal((await eve.b.fetch('/api/identity', { method: 'DELETE' })).status, 200);
+  assert.equal((await eve.b.fetch('/api/identity', { method: 'DELETE', json: { password: 'eve has a long passphrase' } })).status, 200);
 });
 
 test('LOCAL_LOGIN=0 keeps Authentik as the only way in', async (t) => {
@@ -247,4 +252,83 @@ test('LOCAL_LOGIN=0 keeps Authentik as the only way in', async (t) => {
   assert.equal(sso.r2.status, 302);
   await s.me(sso.b);
   assert.equal((await sso.b.fetch('/api/password', { method: 'PUT', json: { next: PW } })).status, 403);
+});
+
+test('a stolen session cannot leave a read key behind or delete the account without the password', async (t) => {
+  const s = await start({ withOidc: true });
+  t.after(s.close);
+  const uid = await s.app.auth.createLocalUser({ email: 'gail@example.com', name: 'Gail', password: PW });
+  const { b } = await s.passwordLogin('gail@example.com', PW);
+  await s.me(b);
+  const keys = (scope) => s.app.db.prepare('SELECT COUNT(*) n FROM api_tokens WHERE user_id = ? AND scope = ?').get(uid, scope).n;
+
+  // A read key needs the password; a Shortcut (send-only) token does not.
+  const ask = await b.fetch('/api/tokens', { method: 'POST', json: { label: 'r', scope: 'read' } });
+  assert.equal(ask.status, 403);
+  assert.equal((await ask.json()).reauth, 'password');
+  assert.equal((await b.fetch('/api/tokens', { method: 'POST', json: { label: 'r', scope: 'read', password: 'not her password' } })).status, 403);
+  assert.equal((await b.fetch('/api/tokens', { method: 'POST', json: { label: 'r', scope: 'read', password: PW } })).status, 201);
+  assert.equal((await b.fetch('/api/tokens', { method: 'POST', json: { label: 'Shortcut' } })).status, 201);
+  assert.deepEqual([keys('read'), keys('ingest')], [1, 1]);
+
+  // Signing out other devices removes read keys and feeds, but keeps the Shortcut token.
+  s.app.db.prepare("INSERT INTO feed_tokens (user_id, kind, token_hash, created_at) VALUES (?, 'calendar', 'x', 0)").run(uid);
+  assert.equal((await b.fetch('/api/sessions/revoke-others', { method: 'POST' })).status, 200);
+  assert.deepEqual([keys('read'), keys('ingest')], [0, 1]);
+  assert.equal(s.app.db.prepare('SELECT COUNT(*) n FROM feed_tokens WHERE user_id = ?').get(uid).n, 0);
+
+  // So does a password change.
+  await b.fetch('/api/tokens', { method: 'POST', json: { label: 'r', scope: 'read', password: PW } });
+  assert.equal(keys('read'), 1);
+  const NEW = 'a different long passphrase';
+  assert.equal((await b.fetch('/api/password', { method: 'PUT', json: { current: PW, next: NEW } })).status, 200);
+  assert.deepEqual([keys('read'), keys('ingest')], [0, 1]);
+
+  // Deleting the account needs the password too.
+  assert.equal((await b.fetch('/api/account', { method: 'DELETE', json: { confirm: 'DELETE' } })).status, 403);
+  assert.equal((await b.fetch('/api/account', { method: 'DELETE', json: { confirm: 'DELETE', password: NEW } })).status, 200);
+  assert.equal(s.app.db.prepare('SELECT COUNT(*) n FROM users WHERE id = ?').get(uid).n, 0);
+
+  // Without a password, the sign-in itself has to be recent.
+  const hal = await s.oidcLogin('hal');
+  await s.me(hal.b);
+  assert.equal((await hal.b.fetch('/api/tokens', { method: 'POST', json: { label: 'r', scope: 'read' } })).status, 201);
+  s.app.db.prepare("UPDATE sessions SET created_at = created_at - 3600 WHERE user_id = (SELECT id FROM users WHERE sub = 'hal')").run();
+  const old = await hal.b.fetch('/api/tokens', { method: 'POST', json: { label: 'r2', scope: 'read' } });
+  assert.equal(old.status, 403);
+  assert.equal((await old.json()).reauth, 'signin');
+  assert.equal((await hal.b.fetch('/api/password', { method: 'PUT', json: { next: 'hal has a long passphrase' } })).status, 403);
+});
+
+test('a session that is not used for two days ends', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  await s.app.auth.createLocalUser({ email: 'ivy@example.com', name: 'Ivy', password: PW });
+  const { b } = await s.passwordLogin('ivy@example.com', PW);
+  assert.ok(await s.me(b));
+  s.app.db.prepare('UPDATE sessions SET last_seen_at = last_seen_at - 49 * 3600').run();
+  assert.equal(await s.me(b), null);
+});
+
+test('only the first sign-in on a new server becomes admin, not whoever signs in after the admin is gone', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  await s.app.auth.createLocalUser({ email: 'ann@example.com', name: 'Ann', password: PW });
+  await s.app.auth.createLocalUser({ email: 'ben@example.com', name: 'Ben', password: PW });
+  const ann = (await s.passwordLogin('ann@example.com', PW)).b;
+  assert.equal((await s.me(ann)).user.isAdmin, true);
+  s.app.db.prepare("UPDATE users SET admin_local = 0 WHERE email = 'ann@example.com'").run();
+  const ben = (await s.passwordLogin('ben@example.com', PW)).b;
+  assert.equal((await s.me(ben)).user.isAdmin, false);
+});
+
+test('the privacy zone size is saved, and only the three sizes are accepted', async (t) => {
+  const s = await start();
+  t.after(s.close);
+  await s.app.auth.createLocalUser({ email: 'jo@example.com', name: 'Jo', password: PW });
+  const { b } = await s.passwordLogin('jo@example.com', PW);
+  await s.me(b);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { zoneSize: 'huge' } })).status, 400);
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { zoneSize: 'large' } })).status, 200);
+  assert.equal((await (await b.fetch('/api/friends')).json()).zoneSize, 'large');
 });

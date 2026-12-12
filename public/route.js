@@ -14,7 +14,7 @@ function line(coords, { width, height, cls, label, stretch = true }) {
   return el;
 }
 
-export const mapNote = 'Map tiles come from OpenStreetMap, which can see the area shown. Friends who see your workouts get the route with its first and last 200 m cut off, unless you turn that off on your Profile.';
+export const mapNote = 'Map tiles come from OpenStreetMap, which can see the area shown. Friends who see your workouts get the route without the area around where it starts and ends, unless you turn that off on your Profile.';
 
 const ROUTE_COLORS = ['#c2410c', '#2563eb', '#7c3aed', '#0d9488'];
 

@@ -1,6 +1,7 @@
 // Turns the sets a watch recorded in a strength workout into lines for the strength log.
 import { parseFit } from '../public/tracks.js';
 import { fitBytes } from './garmin-files.js';
+import { EXERCISE_NAMES } from './fit-exercises.js';
 
 // The FIT profile's exercise categories. Cardio, warm-up and running entries are not lifts.
 const CATEGORIES = {
@@ -14,8 +15,33 @@ const CATEGORIES = {
 const NOT_LIFTS = new Set([2, 31, 32, 33, 34, 39, 40, 41, 42, 43, 47, 52, 53]);
 const UNKNOWN = 65534;
 export const UNNAMED = 'Unnamed exercise';
+// Written in set_tries for a workout whose session the person changed or removed, so its file is not read again.
+export const LEAVE_SETS = 1000;
 
-// `known` maps an exercise code to the name the person last used for it. Consecutive identical sets
+// The watch's own name for an exercise code ("7:3"): the exercise itself where Garmin's tables know it,
+// otherwise its category ("Curl").
+export function exerciseName(code) {
+  const [category, name] = String(code || '').split(':').map(Number);
+  return EXERCISE_NAMES[category]?.[name] || CATEGORIES[category] || null;
+}
+
+// The names the person gave exercise codes, newest last wins. Only names they typed count (`named`), so a
+// name the watch or a file chose never sticks to later imports. Lines saved before that was recorded count
+// when their name is not the watch's own and no other code uses it.
+export function rememberedNames(sessions) {
+  const codesOf = new Map();
+  for (const s of sessions) for (const x of s.sets) if (x.code) codesOf.set(x.exercise, (codesOf.get(x.exercise) || new Set()).add(x.code));
+  const known = new Map();
+  for (const s of sessions) {
+    for (const x of s.sets) {
+      if (!x.code || x.named === false) continue;
+      if (x.named === true || (x.exercise !== UNNAMED && x.exercise !== exerciseName(x.code) && codesOf.get(x.exercise).size === 1)) known.set(x.code, x.exercise);
+    }
+  }
+  return known;
+}
+
+// `known` maps an exercise code to the name the person gave it. Consecutive identical sets
 // become one line. Timed sets without repetitions are left out.
 export function liftLines({ sets, titles }, known = new Map()) {
   const lines = [];
@@ -25,11 +51,12 @@ export function liftLines({ sets, titles }, known = new Map()) {
     // Custom exercises reuse small numbers in every file, so only built-in ones get a lasting code.
     const code = category === UNKNOWN ? null : `${category}:${s.name ?? 65535}`;
     const title = titles.find((t) => t.category === category && t.name === s.name)?.title;
-    const exercise = String(known.get(code) || title || CATEGORIES[category] || UNNAMED).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 60) || UNNAMED;
+    const mine = known.get(code);
+    const exercise = String(mine || title || EXERCISE_NAMES[category]?.[s.name] || CATEGORIES[category] || UNNAMED).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 60) || UNNAMED;
     const weight_kg = s.kg > 0 && s.kg <= 1000 ? Math.round(s.kg * 100) / 100 : null;
     const last = lines.at(-1);
     if (last && last.exercise === exercise && last.code === code && last.reps === s.reps && last.weight_kg === weight_kg && last.sets < 50) last.sets += 1;
-    else lines.push({ exercise, sets: 1, reps: s.reps, weight_kg, code });
+    else lines.push({ exercise, sets: 1, reps: s.reps, weight_kg, code, ...(mine ? { named: true } : {}) });
   }
   return lines.slice(0, 100);
 }

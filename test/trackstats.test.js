@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openDb, fillTrackStats } from '../server/db.js';
-import { zoneSeconds, zonesFromHist } from '../server/insights.js';
+import { zoneSeconds, zonesFromHist, SEEN_MAX_HR_SQL, seenMaxHr } from '../server/insights.js';
 
 const setup = () => {
   const db = openDb(':memory:');
@@ -36,4 +36,24 @@ test('older tracks without figures are filled in a few at a time', () => {
   assert.equal(fillTrackStats(db), 1);
   assert.equal(fillTrackStats(db), 0);
   assert.equal(db.prepare('SELECT max_hr FROM activity_tracks').get().max_hr, 189);
+});
+
+test('the estimated maximum heart rate skips removed workouts and sensor spikes', () => {
+  const db = setup();
+  const workout = (id, top, hidden = 0) => {
+    db.prepare("INSERT OR IGNORE INTO activities (id,user_id,start_utc,end_utc,local_date,sport,updated_at,hidden) VALUES (?,1,?,?,'2026-01-02','run',0,?)").run(id, id * 10, id * 10 + 1, hidden);
+    db.prepare("INSERT INTO activity_tracks (activity_id,user_id,points,efforts,updated_at) VALUES (?,1,?,'{}',0)").run(id, JSON.stringify([[0, 1, 1, 0, 0, 120], [1, 1, 1, 1, 0, top]]));
+  };
+  const estimate = () => seenMaxHr(db.prepare(SEEN_MAX_HR_SQL).all(1));
+  workout(1, 185);
+  workout(2, 188);
+  assert.equal(estimate(), 188);
+  workout(3, 201, 1);
+  assert.equal(estimate(), 188, 'a removed workout does not count');
+  workout(4, 243);
+  assert.equal(estimate(), 188, 'a reading above 220 is a sensor error');
+  workout(5, 207);
+  assert.equal(estimate(), 188, 'one workout far above every other is most likely a spike');
+  workout(6, 199);
+  assert.equal(estimate(), 207, 'once another workout comes close, the top one stands');
 });

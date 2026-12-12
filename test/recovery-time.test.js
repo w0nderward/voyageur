@@ -45,6 +45,18 @@ test('the ready clock is set by the hardest recent workout, with earlier ones ad
   assert.ok(one.hours > 0);
   assert.ok(two.hours >= one.hours);
   assert.equal(readyClock([], ctx()).hours, 0);
+  assert.equal(readyClock([], ctx()).recent, 0, 'no workouts lately, so nothing to have recovered from');
+  assert.equal(two.recent, 2);
+});
+
+test('the ready time stays the same from one second to the next', () => {
+  const hard = run(150, '2026-12-05');
+  const easy = run(30, '2026-12-05', { id: 2, start_utc: base - 3600, end_utc: base - 1800, duration_s: 1800 });
+  for (const list of [[hard, easy], []]) {
+    const now = readyClock(list, ctx());
+    const later = readyClock(list, ctx({ now: ctx().now + 1 }));
+    assert.equal(later.readyAt, now.readyAt, 'the dashboard and its two halves must agree');
+  }
 });
 
 test('the strain target follows Recovery', () => {
@@ -131,4 +143,12 @@ test('the other ring options read the right things', () => {
   assert.deepEqual([calm.closed, calm.pct], [true, 1]);
   assert.equal(read('calm', { sig: { stress: 80 } }).closed, false);
   assert.deepEqual([read('calm', { sig: {} }).value, read('calm', { sig: {} }).closed], [null, false], 'no stress reading means not closed');
+});
+
+test('the hours until ready count down from the stored time, even when the scores were worked out earlier', async () => {
+  const { hoursUntil } = await import('../public/scores.js');
+  const readyAt = 1_800_000_000;
+  assert.equal(hoursUntil(readyAt, readyAt - 10 * 3600), 10);
+  assert.equal(hoursUntil(readyAt, readyAt - 4 * 3600), 4, 'six hours later it says four, not ten');
+  assert.equal(hoursUntil(readyAt, readyAt + 60), 0);
 });

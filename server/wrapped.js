@@ -32,6 +32,8 @@ export const RACE_DISTANCES = [
 export const RACE_MIN_M = RACE_DISTANCES[0].meters * 0.99; // GPS often reads a little short
 const RACE_EXACT = 1.03; // up to 3% over, the run's own time is the time for the distance
 const FASTEST_PLAUSIBLE = 150; // seconds per km; anything quicker is a mislabelled activity
+// A run's average pace between 2:30 and 15:00 per km: quicker is a mislabelled ride, slower a walk or a paused watch.
+export const plausibleRunPace = (a) => a.distance_m > 0 && a.duration_s / (a.distance_m / 1000) >= FASTEST_PLAUSIBLE && a.duration_s / (a.distance_m / 1000) <= 900;
 
 export function distanceBySport(activities) {
   const rows = new Map([...DISTANCE_SPORTS, 'other'].map((s) => [s, { sport: s, sessions: 0, distance_m: 0 }]));

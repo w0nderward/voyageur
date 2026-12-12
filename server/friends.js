@@ -1,8 +1,9 @@
 // Friends: invitations (by email or one-time link), a personal "add me" address, and what friends
 // can see. Friends only ever get training summaries: never heart rate, sleep, weight, steps,
 // workout names (they often contain places) or email addresses.
+import { randomInt } from 'node:crypto';
 import { now, tx } from './db.js';
-import { HttpError, RateLimiter, randomToken, sha256, readJson } from './security.js';
+import { HttpError, RateLimiter, randomToken, sha256, readJson, safeEqual } from './security.js';
 import { normalizeEmail, validEmail, passwordProblem } from './passwords.js';
 import { buildDashboard } from './stats.js';
 import { normalizeUsername, usernameProblem } from './username.js';
@@ -45,6 +46,8 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
     metaSet: db.prepare("INSERT INTO meta (k, v) VALUES ('invite_signup', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v"),
   };
 
+  // Codes emailed to confirm the address on a link invitation: invite id -> { email, hash, expires, tries }.
+  const signupCodes = new Map();
   const limits = {
     email: new RateLimiter(10, 24 * 3600_000),
     link: new RateLimiter(30, 3600_000),
@@ -130,6 +133,7 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
         handle: me.handle,
         personalUrl: me.handle ? `${cfg.appUrl}/friend/${me.handle}` : null,
         share: sharingOf(settings(me)),
+        zoneSize: ['small', 'large'].includes(settings(me).zoneSize) ? settings(me).zoneSize : 'medium',
         emailReady: mailer.configured(),
         canInviteNewPeople: maySignUp(me),
         inviteDays: INVITE_DAYS,
@@ -215,6 +219,29 @@ export function createFriends({ cfg, db, auth, audit, mailer, log }) {
       const userProblem = usernameProblem(username);
       if (userProblem) throw new HttpError(400, userProblem);
       if (q.handleOwner.get(username)) throw new HttpError(409, 'That username is taken. Try another.');
+      // A copied link carries no address, so anyone holding it could type someone else's. With email set up,
+      // the address gets a code first and the account is only made with it.
+      if (!inv.email && mailer.configured()) {
+        if (q.byEmail.get(email)) throw new HttpError(409, 'Could not create that account. If you already have one, sign in and then accept the invitation.');
+        const sent = signupCodes.get(inv.id);
+        const code = String(b.code || '').replace(/\s/g, '');
+        if (!code || !sent || sent.email !== email || sent.expires < now()) {
+          if (!limits.email.take(`code${inv.id}`)) throw new HttpError(429, 'Too many codes for this invitation today. Try again tomorrow.');
+          const fresh = String(randomInt(0, 1_000_000)).padStart(6, '0');
+          signupCodes.set(inv.id, { email, hash: sha256(fresh), expires: now() + 15 * 60, tries: 0 });
+          try {
+            await mailer.send({ to: email, subject: 'Your Voyageur sign-up code', text: `Your code to finish creating your Voyageur account: ${fresh}\n\nIt works for 15 minutes. If you did not ask for this, you can ignore this email.\n` });
+          } catch (e) {
+            signupCodes.delete(inv.id);
+            log.warn('sign-up code email failed:', e.message);
+            throw new HttpError(502, 'The code could not be emailed. Check the address, or ask whoever invited you.');
+          }
+          return ok({ needsCode: true, email });
+        }
+        if (++sent.tries > 5) { signupCodes.delete(inv.id); throw new HttpError(400, 'Too many wrong codes. Press Create account again for a new one.'); }
+        if (!safeEqual(sha256(code), sent.hash)) throw new HttpError(400, 'That code is not right. Use the newest email.');
+        signupCodes.delete(inv.id);
+      }
       // Claim first, so one invitation can never create two accounts.
       if (!q.claim.run(now(), inv.id).changes) throw new HttpError(404, 'This invitation has already been used.');
       let id;

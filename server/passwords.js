@@ -1,6 +1,7 @@
 // Local account passwords: scrypt (memory-hard, built into Node), a random salt per password,
 // parameters stored with the hash so they can be raised later, constant-time comparison.
 import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
+import { HttpError } from './security.js';
 
 const N = 2 ** 16; // 64 MiB of memory per hash; ~100-200 ms
 const R = 8;
@@ -8,9 +9,32 @@ const P = 1;
 const KEYLEN = 32;
 const MAXMEM = 192 * 1024 * 1024;
 
-const kdf = (password, salt, n, r, p) => new Promise((resolve, reject) => {
-  scrypt(password.normalize('NFKC'), salt, KEYLEN, { N: n, r, p, maxmem: MAXMEM }, (err, key) => (err ? reject(err) : resolve(key)));
-});
+// Each check takes 64 MiB while it runs, so only a few run at once and a short queue waits; beyond that
+// the server answers "busy" instead of running out of memory under a flood of sign-in attempts.
+export const AT_ONCE = 4;
+export const QUEUE = 16;
+let running = 0;
+const waiting = [];
+function slot() {
+  if (running < AT_ONCE) { running++; return Promise.resolve(); }
+  if (waiting.length >= QUEUE) return Promise.reject(new HttpError(503, 'The server is busy. Try again in a moment.'));
+  return new Promise((resolve) => waiting.push(resolve));
+}
+function release() {
+  const next = waiting.shift();
+  if (next) next(); else running--;
+}
+
+const kdf = async (password, salt, n, r, p) => {
+  await slot();
+  try {
+    return await new Promise((resolve, reject) => {
+      scrypt(password.normalize('NFKC'), salt, KEYLEN, { N: n, r, p, maxmem: MAXMEM }, (err, key) => (err ? reject(err) : resolve(key)));
+    });
+  } finally {
+    release();
+  }
+};
 
 export async function hashPassword(password) {
   const salt = randomBytes(16);

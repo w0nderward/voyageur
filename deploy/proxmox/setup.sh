@@ -3,6 +3,9 @@
 #
 #   bash -c "$(curl -fsSL https://raw.githubusercontent.com/w0nderward/voyageur/main/deploy/proxmox/setup.sh)"
 #
+# Safer: download it first, read it, then run it:   curl -fsSLO <that URL> && less setup.sh && bash setup.sh
+# It installs the latest GitHub release (VY_UPDATE_BRANCH=<branch> installs a branch instead).
+#
 # Shows a short menu (Default or Advanced), asks for your Authentik details, downloads Voyageur from
 # GitHub, creates an unprivileged Debian LXC and installs everything in it. Run it as root on the Proxmox
 # host (the "Shell" of the node in the web UI works).
@@ -16,7 +19,7 @@
 set -euo pipefail
 
 REPO=${VY_UPDATE_REPO:-w0nderward/voyageur}
-BRANCH=${VY_UPDATE_BRANCH:-main}
+BRANCH=${VY_UPDATE_BRANCH:-}   # empty = the latest release
 TITLE="Voyageur setup"
 
 say()  { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
@@ -27,7 +30,7 @@ die()  { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
 command -v pct >/dev/null || die "pct not found. This script is for a Proxmox VE host."
 for c in curl tar; do command -v "$c" >/dev/null || die "$c is required"; done
 [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "bad repository name: $REPO"
-[[ "$BRANCH" =~ ^[A-Za-z0-9_./-]+$ ]] || die "bad branch name: $BRANCH"
+[[ -z "$BRANCH" || "$BRANCH" =~ ^[A-Za-z0-9_./-]+$ ]] || die "bad branch name: $BRANCH"
 if [[ -n "${GITHUB_TOKEN:-}" ]]; then [[ "$GITHUB_TOKEN" =~ ^[A-Za-z0-9_]+$ ]] || die "GITHUB_TOKEN is set but does not look like a GitHub token (only letters, digits and underscores)"; fi
 
 # ---------- tiny UI layer: whiptail if there is a terminal, plain prompts otherwise ----------
@@ -86,11 +89,12 @@ BRIDGE=${BRIDGE:-vmbr0}; NET=${NET:-dhcp}; VLAN=${VLAN:-}
 STORAGE=${STORAGE:-}; TEMPLATE_STORAGE=${TEMPLATE_STORAGE:-}
 VY_PORT=${VY_PORT:-3000}
 VY_OIDC_ALLOWED_GROUPS=${VY_OIDC_ALLOWED_GROUPS:-}; VY_OIDC_ADMIN_GROUPS=${VY_OIDC_ADMIN_GROUPS:-}
+VY_TRUSTED_PROXIES=${VY_TRUSTED_PROXIES:-}
 
 if ((USE_WT)); then
-  whiptail --title "$TITLE" --msgbox "Voyageur: your training dashboard on your own server.\n\nThis creates a small Debian container on this Proxmox host and installs Voyageur in it. You need your Authentik details ready (docs/AUTHENTIK.md in the repository explains how to create the provider).\n\nSource: github.com/$REPO ($BRANCH)" 14 72
+  whiptail --title "$TITLE" --msgbox "Voyageur: your training dashboard on your own server.\n\nThis creates a small Debian container on this Proxmox host and installs Voyageur in it. You need your Authentik details ready (docs/AUTHENTIK.md in the repository explains how to create the provider).\n\nSource: github.com/$REPO (${BRANCH:-latest release})" 14 72
 else
-  echo; echo "== Voyageur setup =="; echo "Source: github.com/$REPO ($BRANCH)"; echo
+  echo; echo "== Voyageur setup =="; echo "Source: github.com/$REPO (${BRANCH:-latest release})"; echo
 fi
 
 if [[ -z "$MODE" ]]; then
@@ -139,6 +143,10 @@ if [[ "$MODE" == advanced && $INTERACTIVE -eq 1 ]]; then
   ui_input VY_OIDC_ALLOWED_GROUPS "Only allow these Authentik groups (comma separated, empty = anyone who can use the app)" "$VY_OIDC_ALLOWED_GROUPS"
   ui_input VY_OIDC_ADMIN_GROUPS "Authentik group(s) for admins (empty = the first person to sign in is admin)" "$VY_OIDC_ADMIN_GROUPS"
 fi
+if [[ -z "$VY_TRUSTED_PROXIES" && $INTERACTIVE -eq 1 ]]; then
+  ui_input VY_TRUSTED_PROXIES "IP address of your reverse proxy (Nginx Proxy Manager, Caddy...). Only it may pass on visitors' addresses. Empty = set it later" ""
+fi
+[[ -z "$VY_TRUSTED_PROXIES" || "$VY_TRUSTED_PROXIES" =~ ^[0-9A-Fa-f:.,/\ ]+$ ]] || die "the reverse proxy address must be an IP address, like 192.168.1.10"
 for n in VY_APP_URL VY_OIDC_ISSUER VY_OIDC_CLIENT_ID VY_OIDC_CLIENT_SECRET VY_OIDC_ALLOWED_GROUPS VY_OIDC_ADMIN_GROUPS; do
   valid "${!n}" || die "$n must not contain quotes, backslashes, \$ or backticks"
 done
@@ -150,7 +158,8 @@ Network:     bridge $BRIDGE${VLAN:+, VLAN $VLAN}, $NET
 Public URL:  $VY_APP_URL
 Authentik:   $VY_OIDC_ISSUER
 Admins:      ${VY_OIDC_ADMIN_GROUPS:-first person to sign in}
-Source:      github.com/$REPO ($BRANCH)"
+Proxy:       ${VY_TRUSTED_PROXIES:-not set yet}
+Source:      github.com/$REPO (${BRANCH:-latest release})"
 if [[ "${VY_DRY_RUN:-}" == 1 ]]; then echo "$SUMMARY"; echo "(dry run: nothing was created)"; exit 0; fi
 if ((INTERACTIVE)) && [[ -z "${VY_YES:-}" ]]; then
   if ((USE_WT)); then whiptail --title "$TITLE" --yesno "Create it now?\n\n$SUMMARY" 18 76 || die "cancelled"
@@ -167,9 +176,15 @@ gh() { # gh ACCEPT URL [curl args]  (token via stdin, never on the command line)
   } | curl -fsSL --config - --proto '=https' --max-time 180 "$@" "$url"
 }
 say "Downloading Voyageur from github.com/$REPO"
-VY_REVISION=$(gh application/vnd.github.sha "https://api.github.com/repos/$REPO/commits/$BRANCH" 2>/dev/null || true)
+SRC_REF=$BRANCH
+if [[ -z "$SRC_REF" ]]; then
+  SRC_REF=$(gh application/vnd.github+json "https://api.github.com/repos/$REPO/releases/latest" | grep -o '"tag_name": *"v[0-9.]*"' | grep -o 'v[0-9.]*' || true)
+  [[ "$SRC_REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "could not find the latest release of $REPO. Is the repository private? Re-run with GITHUB_TOKEN=<read-only token> set."
+fi
+say "Version: $SRC_REF"
+VY_REVISION=$(gh application/vnd.github.sha "https://api.github.com/repos/$REPO/commits/$SRC_REF" 2>/dev/null || true)
 [[ "$VY_REVISION" =~ ^[0-9a-f]{40}$ ]] || { VY_REVISION=""; warn "could not read the commit id (continuing)"; }
-gh application/vnd.github+json "https://api.github.com/repos/$REPO/tarball/${VY_REVISION:-$BRANCH}" -o "$TMP/src.tgz" \
+gh application/vnd.github+json "https://api.github.com/repos/$REPO/tarball/${VY_REVISION:-$SRC_REF}" -o "$TMP/src.tgz" \
   || die "download failed. Is the repository private? Re-run with GITHUB_TOKEN=<read-only token> set."
 mkdir "$TMP/src"
 tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1 --no-same-owner
@@ -177,7 +192,7 @@ tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1 --no-same-owner
 
 # ---------- hand over to the container creator ----------
 export CTID CT_HOSTNAME STORAGE TEMPLATE_STORAGE BRIDGE NET VLAN CORES MEMORY DISK
-export VY_APP_URL VY_OIDC_ISSUER VY_OIDC_CLIENT_ID VY_OIDC_CLIENT_SECRET VY_OIDC_ALLOWED_GROUPS VY_OIDC_ADMIN_GROUPS VY_PORT VY_REVISION
+export VY_APP_URL VY_OIDC_ISSUER VY_OIDC_CLIENT_ID VY_OIDC_CLIENT_SECRET VY_OIDC_ALLOWED_GROUPS VY_OIDC_ADMIN_GROUPS VY_PORT VY_REVISION VY_TRUSTED_PROXIES
 export DEBIAN_VERSION=${DEBIAN_VERSION:-13 12}
-export VY_UPDATE_REPO=$REPO VY_UPDATE_BRANCH=$BRANCH VY_UPDATE_TOKEN=${GITHUB_TOKEN:-}
+export VY_UPDATE_REPO=$REPO VY_UPDATE_BRANCH=${BRANCH:-main} VY_UPDATE_FROM=$([[ -n "$BRANCH" ]] && echo branch || echo releases) VY_UPDATE_TOKEN=${GITHUB_TOKEN:-}
 bash "$TMP/src/deploy/proxmox/create-lxc.sh"

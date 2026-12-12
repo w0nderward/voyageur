@@ -14,6 +14,7 @@ test('goals say what is still needed', () => {
   const g = goalProgress({ metric: 'distance', period: 'week', sport: 'run', target: 40000 }, runs, '2026-01-08'); // Thursday
   assert.equal(Math.round(g.need.remaining), 16000);
   assert.equal(g.need.days, 4); // Thursday to Sunday
+  assert.equal(g.daysLeft, g.need.days, 'days left and the days the plan spreads over agree');
   assert.equal(Math.round(g.need.perDay), 4000);
   assert.equal(g.need.perWeek, null);
   assert.equal(g.need.sessions, 2); // two usual 8 km runs
@@ -69,6 +70,19 @@ test('emails are opt-in, sent once, and carry no health data', async () => {
   assert.ok(mail.every((m) => m.to === 'me@x.test'));
   assert.match(mail.find((m) => /week/.test(m.subject)).text, /Sessions: 1/);
   assert.doesNotMatch(mail.map((m) => m.text).join(), /weight|heart|sleep/i);
+});
+
+test('the monthly recap waits for midday UTC on the 1st, so it is not sent the evening before in America', async () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO users (iss, sub, email, settings, created_at) VALUES ('t', 'me', 'me@x.test', ?, 0)").run(JSON.stringify({ notify: { monthly: true } }));
+  const mail = [];
+  const notifier = createNotifier({ cfg: { appUrl: 'https://v.test' }, db, log: { warn() {} }, mailer: { configured: () => true, send: async (m) => mail.push(m) } });
+  assert.equal(await notifier.run(Date.parse('2026-07-01T00:30:00Z') / 1000), 0, '7:30 pm on June 30 in Chicago');
+  assert.equal(await notifier.run(Date.parse('2026-07-01T12:30:00Z') / 1000), 1);
+  assert.match(mail[0].subject, /June 2026/);
+  // A server that was off on the 1st still sends it on the 2nd, at any hour.
+  db.prepare('DELETE FROM meta').run();
+  assert.equal(await notifier.run(Date.parse('2026-07-02T01:00:00Z') / 1000), 1);
 });
 
 test('version comparison', () => {

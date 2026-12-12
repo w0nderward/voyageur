@@ -35,7 +35,9 @@ export function editPlan(race, body, { activities, today, units }) {
   } else saved = next;
   const [checked] = parseRaces([saved]);
   const after = trainingPlan(checked, activities, today, { units });
-  // A move may only land on a day from today until the day before the race.
-  for (const to of Object.values(checked.moves)) if (to < today) bad('Move workouts to today or later');
+  // A move may only land on a day from today until the day before the race. Moves saved earlier whose day
+  // has since passed stay as they are; only a move that is new or changed in this edit is checked.
+  const was = race.moves && typeof race.moves === 'object' ? race.moves : {};
+  for (const [from, to] of Object.entries(checked.moves)) if (to < today && was[from] !== to) bad('Move workouts to today or later');
   return { race: checked, before: summary(before), after: summary(after), rebuilt: rebuild };
 }

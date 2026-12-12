@@ -25,15 +25,16 @@ Voyageur is written from scratch as a multi-user server app.
   `/friend/your-name` address and approve who asks. You choose what friends see: sessions this week, streak, year session
   count, distance, time and their workouts. Heart rate, sleep, weight and steps are never shared.
 - **Feed:** your own and friends' workouts from the last 90 days as cards, with the workout name, route map
-  and photos. Each can be switched off on your Profile, and friends never get the first or last 200 m of a route.
-- **Activities:** as cards or a compact list. Every session has a badge showing where it came from (Garmin, Apple, or both).
+  and photos. Each can be switched off on your Profile, and friends never see the area around where a route starts and ends (small, medium or large: roughly 300 m to 1.8 km, your choice under Friends).
+- **Activity:** one continuous list of your workouts grouped by week, with search and filter chips. Every session has a badge showing where it came from (Garmin, Apple, or both).
   Open one to see its details, fix it, add notes and effort, or remove a bad recording. You can also
   add sessions by hand.
 - **Calendar:** a month view and a heatmap of the year.
+- **Map:** every route you recorded in a year on one street map. Tap a line to open that workout.
 - **Routes and best efforts:** import GPX, TCX or FIT files, or a Strava export ZIP, for a route line,
   elevation, heart rate, splits and exact best efforts. The Apple Health export brings its workout routes
   too. Files are read on your device. Routes are shown on a street map; OpenStreetMap can see the area you view.
-  The heatmap opens around your current location if you allow it (https only). Friends see routes only with the first and last 200 m cut off, and only if you leave that sharing on.
+  The heatmap opens around your current location if you allow it (https only). Friends see routes only with the area around the start and end cut off, and only if you leave that sharing on.
 - **Strength:** Garmin sync reads the sets recorded on your watch into a log you can correct or add
   to, with records for each lift.
 - **Progress and records:** goals, training load and recovery trends, all-time bests and
@@ -143,12 +144,16 @@ first person to sign in becomes admin, and admins can promote others on the Admi
 `voyageur make-admin`.
 
 **Update:** run `vy update` on the Proxmox host. It takes a container snapshot (keeping the newest three),
-backs up the database, downloads the latest version from your GitHub repository, installs it and checks
+backs up the database, downloads the latest release from your GitHub repository, installs it and checks
 that it starts. If it does not start, the previous version is put back automatically. Settings and data are
 kept. `vy update --check` only tells you whether a newer version exists.
 
-- The repository it pulls from is in `/etc/voyageur/update.conf` inside the container (`VY_UPDATE_REPO`,
-  `VY_UPDATE_BRANCH`). If your repo is **private**, run `vy set-token` once and paste a fine-grained GitHub
+- **Signed updates:** run `vy set-signer` once inside the container and paste the SSH public key you sign
+  release tags with. From then on `vy update` refuses any release whose tag is not signed with that key, so a
+  stolen GitHub account or a bad commit can't push code to your server. Without it, updates still work but
+  print a warning that the signature wasn't checked.
+- The repository it pulls from is in `/etc/voyageur/update.conf` inside the container (`VY_UPDATE_REPO`;
+  `VY_UPDATE_FROM=branch` with `VY_UPDATE_BRANCH` follows a branch instead of releases, unsigned). If your repo is **private**, run `vy set-token` once and paste a fine-grained GitHub
   token with read-only *Contents* access to that one repository. The token is stored root-only in the container.
 - Testing changes that are not on GitHub yet? `bash deploy/proxmox/update-lxc.sh <CTID>` updates from a local copy.
 - If an update changed the database and you want to go back further than `vy rollback`, restore the Proxmox
@@ -162,7 +167,8 @@ kept. `vy update --check` only tells you whether a newer version exists.
 
 **Admin → Email** takes your SMTP server (STARTTLS on 587, TLS on 465, or an unencrypted local relay
 without a password) and sends a test message. The password is stored encrypted with `SECRET_KEY`.
-Without email, people can still copy invite links.
+Without email, people can still copy invite links. With email set up, someone who signs up from a copied
+link gets a code at the address they type, so nobody can create an account with another person's email.
 
 Admins' invitations can create new password accounts. Other members' invitations only connect people
 who already have an account, unless an admin turns on **Let every member invite new people**. Accounts
@@ -175,14 +181,17 @@ Voyageur uses [semantic versions](https://semver.org/); changes are listed in [C
 
 1. Describe your change under `## [Unreleased]` in `CHANGELOG.md`.
 2. Run `npm run release -- patch` (fixes) or `minor` (features), then commit and open a pull request.
-3. When it reaches `main`, GitHub runs the tests, creates the tag `vX.Y.Z` and publishes the release.
+3. Once it is merged, tag that commit on `main` with a signed tag and push it:
+   `git pull && git tag -s vX.Y.Z -m "Voyageur X.Y.Z" && git push origin vX.Y.Z`.
+   GitHub then runs the tests and publishes the release, and `vy update` picks it up.
 
 A pull request that changes `server/`, `public/` or `deploy/` without a new version fails its check.
-`vy update` still follows the `main` branch.
+One-time setup for signed tags with an SSH key: `git config --global gpg.format ssh`,
+`git config --global user.signingkey ~/.ssh/id_ed25519.pub`, then give the same public key to `vy set-signer`.
 
 ## Syncing
 
-**Garmin:** create a personal API key in Garmin Connect, paste it in Profile → Connections. Voyageur checks
+**Garmin:** create a personal API key in Garmin Connect, paste it in Connections (under More). Voyageur checks
 it with Garmin, stores it encrypted, pulls about 3 years of history, then syncs every 6 hours.
 It only makes read requests. For activities with a distance it also downloads the file your watch recorded,
 to get the route, elevation, heart rate and exact best efforts. Up to 300 are fetched per sync, newest first
@@ -193,7 +202,7 @@ summaries are uploaded) and/or a daily iOS Shortcut. See [docs/APPLE_HEALTH.md](
 
 **Strava, Google Health (Fitbit), Oura and Polar:** each person adds their own app's client ID and secret (kept private to them), then signs in. Google Health is the exception: an admin adds one app for everyone. See [docs/CONNECTIONS.md](docs/CONNECTIONS.md).
 
-**Activity files:** in Profile → Connections, choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
+**Activity files:** in Connections (under More), choose GPX, TCX or FIT files (`.gz` too) or the ZIP from Strava's
 account export. A file for a workout you already have is matched to it.
 
 ### How duplicates are avoided
@@ -239,8 +248,10 @@ so this is built into the storage layer, not bolted on:
   no capabilities, syscall filter, private /tmp and devices); data dir `0700`, settings `0600`;
   automatic Debian security updates. Config is validated at start and refuses http or weak keys.
 
-Recommended: keep the container reachable only from your reverse proxy (Proxmox firewall on the
-container, allow TCP 3000 from the proxy's IP).
+Set `TRUSTED_PROXIES` in `/etc/voyageur/voyageur.env` (`vy config`) to your reverse proxy's IP address.
+Only connections from that address may pass on a visitor's address (`X-Forwarded-For`); anyone else is
+counted by their own address for the sign-in limits. Also keep the container reachable only from your
+reverse proxy (Proxmox firewall on the container, allow TCP 3000 from the proxy's IP).
 
 ## Local development
 

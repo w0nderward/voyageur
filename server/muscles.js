@@ -17,15 +17,23 @@ const LIST = [
   ['Plank', 'core', []], ['Crunch', 'core', []], ['Sit-up', 'core', []], ['Hanging leg raise', 'core', []], ['Russian twist', 'core', []], ['Ab wheel', 'core', ['shoulders']], ['Dead bug', 'core', []], ['Side plank', 'core', []],
   ['Clean', 'back', ['quads', 'glutes', 'shoulders']], ['Snatch', 'shoulders', ['back', 'quads', 'glutes']], ['Farmer carry', 'core', ['back', 'shoulders']],
 ];
+// Names a watch uses that the logger's list does not offer.
+const EXTRA = [['Fly', 'chest', []], ['Hip raise', 'glutes', ['hamstrings']], ['Hyperextension', 'back', ['glutes', 'hamstrings']], ['Back extension', 'back', ['glutes', 'hamstrings']]];
 export const EXERCISES = LIST.map(([name, main, also]) => ({ name, main, also }));
-const BY = new Map(EXERCISES.map((e) => [e.name.toLowerCase(), e]));
+// Spellings that mean the same thing, so "Push-up", "pushup" and "Push up" all match.
+const WORDS = { triceps: 'tricep', biceps: 'bicep', flye: 'fly', flyes: 'fly', flies: 'fly', pushup: 'push up', pushups: 'push up', pullup: 'pull up', pullups: 'pull up', chinup: 'chin up', chinups: 'chin up', situp: 'sit up', situps: 'sit up', stepup: 'step up', stepups: 'step up' };
+const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(Boolean).map((w) => WORDS[w] || w).join(' ');
+const MATCH = [...EXERCISES, ...EXTRA.map(([name, main, also]) => ({ name, main, also }))].map((e) => ({ e, key: norm(e.name) }));
+const BY = new Map(MATCH.map((m) => [m.key, m.e]));
 
-// The closest entry in the list for a name someone typed or a watch exported.
+// The closest entry in the list for a name someone typed or a watch exported. Both sides are compared
+// in the same plain form: lower case, letters only, one spelling per word.
 export function exerciseGroups(name) {
-  const n = String(name || '').toLowerCase().replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const n = norm(name);
+  if (!n) return null;
   if (BY.has(n)) return BY.get(n);
-  const hit = EXERCISES.filter((e) => n.includes(e.name.toLowerCase()) || e.name.toLowerCase().includes(n)).sort((a, b) => b.name.length - a.name.length)[0];
-  return hit || null;
+  const hit = MATCH.filter((m) => n.includes(m.key) || m.key.includes(n)).sort((a, b) => b.key.length - a.key.length)[0];
+  return hit?.e || null;
 }
 
 // Hard sets in the last 7 days for each group (helpers count half), with days since each group was last trained.

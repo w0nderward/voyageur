@@ -8,17 +8,20 @@ import { areaTabs } from './areas.js';
 import { tagChips } from './analysis.js';
 import { reflectionCard } from './wellbeing.js';
 import { skeleton } from './skeleton.js';
+import { clock, count } from './format.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (y, m, d) => `${y}-${pad(m + 1)}-${pad(d)}`;
+const localDate = (d = new Date()) => iso(d.getFullYear(), d.getMonth(), d.getDate());
+// The month the calendar shows, kept while you move around, and the year it belongs to.
 let month = new Date().getMonth();
+let monthYear = new Date().getFullYear();
 
 // The home views, and under them the smaller row for the ways of looking at your own activities.
 export const activityTabs = (c, current, { small = true } = {}) => (small ? areaTabs(c, current) : null);
 
-const clock = (sec) => (sec == null ? '' : `${Math.floor(sec / 3600)}:${pad(Math.floor((sec % 3600) / 60))}:${pad(Math.round(sec) % 60)}`);
 function parseClock(v) {
   const parts = v.trim().split(':').map(Number);
   if (!v.trim() || parts.length > 3 || parts.some((n) => !Number.isFinite(n) || n < 0)) return NaN;
@@ -44,7 +47,8 @@ function activityForm(c, a, { adding }) {
   const unit = c.mi() ? 1609.344 : 1000;
   const feet = c.mi() ? 3.28084 : 1;
   const field = (label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
-  const input = (attrs, value) => { const el = h('input', attrs); el.value = value ?? ''; el.dataset.was = el.value; return el; };
+  // The starting value is also the field's default, so the page can tell a field that was typed in from one that was filled in.
+  const input = (attrs, value) => { const el = h('input', attrs); el.defaultValue = value ?? ''; el.value = el.defaultValue; el.dataset.was = el.value; return el; };
   const now = new Date();
   const date = input({ type: 'date', required: true }, iso(now.getFullYear(), now.getMonth(), now.getDate()));
   const time = input({ type: 'time', required: true }, `${pad(now.getHours())}:00`);
@@ -60,7 +64,8 @@ function activityForm(c, a, { adding }) {
   effort.dataset.was = effort.value;
   const tags = input({ type: 'text', maxlength: 200, placeholder: 'race, treadmill, with-dog' }, (a.tags || '').split(',').filter(Boolean).join(', '));
   const notes = h('textarea', { rows: 3, maxlength: 2000, placeholder: 'How did it feel? Any soreness?' });
-  notes.value = a.notes || '';
+  notes.defaultValue = a.notes || '';
+  notes.value = notes.defaultValue;
   notes.dataset.was = notes.value;
   const msg = h('div', { role: 'alert' });
 
@@ -222,7 +227,8 @@ function privacyCard(c, a) {
       : h('button', { class: 'quiet', onclick: async () => { try { showLink((await c.api(`/api/activities/${a.id}/share`, { method: 'POST', body: {} })).path); } catch (x) { c.showError(msg, x); } } }, '🔗 Share a read-only link'));
   };
   c.api(`/api/activities/${a.id}/share`).then((r) => showLink(r.path)).catch(() => showLink(null));
-  return h('div', { class: 'card stack' }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), link, msg);
+  // The switch saves as soon as it changes, so it is not an unsaved change of the edit form further down.
+  return h('div', { class: 'card stack', 'data-noguard': true }, h('label', { class: 'row check' }, box, h('span', {}, h('strong', {}, 'Keep this workout from friends'), h('span', { class: 'muted small block' }, 'It leaves their feed, their lists and the totals they see. You still see it, and it still counts in your own numbers.'))), link, msg);
 }
 
 function allData(c, d) {
@@ -290,7 +296,7 @@ function allData(c, d) {
         if (!confirm(`Make the ${names[s.source] || s.source} recording its own activity? Later syncs keep them apart.`)) return;
         try { const r = await c.api(`/api/activities/${a.id}/recordings/${s.id}/split`, { method: 'POST', body: {} }); c.go(`/activities/${r.id}`); } catch (e) { c.showError(table, e); }
       } }, `Split off ${names[s.source] || s.source}`)))) : null,
-    d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, in Profile → Connections.'));
+    d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, in Connections.'));
 }
 
 // How long this workout needs to recover from, and what has shortened or lengthened that so far.
@@ -312,7 +318,7 @@ function recoveryCard(c, r) {
 export async function viewActivity(c, id) {
   const { h, nav } = c;
   const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
-  const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activities');
+  const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activity');
   if (id === 'new') {
     c.shell(h('div', {}, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
     return;
@@ -320,7 +326,7 @@ export async function viewActivity(c, id) {
   c.shell(h('div', {}, back, body));
   let d;
   let given = null;
-  try { [d, given] = await Promise.all([c.api(`/api/activities/${id}`), c.api(`/api/activities/${id}/reactions`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
+  try { [d, given] = await Promise.all([c.api(`/api/activities/${id}?today=${localDate()}`), c.api(`/api/activities/${id}/reactions`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
   const a = d.activity;
   const msg = h('div', { role: 'alert' });
   const tile = ([label, value]) => h('div', {}, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
@@ -341,6 +347,7 @@ export async function viewActivity(c, id) {
   c.fill(body,
     h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, `${c.sports[a.sport] || a.sport}${kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : ''} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources)),
       h('h1', {}, a.name || c.sports[a.sport] || a.sport)),
+    a.hidden ? null : h('p', { class: 'small' }, h('a', { href: '#compare', onclick: (e) => { e.preventDefault(); document.getElementById('compare')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Compare with another workout')),
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     sourcePicker(c, d, focus, combined, charts),
     focus,
@@ -348,7 +355,7 @@ export async function viewActivity(c, id) {
     a.tags ? tagChips(c, a.tags.split(',')) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
     a.hidden ? null : reflectionCard(c, a.id, a.effort),
-    d.track ? h('p', { class: 'small' }, h('a', { href: `/api/activities/${a.id}/gpx`, download: `voyageur-${a.id}.gpx` }, 'Download route (GPX)')) : null,
+    d.track?.points.some((p) => p[1] != null && p[2] != null) ? h('p', { class: 'small' }, h('a', { href: `/api/activities/${a.id}/gpx`, download: `voyageur-${a.id}.gpx` }, 'Download route (GPX)')) : null,
     charts,
     d.lifting?.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Sets'), d.lifting.map((s) => h('div', {}, liftList(c, s), h('a', { class: 'small', href: `/strength?session=${s.id}`, onclick: nav }, 'Edit in the strength log')))) : null,
     photoCard(c, d, () => viewActivity(c, id)),
@@ -364,7 +371,7 @@ export async function viewActivity(c, id) {
     allData(c, d),
     msg,
     a.hidden ? null : h('p', {}, h('button', { class: 'danger', onclick: () => {
-      if (confirm(`Remove this activity${several ? `, including all ${d.sources.length} recordings,` : ''} from your totals? You can restore it from the Activities page.`)) act('DELETE', `/api/activities/${a.id}`);
+      if (confirm(`Remove this activity${several ? `, including all ${d.sources.length} recordings,` : ''} from your totals? You can restore it from the Removed list at the end of the Activity list.`)) act('DELETE', `/api/activities/${a.id}`);
     } }, 'Remove activity')));
 }
 
@@ -381,7 +388,7 @@ export async function removedList(c, where) {
 async function drawCalendar(c, body, year) {
   const { h, nav } = c;
   let r;
-  try { r = await c.api(`/api/calendar?year=${year}`); } catch (e) { return c.showError(body, e); }
+  try { r = await c.api(`/api/calendar?year=${year}&today=${localDate()}`); } catch (e) { return c.showError(body, e); }
   const days = new Map();
   for (const a of r.items) days.set(a.local_date, [...(days.get(a.local_date) || []), a]);
   const minutes = (date) => (days.get(date) || []).reduce((s, a) => s + (a.duration_s || 0), 0) / 60;
@@ -391,7 +398,8 @@ async function drawCalendar(c, body, year) {
   const heading = Array.from({ length: 7 }, (_, i) => ['S', 'M', 'T', 'W', 'T', 'F', 'S'][(i + startDow) % 7]);
   const today = new Date();
   const todayIso = iso(today.getFullYear(), today.getMonth(), today.getDate());
-  if (year !== today.getFullYear() && month === today.getMonth()) month = 11;
+  // Another year starts on its last month (or this month, for this year), not on whatever the last one showed.
+  if (year !== monthYear) { month = year === today.getFullYear() ? today.getMonth() : 11; monthYear = year; }
   const monthBox = h('div', { class: 'card' });
   const dayBox = h('div');
   const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
@@ -411,8 +419,8 @@ async function drawCalendar(c, body, year) {
   }
   function drawMonth() {
     const first = new Date(year, month, 1);
-    const count = new Date(year, month + 1, 0).getDate();
-    const dates = Array.from({ length: count }, (_, i) => iso(year, month, i + 1));
+    const inMonth = new Date(year, month + 1, 0).getDate();
+    const dates = Array.from({ length: inMonth }, (_, i) => iso(year, month, i + 1));
     const active = dates.filter((d) => days.has(d));
     const step = (n) => { month += n; dayBox.replaceChildren(); drawMonth(); };
     c.fill(monthBox,
@@ -422,9 +430,9 @@ async function drawCalendar(c, body, year) {
         h('button', { 'aria-label': 'Next month', disabled: month === 11, onclick: () => step(1) }, '›')),
       h('div', { class: 'cal' }, heading.map((x) => h('span', { class: 'cal-dow' }, x)),
         Array.from({ length: column(first) }, () => h('span')),
-        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${(days.get(date) || []).length} sessions${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
+        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${count((days.get(date) || []).length, 'session')}${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
           h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : planned.has(date) ? h('small', {}, 'Plan') : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
-      h('p', { class: 'muted small' }, `${active.length} active day${active.length === 1 ? '' : 's'} · ${active.reduce((s, d) => s + days.get(d).length, 0)} sessions`));
+      h('p', { class: 'muted small' }, `${count(active.length, 'active day')} · ${count(active.reduce((s, d) => s + days.get(d).length, 0), 'session')}`));
   }
 
   const jan1 = new Date(year, 0, 1);
@@ -438,10 +446,10 @@ async function drawCalendar(c, body, year) {
   const heat = h('div', { class: 'heat-scroll' }, h('div', { class: 'heat' }, cells));
   c.fill(body, monthBox, dayBox,
     h('div', { class: 'card' }, h('h2', {}, `${year} at a glance`), heat,
-      h('p', { class: 'muted small' }, `${days.size} active days. Darker means more time.`)));
+      h('p', { class: 'muted small' }, `${count(days.size, 'active day')}. Darker means more time.`)));
 }
 
-// The calendar, folded away under the list. It loads when first opened.
+// The calendar page: a year picker, the month grid and the year heat map.
 export function calendarSection(c) {
   const { h } = c;
   let year = new Date().getFullYear();
@@ -450,7 +458,6 @@ export function calendarSection(c) {
   const years = new Set([year, ...(c.me().years || [])]);
   const pick = h('select', { 'aria-label': 'Year', onchange: (e) => { year = Number(e.target.value); load(); } },
     [...years].sort((a, b) => b - a).map((y) => h('option', { value: y, selected: y === year }, y)));
-  const box = h('details', { class: 'card calendar-fold' }, h('summary', {}, 'Calendar'), h('div', { class: 'stack' }, h('div', { class: 'row' }, pick), body));
-  box.addEventListener('toggle', () => { if (box.open && !body.childElementCount) load(); });
-  return box;
+  load();
+  return h('div', { class: 'stack', id: 'calendar' }, h('div', { class: 'row' }, pick), body);
 }

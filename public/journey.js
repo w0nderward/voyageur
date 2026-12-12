@@ -1,5 +1,9 @@
 import { skeleton } from './skeleton.js';
 import { shareCard } from './share-card.js';
+import { count } from './format.js';
+
+// The date where the person is, so the server's "today" matches theirs.
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // The Journey: your level, this week's quests, the friends league and badges. Also the small card on Today.
 
@@ -106,7 +110,7 @@ function badgesCard(c, families) {
 // A virtual journey: the miles you cover move you along a famous route, with a postcard at each stop.
 function tripCard(c, d, again) {
   const { h, api } = c;
-  const set = async (trip) => { try { await api('/api/settings', { method: 'PUT', body: { trip } }); again(); } catch (e) { c.showError(card, e); } };
+  const set = async (trip) => { try { await api(`/api/settings?today=${localDate()}`, { method: 'PUT', body: { trip } }); again(); } catch (e) { c.showError(card, e); } };
   const card = h('div', { class: 'card stack trip-card' });
   const tr = d.trip;
   if (!tr) {
@@ -163,7 +167,7 @@ export async function viewJourney(c) {
   const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
   shell(h('div', {}, h('h1', {}, 'Journey'), body));
   let d;
-  try { d = await api('/api/game'); } catch (e) { return showError(body, e); }
+  try { d = await api(`/api/game?today=${localDate()}`); } catch (e) { return showError(body, e); }
   if (!d.enabled) {
     return fill(body, h('div', { class: 'card stack empty' }, h('h2', {}, 'Journey is off'),
       h('p', { class: 'muted' }, 'Levels, badges and quests are hidden. Nothing about them is shown to your friends either.'),
@@ -191,8 +195,8 @@ export async function viewJourney(c) {
     h('div', { class: 'card stack' }, h('h2', {}, 'Weekly streak'),
       h('div', { class: 'row' }, h('span', { class: 'num big' }, `🔥 ${d.streak.run} week${d.streak.run === 1 ? '' : 's'}`), h('span', { class: 'spacer' }),
         h('span', { class: 'num big', title: 'Freezes you are holding', 'aria-label': `${d.streak.tokens} freezes held` }, `🧊 ${d.streak.tokens}`)),
-      h('p', { class: 'small' }, `${d.streak.thisWeek} of ${d.streak.need} workouts so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${d.streak.toNext} more week${d.streak.toNext === 1 ? '' : 's'} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),
-      h('p', { class: 'muted small' }, `Hit ${d.streak.need} workouts in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`)),
+      h('p', { class: 'small' }, `${d.streak.thisWeek} of ${count(d.streak.need, 'workout')} so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${count(d.streak.toNext, 'more week', 'more weeks')} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),
+      h('p', { class: 'muted small' }, `Hit ${count(d.streak.need, 'workout')} in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`)),
 
     d.league.length > 1 ? h('div', { class: 'card stack' }, h('h2', {}, 'Friends league this week'),
       h('ol', { class: 'league' }, d.league.map((r, i) => h('li', { class: r.me ? 'me' : '' },
@@ -219,7 +223,7 @@ export async function viewJourney(c) {
 export function journeyCard(c) {
   const { h, api, nav } = c;
   const card = h('a', { class: 'card journey-card', href: '/journey', onclick: nav, hidden: true, 'aria-label': 'Open your Journey' });
-  api('/api/game?lite=1').then((d) => {
+  api(`/api/game?lite=1&today=${localDate()}`).then((d) => {
     if (!d.enabled) return;
     const done = d.quests.items.filter((q) => q.done).length;
     card.hidden = false;

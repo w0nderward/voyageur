@@ -74,6 +74,8 @@ export function verifyJwt(token, { keys, hmacSecret, issuer, clientId, nonce, cl
   return payload;
 }
 
+const RECENT_SIGNIN_S = 10 * 60;
+
 export function createAuth(cfg, db, log, audit) {
   const secure = cfg.secure;
   const SESSION_COOKIE = secure ? '__Host-voyageur' : 'voyageur';
@@ -125,14 +127,20 @@ export function createAuth(cfg, db, log, audit) {
     touchLogin: db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?'),
     delOtherSessions: db.prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?'),
     delAllSessions: db.prepare('DELETE FROM sessions WHERE user_id = ?'),
+    // Keys that can read someone's data: read API keys and the widget/calendar feeds. Shortcut (ingest)
+    // tokens can only send data in, so they stay and the daily Shortcut keeps working.
+    delReadTokens: db.prepare("DELETE FROM api_tokens WHERE user_id = ? AND scope = 'read'"),
+    delFeedTokens: db.prepare('DELETE FROM feed_tokens WHERE user_id = ?'),
     gcFlows: db.prepare('DELETE FROM login_flows WHERE expires_at < ?'),
     upsertUser: db.prepare(`INSERT INTO users (iss, sub, email, name, is_admin, created_at, last_login_at) VALUES (?,?,?,?,?,?,?)
       ON CONFLICT(iss, sub) DO UPDATE SET email=excluded.email, name=excluded.name, is_admin=excluded.is_admin, last_login_at=excluded.last_login_at
       RETURNING id, disabled`),
     insertSession: db.prepare('INSERT INTO sessions (id_hash, user_id, csrf, id_token, created_at, expires_at, last_seen_at, user_agent, ip) VALUES (?,?,?,?,?,?,?,?,?)'),
-    getSession: db.prepare(`SELECT s.id_hash, s.user_id, s.csrf, s.expires_at, s.last_seen_at, s.id_token, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.must_change_password, u.settings, u.created_at
+    getSession: db.prepare(`SELECT s.id_hash, s.user_id, s.csrf, s.created_at AS signed_in_at, s.expires_at, s.last_seen_at, s.id_token, u.email, u.name, u.is_admin, u.admin_local, u.disabled, u.must_change_password, u.settings, u.created_at
       FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id_hash = ?`),
-    anyAdmin: db.prepare('SELECT 1 FROM users WHERE (is_admin = 1 OR admin_local = 1) AND disabled = 0 LIMIT 1'),
+    anyAdmin: db.prepare('SELECT 1 FROM users WHERE is_admin = 1 OR admin_local = 1 LIMIT 1'),
+    adminClaimed: db.prepare("SELECT 1 FROM meta WHERE k = 'admin_claimed'"),
+    claimAdmin: db.prepare("INSERT OR IGNORE INTO meta (k, v) VALUES ('admin_claimed', '1')"),
     makeLocalAdmin: db.prepare('UPDATE users SET admin_local = 1 WHERE id = ?'),
     touch: db.prepare('UPDATE sessions SET last_seen_at = ? WHERE id_hash = ?'),
     delSession: db.prepare('DELETE FROM sessions WHERE id_hash = ? RETURNING id_token'),
@@ -158,11 +166,13 @@ export function createAuth(cfg, db, log, audit) {
     return stmt.upsertUser.get(iss, sub, email || null, name || null, isAdmin ? 1 : 0, now(), now());
   }
   // The very first person to sign in becomes admin when no Authentik admin group is configured.
+  // Only the very first sign-in on a new server is made admin. Once a server has had an admin, losing
+  // that admin (disabled, removed) never hands admin rights to whoever signs in next: use `vy make-admin`.
   function bootstrapAdmin(uid, ip) {
-    if (!stmt.anyAdmin.get()) {
-      stmt.makeLocalAdmin.run(uid);
-      audit.log('admin.bootstrap', { user: uid, detail: 'First sign-in on a server with no admin: made admin', ip });
-    }
+    if (stmt.adminClaimed.get()) return;
+    if (stmt.anyAdmin.get()) { stmt.claimAdmin.run(); return; }
+    tx(db, () => { stmt.makeLocalAdmin.run(uid); stmt.claimAdmin.run(); });
+    audit.log('admin.bootstrap', { user: uid, detail: 'First sign-in on a new server: made admin', ip });
   }
 
   // Wrong-password attempts per email address (counted whether or not the account exists, so this
@@ -190,7 +200,8 @@ export function createAuth(cfg, db, log, audit) {
       const s = stmt.getSession.get(id);
       if (!s) return null;
       const t = now();
-      if (s.expires_at < t || s.disabled) {
+      // Sessions also end after SESSION_IDLE_HOURS without use (a forgotten tablet, a borrowed laptop).
+      if (s.expires_at < t || s.disabled || t - s.last_seen_at > cfg.sessionIdleHours * 3600) {
         stmt.delSession.run(id);
         return null;
       }
@@ -200,7 +211,7 @@ export function createAuth(cfg, db, log, audit) {
       return {
         idHash: id, userId: s.user_id, csrf: s.csrf, email: s.email, name: s.name, isAdmin: !!(s.is_admin || s.admin_local),
         adminVia: s.is_admin ? 'group' : s.admin_local ? 'local' : null, settings, idToken: s.id_token, createdAt: s.created_at,
-        mustChangePassword: !!s.must_change_password,
+        mustChangePassword: !!s.must_change_password, signedInAt: s.signed_in_at,
       };
     },
 
@@ -434,11 +445,26 @@ export function createAuth(cfg, db, log, audit) {
       if (failsByEmail.blocked(key)) throw new HttpError(429, 'Too many failed attempts. Wait 15 minutes and try again.');
       if (!row?.password_hash || typeof password !== 'string' || password.length > 200 || !(await verifyPassword(password, row.password_hash))) {
         failsByEmail.take(key);
-        audit.log('password.failed', { user: userId, detail: 'two-step settings', ip });
+        audit.log('password.failed', { user: userId, detail: 'confirming a sensitive change', ip });
         throw new HttpError(403, 'Your password is not right');
       }
     },
     signOutOthers: (userId, keep) => stmt.delOtherSessions.run(userId, keep),
+    // Removes every key that can read this person's data; returns how many.
+    revokeReadKeys: (userId) => stmt.delReadTokens.run(userId).changes + stmt.delFeedTokens.run(userId).changes,
+
+    // Before something a stolen session should not be able to do (make a read key, remove a sign-in method,
+    // delete the account): the password again, or for accounts without one, a sign-in in the last 10 minutes.
+    async confirmIdentity(session, password, ip) {
+      const row = stmt.pwOf.get(session.userId);
+      if (row?.password_hash && cfg.localLogin) {
+        if (typeof password !== 'string' || !password) throw new HttpError(403, 'Enter your password to confirm', true, { reauth: 'password' });
+        return self.confirmPassword(session.userId, password, ip);
+      }
+      if (now() - (session.signedInAt || 0) > RECENT_SIGNIN_S) {
+        throw new HttpError(403, 'For your safety, sign out, sign in again and then try this within 10 minutes.', true, { reauth: 'signin' });
+      }
+    },
 
     // Set or change a password. `current` is required when the account already has one.
     async changePassword(userId, { current, next, mustChange = false, keepSession = null, ip = null, actor = null, requireCurrent = true }) {
@@ -454,8 +480,9 @@ export function createAuth(cfg, db, log, audit) {
       const problem = passwordProblem(next, { email: row.email, name: row.name });
       if (problem) throw new HttpError(400, problem);
       stmt.setPassword.run(await hashPassword(next), now(), mustChange ? 1 : 0, userId);
-      // Every other device is signed out when a password changes.
+      // Every other device is signed out when a password changes, and keys that can read data stop working.
       if (keepSession) stmt.delOtherSessions.run(userId, keepSession); else stmt.delAllSessions.run(userId);
+      self.revokeReadKeys(userId);
       audit.log(row.password_hash ? 'password.changed' : 'password.set', { user: userId, actor, ip });
     },
 

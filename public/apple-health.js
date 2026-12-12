@@ -249,7 +249,7 @@ export function createAggregator({ since = '' } = {}) {
   const weight = new Map();
   const vo2 = new Map();
   const pressure = new Map(); // 'date time' -> { systolic, diastolic }
-  const sleep = new Map(); // date -> Map(source -> [[s,e],...])
+  const sleep = new Map(); // source -> [[start, end, local date of the end], ...]
   const workouts = [];
   let current = null;
   let recordCount = 0;
@@ -288,13 +288,11 @@ export function createAggregator({ since = '' } = {}) {
         const s = epoch(a.startDate);
         const e = epoch(a.endDate);
         if (!(e > s) || e - s > 24 * 3600) return;
-        const wake = (a.endDate || '').slice(0, 10);
-        if (wake < since) return;
-        let m = sleep.get(wake);
-        if (!m) sleep.set(wake, (m = new Map()));
+        // Kept per source and put into nights at the end, so a night is not split at midnight.
         const src = a.sourceName || '?';
-        const list = m.get(src);
-        if (list) list.push([s, e]); else m.set(src, [[s, e]]);
+        const list = sleep.get(src);
+        const seg = [s, e, (a.endDate || '').slice(0, 10)];
+        if (list) list.push(seg); else sleep.set(src, [seg]);
         return;
       }
       default:
@@ -367,19 +365,33 @@ export function createAggregator({ since = '' } = {}) {
     for (const [d, xs] of hrv) day(d).hrv_sdnn = Math.round(avg(xs) * 10) / 10;
     for (const [d, v] of weight) day(d).weight_kg = Math.round(v * 10) / 10;
     for (const [d, v] of vo2) day(d).vo2max = Math.round(v * 10) / 10;
-    for (const [d, m] of sleep) {
-      let best = 0;
-      for (const list of m.values()) {
-        list.sort((x, y) => x[0] - y[0]);
-        let total = 0;
-        let [cs, ce] = list[0];
-        for (const [s, e] of list.slice(1)) {
-          if (s <= ce) ce = Math.max(ce, e);
-          else { total += ce - cs; cs = s; ce = e; }
+    // Each source's segments make sessions: a segment that starts less than two hours after the last one ended
+    // belongs to the same sleep. A session counts on the day its last segment ends, and a source's sessions
+    // that end on one day add up. The source with the most sleep on a day is used for that day.
+    const slept = new Map(); // date -> Map(source -> seconds)
+    for (const [src, list] of sleep) {
+      list.sort((x, y) => x[0] - y[0]);
+      let session = null;
+      const close = () => {
+        if (!session || session.day < since) return;
+        let m = slept.get(session.day);
+        if (!m) slept.set(session.day, (m = new Map()));
+        m.set(src, (m.get(src) || 0) + session.total + (session.ce - session.cs));
+      };
+      for (const [s, e, day] of list) {
+        if (session && s - session.end < 2 * 3600) {
+          if (s <= session.ce) session.ce = Math.max(session.ce, e);
+          else { session.total += session.ce - session.cs; session.cs = s; session.ce = e; }
+          if (e >= session.end) { session.end = e; session.day = day; }
+        } else {
+          close();
+          session = { cs: s, ce: e, total: 0, end: e, day };
         }
-        total += ce - cs;
-        best = Math.max(best, total);
       }
+      close();
+    }
+    for (const [d, m] of slept) {
+      const best = Math.max(...m.values());
       if (best > 0) day(d).sleep_s = Math.round(best);
     }
     const bp = [...pressure].filter(([, o]) => o.systolic && o.diastolic).map(([at, o]) => ({ date: at.slice(0, 10), time: at.slice(11, 16), ...o })).sort((a, b) => (`${a.date}${a.time}` < `${b.date}${b.time}` ? -1 : 1));

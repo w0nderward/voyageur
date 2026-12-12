@@ -42,10 +42,11 @@ export function overlapScore(a, b) {
 }
 
 // A recording many times longer than another (a watch left running) covers other workouts without
-// being a copy of any of them.
+// being a copy of any of them. Nor is one under a quarter of the other's length (a recording started by
+// accident for a minute or two), however close their starts.
 const differentLengths = (a, b) => {
   const [short, long] = [a.end_utc - a.start_utc, b.end_utc - b.start_utc].sort((x, y) => x - y);
-  return long > 3 * Math.max(1, short) && long - short > 3600;
+  return 4 * Math.max(1, short) < long || (long > 3 * Math.max(1, short) && long - short > 3600);
 };
 
 export function isSameSession(a, b) {
@@ -53,6 +54,10 @@ export function isSameSession(a, b) {
   const { ratio, startDelta } = overlapScore(a, b);
   return ratio >= MIN_OVERLAP || startDelta <= MATCH_WINDOW;
 }
+
+// Garmin Connect never holds two copies of one workout from one device, so two Garmin records belong
+// together only when both name their device and the devices differ (a watch and a bike computer, say).
+const sameGarminDevice = (a, b) => a == null || b == null || String(a) === String(b);
 
 export function priorityOf(settings) {
   const p = Array.isArray(settings?.priority) ? settings.priority.filter((s) => SOURCES.includes(s)) : [];
@@ -83,9 +88,13 @@ export function createStore(db) {
     dropSrcTrack: db.prepare('DELETE FROM source_tracks WHERE activity_id = ? AND source = ?'),
     dropMainTrack: db.prepare('DELETE FROM activity_tracks WHERE activity_id = ? AND source = ?'),
     dropBatch: db.prepare('DELETE FROM import_batches WHERE user_id = ? AND id = ?'),
-    candidates: db.prepare(`SELECT a.id, a.start_utc, a.end_utc, COALESCE(a.auto_sport, a.sport) AS sport,
-        (SELECT group_concat(source) FROM activity_sources s WHERE s.activity_id = a.id) AS srcs
+    candidates: db.prepare(`SELECT a.id, a.start_utc, a.end_utc, a.hidden, COALESCE(a.auto_sport, a.sport) AS sport,
+        (SELECT json_group_array(json_extract(s.data, '$.device_id')) FROM activity_sources s WHERE s.activity_id = a.id AND s.source = 'garmin') AS garmin
       FROM activities a WHERE a.user_id = ? AND a.start_utc < ? AND a.end_utc > ?`),
+    // Activities only one source recorded, from a time on, with that source's id for each.
+    onlyFrom: db.prepare(`SELECT a.id, s.external_id FROM activity_sources s JOIN activities a ON a.id = s.activity_id
+      WHERE s.user_id = ? AND s.source = ? AND a.hidden = 0 AND a.start_utc >= ?
+      AND NOT EXISTS (SELECT 1 FROM activity_sources o WHERE o.activity_id = a.id AND o.source != s.source)`),
     insertActivity: db.prepare(`INSERT INTO activities (user_id, start_utc, end_utc, local_date, sport, updated_at) VALUES (?,?,?,?,?,?) RETURNING id`),
     links: db.prepare('SELECT id, source, data, updated_at FROM activity_sources WHERE activity_id = ?'),
     moveLink: db.prepare('UPDATE activity_sources SET activity_id = ? WHERE id = ?'),
@@ -174,12 +183,11 @@ export function createStore(db) {
     }
     let best = null;
     for (const c of q.candidates.all(userId, rec.end_utc + 300, rec.start_utc - 300)) {
-      const srcs = (c.srcs || '').split(',');
-      // Garmin Connect never holds two copies of one workout, so two Garmin records are always distinct.
-      if (source === 'garmin' && srcs.includes('garmin')) continue;
+      if (source === 'garmin' && JSON.parse(c.garmin).some((d) => sameGarminDevice(d, rec.device_id))) continue;
       if (!isSameSession(rec, c)) continue;
-      const s = overlapScore(rec, c);
-      if (!best || s.ratio > best.ratio || (s.ratio === best.ratio && s.startDelta < best.startDelta)) best = { id: c.id, ...s };
+      // A removed activity is only chosen when no other fits, so a new recording does not vanish into it.
+      const s = { ...overlapScore(rec, c), hidden: c.hidden };
+      if (!best || s.hidden < best.hidden || (s.hidden === best.hidden && (s.ratio > best.ratio || (s.ratio === best.ratio && s.startDelta < best.startDelta)))) best = { id: c.id, ...s };
     }
     let activityId;
     let action;
@@ -206,7 +214,7 @@ export function createStore(db) {
     if (!gone || ranked.length < 2) return null;
     const groups = [];
     for (const l of ranked.filter((x) => x !== gone)) {
-      const home = groups.find((g) => !(l.source === 'garmin' && g.some((x) => x.source === 'garmin')) && g.some((x) => isSameSession(l.d, x.d)));
+      const home = groups.find((g) => !(l.source === 'garmin' && g.some((x) => x.source === 'garmin' && sameGarminDevice(x.d.device_id, l.d.device_id))) && g.some((x) => isSameSession(l.d, x.d)));
       if (home) home.push(l); else groups.push([l]);
     }
     const split = (links, hidden) => {
@@ -337,6 +345,8 @@ export function createStore(db) {
     // other source, so importing twice or into an account that already has the data adds nothing twice.
     // A person's own corrections on a workout are only restored where it has none yet.
     restoreExport(userId, body, priority) {
+      // Workouts typed in by hand and ones read from a file come back too, not only synced ones.
+      const RESTORABLE = [...SOURCES, 'manual', 'file'];
       const list = (k, max) => { const v = body?.[k]; if (v === undefined) return []; if (!Array.isArray(v) || v.length > max) throw new Error(`${k} is not a valid list`); return v; };
       const sources = list('activity_sources', 100000);
       const acts = list('activities', 100000);
@@ -346,7 +356,7 @@ export function createStore(db) {
       return tx(db, () => {
         const map = new Map();
         for (const r of sources) {
-          if (!r || !SOURCES.includes(r.source) || typeof r.external_id !== 'string' || !r.data || typeof r.data !== 'object') continue;
+          if (!r || !RESTORABLE.includes(r.source) || typeof r.external_id !== 'string' || !r.data || typeof r.data !== 'object') continue;
           if (!Number.isFinite(r.data.start_utc) || !Number.isFinite(r.data.end_utc) || r.data.end_utc <= r.data.start_utc) continue;
           const res = upsertActivity(userId, r.source, r.external_id, r.data, priority);
           counts.recordings += 1;
@@ -362,6 +372,7 @@ export function createStore(db) {
             recompute(id, priority);
           }
           if (a.hidden === 1 && !cur.hidden) q.setHidden.run(1, now(), id, userId);
+          if (a.private === 1 && !cur.private) q.setPrivate.run(1, now(), id, userId);
         }
         for (const t of tracks) {
           const id = map.get(t.activity_id);
@@ -404,6 +415,18 @@ export function createStore(db) {
       if (!q.own.get(activityId, userId)) return false;
       q.setSrcTrack.run(activityId, userId, source, JSON.stringify(track.points), JSON.stringify(track.efforts), now());
       return true;
+    },
+
+    // Hides activities that only `source` recorded, starting at `fromUtc` or later, whose ids are not in
+    // `listed`: deleted at the source. They are hidden, not deleted, so they can be restored. When that would be
+    // more than a quarter of them (and more than three), the list is more likely incomplete, and nothing changes.
+    hideGone(userId, source, listed, fromUtc) {
+      if (!listed?.size) return { hidden: 0, held: 0 };
+      const still = new Map();
+      for (const r of q.onlyFrom.all(userId, source, fromUtc)) still.set(r.id, still.get(r.id) || listed.has(r.external_id));
+      const gone = [...still].filter(([, kept]) => !kept).map(([id]) => id);
+      if (gone.length > Math.max(3, still.size / 4)) return { hidden: 0, held: gone.length };
+      return { hidden: tx(db, () => gone.reduce((n, id) => n + q.setHidden.run(1, now(), id, userId).changes, 0)), held: 0 };
     },
 
     ingest(userId, source, priority, { activities = [], daily = [], tracks = [] }, batch = null) {

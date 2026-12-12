@@ -2,7 +2,7 @@
 // not measurements: a bigger session needs longer, sleep, naps and relaxing things take some of it off, and being
 // ill, sore or injured adds some. What you do afterwards can shave at most about a third off, and the estimate
 // only ever uses what has already happened, so it shortens as you sleep and rest.
-import { dayNum, iso } from './streaks.js';
+import { dayNum, iso, SLEEP_GOAL_H } from './streaks.js';
 import { sessionLoad } from './insights.js';
 
 const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -22,7 +22,7 @@ export const MOST_ADDED = 0.5; // share that being unwell can add
 
 // One workout. `daily` maps a date to the day's readings (sleep is dated the morning you woke),
 // `journal` maps a date to the habits logged (or is null), `today` is the local date and `now` the time in seconds.
-export function workoutRecovery(a, { daily, journal = null, today, now, maxHr, goalH = 8 }) {
+export function workoutRecovery(a, { daily, journal = null, today, now, maxHr, goalH = SLEEP_GOAL_H }) {
   const load = sessionLoad(a, maxHr);
   const base = baseHours(load);
   if (!base) return null;
@@ -63,14 +63,20 @@ export function workoutRecovery(a, { daily, journal = null, today, now, maxHr, g
 
 // When you are ready for another hard day: the workout that needs longest sets the clock and earlier ones from
 // the last few days add a little on top. Nothing when everything is already recovered.
+// `recent` is how many workouts the last few days held, so a page can say nothing when there were none.
 export function readyClock(activities, ctx) {
   const t = dayNum(ctx.today);
-  const left = activities.filter((a) => dayNum(a.local_date) >= t - 3 && a.local_date <= ctx.today)
-    .map((a) => workoutRecovery(a, ctx)).filter((r) => r && !r.done).map((r) => (r.readyAt - ctx.now) / HOUR);
-  if (!left.length) return { hours: 0, readyAt: ctx.now };
-  const top = Math.max(...left);
-  const hours = Math.round(Math.min(96, top + 0.35 * (left.reduce((s, x) => s + x, 0) - top)));
-  return { hours, readyAt: ctx.now + hours * HOUR };
+  const lately = activities.filter((a) => dayNum(a.local_date) >= t - 3 && a.local_date <= ctx.today);
+  const open = lately.map((a) => workoutRecovery(a, ctx)).filter((r) => r && !r.done);
+  if (!open.length) return { hours: 0, readyAt: 0, recent: lately.length };
+  // Worked out from the workouts' own ready times, not from the clock, so the time is the same on every
+  // request and the hours left count down by themselves.
+  const ends = open.map((r) => r.readyAt);
+  const top = Math.max(...ends);
+  const from = Math.min(...ends);
+  const extra = 0.35 * ends.reduce((sum, x) => sum + (x - from), 0) - 0.35 * (top - from);
+  const readyAt = Math.round(Math.min(top + extra, top + 96 * HOUR) / 60) * 60;
+  return { hours: Math.max(0, Math.round((readyAt - ctx.now) / HOUR)), readyAt, recent: lately.length };
 }
 
 // The effort that suits today's Recovery (0 to 100) on the same 0 to 10 scale as Strain.

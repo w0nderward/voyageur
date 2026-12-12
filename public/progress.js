@@ -1,23 +1,44 @@
 import { areaTabs } from './areas.js';
-// Goals, race plans, training load, recovery trends, records, achievements and email choices.
-import { fitnessCard, weightCard, zonesCard } from './insights.js';
+// The Fitness page (goals, training load, fitness and fatigue, zones, race predictor), the goals and records
+// editors on Profile, rest days, and email choices. The Records page lives in records.js.
+import { fitnessCard, weightCard } from './insights.js';
+import { zonesCard, predictCard, trendsCard, baselinesCard } from './analysis.js';
 import { skeleton } from './skeleton.js';
 import { loadCards } from './load-cards.js';
+import { count } from './format.js';
+import { goalTitle, targetUnit, targetScale, shownTarget, weeklyLine, loadWords, PERIOD_WORD } from './progress-text.js';
+export { viewRecords } from './records.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
-const METRIC = { distance: 'Distance', sessions: 'Sessions', time: 'Hours' };
-const PERIOD = { week: 'this week', month: 'this month', year: 'this year' };
+const METRIC = { distance: 'Distance', sessions: 'Workouts', time: 'Hours' };
+const EVERY = [['week', 'Week'], ['month', 'Month'], ['year', 'Year']];
 const RACE = [['5K', 5000], ['10K', 10000], ['Half marathon', 21097.5], ['Marathon', 42195]];
 
 export const homeTabs = (c, current) => areaTabs(c, current);
 
 const bar = (h, share) => h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, Math.max(0, share * 100)).toFixed(1)}%` }));
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
+// A small line icon for buttons: a pencil to edit, a plus to add.
+const PATHS = { edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', add: 'M12 5v14M5 12h14' };
+export function lineIcon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: 18, height: 18, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, String(v));
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', PATHS[name]);
+  svg.append(path);
+  return svg;
+}
 
 function amount(c, metric, v) {
   if (metric === 'distance') return c.fmtDist(v, v >= (c.mi() ? 16093 : 10000) ? 0 : 1);
   if (metric === 'time') return `${Math.round((v / 3600) * 10) / 10} h`;
-  return `${Math.round(v * 10) / 10}`;
+  return count(Math.round(v * 10) / 10, 'workout');
+}
+// The amount done without its unit, for "52.4 of 80 mi this month".
+function bare(c, metric, v) {
+  const x = v / targetScale(metric, c.mi());
+  return metric === 'sessions' ? String(Math.round(x)) : (Math.round(x * 10) / 10).toLocaleString('en-US');
 }
 
 // What it still takes to reach a goal, in the goal's own units.
@@ -27,62 +48,122 @@ function needLine(c, g) {
   const { h } = c;
   const say = (v) => amount(c, g.metric, v);
   const noun = g.sport ? (c.sports[g.sport] || g.sport).toLowerCase() : 'workout';
-  const parts = [`${say(n.remaining)} to go: ${say(n.perDay)} a day for ${n.days} day${n.days === 1 ? '' : 's'}`];
+  const parts = [`${say(n.remaining)} to go: ${say(n.perDay)} a day for ${count(n.days, 'day')}`];
   if (n.perWeek) parts.push(`about ${say(n.perWeek)} a week`);
   const text = parts.join(', ');
   const sessions = n.sessions && n.sessions <= n.days ? ` Or about ${n.sessions} ${n.sessions === 1 ? noun : `${noun}s`} of ${say(n.avgSession)}, your usual.` : '';
-  return h('div', { class: 'small muted' }, '🎯 ', text, '.', sessions);
+  return h('div', { class: 'small muted' }, text, '.', sessions);
 }
 
-export function goalsCard(c, goals, reload, { edit = false } = {}) {
+// Goals with their progress. Tap a goal to change its target or how often it repeats, or to delete it, right
+// here. `weekly` is the workouts-a-week goal from settings, with this week's count and the streak.
+export function goalsCard(c, goals, reload, { edit = false, weekly = null } = {}) {
   const { h } = c;
+  const mi = c.mi();
   const msg = h('div', { role: 'alert' });
   const plain = goals.map(({ metric, period, sport, target }) => ({ metric, period, sport, target }));
-  const save = async (list) => { try { await c.api('/api/goals', { method: 'PUT', body: { goals: list } }); reload(); } catch (e) { c.showError(msg, e); } };
-  const metric = h('select', { 'aria-label': 'Measure' }, Object.entries(METRIC).map(([k, v]) => h('option', { value: k }, v)));
-  const period = h('select', { 'aria-label': 'Period' }, ['week', 'month', 'year'].map((k) => h('option', { value: k, selected: k === 'year' }, `Per ${k}`)));
-  const sport = h('select', { 'aria-label': 'Sport' }, h('option', { value: '' }, 'All sports'), Object.entries(c.sports).map(([k, v]) => h('option', { value: k }, v)));
-  const target = h('input', { type: 'text', inputmode: 'decimal', required: true });
-  return h('div', { class: 'card stack' }, h('h2', {}, edit ? 'Training goals' : 'Goals'),
-    goals.length ? goals.map((g, i) => h('div', { class: 'goal' },
-      h('div', { class: 'row' }, h('strong', { class: 'grow' }, `${g.sport ? (c.sports[g.sport] || g.sport) : 'All sports'} · ${METRIC[g.metric].toLowerCase()} ${PERIOD[g.period]}`),
-        !edit ? null : h('button', { class: 'quiet', 'aria-label': 'Delete goal', onclick: () => { if (confirm('Delete this goal?')) save(plain.filter((_, k) => k !== i)); } }, '✕')),
-      bar(h, g.done / g.target),
-      h('div', { class: 'small' }, `${amount(c, g.metric, g.done)} of ${amount(c, g.metric, g.target)} · `,
-        g.state === 'done' ? h('span', { class: 'badge ok' }, 'Reached')
-          : g.state === 'ahead' ? h('span', { class: 'badge ok' }, 'On pace')
-            : h('span', { class: 'badge err' }, `${amount(c, g.metric, g.expected - g.done)} behind pace`),
-        h('span', { class: 'muted' }, ` · ${g.daysLeft} day${g.daysLeft === 1 ? '' : 's'} left`)),
-      needLine(c, g)))
-      : h('p', { class: 'muted' }, 'Set a target and see whether you are on pace for it.'),
-    !edit ? h('a', { class: 'small', href: '/profile', onclick: c.nav }, 'Edit goals in Profile') : h('details', {}, h('summary', {}, 'Add a goal'), h('form', { class: 'stack', onsubmit: (e) => {
+  const put = async (path, body) => { try { await c.api(path, { method: 'PUT', body }); reload(); } catch (e) { c.showError(msg, e); } };
+  const save = (list) => put('/api/goals', { goals: list });
+  let open = null; // the goal row whose form is showing, and that form
+  const close = () => { if (!open) return; open.form.remove(); if (open.row) open.row.hidden = false; open = null; };
+  const show = (row, form, after) => { close(); if (row) row.hidden = true; (row || after).after(form); open = { row, form }; form.querySelector('input')?.focus(); };
+  const number = (input) => Number(String(input.value).trim().replace(',', '.'));
+  const actions = (onDelete, label) => h('div', { class: 'row goal-actions' }, h('button', { class: 'primary', type: 'submit' }, 'Save'), h('button', { type: 'button', onclick: close }, 'Cancel'),
+    onDelete ? h('button', { type: 'button', class: 'quiet danger', onclick: () => { if (confirm(`Delete the ${label} goal?`)) onDelete(); } }, 'Delete') : null);
+  const everySelect = (period, only) => h('select', { disabled: !!only }, (only ? EVERY.filter(([k]) => k === only) : EVERY).map(([k, label]) => h('option', { value: k, selected: k === period }, label)));
+
+  // One goal: its name, how far along it is and a bar. The row and its pencil both open the form.
+  const row = (title, line, share, extra, form) => {
+    const el = h('div', { class: 'goal goal-row' },
+      h('div', { class: 'row tight' },
+        h('button', { type: 'button', class: 'goal-tap grow', onclick: () => show(el, form()) }, h('strong', {}, title), h('span', { class: 'small muted' }, line)),
+        h('button', { type: 'button', class: 'quiet goal-pencil', 'aria-label': `Edit ${title} goal`, onclick: () => show(el, form()) }, lineIcon('edit'))),
+      bar(h, share), extra);
+    return el;
+  };
+  const editForm = (title, sofar, unit, value, period, onSave, onDelete, only = null) => {
+    const target = h('input', { type: 'text', inputmode: 'decimal', required: true, value });
+    const every = everySelect(period, only);
+    return h('form', { class: 'goal-edit stack', 'aria-label': `Edit ${title} goal`, onsubmit: (e) => {
       e.preventDefault();
-      const n = Number(target.value.replace(',', '.'));
-      const scale = metric.value === 'distance' ? (c.mi() ? 1609.344 : 1000) : metric.value === 'time' ? 3600 : 1;
-      save([...plain, { metric: metric.value, period: period.value, sport: sport.value, target: n * scale }]);
-    } }, h('div', { class: 'form-grid' }, field(h, 'Measure', metric), field(h, 'Period', period), field(h, 'Sport', sport), field(h, `Target (${c.mi() ? 'miles' : 'km'}, sessions or hours)`, target)),
-    h('button', { class: 'primary', type: 'submit' }, 'Add goal'))), msg);
+      const n = number(target);
+      if (!(n > 0)) return c.showError(msg, new Error('Enter a target above zero'));
+      onSave(n, every.value);
+    } }, h('div', { class: 'goal-edit-title' }, h('strong', {}, title), sofar ? h('span', { class: 'muted' }, ` · ${sofar}`) : null),
+    h('div', { class: 'form-grid goal-grid' }, field(h, `Target (${unit})`, target), field(h, 'Every', every)),
+    actions(onDelete, title.toLowerCase()));
+  };
+
+  const weeklyRow = weekly?.goal ? row('Weekly workouts', weeklyLine(weekly), weekly.thisWeek / weekly.goal, null,
+    () => editForm('Weekly workouts', `${count(weekly.thisWeek, 'workout')} this week`, 'workouts', String(weekly.goal), 'week',
+      (n) => { const whole = Math.round(n); if (whole < 1 || whole > 30) return c.showError(msg, new Error('A weekly goal is 1 to 30 workouts')); put('/api/settings', { weeklyGoal: whole }); },
+      () => put('/api/settings', { weeklyGoal: null }), 'week')) : null;
+
+  const goalRows = goals.map((g, i) => {
+    const title = goalTitle(g, c.sports);
+    const unit = targetUnit(g.metric, mi);
+    const of = g.metric === 'sessions' ? `${bare(c, g.metric, g.done)} of ${count(Math.round(g.target), 'workout')}` : `${bare(c, g.metric, g.done)} of ${amount(c, g.metric, g.target)}`;
+    const pace = g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(c, g.metric, g.expected - g.done)} behind pace`;
+    const left = g.state === 'done' ? '' : ` · ${count(g.daysLeft, 'day')} left`;
+    return row(title, `${of} ${PERIOD_WORD[g.period]} · ${pace}${left}`, g.done / g.target, g.state === 'behind' ? needLine(c, g) : null,
+      () => editForm(title, `${amount(c, g.metric, g.done)} so far`, unit, shownTarget(g, mi), g.period,
+        // A target saved as it was shown keeps its exact stored value, so saving only a new period changes nothing else.
+        (n, period) => save(plain.map((x, k) => (k === i ? { ...x, target: n === Number(shownTarget(g, mi)) ? g.target : n * targetScale(g.metric, mi), period } : x))),
+        () => save(plain.filter((_, k) => k !== i))));
+  });
+
+  // Adding a goal opens the same kind of form under the heading.
+  const head = h('div', { class: 'row card-head' }, h('h2', { class: 'grow' }, edit ? 'Training goals' : 'Goals'),
+    h('button', { type: 'button', class: 'link-btn', onclick: () => {
+      const metric = h('select', {}, Object.entries(METRIC).map(([k, v]) => h('option', { value: k }, v)));
+      const sport = h('select', {}, h('option', { value: '' }, 'All sports'), Object.entries(c.sports).map(([k, v]) => h('option', { value: k }, v)));
+      const target = h('input', { type: 'text', inputmode: 'decimal', required: true });
+      const every = everySelect('month');
+      const unitLabel = h('span', {});
+      const label = () => { unitLabel.textContent = `Target (${targetUnit(metric.value, mi)})`; };
+      metric.addEventListener('change', label);
+      label();
+      show(null, h('form', { class: 'goal-edit stack', 'aria-label': 'Add a goal', onsubmit: (e) => {
+        e.preventDefault();
+        const n = number(target);
+        if (!(n > 0)) return c.showError(msg, new Error('Enter a target above zero'));
+        save([...plain, { metric: metric.value, period: every.value, sport: sport.value, target: n * targetScale(metric.value, mi) }]);
+      } }, h('strong', {}, 'New goal'),
+      h('div', { class: 'form-grid goal-grid' }, field(h, 'Measure', metric), field(h, 'Sport', sport), h('label', { class: 'field' }, unitLabel, target), field(h, 'Every', every)),
+      actions(null)), head);
+    } }, lineIcon('add'), 'Add goal'));
+
+  const empty = !weeklyRow && !goalRows.length;
+  return h('div', { class: 'card stack goals-card' }, head,
+    empty ? h('p', { class: 'muted' }, 'Set a target and see whether you are on pace for it.') : [weeklyRow, ...goalRows], msg);
 }
 
-const LOAD = {
-  spike: ['err', 'Big jump', 'The last 7 days are well above your recent weeks. An easier day or two lowers the strain.'],
-  steady: ['ok', 'Steady', 'The last 7 days are in line with your recent weeks.'],
-  light: ['', 'Light week', 'Less than half your recent weekly time. Fine if you meant it as rest.'],
-  unknown: ['', 'Not enough history', 'A few more weeks of training are needed before comparing.'],
-};
+// Hours each week against your recent average, with a word for how this week compares.
+function loadCard(c, l) {
+  const { h } = c;
+  const w = loadWords(l);
+  const week = (x) => `${Number(x.start.slice(5, 7))}/${Number(x.start.slice(8))}`;
+  const avg = l.usual_s > 0 ? Math.round((l.usual_s / 3600) * 10) / 10 : null;
+  return h('div', { class: 'card stack fitness-load' }, h('h2', {}, 'Training load', h('span', { class: `badge ${w.tone}` }, w.word)),
+    h('p', {}, w.sentence),
+    w.note ? h('p', { class: 'muted small' }, w.note) : null,
+    c.barChart(l.weeks.map((x) => x.duration_s / 3600), { dates: l.weeks.map((x) => x.start), labels: l.weeks.map((x, i) => (i % 3 === 2 ? week(x) : '')), height: 110, highlightLast: true, ref: avg, y: 'Training time (hours)', x: 'Week starting' }),
+    h('p', { class: 'muted small' }, avg ? 'Hours per week. Dashed line: your average.' : 'Hours per week.'));
+}
 
 const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
 const todayIso = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-// Every goal is entered here, on the Profile page.
 // Records the person types in, with the workout found for each.
-export function ownRecordsCard(c) {
+export function ownRecordsCard(c, { embedded = false, onSaved = null } = {}) {
   const { h, nav } = c;
-  const box = h('div', { class: 'card stack own-records' }, h('h2', {}, 'Your records'));
+  // `embedded` draws it inside another card (the Records page's Add a record); `onSaved` runs after each change.
+  const heading = () => (embedded ? h('h3', {}, 'Records you entered') : h('h2', {}, 'Your records'));
+  const box = h('div', { class: embedded ? 'stack own-records' : 'card stack own-records' }, heading());
   const lb = () => c.mi();
   const unit = () => (c.mi() ? 1609.344 : 1000);
   const KINDS = [...RACE.map(([label], i) => [`race:${['5k', '10k', 'half', 'marathon'][i]}`, `${label} time`]),
-    ...['run', 'ride', 'walk', 'hike', 'swim'].map((s) => [`distance:${s}`, `Longest ${c.sports[s].toLowerCase()}`]), ['duration:', 'Longest session'], ['lift:', 'A lift']];
+    ...[['run', 'Longest run'], ['ride', 'Longest ride'], ['walk', 'Longest walk'], ['hike', 'Longest hike'], ['swim', 'Longest swim']].map(([s, label]) => [`distance:${s}`, label]), ['duration:', 'Longest session'], ['lift:', 'A lift']];
   const say = (r) => (r.kind === 'race' || r.kind === 'duration' ? clock(r.value) : r.kind === 'distance' ? c.fmtDist(r.value, 2)
     : `${Math.round((lb() ? r.value * 2.20462 : r.value) * 10) / 10} ${lb() ? 'lb' : 'kg'} × ${r.reps}`);
   const title = (r) => (r.kind === 'lift' ? r.exercise : KINDS.find(([k]) => k === `${r.kind}:${r.key || ''}`)?.[1]);
@@ -90,7 +171,7 @@ export function ownRecordsCard(c) {
     let list;
     try { list = (await c.api('/api/own-records')).records; } catch (e) { return c.showError(box, e); }
     const msg = h('div', { role: 'alert' });
-    const save = async (next) => { try { await c.api('/api/own-records', { method: 'PUT', body: { records: next.map(({ match, ...r }) => r) } }); load(); } catch (e) { c.showError(msg, e); } };
+    const save = async (next) => { try { await c.api('/api/own-records', { method: 'PUT', body: { records: next.map(({ match, ...r }) => r) } }); if (onSaved) onSaved(); else load(); } catch (e) { c.showError(msg, e); } };
     const kind = h('select', { 'aria-label': 'Record' }, KINDS.map(([k, label]) => h('option', { value: k }, label)));
     const exercise = h('input', { type: 'text', maxlength: 60 });
     const reps = h('input', { type: 'text', inputmode: 'numeric', value: '1' });
@@ -117,7 +198,7 @@ export function ownRecordsCard(c) {
       if (!(n > 0)) return c.showError(msg, new Error(k === 'race' || k === 'duration' ? 'Enter the time like 22:15 or 1:45:30' : 'Enter a number'));
       save([...list, { kind: k, key: key || undefined, value: n, date: date.value || null, ...(k === 'lift' ? { exercise: exercise.value, reps: Number(reps.value) } : {}) }]);
     };
-    c.fill(box, h('h2', {}, 'Your records'),
+    c.fill(box, heading(),
       h('p', { class: 'muted small' }, 'Enter a record and Voyageur looks for the workout it came from. It counts either way. Adding the date helps find it.'),
       list.map((r, i) => h('div', { class: 'goal' },
         h('div', { class: 'row tight' }, h('strong', { class: 'grow' }, title(r)), h('span', { class: 'num' }, say(r)),
@@ -137,7 +218,7 @@ export function goalSettings(c) {
   const box = h('div', { class: 'stack' }, h('div', { class: 'card' }, skeleton(h, 'lines')));
   const load = async (note) => {
     let g;
-    try { g = await c.api('/api/goals'); } catch (e) { return c.showError(box, e); }
+    try { g = await c.api(`/api/goals?today=${todayIso()}`); } catch (e) { return c.showError(box, e); }
     const lb = c.mi();
     const msg = h('div', { role: 'status' }, note ? h('div', { class: 'notice' }, note) : null);
     const input = (value, hint) => h('input', { type: 'text', inputmode: 'decimal', value: value ?? '', placeholder: hint });
@@ -206,108 +287,41 @@ function timeOffCard(c, list, reload) {
       h('button', { class: 'primary', type: 'submit' }, 'Save'))), msg);
 }
 
+// Fitness: goals you can change in place, training load, fitness and fatigue, heart rate zones and the race
+// predictor, in that order. Below them come the cards that have no other home: Cardio and Muscular load,
+// efficiency and baselines, recovery trends, weight, and rest days.
 export async function viewProgress(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), loadCards(c), c.sides(body)));
+  const body = h('div', { class: 'stack page-stack cards fitness-page' }, skeleton(h, 'page'));
+  c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), c.sides(body)));
   let d;
   try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
   const reload = () => viewProgress(c);
-  const l = d.load;
-  const [cls, title, line] = LOAD[l.state];
   const week = (w) => `${Number(w.start.slice(5, 7))}/${Number(w.start.slice(8))}`;
   const trend = (label, key, fmt) => {
     const have = d.recovery.filter((w) => w[key] != null);
     return have.length < 2 ? null : h('tr', {}, h('td', {}, label), h('td', { class: 'r' }, fmt(have[have.length - 1][key])), h('td', { class: 'r muted' }, fmt(have.reduce((s, w) => s + w[key], 0) / have.length)));
   };
-  const rows = [trend('Sleep a night', 'sleep_s', (v) => `${Math.floor(v / 3600)}h ${pad(Math.round((v % 3600) / 60) % 60)}m`), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
+  const rows = [trend('Sleep a night', 'sleep_s', (v) => { const m = Math.round(v / 60); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; }), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
     trend('Training a week', 'training_s', (v) => `${(v / 3600).toFixed(1)} h`)].filter(Boolean);
   c.fill(body,
-    goalsCard(c, d.goals, reload),
-    timeOffCard(c, d.timeOff, reload),
+    goalsCard(c, d.goals, reload, { weekly: d.weekly }),
+    loadCard(c, d.load),
     fitnessCard(c, d.fitness),
-    weightCard(c, d.weight),
-    zonesCard(c, d.zones, reload),
-    h('div', { class: 'card stack' }, h('h2', {}, 'Training load', h('span', { class: `badge ${cls}` }, title)),
-      h('p', {}, `${(l.recent_s / 3600).toFixed(1)} h in the last 7 days. Your recent average is ${(l.usual_s / 3600).toFixed(1)} h a week.`),
-      h('p', { class: 'muted small' }, line),
-      c.barChart(l.weeks.map((w) => w.duration_s / 3600), { dates: l.weeks.map((w) => w.start), labels: l.weeks.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 110, highlightLast: true, y: 'Training time (hours)', x: 'Week starting' }),
-      h('p', { class: 'muted small' }, 'Hours per week. A simple guide based on time only, not medical advice.')),
+    zonesCard(c, reload),
+    predictCard(c),
+    h('h2', { class: 'section-title' }, 'More about your training'),
+    loadCards(c),
+    trendsCard(c),
+    baselinesCard(c),
     h('div', { class: 'card stack' }, h('h2', {}, 'Recovery trends'),
       rows.length ? [h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'Latest week'), h('th', { class: 'r' }, '12-week average'))), h('tbody', {}, rows)),
         ...[['sleep_s', 'Sleep (hours)', 3600], ['resting_hr', 'Resting heart rate (bpm)', 1], ['hrv', 'HRV (ms)', 1]].filter(([k]) => d.recovery.filter((w) => w[k] != null).length > 1)
           .map(([k, label, scale]) => h('div', {}, c.barChart(d.recovery.map((w) => (w[k] || 0) / scale), { dates: d.recovery.map((w) => w.start), labels: d.recovery.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 90, highlightLast: true, y: label, x: 'Week starting' })))]
         : h('p', { class: 'muted' }, 'Sync sleep, resting heart rate or HRV to compare them with your training.'),
-      h('p', { class: 'muted small' }, 'Only you can see these.')));
-}
-
-export async function viewRecords(c) {
-  const { predictCard, trendsCard, zonesCard, baselinesCard, routesCard } = await import('./analysis.js');
-  const { h, nav } = c;
-  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
-  c.shell(h('div', {}, h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, 'Your personal bests'), h('h1', {}, 'Records')), c.sides(body)));
-  let d;
-  try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
-  const r = d.records;
-  // A record opens its workout, or the strength log entry. One typed in with no match opens Profile.
-  const hrefOf = (x) => (x.activity || x.id ? `/activities/${x.activity || x.id}` : x.session ? `/strength?session=${x.session}` : '/profile');
-  const when = (x) => [x.date ? c.fmtDate(x.date) : '', x.own ? 'entered by you' : ''].filter(Boolean).join(' · ');
-  const rec = (label, x, value, group = '') => (x ? h('a', { class: 'card tile link', 'data-group': group, href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
-  const tiles = [...r.longest.map((x) => rec(`Longest ${c.sports[x.sport].toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '')),
-    rec('Longest strength session', r.longestStrength, clock(r.longestStrength?.value || 0), 'strength'),
-    rec('Longest session', r.longestTime, clock(r.longestTime?.value || 0)), rec('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value))].filter(Boolean);
-  const link = (x, cls, ...kids) => h('a', { class: cls, href: hrefOf(x), onclick: nav }, ...kids);
-  const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];
-  const lb = c.mi();
-  const weight = (kg) => `${Math.round(lb ? kg * 2.20462 : kg).toLocaleString('en-US')} ${lb ? 'lb' : 'kg'}`;
-  // The watch's recording of that day if there is one, otherwise the entry in the strength log.
-  const lift = (label, x, value) => (x ? h('li', {}, h('a', { href: hrefOf(x), onclick: nav },
-    h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, when(x))), h('strong', { class: 'num' }, value), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))) : null);
-  // One line per lift; its records open on tap. Only the most trained show at first.
-  const SHOWN = 6;
-  const liftRow = (x) => h('details', { class: 'lift-row' },
-    h('summary', {}, h('span', { class: 'name' }, x.exercise), h('strong', { class: 'num' }, x.heaviest ? `${weight(x.heaviest.value)} × ${x.heaviest.reps}` : x.reps ? `${x.reps.value} reps` : '')),
-    h('ul', { class: 'dash-records' },
-      lift('Heaviest', x.heaviest, x.heaviest ? `${weight(x.heaviest.value)} × ${x.heaviest.reps}` : ''),
-      lift('One-rep max', x.oneRm, x.oneRm ? `${x.oneRm.estimated ? '≈' : ''}${weight(x.oneRm.value)}` : ''),
-      lift('Most volume', x.volume, x.volume ? weight(x.volume.value) : ''),
-      lift('Most reps', x.reps, x.reps ? `${x.reps.value}` : '')),
-    h('div', { class: 'tiny muted' }, x.sessions ? `${x.sessions} session${x.sessions === 1 ? '' : 's'}` : ''));
-  const rest = d.lifts.slice(SHOWN);
-  const more = rest.length ? h('button', { type: 'button', class: 'quiet', onclick: () => more.replaceWith(...rest.map(liftRow)) }, `Show all ${d.lifts.length} lifts`) : null;
-  const lifts = d.lifts.length ? h('div', { class: 'card stack lift-records' }, h('h2', {}, 'Strength records'),
-    h('div', {}, d.lifts.slice(0, SHOWN).map(liftRow), more),
-    h('p', { class: 'muted tiny' }, 'Tap a lift for its records. ≈ is estimated from sets of up to 12 reps; volume is sets × reps × weight in one session.'))
-    : h('div', { class: 'card stack' }, h('h2', {}, 'Strength records'), h('p', { class: 'muted small' }, 'Sync a strength workout from Garmin, or log your lifts, to see records for each exercise.'), h('div', {}, h('a', { href: '/strength', onclick: nav }, 'Open the strength log')));
-  const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
-  const coming = d.achievements.filter((a) => !a.date && a.progress > 0);
-  // Each part of the page says which choices of the switch it belongs to.
-  const part = (groups, el) => { if (el) el.dataset.group = groups; return el; };
-  const races = r.races.length ? h('div', { class: 'stack' }, h('h2', {}, 'Race distances'),
-    h('div', { class: 'card race-list' }, r.races.map((x) => h('div', { class: 'race' },
-      link(x.fastest, 'race-row', h('div', { class: 'grow' }, h('h3', {}, x.label), h('div', { class: 'small muted' }, when(x.fastest) || 'entered by you')),
-        h('span', { class: 'race-best' }, time(x.fastest)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
-      x.count ? h('div', { class: 'tiny muted race-meta' }, `${x.count.toLocaleString('en-US')} run${x.count === 1 ? '' : 's'} · `, link(x.first, '', `first on ${c.fmtDate(x.first.date)}`)) : null,
-      x.byYear.length > 1 ? h('div', { class: 'race-years' }, [...x.byYear].reverse().map((y) => link(y, y.time_s === x.fastest.time_s ? 'best' : '', h('span', {}, String(y.year)), h('strong', {}, time(y))))) : null))),
-    h('p', { class: 'muted small' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null;
-  const longest = h('div', { class: 'grid tiles' }, tiles);
-  const note = h('p', { class: 'muted small' }, tiles.length ? 'Treadmill and other indoor cardio is left out. Add records from before your watch under Profile.'
-    : 'No records yet. Sync some workouts, or add your own records under Profile.');
-  const achievements = h('div', { class: 'card stack' }, h('h2', {}, `Achievements (${earned.length})`),
-    h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))),
-    coming.length ? [h('h3', {}, 'Coming up'), coming.sort((a, b) => b.progress - a.progress).slice(0, 4).map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), bar(h, a.progress)))] : null);
-  const parts = [part('run', races), longest, part('', note), part('strength', lifts), part('', achievements)].filter(Boolean);
-  const choices = [['all', 'All'], ['run', 'Running'], ['strength', 'Strength']];
-  const buttons = choices.map(([key, label]) => h('button', { type: 'button', onclick: () => pick(key) }, label));
-  const pick = (key) => {
-    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(choices[i][0] === key)));
-    for (const el of parts) el.hidden = key !== 'all' && el !== longest && el.dataset.group !== key;
-    let shown = 0;
-    for (const tile of longest.children) { tile.hidden = key !== 'all' && tile.dataset.group !== key; shown += tile.hidden ? 0 : 1; }
-    longest.hidden = !shown;
-  };
-  pick('all');
-  c.fill(body, h('div', { class: 'switch wide', role: 'group', 'aria-label': 'Show records for' }, buttons), parts, predictCard(c), trendsCard(c), zonesCard(c), baselinesCard(c), routesCard(c));
+      h('p', { class: 'muted small' }, 'Only you can see these.')),
+    weightCard(c, d.weight),
+    timeOffCard(c, d.timeOff, reload));
 }
 
 export function emailCard(c, notify, save) {

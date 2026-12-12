@@ -77,7 +77,8 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor:
     subUsers: db.prepare('SELECT DISTINCT u.id, u.settings FROM users u JOIN push_subs s ON s.user_id = u.id WHERE u.disabled = 0'),
     countSubs: db.prepare('SELECT count(*) AS n FROM push_subs WHERE user_id = ?'),
     addSub: db.prepare(`INSERT INTO push_subs (endpoint, user_id, p256dh, auth, created_at) VALUES (?,?,?,?,?)
-      ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`),
+      ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth
+      WHERE push_subs.user_id = excluded.user_id OR push_subs.auth = excluded.auth`),
     delSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ? AND user_id = ?'),
     dropSub: db.prepare('DELETE FROM push_subs WHERE endpoint = ?'),
     activities: db.prepare(`SELECT a.id, a.local_date, a.sport, a.duration_s, a.distance_m, a.sources, ${INDOOR_SQL} FROM activities a WHERE a.user_id = ? AND a.hidden = 0 ORDER BY a.start_utc`),
@@ -189,7 +190,9 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor:
       const key = Buffer.from(String(b.keys?.p256dh || ''), 'base64url');
       if (key.length !== 65 || Buffer.from(String(b.keys?.auth || ''), 'base64url').length !== 16) throw new HttpError(400, 'Invalid notification keys');
       if (q.countSubs.get(userId).n >= 10) throw new HttpError(400, 'Too many devices. Turn reminders off on one first.');
-      q.addSub.run(b.endpoint, userId, b.keys.p256dh, b.keys.auth, now());
+      // A device that already gets another account's reminders only moves over when it proves it holds that
+      // subscription (its secret auth key), so knowing someone's device address is not enough to take it.
+      if (!q.addSub.run(b.endpoint, userId, b.keys.p256dh, b.keys.auth, now()).changes) throw new HttpError(409, 'This device already gets reminders for another account');
     },
     unsubscribe: (userId, endpoint) => q.delSub.run(String(endpoint || ''), userId),
     parseReminder(v) {
@@ -210,8 +213,11 @@ export function createPhone({ cfg, db, store, sealer, log, priorityOf, plansFor:
       if (!u) return null;
       const s = parse(u.settings);
       const today = iso(Math.floor(at / 86400));
+      // Today here is the UTC date, which in the Americas turns over in the afternoon or evening. Planned days from
+      // the day before are kept too, so the workout planned for the person's own today stays in their calendar.
+      const yesterday = iso(Math.floor(at / 86400) - 1);
       const events = [];
-      plansFor(u.id, s, today).forEach(({ race, plan }) => events.push(...planEvents(u.id, race, plan, today)));
+      plansFor(u.id, s, today).forEach(({ race, plan }) => events.push(...planEvents(u.id, race, plan, yesterday)));
       // Only the kind of day off, never the private note.
       (s.timeOff || []).forEach((x) => events.push({ id: `off-${u.id}-${x.from}-${x.kind}`, from: x.from, to: x.to, title: { rest: 'Rest', illness: 'Day off', injury: 'Day off' }[x.kind] }));
       return calendarFeed(events, `${today.replaceAll('-', '')}T000000Z`);

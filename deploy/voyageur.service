@@ -14,6 +14,9 @@ EnvironmentFile=/etc/voyageur/voyageur.env
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /opt/voyageur/server/index.js
 Restart=on-failure
 RestartSec=5
+# If something makes it use too much memory, only Voyageur is stopped (and restarted), not the container.
+MemoryHigh=65%
+MemoryMax=75%
 
 # Sandboxing. The app can only write to its data directory.
 UMask=0077

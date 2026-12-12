@@ -359,3 +359,17 @@ test('load cards compare this week with the four before it, with training status
   const lifts = [0, 8, 15].map((n) => ({ date: day(n), sets: [{ exercise: 'Bench press', sets: 3, reps: 10 }] }));
   assert.equal(loadCards([], lifts, '2026-12-08').muscular.value, 30, 'three sets of ten reps');
 });
+
+test('with no sleep goal set, every part uses the same 7.5 hours', async () => {
+  const { dayMeasures } = await import('../server/day-measures.js');
+  const { RING_OPTIONS } = await import('../server/rings.js');
+  const { SLEEP_GOAL_H } = await import('../server/streaks.js');
+  assert.equal(SLEEP_GOAL_H, 7.5);
+  const daily = { '2026-12-06': { sleep_s: { value: 7.25 * 3600 } } };
+  const m = dayMeasures({ date: '2026-12-06', acts: [], daily, settings: {}, zone2Seconds: null }).find((x) => x.key === 'sleep');
+  assert.equal(m.target, 7.5);
+  assert.equal(m.met, false, '7 h 15 m is short of the goal');
+  assert.equal(sleepScore(daily, '2026-12-06').goalH, 7.5);
+  assert.equal(dailyScores({ activities: [], daily, today: '2026-12-06', maxHr: null, settings: {} }).sleep.goalH, 7.5);
+  assert.equal(RING_OPTIONS.sleep.def, 7.5);
+});
