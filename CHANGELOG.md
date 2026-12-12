@@ -7,6 +7,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.12.0] - 2026-12-11
 
+### Changed
+- **Tab bar:** it is now fixed at Today, Activity, Progress, Friends and More, and each tab always opens its first page. Activity, Progress and Friends share one row of views at the top. More lists everything else in four groups (Health, Training, Account, This server). Choosing your own tabs is gone.
+- **Activity:** one list grouped by week, each week with its totals, that keeps loading as you scroll. Search, sport, year and source sit at the top, with tags and saved filters under More filters. Calendar and a new Map of the year's routes are views of their own. Compare now starts from the workout page. Friends' workouts moved to the Friends tab.
+- **Progress:** Fitness holds your goals, which you can now edit in place, then training load, fitness and fatigue, heart rate zones and the race predictor. Records shows personal bests with each year's best, best efforts, strength records and achievements.
+- **Connections:** one page with a row per source, its status and a re-sync button. Each source's setup guide, re-sync and disconnect open inside its row. Data health, imports and API tokens follow. The old Sync page and the Connections section of Profile lead here.
+- **Friends:** the feed of friends' workouts is the Friends page, with kudos and comments on each card. Finding people, requests and invites are behind the Add button.
+- **Today:** the page is called Today, goal chips say "12 days" instead of "12 d", and their links lead to your goals.
+
 ### Fixed
 **Sync and your data**
 - A Garmin sync that fails no longer moves the sync point forward, so a few failed days are fetched once Garmin works again. What a failed sync already fetched is kept. Strava, Oura and Google Health work the same way.

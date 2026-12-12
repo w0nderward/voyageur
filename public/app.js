@@ -702,11 +702,11 @@ async function viewDashboard(trends = false) {
   // A past day picked at the top: the whole page shows that day, with its date in the header.
   const chosen = !trends && day(params.get('date')) && day(params.get('date')) < localDate() ? day(params.get('date')) : null;
   if (chosen) {
-    shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, fmtDate(chosen)), h('h1', {}, 'Summary'))), homeTabs(activityContext(), '/'), body));
+    shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, 'Looking back'), h('h1', {}, fmtDate(chosen)))), homeTabs(activityContext(), '/'), body));
     return dayContent(activityContext(), body, chosen, openDay);
   }
   const picker = trends ? periodPicker(activityContext(), period) : null;
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Summary')), null),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Today')), null),
     homeTabs(activityContext(), trends ? '/trends' : '/'), picker, sides(body)));
   if (trends) return viewTrends(activityContext(), body, period);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;

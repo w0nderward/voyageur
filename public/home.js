@@ -78,11 +78,11 @@ export function goalChips(c, d, reload) {
   const pct = (v, t) => Math.floor(Math.min(1, (v || 0) / t) * 100);
   const items = [];
   const add = (title, share, short, tone, card) => { if (card) items.push({ title, share, short, tone, card }); };
-  if (d.steps?.goal) add('Steps', (d.steps.today || 0) / d.steps.goal, `${num(d.steps.current)} d`, '', streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload));
-  if (d.sleep?.goal) add('Sleep', (d.sleep.today || 0) / d.sleep.goal, `${num(d.sleep.current)} d`, '', streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload));
+  if (d.steps?.goal) add('Steps', (d.steps.today || 0) / d.steps.goal, plural(d.steps.current, 'day'), '', streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload));
+  if (d.sleep?.goal) add('Sleep', (d.sleep.today || 0) / d.sleep.goal, plural(d.sleep.current, 'day'), '', streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload));
   if (w.goal) add('Workouts', w.thisWeek / w.goal, `${w.thisWeek} / ${w.goal}`, '', goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${pct(w.thisWeek, w.goal)}%`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
     'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [`${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
-  else if (w.best) add('Weekly', w.thisWeek ? 1 : 0, `${num(w.current)} wk`, '', goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
+  else if (w.best) add('Weekly', w.thisWeek ? 1 : 0, plural(w.current, 'week'), '', goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
     'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
   for (const g of d.goals) {
     const tone = g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low';
@@ -99,8 +99,8 @@ export function goalChips(c, d, reload) {
       [d.weight.reached ? 'You are at your goal' : left != null ? `${kg(left)} to your goal of ${kg(d.weight.goal)}` : `Goal ${kg(d.weight.goal)}`,
         d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]), 'weight'));
   }
-  if (!items.length) return h('a', { class: 'goal-chips-empty small', href: '/profile', onclick: nav }, 'Set step, sleep, workout, distance or weight goals to follow them here →');
-  const chip = (it) => h('button', { type: 'button', class: `goal-chip ${it.tone}`, 'aria-haspopup': 'dialog', onclick: () => openModal(c, 'goal-title', it.title, it.card, h('p', { class: 'small' }, h('a', { href: '/profile', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Edit goals in Profile'))) },
+  if (!items.length) return h('a', { class: 'goal-chips-empty small', href: '/profile?tab=goals', onclick: nav }, 'Set step, sleep, workout, distance or weight goals to follow them here →');
+  const chip = (it) => h('button', { type: 'button', class: `goal-chip ${it.tone}`, 'aria-haspopup': 'dialog', onclick: () => openModal(c, 'goal-title', it.title, it.card, h('p', { class: 'small' }, h('a', { href: '/profile?tab=goals', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Edit goals'))) },
     it.share == null ? h('span', { class: 'chip-icon', 'aria-hidden': 'true' }, '⚖️') : ring(h, it.share, '', { tone: it.tone, label: `${pct(it.share, 1)} percent` }),
     h('b', {}, it.title), h('span', { class: 'muted' }, it.short));
   return h('div', { class: 'goal-chips', role: 'group', 'aria-label': 'Your goals' }, items.map(chip));
