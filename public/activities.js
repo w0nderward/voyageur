@@ -8,7 +8,7 @@ import { areaTabs } from './areas.js';
 import { tagChips } from './analysis.js';
 import { reflectionCard } from './wellbeing.js';
 import { skeleton } from './skeleton.js';
-import { clock, count } from './format.js';
+import { clock, count, fmtDuration, spokenHm } from './format.js';
 
 // One activity in detail, adding and fixing activities, and the calendar.
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -430,8 +430,8 @@ async function drawCalendar(c, body, year) {
         h('button', { 'aria-label': 'Next month', disabled: month === 11, onclick: () => step(1) }, '›')),
       h('div', { class: 'cal' }, heading.map((x) => h('span', { class: 'cal-dow' }, x)),
         Array.from({ length: column(first) }, () => h('span')),
-        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${count((days.get(date) || []).length, 'session')}${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
-          h('span', {}, i + 1), days.has(date) ? h('small', {}, `${Math.round(minutes(date))}m`) : planned.has(date) ? h('small', {}, 'Plan') : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
+        dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${count((days.get(date) || []).length, 'session')}${days.has(date) ? `, ${spokenHm(Math.round(minutes(date)) * 60)}` : ''}${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
+          h('span', {}, i + 1), days.has(date) ? h('small', {}, fmtDuration(Math.round(minutes(date)) * 60)) : planned.has(date) ? h('small', {}, 'Plan') : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
       h('p', { class: 'muted small' }, `${count(active.length, 'active day')} · ${count(active.reduce((s, d) => s + days.get(d).length, 0), 'session')}`));
   }
 

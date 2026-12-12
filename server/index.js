@@ -259,6 +259,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     });
   };
   store.fillKinds(priorityFor);
+  try { store.refreshSkiDistances(priorityFor); } catch (e) { log?.error?.('ski distances', e); }
   try { const n = store.dropNonWorkouts(priorityFor, (t) => NOT_A_WORKOUT.test(t)); if (n) log?.info?.(`Removed ${n} Health exercise-time minutes that were stored as workouts`); } catch (e) { log?.error?.('exercise time clean-up', e); }
   // Older tracks get their stored figures a few at a time, so start-up stays quick.
   const fillStats = () => { try { if (fillTrackStats(db)) setTimeout(fillStats, 20).unref(); } catch (e) { log?.error?.('track stats', e); } };
@@ -1124,6 +1125,12 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     // Calendar apps and widgets cannot sign in, so each has its own secret that can only read these summaries.
     if (p === '/api/feed' && m === 'GET') return send(res, 200, feed.feed(requireSession(req).userId, url.searchParams.get('before'), String(url.searchParams.get('sport') || '').slice(0, 20)));
+    if (p === '/api/activities/sketches' && m === 'GET') {
+      const s = requireSession(req);
+      const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+      if (ids.length > 100) throw new HttpError(400, 'Ask for at most 100 workouts at a time');
+      return send(res, 200, feed.sketches(s.userId, [...new Set(ids)]));
+    }
     if (p === '/api/activities/cards' && m === 'GET') {
       const s = requireSession(req);
       const offset = Math.max(0, Math.min(100000, Number(url.searchParams.get('offset')) || 0));
