@@ -26,10 +26,11 @@ Voyageur is written from scratch as a multi-user server app.
   count, distance, time and their workouts. Heart rate, sleep, weight and steps are never shared.
 - **Feed:** your own and friends' workouts from the last 90 days as cards, with the workout name, route map
   and photos. Each can be switched off on your Profile, and friends never see the area around where a route starts and ends (small, medium or large: roughly 300 m to 1.8 km, your choice under Friends).
-- **Activities:** as cards or a compact list. Every session has a badge showing where it came from (Garmin, Apple, or both).
+- **Activity:** one continuous list of your workouts grouped by week, with search and filter chips. Every session has a badge showing where it came from (Garmin, Apple, or both).
   Open one to see its details, fix it, add notes and effort, or remove a bad recording. You can also
   add sessions by hand.
 - **Calendar:** a month view and a heatmap of the year.
+- **Map:** every route you recorded in a year on one street map. Tap a line to open that workout.
 - **Routes and best efforts:** import GPX, TCX or FIT files, or a Strava export ZIP, for a route line,
   elevation, heart rate, splits and exact best efforts. The Apple Health export brings its workout routes
   too. Files are read on your device. Routes are shown on a street map; OpenStreetMap can see the area you view.

@@ -2,7 +2,6 @@
 import { framed, tidy, axisRange, perDay } from './axes.js';
 import { fmtDuration, count } from './format.js';
 import { shoesCard } from './shoes.js';
-import { KINDS, kindLabel } from './kinds.js';
 import { exportCard } from './analysis.js';
 
 // Light, dark or follow the device. The choice is kept on this device only.
@@ -51,13 +50,14 @@ import { confirmLeave, hasUnsaved } from './guard.js';
 import { viewTrends } from './trends.js';
 import { viewHistory } from './history.js';
 import { ICONS as APP_ICONS, currentIcon, applyIcon, chooseIcon } from './icons.js';
-import { activityTabs, viewActivity, calendarSection, removedList } from './activities.js';
+import { activityTabs, viewActivity, calendarSection } from './activities.js';
 import { homeTabs, viewProgress, viewRecords, emailCard, goalSettings } from './progress.js';
 import { viewChallenges } from './social.js';
 import { viewJourney, journeyCard, startedCard } from './journey.js';
 import { viewAbout } from './about.js';
 import { shortcutGuide } from './shortcut-guide.js';
-import { friendCards, ownCards } from './feed.js';
+import { viewActivityList } from './activity-list.js';
+import { viewActivityMap } from './activity-map.js';
 import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
@@ -769,19 +769,6 @@ async function viewDashboard(trends = false) {
   draw(d);
 }
 
-// How activities are listed, and whose, remembered on this device.
-const remembered = { view: null, who: null };
-function saved(key, allowed, fallback) {
-  if (!remembered[key]) { try { remembered[key] = localStorage.getItem(`vy-activity-${key}`); } catch { /* private mode */ } }
-  return allowed.includes(remembered[key]) ? remembered[key] : fallback;
-}
-function remember(key, value) {
-  remembered[key] = value;
-  try { localStorage.setItem(`vy-activity-${key}`, value); } catch { /* private mode */ }
-}
-const activityView = () => saved('view', ['detailed', 'compact'], 'detailed');
-const activityWho = () => saved('who', ['mine', 'friends'], 'mine');
-
 // The small panels beside the cards on a wide screen: you on the left, what is coming up on the right.
 function sidePanels(side, ctx) {
   const unitless = (m) => fmtDist(m, m >= (mi() ? 16093 : 10000) ? 0 : 1);
@@ -800,115 +787,9 @@ function sidePanels(side, ctx) {
 }
 
 
-async function viewActivities() {
-  const ctx = activityContext();
-  const removed = h('div', { class: 'removed' });
-  const list = h('div', {}, skeleton(h, 'list'));
-  let offset = 0;
-  const tbody = h('tbody');
-  const more = h('button', { onclick: () => load(false) }, 'Show more');
-  const who = h('div', { class: 'switch', role: 'group', 'aria-label': 'Whose activities' }, [['mine', 'Mine'], ['friends', 'Friends']].map(([key, label]) => h('button', { type: 'button', 'data-who': key, onclick: () => { remember('who', key); viewActivities(); } }, label)));
-  const views = h('div', { class: 'switch', role: 'group', 'aria-label': 'View' }, [['detailed', 'Detailed'], ['compact', 'Compact']].map(([key, label]) => h('button', { type: 'button', 'data-view': key, onclick: () => { remember('view', key); load(true); } }, label)));
-  const mine = activityWho() === 'mine';
-  let query = '';
-  let selecting = false;
-  const picked = new Set();
-  const bar = h('div', { class: 'row select-bar', role: 'region', 'aria-label': 'Selected activities' });
-  const choose = h('button', { type: 'button', onclick: () => { selecting = !selecting; picked.clear(); load(true); } }, 'Select');
-  const search = h('input', { type: 'search', class: 'search', placeholder: 'Search workouts', 'aria-label': 'Search workouts', oninput: (e) => { clearTimeout(search.t); search.t = setTimeout(() => { query = e.target.value.trim(); load(true); }, 250); } });
-  for (const b of who.children) b.setAttribute('aria-pressed', String(b.dataset.who === activityWho()));
-  const sportSel = h('select', { 'aria-label': 'Sport', onchange: (e) => { state.sport = e.target.value; load(true); } },
-    h('option', { value: '' }, 'All sports'), Object.entries(SPORT_LABEL).flatMap(([k, v]) => [h('option', { value: k, selected: k === state.sport }, v),
-      ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}`, selected: `${k}:${kk}` === state.sport }, `\u00a0\u00a0${kv}`))]));
-  const tagSel = h('select', { 'aria-label': 'Tag', hidden: true, onchange: (e) => { state.tag = e.target.value; load(true); } }, h('option', { value: '' }, 'Any tag'));
-  api('/api/tags').then((r) => { if (!r.tags.length) return; tagSel.hidden = false; tagSel.append(...r.tags.map((x) => h('option', { value: x.tag, selected: x.tag === state.tag }, `#${x.tag} (${x.n})`))); }).catch(() => { /* optional filter */ });
-  // Saved filters: one tap to bring back a sport, source and tag together.
-  const saved = h('div', { class: 'row tags', 'aria-label': 'Saved filters' });
-  let filters = [];
-  const saveFilters = async (next) => { try { filters = (await api('/api/filters', { method: 'PUT', body: { filters: next } })).filters; drawSaved(); } catch (e) { showError(list, e); } };
-  const drawSaved = () => saved.replaceChildren(...filters.map((f) => h('span', { class: 'chip-group' },
-    h('button', { type: 'button', class: 'quiet small', onclick: () => { state.sport = f.sport; state.from = f.source; state.tag = f.tag; sportSel.value = f.sport; sourceSel.value = f.source; tagSel.value = f.tag; load(true); } }, f.name),
-    h('button', { type: 'button', class: 'quiet small', 'aria-label': `Delete the filter ${f.name}`, onclick: () => saveFilters(filters.filter((x) => x.id !== f.id)) }, '×'))),
-    h('button', { type: 'button', class: 'quiet small', onclick: () => { const name = prompt('Name this filter'); if (name) saveFilters([...filters, { name, sport: state.sport, source: state.from, tag: state.tag }]); } }, '＋ Save'));
-  const FROM = { garmin: 'Garmin', apple: 'Apple', both: 'Garmin + Apple', manual: 'Added by hand' };
-  const sourceSel = h('select', { 'aria-label': 'Imported from', onchange: (e) => { state.from = e.target.value; load(true); } },
-    h('option', { value: '' }, 'Any source'), Object.entries(FROM).map(([k, v]) => h('option', { value: k, selected: k === state.from }, v)));
-  const yearSel = mine ? yearPicker(() => load(true)) : null;
-  const panel = h('div', { class: 'filter-panel', hidden: true }, h('div', { class: 'filter-grid' }, sportSel, sourceSel, tagSel, yearSel), mine ? h('div', { class: 'row' }, h('span', { class: 'small muted' }, 'Layout'), views) : null, saved);
-  const filterBtn = h('button', { type: 'button', class: 'filter-btn', 'aria-expanded': 'false', onclick: () => { panel.hidden = !panel.hidden; filterBtn.setAttribute('aria-expanded', String(!panel.hidden)); } }, 'Filters');
-  const countFilters = () => { const n = [state.sport, state.from, state.tag].filter(Boolean).length; filterBtn.replaceChildren('Filters', n ? h('span', { class: 'filter-count' }, String(n)) : ''); };
-  countFilters();
-  if (mine && (state.sport || state.from || state.tag)) { panel.hidden = false; filterBtn.setAttribute('aria-expanded', 'true'); }
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Activities'), h('a', { class: 'btn primary plus-btn', href: '/activities/new', onclick: nav, 'aria-label': 'Add an activity' }, '+')), areaTabs(activityContext(), '/activities'),
-    sides(h('div', {},
-      mine ? h('div', { class: 'filter-top' }, search, filterBtn) : null,
-      mine ? panel : null,
-      h('div', { class: 'row filter-bar' }, who, mine ? null : sportSel, h('span', { class: 'spacer' }), mine ? choose : null, mine ? null : views), bar,
-      mine ? null : h('p', { class: 'small' }, h('a', { href: '/friends', onclick: nav }, 'Manage friends'), ' · ', h('a', { href: '/challenges', onclick: nav }, 'Challenges')), list, mine ? removed : null))));
-  if (mine) { removedList(ctx, removed); api('/api/filters').then((r) => { filters = r.filters; drawSaved(); }).catch(() => { /* optional */ }); }
-
-  async function load(reset) {
-    if (reset) { offset = 0; tbody.replaceChildren(); }
-    countFilters();
-    const view = activityView();
-    for (const b of views.children) b.setAttribute('aria-pressed', String(b.dataset.view === view));
-    if (!mine) return list.replaceChildren(friendCards(ctx, { sport: state.sport, compact: view === 'compact' }));
-    const showBar = () => {
-      choose.textContent = selecting ? 'Done' : 'Select';
-      choose.setAttribute('aria-pressed', String(selecting));
-      bar.replaceChildren(...(selecting ? [h('span', { class: 'grow' }, picked.size ? `${picked.size} selected` : 'Tick the activities to remove'),
-        h('button', { type: 'button', onclick: () => { for (const cb of list.querySelectorAll('input.pick')) { cb.checked = true; picked.add(Number(cb.value)); } showBar(); } }, 'Select shown'),
-        h('button', { type: 'button', disabled: picked.size < 2 || picked.size > 6, title: 'Put 2 to 6 activities together as one', onclick: mergePicked }, 'Merge'),
-        h('button', { type: 'button', disabled: !picked.size, onclick: changeType }, 'Change type'),
-        h('button', { type: 'button', class: 'danger', disabled: !picked.size, onclick: removePicked }, picked.size ? `Remove ${picked.size}` : 'Remove')] : []));
-    };
-    const mergePicked = async () => {
-      if (!confirm(`Put these ${picked.size} activities together as one? Their recordings, pictures and comments move to the earliest one. You can pull a recording back out on its page.`)) return;
-      try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'merge', ids: [...picked] } }); } catch (e) { return showError(list, e); }
-      picked.clear(); selecting = false; viewActivities();
-    };
-    const changeType = () => {
-      const pick = h('select', { 'aria-label': 'New type' }, Object.entries(SPORT_LABEL).flatMap(([k, v]) => [h('option', { value: k }, v),
-        ...Object.entries(KINDS[k] || {}).map(([kk, kv]) => h('option', { value: `${k}:${kk}` }, `\u00a0\u00a0${kv}`))]));
-      const apply = async () => {
-        const [sport, kind] = pick.value.split(':');
-        try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'type', ids: [...picked], sport, kind: kind || null } }); } catch (e) { return showError(list, e); }
-        picked.clear(); selecting = false; viewActivities();
-      };
-      bar.replaceChildren(h('span', { class: 'grow' }, `Set ${picked.size} to`), pick, h('button', { type: 'button', class: 'primary', onclick: apply }, 'Apply'), h('button', { type: 'button', onclick: showBar }, 'Cancel'));
-    };
-    const removePicked = async () => {
-      if (!picked.size || !confirm(`Remove ${picked.size} ${picked.size === 1 ? 'activity' : 'activities'} from your totals? You can restore them from the Removed list at the bottom of this page.`)) return;
-      try { await api('/api/activities/bulk', { method: 'POST', body: { action: 'remove', ids: [...picked] } }); } catch (e) { return showError(list, e); }
-      picked.clear(); selecting = false; viewActivities();
-    };
-    showBar();
-    if (view === 'detailed' && !query && !selecting) return list.replaceChildren(ownCards(ctx, { year: state.year, sport: state.sport, source: state.from, tag: state.tag || '' }));
-    let r;
-    try { r = query ? await api(`/api/search?q=${encodeURIComponent(query)}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}`) : await api(`/api/activities?year=${state.year}&sport=${encodeURIComponent(state.sport)}&source=${state.from}&tag=${encodeURIComponent(state.tag || '')}&offset=${offset}&limit=50`); } catch (e) { return showError(list, e); }
-    if (query) {
-      const want = { garmin: ['garmin'], apple: ['apple'], manual: ['manual'], both: ['garmin', 'apple'] }[state.from] || [];
-      r.items = r.items.filter((a) => (!state.sport || a.sport === state.sport || `${a.sport}:${a.kind || ''}` === state.sport) && want.every((w) => String(a.sources || '').split(',').includes(w)));
-    }
-    offset += r.items.length;
-    for (const a of r.items) {
-      tbody.append(h('tr', { class: 'row-click', onclick: (e) => { if (!selecting && !e.target.closest('a, button, input, label')) go(`/activities/${a.id}`); } },
-        selecting ? h('td', {}, h('input', { type: 'checkbox', class: 'pick', value: a.id, checked: picked.has(a.id), 'aria-label': `Select ${a.name || SPORT_LABEL[a.sport] || a.sport}, ${fmtDate(a.local_date)}`, onchange: (e) => { if (e.target.checked) picked.add(a.id); else picked.delete(a.id); showBar(); } })) : null,
-        h('td', {}, h('div', {}, h('a', { class: 'row-link', href: `/activities/${a.id}`, onclick: nav }, a.name || SPORT_LABEL[a.sport] || a.sport)), h('div', { class: 'muted small' }, fmtDate(a.local_date), ' · ', SPORT_LABEL[a.sport] || a.sport, kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : '')),
-        h('td', { class: 'r' }, a.distance_m ? fmtDist(a.distance_m, 2) : '—'),
-        h('td', { class: 'r hide-sm' }, fmtDuration(a.duration_s)),
-        h('td', { class: 'r hide-sm' }, a.elevation_m ? fmtElev(a.elevation_m) : '—'),
-        h('td', { class: 'r hide-sm' }, a.avg_hr ? `${Math.round(a.avg_hr)}` : '—'),
-        h('td', { class: 'r' }, sourceBadge(a.sources))));
-    }
-    if (!offset) list.replaceChildren(h('div', { class: 'card empty' }, h('p', { class: 'muted' }, 'No activities for this filter.')));
-    else {
-      fill(list, h('div', { class: 'card' }, h('table', { class: 'list' },
-        h('thead', {}, h('tr', {}, selecting ? h('th', {}, '') : null, h('th', {}, 'Activity'), h('th', { class: 'r' }, 'Distance'), h('th', { class: 'r hide-sm' }, 'Time'), h('th', { class: 'r hide-sm' }, 'Climb'), h('th', { class: 'r hide-sm' }, 'Avg HR'), h('th', { class: 'r' }, 'Source'))),
-        tbody)), r.items.length === 50 && !query ? h('p', { style: null }, more) : null);
-    }
-  }
-  load(true);
+// Activity: your own workouts as one list grouped by week (public/activity-list.js). Friends' workouts are under Friends.
+function viewActivities() {
+  viewActivityList(activityContext(), state);
 }
 
 // Calendar: the month grid and the year heat map, as their own page in the Activity row.
@@ -2136,10 +2017,11 @@ function render() {
   if (state.route === '/month') { history.replaceState({}, '', '/trends?period=month'); state.route = '/trends'; return render(); }
   if (state.route === '/trends') return viewDashboard(true);
   if (state.route === '/history') return viewHistory(activityContext());
-  // Old addresses: the calendar and the year heat map now fold out under Activities, and route repeats show on
-  // each workout, so these open Activities without leaving an entry that Back would bounce off.
+  // Old addresses: the year heat map is on the Calendar page and route repeats show on each workout, so these
+  // open the page that took them over without leaving an entry that Back would bounce off.
   if (state.route === '/heatmap') return moveTo('/calendar');
   if (state.route === '/calendar') return viewCalendar();
+  if (state.route === '/map') return viewActivityMap(activityContext());
   if (state.route === '/connections') return moveTo('/profile?tab=connections');
   if (state.route === '/segments') return moveTo('/activities');
   if (state.route === '/journal') return viewJournal(activityContext());

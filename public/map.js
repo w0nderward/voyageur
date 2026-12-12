@@ -21,9 +21,37 @@ export function fit(points, width, height) {
   return { xy, z, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
 }
 
+// Which line passes closest to a point on the map (in pixels from its top left), within `reach` pixels, or -1.
+export function nearestLine(lines, view, width, height, px, py, reach = 18) {
+  const world = TILE * 2 ** view.z;
+  const left = view.cx * world - width / 2;
+  const top = view.cy * world - height / 2;
+  let best = -1;
+  let bestD = reach;
+  let k = 0;
+  lines.forEach((line, i) => {
+    let prev = null;
+    for (let n = 0; n < line.length; n++) {
+      const [x, y] = view.xy[k++];
+      const p = [x * world - left, y * world - top];
+      const d = prev ? toSegment(px, py, prev, p) : Math.hypot(px - p[0], py - p[1]);
+      if (d < bestD) { bestD = d; best = i; }
+      prev = p;
+    }
+  });
+  return best;
+}
+function toSegment(px, py, [ax, ay], [bx, by]) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
 // `lines` holds one or more routes, each a list of [seconds, latitude, longitude, ...]. With
-// `around` ([latitude, longitude]) the map opens on that area instead of fitting every route.
-export function routeMap(h, lines, style = '', around = null, { still = false, colors = null } = {}) {
+// `around` ([latitude, longitude]) the map opens on that area instead of fitting every route. With `onPick`,
+// a tap (not a drag) on or near a line calls it with that line's index.
+export function routeMap(h, lines, style = '', around = null, { still = false, colors = null, onPick = null } = {}) {
   const geo = lines.flat();
   const box = h('div', { class: 'map', role: 'img', 'aria-label': 'Map of the route' });
   const tiles = h('div', {});
@@ -98,7 +126,8 @@ export function routeMap(h, lines, style = '', around = null, { still = false, c
   };
   const zoom = (by) => { moved = true; if (view) { view.z = Math.max(2, Math.min(18, view.z + by)); draw(); } };
   let drag = null;
-  box.addEventListener('pointerdown', (e) => { if (still || e.target.closest('button, a')) return; moved = true; drag = [e.clientX, e.clientY]; box.setPointerCapture(e.pointerId); });
+  let tap = null;
+  box.addEventListener('pointerdown', (e) => { if (still || e.target.closest('button, a')) return; moved = true; drag = [e.clientX, e.clientY]; tap = drag; box.setPointerCapture(e.pointerId); });
   box.addEventListener('pointermove', (e) => {
     if (!drag || !view) return;
     const world = TILE * 2 ** view.z;
@@ -108,6 +137,16 @@ export function routeMap(h, lines, style = '', around = null, { still = false, c
     draw();
   });
   for (const end of ['pointerup', 'pointercancel']) box.addEventListener(end, () => { drag = null; });
+  if (onPick) {
+    box.addEventListener('pointerup', (e) => {
+      const at = tap;
+      tap = null;
+      if (!at || !view || Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 8) return;
+      const r = box.getBoundingClientRect();
+      const i = nearestLine(lines, view, box.clientWidth, box.clientHeight, e.clientX - r.left, e.clientY - r.top);
+      if (i >= 0) onPick(i);
+    });
+  }
   if (still) box.classList.add('still');
   box.append(...[tiles, overlay,
     still ? null : h('div', { class: 'map-zoom' }, h('button', { type: 'button', 'aria-label': 'Zoom in', onclick: () => zoom(1) }, '+'), h('button', { type: 'button', 'aria-label': 'Zoom out', onclick: () => zoom(-1) }, '−')),

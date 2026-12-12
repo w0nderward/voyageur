@@ -1,7 +1,6 @@
 // Comparing two workouts, repeats of a route, weather and a share card.
 import { mapCard } from './route.js';
 import { skeleton } from './skeleton.js';
-import { areaTabs } from './areas.js';
 import { count } from './format.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -17,11 +16,14 @@ const pace = (c, a) => {
 export async function viewCompare(c) {
   const { h, nav } = c;
   const body = loading(h);
-  c.shell(h('div', {}, h('h1', {}, 'Compare'), areaTabs(c, '/compare'), body));
   const params = new URLSearchParams(location.search);
+  // Comparing starts from a workout, so the way back is to that workout rather than a row of views.
+  const from = Number(params.get('a'));
+  const back = h('a', { href: Number.isInteger(from) && from > 0 ? `/activities/${from}` : '/activities', onclick: nav, class: 'small' }, '‹ Back');
+  c.shell(h('div', {}, back, h('h1', {}, 'Compare'), body));
   if (!params.get('a') || !params.get('b')) {
     return c.fill(body, h('div', { class: 'card stack' }, h('h2', {}, 'Put two workouts side by side'),
-      h('p', { class: 'muted' }, 'Open any workout and use Compare near the bottom to pick another. You get both sets of numbers and both routes together.'),
+      h('p', { class: 'muted' }, 'Open any workout and choose Compare with another workout. You get both sets of numbers and both routes together.'),
       h('div', { class: 'row' }, h('a', { class: 'btn', href: '/activities', onclick: nav }, 'Choose a workout'))));
   }
   let pair;
@@ -48,7 +50,10 @@ export function placeCards(c, d) {
         h('td', {}, x.current ? h('strong', {}, `${c.fmtDate(x.local_date)} (this one)`) : h('a', { href: `/compare?a=${a.id}&b=${x.id}`, onclick: nav }, c.fmtDate(x.local_date))),
         h('td', { class: 'r' }, clock(x.duration_s || 0)),
         h('td', { class: 'r muted' }, x.current || !here ? '' : `${x.duration_s > here.duration_s ? '+' : '−'}${clock(Math.abs(x.duration_s - here.duration_s))}`)))))) : null,
-      r.others.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Compare'), h('div', { class: 'row' }, select, h('button', { onclick: () => c.go(`/compare?a=${a.id}&b=${select.value}`) }, 'Compare'))) : null);
+      h('div', { class: 'card stack', id: 'compare' }, h('h2', {}, 'Compare with another workout'),
+        r.others.length ? [h('p', { class: 'muted small' }, 'Both sets of numbers side by side, and both routes on one map.'),
+          h('div', { class: 'row' }, select, h('button', { onclick: () => c.go(`/compare?a=${a.id}&b=${select.value}`) }, 'Compare'))]
+          : h('p', { class: 'muted small' }, `No other ${(c.sports[a.sport] || a.sport).toLowerCase()} workouts to compare with yet.`)));
   }).catch((e) => c.showError(box, e));
   return box;
 }

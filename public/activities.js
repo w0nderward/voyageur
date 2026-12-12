@@ -318,7 +318,7 @@ function recoveryCard(c, r) {
 export async function viewActivity(c, id) {
   const { h, nav } = c;
   const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
-  const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activities');
+  const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activity');
   if (id === 'new') {
     c.shell(h('div', {}, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
     return;
@@ -347,6 +347,7 @@ export async function viewActivity(c, id) {
   c.fill(body,
     h('div', { class: 'page-title' }, h('p', { class: 'eyebrow' }, `${c.sports[a.sport] || a.sport}${kindLabel(a.sport, a.kind) ? ` · ${kindLabel(a.sport, a.kind)}` : ''} · ${c.fmtDate(a.local_date)}${a.local_time ? ` at ${a.local_time}` : ''} `, c.sourceBadge(a.sources)),
       h('h1', {}, a.name || c.sports[a.sport] || a.sport)),
+    a.hidden ? null : h('p', { class: 'small' }, h('a', { href: '#compare', onclick: (e) => { e.preventDefault(); document.getElementById('compare')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Compare with another workout')),
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     sourcePicker(c, d, focus, combined, charts),
     focus,
@@ -370,7 +371,7 @@ export async function viewActivity(c, id) {
     allData(c, d),
     msg,
     a.hidden ? null : h('p', {}, h('button', { class: 'danger', onclick: () => {
-      if (confirm(`Remove this activity${several ? `, including all ${d.sources.length} recordings,` : ''} from your totals? You can restore it from the Activities page.`)) act('DELETE', `/api/activities/${a.id}`);
+      if (confirm(`Remove this activity${several ? `, including all ${d.sources.length} recordings,` : ''} from your totals? You can restore it from the Removed list at the end of the Activity list.`)) act('DELETE', `/api/activities/${a.id}`);
     } }, 'Remove activity')));
 }
 
