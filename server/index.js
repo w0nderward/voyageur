@@ -76,7 +76,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/map', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
 const LONG_UPLOADS = new Set(['/api/import', '/api/apple/import', '/api/ingest/apple']);
@@ -180,7 +180,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       LEFT JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND hidden = 0 AND sport = 'run' AND local_date < ? AND distance_m >= ?`),
     activitiesRange: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? ORDER BY start_utc`),
-    activitiesPage: db.prepare(`SELECT id, start_utc, local_date, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
+    activitiesPage: db.prepare(`SELECT id, start_utc, local_date, local_time, sport, kind, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources
       FROM activities WHERE user_id = ? AND hidden = 0 AND local_date >= ? AND local_date <= ? AND (? = '' OR sport = ? OR sport || ':' || COALESCE(kind, '') = ?) AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR sources LIKE '%' || ? || '%') AND (? = '' OR ',' || COALESCE(tags, '') || ',' LIKE '%,' || ? || ',%') ORDER BY start_utc DESC LIMIT ? OFFSET ?`),
     years: db.prepare('SELECT DISTINCT substr(local_date,1,4) AS y FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY y DESC'),
     allActivities: db.prepare(`SELECT a.*, t.efforts, t.gps, t.track_m, ${INDOOR_SQL} FROM activities a LEFT JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND hidden = 0 ORDER BY start_utc`),
@@ -966,7 +966,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const tagF = tagParam(url);
       const hasTag = (a) => String(a.tags || '').toLowerCase().split(',').map((t) => t.trim()).includes(tagF);
       const items = searchActivities(q.allActivities.all(s.userId), url.searchParams.get('q') || '', { filter: (a) => (!sportF || a.sport === sportF || `${a.sport}:${a.kind || ''}` === sportF)
-          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a)) }).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
+          && srcF.every((x) => String(a.sources || '').includes(x)) && (!tagF || hasTag(a)) }).map((a) => ({ id: a.id, start_utc: a.start_utc, local_date: a.local_date, local_time: a.local_time, sport: a.sport, kind: a.kind, sport_raw: a.sport_raw, name: a.name, duration_s: a.duration_s, distance_m: a.distance_m, elevation_m: a.elevation_m, avg_hr: a.avg_hr, kcal: a.kcal, sources: a.sources }));
       return send(res, 200, { items });
     }
 
@@ -1258,6 +1258,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     if (photo && m === 'GET') return send(res, 200, Buffer.from(feed.photo(requireSession(req).userId, photo[1])), { 'Content-Type': 'image/jpeg' });
     if (photo && m === 'DELETE') { diary.removePhoto(mutating(req).userId, photo[1]); return send(res, 200, { ok: true }); }
     if (p === '/api/heatmap' && m === 'GET') return send(res, 200, { tracks: places.heatmap(requireSession(req).userId) });
+    // Your own routes for one year, thinned, for the Map page. Removed workouts are left out; private ones are still yours.
+    if (p === '/api/activities/map' && m === 'GET') return send(res, 200, places.yearMap(requireSession(req).userId, yearParam(url)));
     if (p === '/api/segments' && m === 'GET') return send(res, 200, { items: places.segments(requireSession(req).userId) });
     if (p === '/api/segments' && m === 'POST') { const s = mutating(req); return send(res, 201, { id: places.addSegment(s.userId, await readJson(req, 2048)) }); }
     const seg = p.match(/^\/api\/segments\/(\d{1,12})$/);

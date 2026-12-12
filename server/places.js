@@ -61,12 +61,40 @@ export function segmentTime(points, seg) {
   return best;
 }
 
+// The Map page's lines: newest first, at most `most` routes, and fewer points on each the more routes there
+// are, so a busy year stays a small download. Positions are rounded to about a metre.
+export const MAP_MOST = 400;
+const MAP_POINTS = 16000;
+export function mapRoutes(rows, { most = MAP_MOST, budget = MAP_POINTS } = {}) {
+  const lined = [];
+  for (const r of rows) {
+    let line = [];
+    try { line = r.thin ? JSON.parse(r.thin) : r.points ? thin(JSON.parse(r.points), 120) : []; } catch { line = []; }
+    line = line.filter((p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (line.length > 1) lined.push({ r, line });
+  }
+  const kept = lined.slice(0, most);
+  const per = Math.max(24, Math.min(120, Math.floor(budget / Math.max(1, kept.length))));
+  const round = (v) => Math.round(v * 1e5) / 1e5;
+  return {
+    total: lined.length,
+    routes: kept.map(({ r, line }) => {
+      const every = Math.max(1, Math.ceil((line.length - 1) / per));
+      return { id: r.id, sport: r.sport, kind: r.kind || '', name: r.name || null, local_date: r.local_date, local_time: r.local_time || null, distance_m: r.distance_m, duration_s: r.duration_s,
+        line: line.filter((_, i) => i % every === 0 || i === line.length - 1).map(([lat, lon]) => [round(lat), round(lon)]) };
+    }),
+  };
+}
+
 export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://archive-api.open-meteo.com', forecastBase = 'https://api.open-meteo.com' }) {
   const nowCache = new Map();
   const weekCache = new Map();
   const q = {
     heat: db.prepare(`SELECT a.sport, t.thin FROM activities a JOIN activity_tracks t ON t.activity_id = a.id
       WHERE a.user_id = ? AND a.hidden = 0 AND t.thin IS NOT NULL ORDER BY a.start_utc DESC LIMIT 1000`),
+    yearRoutes: db.prepare(`SELECT a.id, a.sport, a.kind, a.name, a.local_date, a.local_time, a.distance_m, a.duration_s, t.thin, CASE WHEN t.thin IS NULL THEN t.points END AS points
+      FROM activities a JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND t.user_id = a.user_id AND a.hidden = 0 AND a.local_date >= ? AND a.local_date <= ?
+      ORDER BY a.start_utc DESC, a.id DESC`),
     tracks: db.prepare(`SELECT a.id, a.sport, a.name, a.local_date, a.start_utc, a.duration_s, a.distance_m, t.points FROM activities a
       JOIN activity_tracks t ON t.activity_id = a.id WHERE a.user_id = ? AND a.hidden = 0 ORDER BY a.start_utc DESC`),
     recent: db.prepare('SELECT id, local_date, name, sport FROM activities WHERE user_id = ? AND hidden = 0 AND sport = ? AND id != ? ORDER BY start_utc DESC LIMIT 40'),
@@ -88,6 +116,7 @@ export function createPlaces({ db, fetchImpl = fetch, weatherBase = 'https://arc
   };
 
   return {
+    yearMap: (userId, year) => ({ year, ...mapRoutes(q.yearRoutes.all(userId, `${year}-01-01`, `${year}-12-31`)) }),
     heatmap: (userId) => q.heat.all(userId).map((t) => ({ sport: t.sport, points: JSON.parse(t.thin) })).filter((t) => t.points.length > 1),
 
     related(userId, id) {
