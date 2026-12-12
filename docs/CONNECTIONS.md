@@ -1,7 +1,7 @@
 # Strava, Google Health (Fitbit), Oura and Polar
 
 Voyageur can pull workouts and daily readings from these services. **Strava, Oura and Polar:** each person
-makes their own app on the service and pastes its Client ID and Secret into Profile → Connections → the
+makes their own app on the service and pastes its Client ID and Secret into Connections (under More) → the
 service, then signs in. Your app is yours alone: it is stored encrypted, nobody else (the admin included)
 can use, see or change it, and adding or removing yours never affects anyone else. **Google Health:** an admin
 adds one app for the whole server, then everyone signs in to their own account.
@@ -34,10 +34,10 @@ Reads workouts, sleep, resting heart rate, HRV, steps and VO₂ max.
 2. Paste the Client ID and Secret into Voyageur, then Connect. Polar only keeps about the last 30 days of workouts available, so older ones cannot be fetched. Workouts only.
 
 ## COROS, Suunto and other apps
-COROS only gives its API to approved companies and Suunto only to partner-program companies, so neither can be connected directly. Profile → Connections has a **How to** card for each, and one for other apps, explaining the routes that work: the app's Apple Health sync with the Apple Health Shortcuts, or exporting FIT/GPX files into Activity files.
+COROS only gives its API to approved companies and Suunto only to partner-program companies, so neither can be connected directly. Connections has a guide for each under **Other watches**, and one for other apps, explaining the routes that work: the app's Apple Health sync with the Apple Health Shortcuts, or exporting FIT/GPX files into Activity files.
 
 ## How it behaves
-- Each sync runs every few hours. **Sync now** and **Re-sync everything** are on the Sync page.
+- Each sync runs every few hours. **Re-sync** is on each source's row in Connections, and **Full re-sync** inside the row.
 - A workout also recorded by Garmin or Apple Health is counted once (same matching as those two). Which source wins
   follows your priority, with the new services after Garmin and Apple Health.
 - Disconnecting keeps your data unless you tick the box to delete it.

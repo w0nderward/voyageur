@@ -10,7 +10,7 @@ const CACHE = `${VERSION}${BASE}`;
 const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icons/forest.svg',
   ...['styles.css', 'app.js', 'axes.js', 'activities.js', 'route.js', 'map.js', 'insights.js', 'places.js', 'log.js', 'phone.js', 'home.js', 'kinds.js', 'analysis.js', 'tracks.js', 'social.js', 'feed.js', 'plan.js', 'photos.js', 'shoes.js', 'range.js', 'scores.js', 'skeleton.js', 'wellbeing.js', 'nutrition.js', 'areas.js', 'notifications.js', 'more.js', 'history.js', 'icons.js', 'progress.js', 'friends.js', 'wrapped.js', 'apple-health.js', 'apple-worker.js', 'load-cards.js', 'explain.js', 'share-card.js', 'rings.js', 'trends.js', 'guard.js', 'day-auto.js', 'monitor.js', 'format.js',
     'activity-list.js', 'activity-map.js', 'records.js', 'progress-text.js',
-    'journey.js', 'about.js', 'providers.js', 'shortcut-guide.js', 'qr.js', 'scan.js'].map((f) => `${BASE}/${f}`)];
+    'journey.js', 'about.js', 'providers.js', 'connections.js', 'shortcut-guide.js', 'qr.js', 'scan.js'].map((f) => `${BASE}/${f}`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

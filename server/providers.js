@@ -440,7 +440,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
   function startAuth(userId, p) {
     const def = known(p);
     const cred = appCredentials(p, userId);
-    if (!cred) throw Object.assign(new Error(isShared(p) ? `${def.label} is not set up on this server yet. An admin adds it in Profile → Connections.` : `Add your own ${def.label} app first.`), { status: 400 });
+    if (!cred) throw Object.assign(new Error(isShared(p) ? `${def.label} is not set up on this server yet. An admin adds it in Connections.` : `Add your own ${def.label} app first.`), { status: 400 });
     for (const [k, v] of states) if (v.until < Date.now()) states.delete(k);
     const state = randomBytes(24).toString('base64url');
     states.set(state, { userId, provider: p, until: Date.now() + 10 * 60_000 });

@@ -41,8 +41,8 @@ How duplicates are avoided:
 
 ### Install the ready-made Shortcut
 
-Voyageur ships with a ready-made Shortcut, and Profile → Connections links to it (**Add the Shortcut**).
-Open Profile → Connections on your iPhone and follow the numbered steps there:
+Voyageur ships with a ready-made Shortcut, and Connections (under More) links to it (**Add the Shortcut**).
+Open Connections (under More) on your iPhone and follow the numbered steps there:
 
 1. Tap **Add the Shortcut**, then **Add Shortcut**.
 2. Open the Shortcut for editing and go to the last action, **Get contents of URL**. Tap
@@ -52,7 +52,7 @@ Open Profile → Connections on your iPhone and follow the numbered steps there:
 4. In the steps section set the **Source** filter to your Apple Watch or iPhone (not both).
 5. Run it once and allow Health access, then make the daily automation (below).
 
-Profile → Connections also links two more Shortcuts, one for blood pressure readings and one for calories and macros, set up the same way.
+Connections (under More) also links two more Shortcuts, one for blood pressure readings and one for calories and macros, set up the same way.
 
 Your copy holds your token, so do not share it. iPhones only import Shortcuts that Apple has signed, and
 a self-hosted server cannot sign them, which is why the Shortcut is an iCloud link and not a file.
@@ -60,7 +60,7 @@ Admins who want their own version can paste its iCloud link under **Use a differ
 
 ### Build it by hand
 
-Profile → Connections has the same recipe as a numbered guide with Copy buttons (**Profile → Connections → Automatic Apple Health sync → Build the Shortcut yourself**).
+Connections (under More) has the same recipe as a numbered guide with Copy buttons (**Connections → Apple Health → Setup guide → Build the Shortcut yourself**).
 
 1. In Voyageur: **Sync → Automatic Apple Health sync → Create token**. Copy the token.
 2. In the Shortcuts app create a new shortcut:
@@ -109,7 +109,7 @@ when the body (or the workout) has `tz`, a time zone like `America/Chicago` or a
 are otherwise counted under `rejected`, with the reason in `why`. Blood pressure readings (`bp`) are kept as
 separate readings; sending the same date, time and numbers again does nothing.
 
-Tokens can only write Apple Health data for your own account. Revoke them in Profile → Connections.
+Tokens can only write Apple Health data for your own account. Revoke them in Connections (under More).
 
 GPS routes are not sent by a Shortcut. They come only from the export file import (Sync → Apple Health),
 which reads them on your phone and uploads thinned-out points for workouts it already knows.

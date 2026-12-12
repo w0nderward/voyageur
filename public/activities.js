@@ -296,7 +296,7 @@ function allData(c, d) {
         if (!confirm(`Make the ${names[s.source] || s.source} recording its own activity? Later syncs keep them apart.`)) return;
         try { const r = await c.api(`/api/activities/${a.id}/recordings/${s.id}/split`, { method: 'POST', body: {} }); c.go(`/activities/${r.id}`); } catch (e) { c.showError(table, e); }
       } }, `Split off ${names[s.source] || s.source}`)))) : null,
-    d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, in Profile → Connections.'));
+    d.track ? null : h('p', { class: 'muted small' }, 'No route recorded here yet. Import your Apple Health export, or this workout’s GPX, TCX or FIT file, in Connections.'));
 }
 
 // How long this workout needs to recover from, and what has shortened or lengthened that so far.

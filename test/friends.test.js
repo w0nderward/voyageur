@@ -326,6 +326,7 @@ test('forgot password by email, the About page and the new-person checklist', as
   // The checklist ticks off by itself and can be hidden.
   const gs = (await call(ada, 'GET', '/api/getting-started')).body;
   assert.deepEqual(gs.steps.map((x) => [x.id, x.done]), [['username', false], ['source', false], ['heart', false], ['friend', false]]);
+  assert.equal(gs.steps.find((x) => x.id === 'source').href, '/connections');
   assert.equal((await call(ada, 'PUT', '/api/friends/handle', { handle: 'ada-runs' })).status, 200);
   assert.equal((await call(ada, 'PUT', '/api/settings', { startedDismissed: true, seenVersion: '0.10.1' })).status, 200);
   const gs2 = (await call(ada, 'GET', '/api/getting-started')).body;
