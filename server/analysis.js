@@ -23,7 +23,7 @@ export function predictRaces(activities, today, windowDays = 120) {
     for (const a of runs) {
       if (a.distance_m < meters / 4) continue;
       const seconds = riegel(a.duration_s, a.distance_m, meters);
-      if (!best || seconds < best.seconds) best = { seconds, from: { id: a.id, date: a.local_date, distance_m: a.distance_m, duration_s: a.duration_s } };
+      if (!best || seconds < best.seconds) best = { seconds, from: { id: a.id, date: a.local_date, name: a.name || null, distance_m: a.distance_m, duration_s: a.duration_s } };
     }
     return best && { label, meters, seconds: Math.round(best.seconds), from: best.from };
   }).filter(Boolean);

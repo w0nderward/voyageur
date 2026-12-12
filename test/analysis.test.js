@@ -10,6 +10,7 @@ test('predictions come from recent runs and need a long enough run', () => {
   assert.equal(p['5K'].seconds, 1500);
   assert.ok(p['10K'].seconds > 3000 && p['10K'].seconds < 3200);
   assert.equal(p.Marathon.from.date, '2026-11-25'); // the 5K is too short to predict a marathon
+  assert.equal(predictRaces([run('2026-11-20', 5, 25, { name: 'Turkey Trot 5K' })], '2026-12-07')[0].from.name, 'Turkey Trot 5K', 'the predictor names the run it came from');
   assert.ok(Math.abs(riegel(1500, 5000, 10000) - 3123) < 5);
 });
 
