@@ -1841,7 +1841,11 @@ button.link-btn { background: transparent; border-color: transparent; color: var
 button.wide-btn { width: 100%; margin-top: .5rem; }
 .goals-card .card-head, .pb-card .card-head { margin-bottom: 0; flex-wrap: nowrap; }
 .goal-row .goal-tap { display: grid; justify-items: start; gap: .1rem; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; font-weight: inherit; }
-.goal-row .goal-pencil { min-width: 44px; min-height: 44px; }
+.goal-row .goal-pencil { min-width: 44px; min-height: 44px; align-self: flex-start; }
+/* A long goal line wraps under the title instead of running off the card and pushing the pencil out. */
+.goal-row .row.tight { align-items: flex-start; }
+.goal-row .row.tight > .goal-tap { flex: 1 1 0; min-width: 0; padding: 0; }
+.goal-row .goal-tap > span { overflow-wrap: anywhere; }
 .goal-edit { background: var(--surface-2); border-radius: 14px; padding: .75rem; }
 .goal-edit .goal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .goal-edit .goal-actions { flex-wrap: nowrap; gap: .5rem; }

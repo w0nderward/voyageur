@@ -12,6 +12,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Changed
 - **Activity list:** each workout with a route shows a small drawing of it again in place of the sport icon.
+- **Goals card:** a long goal line, such as a yearly distance with its pace and days left, now wraps under the goal's name instead of running off the card. Every goal's edit button sits at the right edge, level with its name. Distance targets have a thousands comma, as in "1,093.3 of 1,250 mi".
 - **Calendar:** each day shows its workout time as "2h 48m" or "59 min" instead of "168m", which could be read as meters.
 
 ## [0.12.0] - 2026-12-11
