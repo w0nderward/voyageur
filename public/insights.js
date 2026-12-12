@@ -1,4 +1,4 @@
-// Readiness, "on this day", fitness and fatigue, weight goal and heart rate zones.
+// Readiness, "on this day", fitness and fatigue, weight goal and the heart rate zone rows of a workout.
 import { framed, tidy } from './axes.js';
 const NS = 'http://www.w3.org/2000/svg';
 const ZONES = ['Zone 1 · very easy', 'Zone 2 · easy', 'Zone 3 · moderate', 'Zone 4 · hard', 'Zone 5 · maximum'];
@@ -42,7 +42,7 @@ export function fitnessCard(c, series) {
   return h('div', { class: 'card stack' }, h('h2', {}, 'Fitness and fatigue'),
     h('div', { class: 'row' }, h('span', { class: 'key fitness' }, `Fitness ${Math.round(now.fitness)}`), h('span', { class: 'key fatigue' }, `Fatigue ${Math.round(now.fatigue)}`), h('strong', {}, `Form ${form > 0 ? '+' : ''}${form}`)),
     chart(),
-    h('p', { class: 'muted small' }, 'Fitness builds over about six weeks of training; fatigue follows the last week. Positive form means you are fresh. Based on time and, where known, heart rate.'));
+    h('p', { class: 'muted small' }, 'Positive form means you are fresh. Fitness builds over about six weeks.'));
 }
 
 export function weightCard(c, w) {
@@ -63,14 +63,4 @@ export function zoneRows(c, seconds) {
   const total = seconds.reduce((a, b) => a + b, 0);
   return seconds.map((s, i) => h('div', { class: 'goal' }, h('div', { class: 'row small' }, h('span', { class: 'grow' }, ZONES[i]), h('span', {}, `${Math.round(s / 60)} min`)),
     h('div', { class: 'progress' }, h('div', { style: `width:${total ? ((s / total) * 100).toFixed(1) : 0}%` }))));
-}
-
-export function zonesCard(c, z, reload) {
-  const { h } = c;
-  const msg = h('div', { role: 'alert' });
-  const input = h('input', { type: 'text', inputmode: 'numeric', required: true, 'aria-label': 'Maximum heart rate', value: z.max ? String(z.max.value) : '' });
-  const form = h('form', { class: 'row', onsubmit: async (e) => { e.preventDefault(); try { await c.api('/api/settings', { method: 'PUT', body: { maxHr: Number(input.value) } }); reload(); } catch (x) { c.showError(msg, x); } } }, input, h('button', { type: 'submit' }, 'Save'));
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Heart rate zones, last 28 days'),
-    z.max && z.seconds.some(Boolean) ? zoneRows(c, z.seconds) : h('p', { class: 'muted' }, 'Zones come from workouts imported as GPX, TCX or FIT files that recorded heart rate.'),
-    h('details', {}, h('summary', { class: 'small' }, z.max ? `Maximum heart rate ${z.max.value} bpm${z.max.estimated ? ' (highest recorded)' : ''}` : 'Set your maximum heart rate'), form), msg);
 }

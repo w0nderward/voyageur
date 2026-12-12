@@ -1,0 +1,133 @@
+// Records: personal bests at each race distance with the best of each year, best efforts, strength records and
+// achievements. A switch shows all of them, running only or strength only. Every record opens its workout.
+import { areaTabs } from './areas.js';
+import { skeleton } from './skeleton.js';
+import { count } from './format.js';
+import { routesCard } from './analysis.js';
+import { ownRecordsCard, lineIcon } from './progress.js';
+import { yearBests, achievementSummary, runCount } from './progress-text.js';
+
+const pad = (n) => String(n).padStart(2, '0');
+const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+const shortDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const TROPHY = 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a2 2 0 0 0 3 4M16 6h3a2 2 0 0 1-3 4M12 13v4M8 20h8M10 17h4';
+
+function svgIcon(d, cls) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: cls })) svg.setAttribute(k, String(v));
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', d);
+  svg.append(path);
+  return svg;
+}
+
+// `adding` opens Add a record straight away, as it is after saving one.
+export async function viewRecords(c, { adding = false } = {}) {
+  const { h, nav } = c;
+  const body = h('div', { class: 'stack page-stack cards records-page' }, skeleton(h, 'page'));
+  c.shell(h('div', {}, h('h1', {}, 'Progress'), areaTabs(c, '/records'), c.sides(body)));
+  let d;
+  try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
+  const r = d.records;
+  // A record opens its workout, or the strength log entry. One typed in with no match opens Profile.
+  const hrefOf = (x) => (x.activity || x.id ? `/activities/${x.activity || x.id}` : x.session ? `/strength?session=${x.session}` : '/profile');
+  const when = (x) => [x.date ? c.fmtDate(x.date) : '', x.own ? 'entered by you' : ''].filter(Boolean).join(' · ');
+  const chev = () => h('span', { class: 'muted chev', 'aria-hidden': 'true' }, '›');
+  const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];
+
+  // Personal bests: one row per race distance, its all-time best on the right and each year's best under it.
+  const addBox = h('div', { class: 'pb-add', hidden: true });
+  const addBtn = h('button', { type: 'button', class: 'link-btn', 'aria-expanded': 'false', onclick: () => {
+    if (!addBox.childElementCount) addBox.append(ownRecordsCard(c, { embedded: true, onSaved: () => viewRecords(c, { adding: true }) }));
+    addBox.hidden = !addBox.hidden;
+    addBtn.setAttribute('aria-expanded', String(!addBox.hidden));
+  } }, lineIcon('add'), 'Add a record');
+  const raceRow = (x) => {
+    const years = yearBests(x);
+    const meta = [when(x.fastest) || 'entered by you', x.count ? runCount(x.count) : ''].filter(Boolean).join(' · ');
+    return h('div', { class: 'pb-row' },
+      h('a', { class: 'pb-main', href: hrefOf(x.fastest), onclick: nav },
+        h('span', { class: 'grow' }, h('strong', {}, x.label), h('span', { class: 'small muted' }, meta)),
+        h('span', { class: 'pb-time num' }, time(x.fastest)), chev()),
+      years.length || (x.count > 1 && x.first) ? h('div', { class: 'pb-years tiny muted' },
+        years.map((y) => h('a', { class: y.best ? 'best' : '', href: hrefOf(y), onclick: nav, 'aria-label': `Best of ${y.year}: ${clock(y.time_s)}` }, `${y.year} `, h('b', { class: 'num' }, time(y)))),
+        x.count > 1 && x.first ? h('a', { href: hrefOf(x.first), onclick: nav }, `First ${c.fmtDate(x.first.date)}`) : null) : null);
+  };
+  const bests = h('div', { class: 'card stack pb-card' },
+    h('div', { class: 'row card-head' }, h('h2', { class: 'grow' }, 'Personal bests'), addBtn),
+    addBox,
+    r.races.length ? h('div', { class: 'pb-list' }, r.races.map(raceRow)) : h('p', { class: 'muted small' }, 'Run a 5K or farther outdoors, or add a record from before your watch, to see your bests here.'),
+    r.races.length ? h('p', { class: 'muted tiny' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.') : null);
+  if (adding) { addBox.append(ownRecordsCard(c, { embedded: true, onSaved: () => viewRecords(c, { adding: true }) })); addBox.hidden = false; addBtn.setAttribute('aria-expanded', 'true'); }
+
+  // Best efforts: the longest and biggest single workouts.
+  const tile = (label, x, value, group = '') => (x ? h('a', { class: 'card tile link', 'data-group': group, href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
+  const LONGEST = { run: 'Longest run', ride: 'Longest ride', walk: 'Longest walk', hike: 'Longest hike', swim: 'Longest swim' };
+  const distTile = (x) => tile(LONGEST[x.sport] || `Longest ${(c.sports[x.sport] || x.sport).toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '');
+  const first = ['run', 'ride'].map((sport) => r.longest.find((x) => x.sport === sport)).filter(Boolean);
+  const tiles = [...first.map(distTile), tile('Longest session', r.longestTime, c.fmtDuration(r.longestTime?.value || 0)), tile('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value)),
+    ...r.longest.filter((x) => !first.includes(x)).map(distTile),
+    tile('Longest strength session', r.longestStrength, c.fmtDuration(r.longestStrength?.value || 0), 'strength')].filter(Boolean);
+  const grid = h('div', { class: 'grid tiles' }, tiles);
+  const efforts = h('div', { class: 'stack best-efforts' }, h('h2', { class: 'section-title' }, 'Best efforts'), grid,
+    h('p', { class: 'muted small' }, tiles.length ? 'Treadmill and other indoor cardio is left out.' : 'No records yet. Sync some workouts, or add your own records above.'));
+
+  // Strength records: the top lifts with their heaviest set; each opens to all its records.
+  const lb = c.mi();
+  const weight = (kg) => `${Math.round(lb ? kg * 2.20462 : kg).toLocaleString('en-US')} ${lb ? 'lb' : 'kg'}`;
+  const lift = (label, x, value) => (x ? h('li', {}, h('a', { href: hrefOf(x), onclick: nav },
+    h('div', { class: 'grow' }, h('div', {}, label), h('div', { class: 'tiny muted' }, when(x))), h('strong', { class: 'num' }, value), chev())) : null);
+  const SHOWN = 3;
+  const liftRow = (x) => {
+    const top = x.heaviest ? ['Heaviest', x.heaviest, `${weight(x.heaviest.value)} × ${x.heaviest.reps}`] : x.reps ? ['Most reps', x.reps, count(x.reps.value, 'rep')] : null;
+    return h('details', { class: 'lift-row' },
+      h('summary', {}, h('span', { class: 'name grow' }, h('strong', {}, x.exercise), top?.[1].date ? h('span', { class: 'tiny muted' }, `${top[0]} · ${shortDay(top[1].date)}`) : null), h('strong', { class: 'num' }, top ? top[2] : '')),
+      h('ul', { class: 'dash-records' },
+        lift('Heaviest', x.heaviest, x.heaviest ? `${weight(x.heaviest.value)} × ${x.heaviest.reps}` : ''),
+        lift('One-rep max', x.oneRm, x.oneRm ? `${x.oneRm.estimated ? '≈' : ''}${weight(x.oneRm.value)}` : ''),
+        lift('Most volume', x.volume, x.volume ? weight(x.volume.value) : ''),
+        lift('Most reps', x.reps, x.reps ? count(x.reps.value, 'rep') : '')),
+      x.sessions ? h('div', { class: 'tiny muted' }, count(x.sessions, 'session')) : null);
+  };
+  const rest = d.lifts.slice(SHOWN);
+  const more = rest.length ? h('button', { type: 'button', class: 'wide-btn', onclick: () => more.replaceWith(...rest.map(liftRow)) }, `Show all ${count(d.lifts.length, 'lift')}`) : null;
+  const lifts = d.lifts.length ? h('div', { class: 'card stack lift-records' }, h('h2', {}, 'Strength records'),
+    h('div', {}, d.lifts.slice(0, SHOWN).map(liftRow), more),
+    h('p', { class: 'muted tiny' }, 'Tap a lift for its records. ≈ is estimated from sets of up to 12 reps; volume is sets × reps × weight in one session.'))
+    : h('div', { class: 'card stack' }, h('h2', {}, 'Strength records'), h('p', { class: 'muted small' }, 'Sync a strength workout from Garmin, or log your lifts, to see records for each exercise.'), h('div', {}, h('a', { href: '/strength', onclick: nav }, 'Open the strength log')));
+
+  // Achievements: one row with the count and the latest; it opens to every medal and what is coming up.
+  const earned = d.achievements.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
+  const coming = d.achievements.filter((a) => !a.date && a.progress > 0).sort((a, b) => b.progress - a.progress).slice(0, 4);
+  const sum = achievementSummary(d.achievements);
+  const game = c.settings?.().game !== false;
+  const panel = h('div', { class: 'stack ach-panel', hidden: true },
+    earned.length ? h('div', { class: 'badges' }, [...earned].reverse().map((a) => h(a.id ? 'a' : 'div', { class: 'medal', href: a.id ? `/activities/${a.id}` : null, onclick: a.id ? nav : null }, h('span', { 'aria-hidden': 'true' }, '🏅'), h('strong', {}, a.title), h('span', { class: 'small muted' }, c.fmtDate(a.date))))) : null,
+    coming.length ? [h('h3', {}, 'Coming up'), coming.map((a) => h('div', { class: 'goal' }, h('div', { class: 'small' }, `${a.title} · ${Math.floor(a.progress * 100)}%`), h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, a.progress * 100).toFixed(1)}%` }))))] : null,
+    game ? h('a', { class: 'small', href: '/journey', onclick: nav }, 'Levels, badges and quests are in Journey ›') : null);
+  const achRow = h('button', { type: 'button', class: 'ach-row', 'aria-expanded': 'false', 'aria-controls': 'achievements-list', onclick: () => {
+    panel.hidden = !panel.hidden;
+    achRow.setAttribute('aria-expanded', String(!panel.hidden));
+  } }, h('span', { class: 'ach-icon' }, svgIcon(TROPHY, 'ico')),
+  h('span', { class: 'grow' }, h('strong', {}, `Achievements · ${sum.count}`), h('span', { class: 'small muted' }, sum.latest ? `Latest: ${sum.latest.title}` : 'Your first workout earns the first one')), chev());
+  panel.id = 'achievements-list';
+  const achievements = h('div', { class: 'card stack achievements', id: 'achievements' }, achRow, panel);
+  if (location.hash === '#achievements') { panel.hidden = false; achRow.setAttribute('aria-expanded', 'true'); }
+
+  // Each part says which choices of the switch it belongs to. Best efforts filter tile by tile.
+  const part = (group, el) => { el.dataset.group = group; return el; };
+  const routes = routesCard(c);
+  const parts = [part('run', bests), efforts, part('strength', lifts), part('', achievements), part('', routes)];
+  const choices = [['all', 'All'], ['run', 'Running'], ['strength', 'Strength']];
+  const buttons = choices.map(([key, label]) => h('button', { type: 'button', onclick: () => pick(key) }, label));
+  const pick = (key) => {
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(choices[i][0] === key)));
+    for (const el of parts) if (el !== efforts) el.hidden = key !== 'all' && el.dataset.group !== key;
+    let shown = 0;
+    for (const t of grid.children) { t.hidden = key !== 'all' && t.dataset.group !== key; shown += t.hidden ? 0 : 1; }
+    efforts.hidden = !shown && key !== 'all';
+  };
+  pick('all');
+  c.fill(body, h('div', { class: 'switch wide', role: 'group', 'aria-label': 'Show records for' }, buttons), parts);
+}

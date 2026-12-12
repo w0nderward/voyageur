@@ -107,6 +107,10 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.deepEqual(listed.map((d) => d.date + d.title), shown.filter((d) => d.date.startsWith(iso(0).slice(0, 4))).map((d) => d.date + d.title));
   assert.ok(listed.length > 5);
   assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [] } })).status, 200);
+  // The Fitness page's goals card gets the workouts-a-week goal with this week's count and the streak.
+  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { weeklyGoal: 4 } })).status, 200);
+  const weekly = (await (await b.fetch('/api/progress')).json()).weekly;
+  assert.deepEqual([weekly.goal, typeof weekly.thisWeek, typeof weekly.current], [4, 'number', 'number']);
   assert.equal((await (await b.fetch('/api/activities/removed')).json()).items.length, 1);
   assert.equal((await b.fetch(`/activities/${id}`)).status, 200);
 

@@ -1010,6 +1010,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         ready: (() => { const dm = store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)); const jn = journalFor(s, today, 2, dm); const r = readiness(activities, dm, today, jn?.[iso(dayNum(today) - 1)] || null); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),
         timeOff: s.settings.timeOff || [],
+        // The workouts-a-week goal, with this week's count and the weekly streak, for the Goals card.
+        weekly: weekStreak(activities, s.settings.weeklyGoal, today, s.settings.timeOff || []),
         fitness: fitnessSeries(activities, today, maxHrOf(s)?.value),
         weight: weightTrend(store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)), s.settings.weightGoalKg, today),
         zones: zonesSince(s, activities, new Date(Date.now() - 28 * 86400_000).toISOString().slice(0, 10)),

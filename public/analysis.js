@@ -1,5 +1,6 @@
 import { skeleton } from './skeleton.js';
 import { count } from './format.js';
+import { zoneReading, predictionSource, runName } from './progress-text.js';
 // Cards built from your history: weekly recap, how you feel, race predictions, efficiency, sleep and sync health.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
@@ -32,20 +33,24 @@ export function recapCard(c) {
   return card;
 }
 
-// Equivalent race times from recent runs, and your best 5K equivalent over time.
+// What you could run each race distance in today, from your best recent effort, with the best 5K equivalent
+// over time folded away underneath.
 export function predictCard(c) {
   const { h } = c;
   const card = loading(c, 'Race predictor');
   c.api(`/api/predict?today=${localDate()}`).then((d) => {
     if (!d.predictions.length) return c.fill(card, h('h2', {}, 'Race predictor'), h('p', { class: 'muted small' }, 'Run at least 3 km outdoors in the last 4 months to see what you could run.'));
-    c.fill(card, h('h2', {}, 'Race predictor'),
-      h('p', { class: 'small muted' }, 'What you could run today, from your best recent effort (Riegel formula). Longer races need a longer run to predict well.'),
-      h('table', { class: 'list' }, h('tbody', {}, d.predictions.map((p) => h('tr', {}, h('td', {}, p.label), h('td', { class: 'r' }, h('strong', {}, clock(p.seconds))),
-        h('td', { class: 'r small muted hide-sm' }, paceOf(c, p.seconds / (p.meters / 1000))),
-        h('td', { class: 'r small' }, h('a', { href: `/activities/${p.from.id}`, onclick: c.nav }, c.fmtDate(p.from.date))))))),
-      d.history.length > 1 ? h('div', { class: 'stack' }, h('h3', {}, 'Best 5K equivalent over time'),
-        c.lineChart(d.history.map((x) => [x.date, x.seconds]), { height: 110, y: 'Time (min:sec)', x: 'Date', fmt: clock }),
-        h('p', { class: 'tiny muted' }, `${d.history.length} personal bests. Lower is faster.`)) : null);
+    const src = predictionSource(d.predictions);
+    const runLink = (f) => h('a', { href: `/activities/${f.id}`, onclick: c.nav }, c.fmtDate(f.date));
+    c.fill(card, h('div', {}, h('h2', {}, 'Race predictor'),
+      h('p', { class: 'small muted' }, src ? ['From your ', runName(src, c.fmtDist(src.distance_m, 1)), ' on ', runLink(src)] : 'From your best recent runs. The date opens the run each time came from.')),
+    h('table', { class: 'list race-predict' }, h('tbody', {}, d.predictions.map((p) => h('tr', {}, h('th', { scope: 'row' }, p.label), h('td', { class: 'r' }, h('strong', { class: 'num' }, clock(p.seconds))),
+      h('td', { class: 'r small muted num' }, paceOf(c, p.seconds / (p.meters / 1000))),
+      src ? null : h('td', { class: 'r small' }, runLink(p.from)))))),
+    h('p', { class: 'tiny muted' }, 'Worked out with the Riegel formula. Longer races need a longer run to predict well.'),
+    d.history.length > 1 ? h('details', { class: 'stack' }, h('summary', { class: 'small' }, 'Best 5K equivalent over time'),
+      c.lineChart(d.history.map((x) => [x.date, x.seconds]), { height: 110, y: 'Time (min:sec)', x: 'Date', fmt: clock }),
+      h('p', { class: 'tiny muted' }, `${count(d.history.length, 'personal best')}. Lower is faster.`)) : null);
   }).catch(() => card.remove());
   return card;
 }
@@ -108,25 +113,39 @@ export function exportCard(c) {
 export const tagChips = (c, tags) => (tags?.length ? c.h('div', { class: 'row tags' }, tags.map((t) => c.h('span', { class: 'badge' }, `#${t}`))) : null);
 
 const ZONE = ['Z1 Warm-up', 'Z2 Easy', 'Z3 Steady', 'Z4 Hard', 'Z5 Max'];
+const shortDay = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
-// Time in each heart rate zone for the last twelve weeks. Mostly easy running is the usual aim.
-export function zonesCard(c) {
+// Time in each heart rate zone for each of the last four weeks. Mostly easy time is the usual aim. The maximum
+// heart rate the zones come from can be changed at the bottom; `reload` redraws the page after a change.
+export function zonesCard(c, reload = null) {
   const { h } = c;
-  const card = loading(c, 'Heart rate zones by week');
+  const card = loading(c, 'Heart rate zones');
+  const maxForm = (max) => {
+    const msg = h('div', { role: 'alert' });
+    const input = h('input', { type: 'text', inputmode: 'numeric', required: true, 'aria-label': 'Maximum heart rate', value: max && !max.estimated ? String(max.value) : '' });
+    const form = h('form', { class: 'row', onsubmit: async (e) => {
+      e.preventDefault();
+      try { await c.api('/api/settings', { method: 'PUT', body: { maxHr: Number(input.value) } }); (reload || (() => c.render()))(); } catch (x) { c.showError(msg, x); }
+    } }, input, h('button', { type: 'submit' }, 'Save'));
+    return h('details', {}, h('summary', { class: 'small' }, max ? `Maximum heart rate ${max.value} bpm${max.estimated ? ' (highest recorded)' : ''}` : 'Set your maximum heart rate'), form, msg);
+  };
   c.api(`/api/zones-weekly?today=${localDate()}`).then((d) => {
-    const weeks = d.weeks.filter((w) => w.total_s > 0);
-    if (!d.max || !weeks.length) return card.remove();
-    const easy = weeks.slice(-4);
-    const share = easy.reduce((n, w) => n + w.zones[0] + w.zones[1] + w.zones[2], 0) / easy.reduce((n, w) => n + w.total_s, 0);
-    c.fill(card, h('h2', {}, 'Heart rate zones by week'),
-      h('p', { class: 'small muted' }, `Based on a maximum of ${d.max.value} bpm. Each bar is one week; wider means more time.`),
-      h('div', { class: 'zone-legend small' }, ZONE.map((z, i) => h('span', {}, h('i', { class: `zdot z${i + 1}`, 'aria-hidden': 'true' }), ` ${z}`))),
-      h('div', { class: 'stack' }, d.weeks.map((w) => h('div', { class: 'zone-week' },
-        h('span', { class: 'small muted zone-label' }, c.fmtDate(w.start)),
+    const weeks = d.weeks.slice(-4);
+    const reading = d.max ? zoneReading(weeks) : null;
+    if (!reading) {
+      return c.fill(card, h('h2', {}, 'Heart rate zones'),
+        h('p', { class: 'muted small' }, d.max ? 'No heart rate in the last 4 weeks. Zones come from workouts that recorded heart rate.' : 'Set your maximum heart rate, or sync a workout with heart rate, to see your time in each zone.'),
+        maxForm(d.max));
+    }
+    c.fill(card, h('div', {}, h('h2', {}, 'Heart rate zones'), h('p', { class: 'small muted' }, `Last 4 weeks · max ${d.max.value} bpm`)),
+      h('div', { class: 'stack zone-weeks' }, weeks.map((w) => h('div', { class: 'zone-week' },
+        h('span', { class: 'small muted zone-label' }, shortDay(w.start)),
         w.total_s ? h('div', { class: 'zone-bar', role: 'img', 'aria-label': `Week of ${c.fmtDate(w.start)}: ${w.zones.map((s, i) => `${ZONE[i]} ${count(Math.round(s / 60), 'minute')}`).join(', ')}` },
-          w.zones.map((s, i) => (s ? h('span', { class: `z${i + 1}`, style: `width:${((s / w.total_s) * 100).toFixed(1)}%` }) : null))) : h('div', { class: 'zone-bar empty' }),
+          w.zones.map((s, i) => (s ? h('span', { class: `z${i + 1}`, style: `width:${((s / w.total_s) * 100).toFixed(1)}%` }) : null))) : h('div', { class: 'zone-bar empty', role: 'img', 'aria-label': `Week of ${c.fmtDate(w.start)}: no heart rate` }),
         h('span', { class: 'small num zone-total' }, w.total_s ? c.fmtDuration(w.total_s) : '–')))),
-      h('p', { class: 'small' }, `Last 4 weeks: ${Math.round(share * 100)}% in zones 1 to 3. ${share >= 0.75 ? 'A good easy base.' : share >= 0.6 ? 'Fairly balanced. Easy days could be a little easier.' : 'Most of your time is hard. Slowing your easy runs usually helps you recover.'}`));
+      h('div', { class: 'zone-legend small' }, ZONE.map((z, i) => h('span', {}, h('i', { class: `zdot z${i + 1}`, 'aria-hidden': 'true' }), ` ${z}`))),
+      h('p', {}, reading.text),
+      maxForm(d.max));
   }).catch(() => card.remove());
   return card;
 }
