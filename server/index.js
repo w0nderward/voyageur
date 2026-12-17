@@ -1387,6 +1387,11 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
 
     // A service's webhook: a signed "new data is there" ping for one person's own app. Cookies are ignored; the signature is the proof.
     const hookMatch = /^\/api\/webhooks\/([a-z_]+)\/(\d{1,9})$/.exec(p);
+    if (hookMatch && m === 'GET') {
+      if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
+      const out = providers.handleHandshake(hookMatch[1], Number(hookMatch[2]), url.searchParams);
+      return send(res, out.status, out.body || { ok: false });
+    }
     if (hookMatch && m === 'POST') {
       if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
       const raw = (await readBody(req, 64 * 1024)).toString('utf8');

@@ -408,6 +408,61 @@ export function verifyWhoopWebhook(secret, headers, raw) {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+// ---- Webhooks the server registers itself (Oura, Polar) ------------------------------------------------
+
+// Oura: signed with the app secret (uppercase hex HMAC-SHA256 of the timestamp followed by the raw body); a new
+// subscription is first checked with a GET that must echo a challenge when the token matches.
+const ouraToken = (cred) => createHmac('sha256', cred.clientSecret).update('voyageur-oura-webhook').digest('hex').slice(0, 32);
+const safeEq = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
+export function verifyOuraWebhook(secret, headers, raw) {
+  const ts = String(headers['x-oura-timestamp'] || '');
+  const sig = String(headers['x-oura-signature'] || '');
+  if (!secret || !ts || !sig) return false;
+  return safeEq(createHmac('sha256', secret).update(ts + raw).digest('hex').toUpperCase(), sig.toUpperCase());
+}
+const OURA_HOOKS = 'https://api.ouraring.com/v2/webhook/subscription';
+const OURA_HOOK_TYPES = ['sleep', 'daily_activity', 'workout'];
+
+async function setupOuraWebhooks({ fetchImpl, cred, url }) {
+  const headers = { 'x-client-id': cred.clientId, 'x-client-secret': cred.clientSecret, 'Content-Type': 'application/json', Accept: 'application/json' };
+  const go = async (u, init = {}) => {
+    const res = await fetchImpl(u, { ...init, headers, signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`Oura answered HTTP ${res.status} for its webhooks`);
+    const text = await res.text();
+    return text ? JSON.parse(text) : {};
+  };
+  const listed = await go(OURA_HOOKS);
+  const subs = Array.isArray(listed) ? listed : listed.data || [];
+  for (const type of OURA_HOOK_TYPES) {
+    const mine = subs.find((x) => x.callback_url === url && x.data_type === type && x.event_type === 'create');
+    if (!mine) await go(OURA_HOOKS, { method: 'POST', body: JSON.stringify({ callback_url: url, verification_token: ouraToken(cred), event_type: 'create', data_type: type }) });
+    else if (Date.parse(mine.expiration_time) - Date.now() < 7 * 86400_000) await go(`${OURA_HOOKS}/renew/${encodeURIComponent(mine.id)}`, { method: 'PUT' }); // subscriptions run out
+  }
+}
+
+// Polar: one webhook per app. Polar returns its signing key once, so it is kept sealed. Each delivery carries a hex
+// HMAC-SHA256 of the body. The PING Polar sends while creating the webhook arrives before the key is known, so it is only answered.
+export function verifyPolarWebhook(secret, headers, raw) {
+  const sig = String(headers['polar-webhook-signature'] || '');
+  return !!secret && !!sig && safeEq(createHmac('sha256', secret).update(raw).digest('hex'), sig.toLowerCase());
+}
+
+async function setupPolarWebhook({ fetchImpl, cred, url, loadSecret, saveSecret }) {
+  if (loadSecret()) return;
+  const res = await fetchImpl('https://www.polaraccesslink.com/v3/webhooks', {
+    method: 'POST',
+    headers: { Authorization: `Basic ${Buffer.from(`${cred.clientId}:${cred.clientSecret}`).toString('base64')}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ events: ['EXERCISE'], url }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (res.status === 409) throw new Error('Polar already has a webhook for this app (it allows one). Delete it at admin.polaraccesslink.com and Voyageur will add its own.');
+  if (!res.ok) throw new Error(`Polar would not create the webhook (HTTP ${res.status})`);
+  const body = await res.json().catch(() => ({}));
+  const key = body?.data?.signature_secret_key || body?.signature_secret_key;
+  if (!key) throw new Error('Polar did not return a signing key for the webhook');
+  saveSecret(String(key));
+}
+
 // ---- The services -------------------------------------------------------------------------------------
 
 export const PROVIDERS = {
@@ -448,6 +503,11 @@ export const PROVIDERS = {
     setup: 'https://admin.polaraccesslink.com',
     help: 'You make your own client. At admin.polaraccesslink.com sign in with your Polar Flow account, create a client, enable exercise data, and add the redirect address shown below as the authorization redirect URL. Polar only keeps about the last 30 days of workouts available, so history before you connect cannot be fetched. It reads workouts only.',
     afterAuth: registerPolar,
+    webhook: {
+      ack: (headers) => String(headers['polar-webhook-event'] || '').toUpperCase() === 'PING',
+      verify: (cred, headers, raw, ctx) => verifyPolarWebhook(ctx.stored, headers, raw),
+      setup: setupPolarWebhook,
+    },
     pull: pullPolar,
   },
   oura: {
@@ -459,6 +519,11 @@ export const PROVIDERS = {
     scopeSep: ' ',
     setup: 'https://cloud.ouraring.com/oauth/applications',
     help: 'You make your own app. At cloud.ouraring.com/oauth/applications create an application and add the redirect address shown below. You need an Oura account; a Gen3 or Ring 4 also needs an active Oura membership to have any data.',
+    webhook: {
+      verify: (cred, headers, raw) => verifyOuraWebhook(cred.clientSecret, headers, raw),
+      handshake: (cred, query) => (query.get('verification_token') && safeEq(query.get('verification_token'), ouraToken(cred)) ? { challenge: query.get('challenge') } : null),
+      setup: setupOuraWebhooks,
+    },
     pull: pullOura,
   },
   whoop: {
@@ -471,7 +536,7 @@ export const PROVIDERS = {
     stateLength: 8, // WHOOP asks for an eight-character state
     setup: 'https://developer.whoop.com',
     help: 'You make your own app. At developer.whoop.com sign in with your WHOOP account, create an app, request the workout, sleep, recovery, cycles and profile read scopes plus offline access, and add the redirect address shown below. A WHOOP membership is needed. WHOOP only tells Voyageur that new data exists when you also paste the webhook address shown below into the app\'s Webhook URL box (model version v2); without it Voyageur still checks every few hours.',
-    webhook: verifyWhoopWebhook,
+    webhook: { manual: true, verify: (cred, headers, raw) => verifyWhoopWebhook(cred.clientSecret, headers, raw) },
     pull: pullWhoop,
   },
 };
@@ -590,6 +655,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     if (PROVIDERS[p].afterAuth) await PROVIDERS[p].afterAuth({ fetchImpl, token: tokens.access_token, userId });
     q.upsert.run(userId, p, sealer.seal(JSON.stringify(tokens), `oauth:${p}:${userId}`), now());
     syncUser(userId, p, { full: true }).catch((e) => log.warn(`${p} first sync user=${userId} failed: ${e.message}`));
+    setupWebhooks(userId, p).catch(() => {});
   }
 
   async function accessToken(userId, p, acct) {
@@ -690,6 +756,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
       enabled: isEnabled(p),
       redirectUri: redirectUri(p),
       webhookUrl: PROVIDERS[p].webhook ? webhookUri(p, userId) : null,
+      webhookAuto: !!PROVIDERS[p].webhook?.setup,
       setupUrl: PROVIDERS[p].setup,
       help: PROVIDERS[p].help,
     }));
@@ -705,11 +772,14 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
   // checked against this person's own app secret, the person's data is fetched again the usual way. Always answers
   // quickly; the regular schedule stays as the fallback for pings that never arrive.
   const pinged = new Map();
+  const secretKey = (p, userId) => `whsecret:${p}:${userId}`;
+  const loadSecret = (p, userId) => { try { const row = q.metaGet.get(secretKey(p, userId)); return row ? sealer.open(row.v, secretKey(p, userId)) : null; } catch { return null; } };
   function handleWebhook(p, userId, headers, raw) {
-    const def = PROVIDERS[p];
-    if (!def?.webhook) return { status: 404 };
+    const hook = PROVIDERS[p]?.webhook;
+    if (!hook) return { status: 404 };
+    if (hook.ack?.(headers, raw)) return { status: 200 };
     const cred = Number.isInteger(userId) ? appCredentials(p, userId) : null;
-    if (!cred || !def.webhook(cred.clientSecret, headers, raw)) return { status: 401 };
+    if (!cred || !hook.verify(cred, headers, raw, { stored: loadSecret(p, userId) })) return { status: 401 };
     if (!q.account.get(userId, p) || !isEnabled(p)) return { status: 200 };
     const id = `${userId}:${p}`;
     const last = pinged.get(id) || 0;
@@ -718,12 +788,36 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     syncUser(userId, p).catch((e) => log.warn(`${p} webhook sync user=${userId} failed: ${e.message}`));
     return { status: 200, syncing: true };
   }
+  // The GET some services send to a new webhook address to check it is really yours (Oura).
+  function handleHandshake(p, userId, query) {
+    const hook = PROVIDERS[p]?.webhook;
+    if (!hook?.handshake) return { status: 404 };
+    const cred = Number.isInteger(userId) ? appCredentials(p, userId) : null;
+    const answer = cred && hook.handshake(cred, query);
+    return answer ? { status: 200, body: answer } : { status: 401 };
+  }
+  // Services that let the server register its own webhook (Oura, Polar): done after sign-in and again daily
+  // (Oura's subscriptions run out). Needs an https address; failures only mean the regular schedule is used.
+  const hooked = new Map();
+  async function setupWebhooks(userId, p) {
+    const hook = PROVIDERS[p]?.webhook;
+    if (!hook?.setup || !/^https:\/\//.test(cfg.appUrl || '') || !isEnabled(p) || !q.account.get(userId, p)) return;
+    const cred = appCredentials(p, userId);
+    if (!cred) return;
+    hooked.set(`${userId}:${p}`, Date.now());
+    try {
+      await hook.setup({ fetchImpl, cred, url: webhookUri(p, userId), loadSecret: () => loadSecret(p, userId), saveSecret: (v) => q.metaSet.run(secretKey(p, userId), sealer.seal(v, secretKey(p, userId))) });
+    } catch (e) { log.warn(`${p} webhook setup user=${userId}: ${e.message}`); }
+  }
 
   function startScheduler() {
     db.prepare("UPDATE provider_accounts SET status = CASE WHEN last_sync_at IS NULL THEN 'new' ELSE 'ok' END WHERE status = 'syncing'").run();
     if (!cfg.garminSyncHours) return;
     const tick = async () => {
       const cutoff = now() - cfg.garminSyncHours * 3600;
+      for (const a of db.prepare('SELECT user_id, provider FROM provider_accounts').all()) {
+        if (PROVIDERS[a.provider]?.webhook?.setup && Date.now() - (hooked.get(`${a.user_id}:${a.provider}`) || 0) > 86400_000) await setupWebhooks(a.user_id, a.provider);
+      }
       for (const { user_id, provider } of q.due.all(cutoff)) {
         if (!PROVIDERS[provider] || !isEnabled(provider) || (tried.get(`${user_id}:${provider}`) || 0) >= cutoff) continue;
         await syncUser(user_id, provider);
@@ -735,5 +829,5 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     setInterval(run, 15 * 60_000).unref();
   }
 
-  return { listFor, setApp, setEnabled, isEnabled, handleWebhook, startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
+  return { listFor, setApp, setEnabled, isEnabled, handleWebhook, handleHandshake, setupWebhooks, startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
 }

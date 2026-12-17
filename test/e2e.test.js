@@ -271,7 +271,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   // WHOOP: an unsigned webhook is refused without a session; the admin can switch a service off and on.
   const hook = await new Browser(cfg.appUrl).fetch('/api/webhooks/whoop/1', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } });
   assert.equal(hook.status, 401, 'no signature, no sync');
-  assert.equal((await new Browser(cfg.appUrl).fetch('/api/webhooks/oura/1', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } })).status, 404);
+  assert.equal((await new Browser(cfg.appUrl).fetch('/api/webhooks/strava/1', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } })).status, 404);
   assert.equal((await b.fetch('/api/admin/providers/nothing/enabled', { method: 'PUT', json: { enabled: false } })).status, 404);
   assert.equal((await b.fetch('/api/admin/providers/whoop/enabled', { method: 'PUT', json: { enabled: 'no' } })).status, 400);
   assert.equal((await b.fetch('/api/admin/providers/whoop/enabled', { method: 'PUT', json: { enabled: false } })).status, 200);

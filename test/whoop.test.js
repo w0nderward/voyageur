@@ -91,7 +91,7 @@ test('connecting WHOOP: eight-character state, offline scope, rotating tokens, a
   const sign = (secret) => ({ 'x-whoop-signature-timestamp': '1', 'x-whoop-signature': createHmac('sha256', secret).update(`1${raw}`).digest('base64') });
   assert.equal(providers.handleWebhook('whoop', 1, sign('wrong'), raw).status, 401);
   assert.equal(providers.handleWebhook('whoop', 2, sign('topsecret'), raw).status, 401, 'someone else has no WHOOP app here');
-  assert.equal(providers.handleWebhook('oura', 1, sign('topsecret'), raw).status, 404, 'Oura has no webhook here');
+  assert.equal(providers.handleWebhook('strava', 1, sign('topsecret'), raw).status, 404, 'Strava has no webhook here');
   const before = calls.length;
   assert.deepEqual(providers.handleWebhook('whoop', 1, sign('topsecret'), raw), { status: 200, syncing: true });
   assert.equal(providers.handleWebhook('whoop', 1, sign('topsecret'), raw).throttled, true);
@@ -122,4 +122,59 @@ test('the coverage line says what came in and how far back', () => {
   const src = { activityRecords: { whoop: 3 }, activitySpan: { whoop: { earliest: '2026-11-02', latest: '2026-12-01' } }, dailyRecords: { whoop: { n: 1, earliest: '2026-10-20', latest: '2026-12-03' } } };
   assert.equal(coverageText(coverageOf(src, 'whoop')), '3 workouts and 1 daily value, from 2026-10-20 to 2026-12-03.');
   assert.equal(coverageText(coverageOf(src, 'oura')), '');
+});
+
+test('Oura: the handshake echoes the challenge only for the right token; signatures are uppercase hex of timestamp + body', async () => {
+  const sent = [];
+  const fetchImpl = async (url, init = {}) => {
+    sent.push({ url: String(url), method: init.method || 'GET', body: init.body, headers: init.headers });
+    if (String(url).includes('oauth/token')) return json({ access_token: 'AT', refresh_token: 'RT', expires_in: 3600 });
+    if (String(url).includes('webhook/subscription') && !init.method) {
+      return json([{ id: 'old', callback_url: 'https://voyageur.test/api/webhooks/oura/1', data_type: 'sleep', event_type: 'create', expiration_time: new Date(Date.now() + 86400_000).toISOString() }]);
+    }
+    return json({ data: [] });
+  };
+  const { providers } = setup(fetchImpl);
+  providers.setApp('oura', 'cid', 'osecret', 1);
+  await providers.finishAuth(1, 'oura', new URL(providers.startAuth(1, 'oura')).searchParams.get('state'), 'c');
+  while (providers.isRunning(1, 'oura')) await wait(5);
+  await wait(50);
+  const posts = sent.filter((x) => x.url.includes('webhook/subscription') && x.method === 'POST').map((x) => JSON.parse(x.body));
+  assert.deepEqual(posts.map((b) => b.data_type).sort(), ['daily_activity', 'workout'], 'sleep already has one, so only the missing two are made');
+  assert.ok(sent.some((x) => x.method === 'PUT' && x.url.endsWith('/renew/old')), 'the one about to expire is renewed');
+  assert.equal(sent.find((x) => x.method === 'POST' && x.url.includes('webhook/subscription')).headers['x-client-secret'], 'osecret');
+  const token = posts[0].verification_token;
+  assert.equal(providers.handleHandshake('oura', 1, new URLSearchParams({ verification_token: token, challenge: 'abc' })).body.challenge, 'abc');
+  assert.equal(providers.handleHandshake('oura', 1, new URLSearchParams({ verification_token: 'wrong', challenge: 'abc' })).status, 401);
+  const raw = '{"event_type":"create","data_type":"sleep","object_id":"1","user_id":"u"}';
+  const ts = '2026-12-17T10:00:00Z';
+  const sig = createHmac('sha256', 'osecret').update(ts + raw).digest('hex').toUpperCase();
+  assert.equal(providers.handleWebhook('oura', 1, { 'x-oura-timestamp': ts, 'x-oura-signature': 'AA' + sig.slice(2) }, raw).status, 401);
+  assert.equal(providers.handleWebhook('oura', 1, { 'x-oura-timestamp': ts, 'x-oura-signature': sig }, raw).status, 200);
+  while (providers.isRunning(1, 'oura')) await wait(5);
+});
+
+test('Polar: the webhook is registered once, its signing key is kept sealed, a PING is only answered, deliveries need the HMAC', async () => {
+  let created = 0;
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).includes('oauth2/token')) return json({ access_token: 'AT', expires_in: 3600 });
+    if (String(url).endsWith('/v3/webhooks') && init.method === 'POST') { created++; return json({ data: { id: 'w1', signature_secret_key: 'polar-key' } }, 201); }
+    return json([]);
+  };
+  const { db, providers } = setup(fetchImpl);
+  providers.setApp('polar', 'cid', 'psecret', 1);
+  await providers.finishAuth(1, 'polar', new URL(providers.startAuth(1, 'polar')).searchParams.get('state'), 'c');
+  while (providers.isRunning(1, 'polar')) await wait(5);
+  await wait(50);
+  assert.equal(created, 1);
+  const row = db.prepare("SELECT v FROM meta WHERE k = 'whsecret:polar:1'").get();
+  assert.ok(row && !row.v.includes('polar-key'), 'stored sealed, not in plain text');
+  await providers.setupWebhooks(1, 'polar');
+  assert.equal(created, 1, 'a second setup does not make another');
+  assert.deepEqual(providers.handleWebhook('polar', 1, { 'polar-webhook-event': 'PING' }, '{"event":"PING"}'), { status: 200 });
+  const raw = '{"event":"EXERCISE","user_id":9,"entity_id":"e1"}';
+  const sig = createHmac('sha256', 'polar-key').update(raw).digest('hex');
+  assert.equal(providers.handleWebhook('polar', 1, { 'polar-webhook-event': 'EXERCISE', 'polar-webhook-signature': 'f'.repeat(64) }, raw).status, 401);
+  assert.equal(providers.handleWebhook('polar', 1, { 'polar-webhook-event': 'EXERCISE', 'polar-webhook-signature': sig }, raw).status, 200);
+  while (providers.isRunning(1, 'polar')) await wait(5);
 });

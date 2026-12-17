@@ -41,6 +41,9 @@ Reads workouts, sleep, resting heart rate, HRV, steps and VO₂ max.
 ## COROS, Suunto and other apps
 COROS only gives its API to approved companies and Suunto only to partner-program companies, so neither can be connected directly. Connections has a guide for each under **Other watches**, and one for other apps, explaining the routes that work: the app's Apple Health sync with the Apple Health Shortcuts, or exporting FIT/GPX files into Activity files.
 
+## Fast updates (webhooks)
+WHOOP needs you to paste the webhook address into your WHOOP app. For Oura and Polar, Voyageur registers it for you when you connect, as long as `APP_URL` starts with `https://` and the server can be reached from the internet. Polar allows one webhook per app: if you already made one, delete it at admin.polaraccesslink.com first. Whatever the service sends is only a "new data" signal: Voyageur checks its signature, ignores the contents and fetches your data again. The sync every few hours stays as the fallback.
+
 ## How it behaves
 - An admin can switch any service off for everyone (switch on its card). Off means no connecting and no syncing; existing sign-ins and data stay.
 - Each card shows how many workouts and daily values the service has brought in, and from when.
