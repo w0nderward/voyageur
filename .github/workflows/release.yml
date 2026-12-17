@@ -1,14 +1,23 @@
-# When a version tag vX.Y.Z is pushed (sign it: git tag -s): test it and publish a GitHub release.
+# Publishes a GitHub release for the version in package.json.
+#  - Automatic: when a change to package.json reaches main (the release PR is merged), the tests run and
+#    release vX.Y.Z is created at that commit (unsigned tag). Set the repository variable AUTO_RELEASE to
+#    "false" to turn this off, for example if you sign tags yourself.
+#  - Manual: push a version tag vX.Y.Z (sign it: git tag -s) and the same release is published for it.
+#  - Run it by hand from the Actions tab (Run workflow) to release whatever version main is at.
 # vy update installs the latest release and, once a signing key is set, refuses tags not signed with it.
 name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
 permissions:
   contents: write
 concurrency: release
 jobs:
   release:
+    if: github.ref_type == 'tag' || vars.AUTO_RELEASE != 'false'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -17,18 +26,33 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - name: Check the tag
-        run: |
-          tag="$GITHUB_REF_NAME"
-          want="v$(node -p "require('./package.json').version")"
-          if [ "$tag" != "$want" ]; then echo "::error::Tag $tag does not match package.json ($want)"; exit 1; fi
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then echo "::error::$tag must point at a commit on main"; exit 1; fi
-      - run: npm test
-      - name: Publish the release
+      - name: Work out the tag
+        id: tag
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="$GITHUB_REF_NAME"
-          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already released"; exit 0; fi
+          want="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [ "$GITHUB_REF_NAME" != "$want" ]; then echo "::error::Tag $GITHUB_REF_NAME does not match package.json ($want)"; exit 1; fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then echo "::error::$want must point at a commit on main"; exit 1; fi
+          else
+            # A branch run: only the newest commit on main may release, and only a version that has no release yet.
+            if [ "$GITHUB_SHA" != "$(git rev-parse origin/main)" ]; then echo "A newer commit is on main; it will release."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            if git ls-remote --exit-code --tags origin "refs/tags/$want" >/dev/null 2>&1; then echo "$want is already tagged."; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          fi
+          if gh release view "$want" >/dev/null 2>&1; then echo "$want is already released"; echo "skip=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "name=$want" >> "$GITHUB_OUTPUT"
+      - if: steps.tag.outputs.skip != 'true'
+        run: npm test
+      - name: Publish the release
+        if: steps.tag.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
           node scripts/release-notes.js > "$RUNNER_TEMP/notes.md"
-          gh release create "$tag" --verify-tag --title "Voyageur ${tag#v}" --notes-file "$RUNNER_TEMP/notes.md"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            gh release create "$TAG" --verify-tag --title "Voyageur ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --latest --title "Voyageur ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+          fi

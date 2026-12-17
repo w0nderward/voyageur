@@ -181,9 +181,12 @@ Voyageur uses [semantic versions](https://semver.org/); changes are listed in [C
 
 1. Describe your change under `## [Unreleased]` in `CHANGELOG.md`.
 2. Run `npm run release -- patch` (fixes) or `minor` (features), then commit and open a pull request.
-3. Once it is merged, tag that commit on `main` with a signed tag and push it:
+3. Once it is merged, GitHub runs the tests and publishes the release (tag `vX.Y.Z`) by itself, and `vy update`
+   picks it up. These automatic tags are not signed.
+   To sign releases yourself instead, set the repository variable `AUTO_RELEASE` to `false` (Settings, Secrets and
+   variables, Actions, Variables), then tag the merged commit with a signed tag and push it:
    `git pull && git tag -s vX.Y.Z -m "Voyageur X.Y.Z" && git push origin vX.Y.Z`.
-   GitHub then runs the tests and publishes the release, and `vy update` picks it up.
+   Once `vy set-signer` is set, `vy update` refuses the automatic, unsigned releases.
 
 A pull request that changes `server/`, `public/` or `deploy/` without a new version fails its check.
 One-time setup for signed tags with an SSH key: `git config --global gpg.format ssh`,
