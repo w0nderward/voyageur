@@ -34,7 +34,7 @@ import { parseFileActivity, parseTrack } from './files.js';
 import { searchActivities, sourcePair } from './search.js';
 import { rangeReview, parseRange } from './range.js';
 import { metricHistory, HISTORY_METRICS } from './history.js';
-import { heatPace, routeGroups, predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth, zonesByWeek, baselines } from './analysis.js';
+import { habitRunEffects, heatPace, routeGroups, predictRaces, prHistory, weeklyRecap, wellnessCheck, efficiencyTrend, sleepVsRunning, syncHealth, zonesByWeek, baselines } from './analysis.js';
 import { csvOf, gpxOf, hasPosition } from './exporting.js';
 import { workoutSteps, encodeWorkout } from './workout-file.js';
 import { parseFilters } from './filters.js';
@@ -939,7 +939,9 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       const s = requireSession(req);
       const activities = q.allActivities.all(s.userId);
       const daily = store.daily(s.userId, '1990-01-01', localToday(url), priorityFor(s.userId));
-      return send(res, 200, { efficiency: efficiencyTrend(activities), sleep: sleepVsRunning(activities, daily) });
+      const today = localToday(url);
+      const habits = habitRunEffects(activities, wellbeing.habitMap(s.userId, iso(dayNum(today) - 400), today, daily), HABITS);
+      return send(res, 200, { efficiency: efficiencyTrend(activities), sleep: sleepVsRunning(activities, daily), habits });
     }
     if (p === '/api/zones-weekly' && m === 'GET') {
       const s = requireSession(req);

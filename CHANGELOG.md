@@ -5,6 +5,15 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-17
+
+### Added
+- **Coach line on Today:** one plain sentence at the top of the readiness lines, built from your Recovery, readiness for a hard day, strain target, ready clock, sleep and Journal ("Good day for a hard session: aim for strain 7 to 10", "Take it easy today"). Rules only, nothing sent anywhere. It shows for today only, and says to rest if you logged feeling ill.
+- **Habits and your next run:** on the Trends page, the day-after pace and efficiency for runs after a logged Journal habit against runs after a day without it. Needs 4 runs of each, runs of 3 to 16 km with a heart rate. A pattern, not a cause.
+
+### Changed
+- **Strain is now scaled to you:** the curve is set by your usual busy day over the last 6 weeks, so a typical training day is about 5 for everyone. Before, it was fixed at about an hour of steady running. With fewer than 3 busy days to learn from it works as before. The day itself is left out of the baseline, so a score does not move once the day has passed, but past strain, Energy and strain history will look different from before if your usual day is not an hour.
+
 ## [0.12.2] - 2026-12-12
 
 ### Changed
