@@ -36,6 +36,15 @@
   --teal-ink: #0a635f;
   --teal-tint: #e4f2f0;
   --card-shadow: 0 20px 50px -28px rgba(29, 14, 48, .14);
+  --glass: rgb(255 255 255 / 82%);
+  --pill: #19092b;
+  --pill-text: #ffffff;
+  --pastel-1: #f4f0fa;
+  --pastel-2: #e9f7f5;
+  --pastel-3: #fdf3e7;
+  --pastel-4: #fbe8e0;
+  --num-tile: linear-gradient(135deg, #e5dcf6, #fbe3d6);
+  --mesh: radial-gradient(700px 520px at 4% -4%, #e8def7, transparent 70%), radial-gradient(720px 520px at 100% 6%, #dcf0ea, transparent 70%), radial-gradient(900px 640px at 58% 104%, #fbe6dc, transparent 70%), var(--bg);
   --radius: 20px;
   --shadow: none;
   --bar: rgb(246 243 238 / 82%);
@@ -65,6 +74,15 @@
     --teal-ink: #7ddcd5;
     --teal-tint: color-mix(in srgb, #3cc2ba 14%, #1c1229);
     --card-shadow: 0 20px 50px -28px rgba(0, 0, 0, .6);
+  --glass: rgb(28 18 41 / 74%);
+  --pill: #f3eef8;
+  --pill-text: #19092b;
+  --pastel-1: color-mix(in srgb, #b79cff 17%, #1c1229);
+  --pastel-2: color-mix(in srgb, #3cc2ba 15%, #1c1229);
+  --pastel-3: color-mix(in srgb, #ffab5e 15%, #1c1229);
+  --pastel-4: color-mix(in srgb, #ff8fb0 15%, #1c1229);
+  --num-tile: linear-gradient(135deg, #3d2a5c, #4a2f45);
+  --mesh: radial-gradient(720px 520px at 4% -4%, rgb(124 77 196 / 30%), transparent 70%), radial-gradient(720px 520px at 100% 6%, rgb(60 194 186 / 15%), transparent 70%), radial-gradient(900px 640px at 58% 104%, rgb(232 140 120 / 12%), transparent 70%), var(--bg);
     --bar: rgb(18 10 28 / 84%);
   }
 }
@@ -91,6 +109,15 @@
   --teal-ink: #7ddcd5;
   --teal-tint: color-mix(in srgb, #3cc2ba 14%, #1c1229);
   --card-shadow: 0 20px 50px -28px rgba(0, 0, 0, .6);
+  --glass: rgb(28 18 41 / 74%);
+  --pill: #f3eef8;
+  --pill-text: #19092b;
+  --pastel-1: color-mix(in srgb, #b79cff 17%, #1c1229);
+  --pastel-2: color-mix(in srgb, #3cc2ba 15%, #1c1229);
+  --pastel-3: color-mix(in srgb, #ffab5e 15%, #1c1229);
+  --pastel-4: color-mix(in srgb, #ff8fb0 15%, #1c1229);
+  --num-tile: linear-gradient(135deg, #3d2a5c, #4a2f45);
+  --mesh: radial-gradient(720px 520px at 4% -4%, rgb(124 77 196 / 30%), transparent 70%), radial-gradient(720px 520px at 100% 6%, rgb(60 194 186 / 15%), transparent 70%), radial-gradient(900px 640px at 58% 104%, rgb(232 140 120 / 12%), transparent 70%), var(--bg);
   --bar: rgb(18 10 28 / 84%);
   color-scheme: dark;
 }
@@ -101,7 +128,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 16px/1.5 var(--sans);
-  background: radial-gradient(900px 340px at 50% -140px, color-mix(in srgb, var(--accent) 9%, transparent), transparent) no-repeat, var(--bg);
+  background: var(--mesh);
   -webkit-font-smoothing: antialiased;
   padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
@@ -1996,7 +2023,7 @@ button.chip.react svg.glyph { width: 18px; height: 18px; }
 /* ---------- plum hero card (Home "Today") ----------
    The card re-declares the colour tokens, so everything inside it (gauges, tiles, buttons) reads as light on plum in both themes
    and does not follow the accent picker. scripts/contrast.js checks this scope too. */
-.hero-stage {
+.hero-stage, .dk {
   --bg: #26123d; --surface: #321a52; --surface-2: #3d2262; --text: #f3eef8; --muted: #c9bdd9; --ink-2: #ddd3e8;
   --line: rgba(243, 238, 248, .16); --accent: #3cc2ba; --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--surface));
   --on-accent: #160a24; --lake: #6cb6ff; --sun: #ffa24a; --warn: #ffab5e; --danger: #ff8a80;
@@ -2014,3 +2041,47 @@ button.chip.react svg.glyph { width: 18px; height: 18px; }
 .hero-stage .dash-head { align-items: center; gap: .6rem; }
 .hero-stage .dash-head h2 { font-size: 1.9rem; display: inline-block; margin-right: .5rem; }
 .hero-stage .g-mid strong, .hero-stage .score-value { font-weight: 300; }
+
+/* ---------- page layout: frosted cards, dark gradient cards, pastel cards, floating navigation ---------- */
+/* Everyday cards are frosted glass over the soft page wash. */
+.card { background: var(--glass); backdrop-filter: blur(20px) saturate(1.1); -webkit-backdrop-filter: blur(20px) saturate(1.1); border-radius: 26px; }
+.card .card { background: color-mix(in srgb, var(--surface-2) 60%, transparent); backdrop-filter: none; -webkit-backdrop-filter: none; border-radius: 20px; }
+@media (min-width: 960px) { body { background-attachment: fixed; } }
+
+/* Dark gradient cards. They re-declare the colour tokens (shared with the hero), so everything inside reads light on dark. */
+.dk { --dk-a: #3d1d58; --dk-b: #19092b; --bg: var(--dk-a); --surface: color-mix(in srgb, #000000 16%, var(--dk-a)); --surface-2: color-mix(in srgb, #000000 26%, var(--dk-a));
+  --text: #ffffff; --muted: color-mix(in srgb, #ffffff 88%, var(--dk-a)); --ink-2: var(--muted); --accent: #d4f054; --on-accent: #1d0e30; --teal-ink: #d4f054;
+  position: relative; overflow: hidden; color: var(--text); border: 0; border-radius: 26px; box-shadow: 0 24px 44px -28px rgba(29, 14, 48, .5);
+  background: radial-gradient(360px 200px at 100% -10%, rgb(255 255 255 / 10%), transparent 70%), linear-gradient(155deg, var(--dk-a), var(--dk-b)); }
+.card.dk { backdrop-filter: none; -webkit-backdrop-filter: none; background: radial-gradient(360px 200px at 100% -10%, rgb(255 255 255 / 10%), transparent 70%), linear-gradient(155deg, var(--dk-a), var(--dk-b)); }
+.dk-plum { --dk-a: #3d1d58; --dk-b: #19092b; }
+.dk-teal { --dk-a: #0b6b70; --dk-b: #0a4852; }
+.dk-moss { --dk-a: #566a25; --dk-b: #2d3a12; }
+.dk .eyebrow, .dk .tiny.muted, .dk .muted { color: var(--muted); }
+.dk a { color: var(--accent); }
+.dk .big-num { font-size: 3rem; font-weight: 300; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.dk .big-num small { font-size: 1rem; opacity: .75; margin-left: .25rem; letter-spacing: 0; }
+
+/* Soft pastel cards for small figures. */
+.pastel-1 { background: var(--pastel-1); } .pastel-2 { background: var(--pastel-2); } .pastel-3 { background: var(--pastel-3); } .pastel-4 { background: var(--pastel-4); }
+.goal-chip[class*="pastel-"] { border-color: transparent; color: var(--text); }
+
+/* A numbered section heading: a small tile with the number, then a serif title. */
+.sec-head { display: flex; align-items: center; gap: .75rem; margin: 1.6rem 0 .8rem; }
+.sec-head h2 { margin: 0; font-size: 1.75rem; }
+.sec-num { flex: none; display: grid; place-items: center; width: 2.4rem; height: 2.4rem; border-radius: 12px; background: var(--num-tile); color: var(--text); font: 400 .75rem/1 var(--mono); }
+.status-line { font-family: var(--serif); font-style: italic; font-size: 1.15rem; color: var(--ink-2); margin: .25rem 0 0; }
+.page-title .page-score { font-size: 3.6rem; font-weight: 300; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.page-title .page-score small { font-size: 1.1rem; color: var(--muted); letter-spacing: 0; margin-left: .3rem; }
+
+/* Navigation floats: a frosted panel on the left of wide screens, a frosted pill at the bottom of phones. The active page is a dark pill. */
+@media (min-width: 960px) {
+  .sidenav { top: calc(var(--head-h, 3.9rem) + .25rem); left: .75rem; bottom: .75rem; width: 14.5rem; border: 1px solid var(--line); border-radius: 28px; background: var(--glass); backdrop-filter: blur(20px) saturate(1.1); -webkit-backdrop-filter: blur(20px) saturate(1.1); box-shadow: var(--card-shadow); }
+  .sidenav a[aria-current="page"] { background: var(--pill); color: var(--pill-text); }
+  .sidenav a[aria-current="page"] .ico { color: inherit; }
+  main.page { margin-left: 15.5rem; }
+}
+@media (max-width: 640px) {
+  nav.tabs { background: var(--glass); backdrop-filter: blur(20px) saturate(1.1); -webkit-backdrop-filter: blur(20px) saturate(1.1); border: 1px solid var(--line); box-shadow: var(--card-shadow); }
+  nav.tabs a[aria-current="page"] { background: var(--pill); color: var(--pill-text); }
+}

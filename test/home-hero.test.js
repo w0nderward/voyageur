@@ -10,7 +10,7 @@ test("today's scores card is the plum hero, past days are not", () => {
 });
 
 test('the hero re-declares its own tokens and ships its grain', () => {
-  for (const t of ['--bg', '--surface', '--text', '--muted', '--accent', '--on-accent']) assert.match(css, new RegExp(`\\.hero-stage \\{[^}]*${t}:`));
+  for (const t of ['--bg', '--surface', '--text', '--muted', '--accent', '--on-accent']) assert.match(css, new RegExp(`\\.hero-stage, \\.dk \\{[^}]*${t}:`));
   assert.ok(existsSync(new URL('../public/hero-grain.png', import.meta.url)));
   assert.match(css, /url\(hero-grain\.png\)/);
 });

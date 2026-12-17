@@ -29,7 +29,7 @@ function rules(css) {
       while (j < s.length && depth) { if (s[j] === '{') depth++; else if (s[j] === '}') depth--; j++; }
       const head = s.slice(i, open).trim(), body = s.slice(open + 1, j - 1);
       if (head.startsWith('@media')) walk(body, head);
-      else if (!head.startsWith('@')) out.push({ media, selector: head, body });
+      else if (!head.startsWith('@')) for (const sel of head.split(',')) out.push({ media, selector: sel.trim(), body });
       i = j;
     }
   };
@@ -58,8 +58,8 @@ function resolve(value, vars, depth = 0) {
 function theme(rs, mode, accent) {
   const sel = mode === 'light'
     ? [':root', ':root[data-theme="light"]']
-    : mode === 'hero' ? [':root', ':root[data-theme="dark"]', '.hero-stage'] : [':root', ':root[data-theme="dark"]'];
-  const accSel = accent && mode !== 'hero' ? (mode === 'light' ? `:root[data-accent="${accent}"]` : `:root[data-theme="dark"][data-accent="${accent}"]`) : null;
+    : mode === 'hero' ? [':root', ':root[data-theme="dark"]', '.hero-stage'] : mode.startsWith('dk-') ? [':root', ':root[data-theme="dark"]', '.dk', `.${mode}`] : [':root', ':root[data-theme="dark"]'];
+  const accSel = accent && mode !== 'hero' && !mode.startsWith('dk-') ? (mode === 'light' ? `:root[data-accent="${accent}"]` : `:root[data-theme="dark"][data-accent="${accent}"]`) : null;
   const vars = {};
   for (const s of accSel ? [...sel, accSel] : sel) for (const r of rs) if (r.selector === s && !r.media) Object.assign(vars, decls(r.body));
   return vars;
@@ -79,13 +79,16 @@ export function checkTheme(css) {
     const r = ratio(f, b);
     if (r < need) fails.push({ theme: mode, accent: accent || 'default', pair: label, ratio: Math.round(r * 100) / 100, need });
   };
-  for (const mode of ['light', 'dark', 'hero']) {
-    for (const accent of mode === 'hero' ? [null] : accents) {
+  for (const mode of ['light', 'dark', 'hero', 'dk-plum', 'dk-teal', 'dk-moss']) {
+    for (const accent of mode === 'hero' || mode.startsWith('dk-') ? [null] : accents) {
       const v = theme(rs, mode, accent);
       for (const bg of ['--bg', '--surface', '--surface-2']) for (const t of TEXT) check(mode, accent, `${t} on ${bg}`, t, bg, 4.5, v);
-      for (const bg of ['--bg', '--surface']) for (const t of FIELDS) check(mode, accent, `${t} on ${bg}`, t, bg, 4.5, v);
-      check(mode, accent, '--accent on --accent-soft', '--accent', '--accent-soft', 4.5, v);
+      const dk = mode.startsWith('dk-'); // on a gradient card only text, links and buttons are used
+      for (const bg of dk ? ['--bg'] : ['--bg', '--surface']) for (const t of dk ? ['--accent'] : FIELDS) check(mode, accent, `${t} on ${bg}`, t, bg, 4.5, v);
+      if (!dk) check(mode, accent, '--accent on --accent-soft', '--accent', '--accent-soft', 4.5, v);
       check(mode, accent, '--on-accent on --accent', '--on-accent', '--accent', 4.5, v);
+      for (const pn of ['--pastel-1', '--pastel-2', '--pastel-3', '--pastel-4']) for (const t of ['--text', '--muted']) check(mode, accent, `${t} on ${pn}`, t, pn, 4.5, v);
+      check(mode, accent, '--pill-text on --pill', '--pill-text', '--pill', 4.5, v);
       check(mode, accent, '--lime-ink on --lime', '--lime-ink', '--lime', 4.5, v);
     }
   }
