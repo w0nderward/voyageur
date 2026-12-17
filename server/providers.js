@@ -408,6 +408,46 @@ export function verifyWhoopWebhook(secret, headers, raw) {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+// ---- Withings -----------------------------------------------------------------------------------------
+
+// Withings wraps every answer as { status, body }; status 0 is success. A measure is value x 10^unit.
+const WITHINGS_TYPES = { 1: ['weight_kg', 1], 123: ['vo2max', 1] };
+const dayIn = (seconds, zone) => {
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone: zone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(seconds * 1000)); } catch { return iso(new Date(seconds * 1000)); }
+};
+
+export function mapWithingsMeasures(body) {
+  const latest = new Map(); // metric+date -> { at, value }: several readings in a day keep the last one
+  for (const g of Array.isArray(body?.measuregrps) ? body.measuregrps : []) {
+    if (!g || (g.category != null && g.category !== 1) || !Number.isFinite(Number(g.date))) continue; // category 2 is a goal, not a reading
+    const date = dayIn(Number(g.date), body.timezone);
+    for (const m of Array.isArray(g.measures) ? g.measures : []) {
+      const def = WITHINGS_TYPES[m?.type];
+      const v = Number(m?.value) * 10 ** Number(m?.unit);
+      if (!def || !Number.isFinite(v)) continue;
+      const key = `${def[0]}|${date}`;
+      const value = Math.round(v * 10) / 10;
+      if (!latest.has(key) || latest.get(key).at < Number(g.date)) latest.set(key, { at: Number(g.date), date, metric: def[0], value });
+    }
+  }
+  return [...latest.values()].map(({ date, metric, value }) => ({ date, metric, value }));
+}
+
+async function pullWithings(call, since, until) {
+  const daily = [];
+  const start = Math.floor(Date.parse(`${since}T00:00:00Z`) / 1000);
+  const end = Math.floor(Date.parse(`${until}T00:00:00Z`) / 1000);
+  let offset = 0;
+  for (let page = 0; page < 20; page++) {
+    const r = await call('https://wbsapi.withings.net/measure', { form: { action: 'getmeas', startdate: start, enddate: end, meastypes: Object.keys(WITHINGS_TYPES).join(','), ...(offset ? { offset } : {}) } });
+    if (r?.status !== 0) throw (r?.status === 401 || r?.status === 100 ? new ProviderAuthError('Withings refused the sign-in. Connect it again.') : new Error(`Withings answered status ${r?.status}`));
+    daily.push(...mapWithingsMeasures(r.body));
+    if (!r.body?.more || !r.body?.offset) break;
+    offset = r.body.offset;
+  }
+  return { activities: [], daily };
+}
+
 // ---- Webhooks the server registers itself (Oura, Polar) ------------------------------------------------
 
 // Oura: signed with the app secret (uppercase hex HMAC-SHA256 of the timestamp followed by the raw body); a new
@@ -539,6 +579,19 @@ export const PROVIDERS = {
     webhook: { manual: true, verify: (cred, headers, raw) => verifyWhoopWebhook(cred.clientSecret, headers, raw) },
     pull: pullWhoop,
   },
+  withings: {
+    label: 'Withings',
+    authorize: 'https://account.withings.com/oauth2_user/authorize2',
+    token: 'https://wbsapi.withings.net/v2/oauth2',
+    scope: 'user.metrics',
+    authExtra: {},
+    scopeSep: ',',
+    tokenExtra: { action: 'requesttoken' },
+    unwrap: true, // answers come as { status, body }
+    setup: 'https://developer.withings.com/dashboard/',
+    help: 'You make your own app. At developer.withings.com/dashboard create an app (the Public API needs no contract), add the redirect address shown below, and paste its client ID and secret here. Withings gives the sign-in code only 30 seconds, so connect straight after. Voyageur reads your weight and VO2 max (body and scale measurements) and nothing else. Withings does not sign its notifications, so there is no webhook: it syncs every few hours.',
+    pull: pullWithings,
+  },
 };
 
 export const PROVIDER_KEYS = Object.keys(PROVIDERS);
@@ -613,10 +666,14 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     const res = await fetchImpl(PROVIDERS[p].token, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json', ...(basic ? { Authorization: `Basic ${Buffer.from(`${cred.clientId}:${cred.clientSecret}`).toString('base64')}` } : {}) },
-      body: new URLSearchParams(basic ? params : { client_id: cred.clientId, client_secret: cred.clientSecret, ...params }).toString(),
+      body: new URLSearchParams({ ...(PROVIDERS[p].tokenExtra || {}), ...(basic ? params : { client_id: cred.clientId, client_secret: cred.clientSecret, ...params }) }).toString(),
       signal: AbortSignal.timeout(20_000),
     });
-    const body = await res.json().catch(() => ({}));
+    let body = await res.json().catch(() => ({}));
+    if (PROVIDERS[p].unwrap) {
+      if (body.status !== 0) throw new ProviderAuthError(`${PROVIDERS[p].label} refused the sign-in (status ${body.status ?? res.status})`);
+      body = body.body || {};
+    }
     if (!res.ok || !body.access_token) {
       const msg = String(body.error_description || body.error || body.message || `HTTP ${res.status}`).slice(0, 200);
       if (res.status === 400 || res.status === 401 || /invalid_grant|invalid_client/.test(msg)) throw new ProviderAuthError(msg);
@@ -683,12 +740,12 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     try {
       q.status.run('syncing', null, null, null, userId, p);
       let token = await accessToken(userId, p, acct);
-      const call = async (url, { method = 'GET', body } = {}) => {
+      const call = async (url, { method = 'GET', body, form } = {}) => {
         for (let attempt = 0; attempt < 3; attempt++) {
           const res = await fetchImpl(url, {
-            method,
-            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-            body: body ? JSON.stringify(body) : undefined,
+            method: form ? 'POST' : method,
+            headers: { Authorization: `Bearer ${token}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+            body: form ? new URLSearchParams(Object.entries(form).map(([k, v]) => [k, String(v)])).toString() : body ? JSON.stringify(body) : undefined,
             signal: AbortSignal.timeout(30_000),
           });
           if (res.status === 401 && attempt === 0) {

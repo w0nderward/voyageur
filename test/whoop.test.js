@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto';
 import { openDb } from '../server/db.js';
 import { createStore, priorityOf } from '../server/store.js';
 import { makeSealer } from '../server/security.js';
-import { createProviders, mapWhoopWorkout, mapWhoopDaily, verifyWhoopWebhook } from '../server/providers.js';
+import { createProviders, mapWhoopWorkout, mapWhoopDaily, verifyWhoopWebhook, mapWithingsMeasures } from '../server/providers.js';
 import { coverageText, coverageOf } from '../public/providers.js';
 
 const cfg = { appUrl: 'https://voyageur.test', garminHistoryDays: 30, garminSyncHours: 0 };
@@ -177,4 +177,51 @@ test('Polar: the webhook is registered once, its signing key is kept sealed, a P
   assert.equal(providers.handleWebhook('polar', 1, { 'polar-webhook-event': 'EXERCISE', 'polar-webhook-signature': 'f'.repeat(64) }, raw).status, 401);
   assert.equal(providers.handleWebhook('polar', 1, { 'polar-webhook-event': 'EXERCISE', 'polar-webhook-signature': sig }, raw).status, 200);
   while (providers.isRunning(1, 'polar')) await wait(5);
+});
+
+test('Withings measures decode value x 10^unit, keep the last reading of a day and skip goals', () => {
+  const at = Date.UTC(2026, 11, 1, 14, 0) / 1000; // 08:00 in Chicago
+  const out = mapWithingsMeasures({ timezone: 'America/Chicago', measuregrps: [
+    { grpid: 1, date: at, category: 1, measures: [{ value: 7500, type: 1, unit: -2 }, { value: 4200, type: 123, unit: -2 }] },
+    { grpid: 2, date: at + 3600, category: 1, measures: [{ value: 74800, type: 1, unit: -3 }] },
+    { grpid: 3, date: at + 7200, category: 2, measures: [{ value: 70000, type: 1, unit: -3 }] },
+    { grpid: 4, date: at + 60, category: 1, measures: [{ value: 140, type: 11, unit: 0 }] },
+  ] });
+  assert.deepEqual(out.sort((a, b) => a.metric.localeCompare(b.metric)), [{ date: '2026-12-01', metric: 'vo2max', value: 42 }, { date: '2026-12-01', metric: 'weight_kg', value: 74.8 }]);
+  assert.deepEqual(mapWithingsMeasures(null), []);
+});
+
+test('connecting Withings: wrapped token answers, form requests, weight arrives', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init = {}) => {
+    if (String(url).endsWith('/v2/oauth2')) {
+      const form = new URLSearchParams(init.body);
+      seen.push(Object.fromEntries(form));
+      return json({ status: 0, body: { userid: 1, access_token: 'AT', refresh_token: 'RT', expires_in: 10800 } });
+    }
+    if (String(url).endsWith('/measure')) {
+      seen.push({ url: String(url), ...Object.fromEntries(new URLSearchParams(init.body)), method: init.method });
+      return json({ status: 0, body: { timezone: 'UTC', measuregrps: [{ grpid: 1, date: Math.floor(Date.now() / 1000), category: 1, measures: [{ value: 7123, type: 1, unit: -2 }] }] } });
+    }
+    return json({});
+  };
+  const { db, providers } = setup(fetchImpl);
+  providers.setApp('withings', 'cid', 'wsecret', 1);
+  const auth = new URL(providers.startAuth(1, 'withings'));
+  assert.equal(auth.searchParams.get('scope'), 'user.metrics');
+  await providers.finishAuth(1, 'withings', auth.searchParams.get('state'), 'code');
+  while (providers.isRunning(1, 'withings')) await wait(5);
+  assert.equal(seen[0].action, 'requesttoken');
+  assert.equal(seen[0].grant_type, 'authorization_code');
+  const meas = seen.find((x) => x.action === 'getmeas');
+  assert.equal(meas.method, 'POST');
+  assert.equal(meas.meastypes, '1,123');
+  assert.equal(db.prepare("SELECT value FROM daily_values WHERE source = 'withings' AND metric = 'weight_kg'").get().value, 71.2);
+  assert.equal(providers.listFor(1).find((x) => x.key === 'withings').webhookUrl, null, 'Withings does not sign its notifications');
+});
+
+test('a refused Withings sign-in asks to connect again', async () => {
+  const { providers } = setup(async () => json({ status: 293, error: 'invalid code' }));
+  providers.setApp('withings', 'cid', 'wsecret', 1);
+  await assert.rejects(providers.finishAuth(1, 'withings', new URL(providers.startAuth(1, 'withings')).searchParams.get('state'), 'bad'), /refused the sign-in/);
 });

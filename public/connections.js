@@ -55,7 +55,7 @@ export function appleState(src, health, tokens = [], now = Date.now() / 1000) {
   return { tone: now - last >= 3 * 86400 ? 'warn' : 'ok', status: `Last data ${ago(last, now)}${device?.label ? `, from ${device.label}` : ''}`, action: null };
 }
 
-const ICON_OF = { strava: 'route', google_health: 'pulse', oura: 'ring', polar: 'watch', whoop: 'pulse' };
+const ICON_OF = { strava: 'route', google_health: 'pulse', oura: 'ring', polar: 'watch', whoop: 'pulse', withings: 'heart' };
 // One row per source, in the order they show.
 export function sourceRows(src, { health = null, tokens = [], isAdmin = false, now = Date.now() / 1000 } = {}) {
   return [
@@ -119,8 +119,8 @@ function svg(name) {
   return el;
 }
 
-const LOG_NAMES = { garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', whoop: 'WHOOP' };
-const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', whoop: 'WHOOP', manual: 'By hand', file: 'File' };
+const LOG_NAMES = { garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', whoop: 'WHOOP', withings: 'Withings' };
+const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', whoop: 'WHOOP', withings: 'Withings', manual: 'By hand', file: 'File' };
 const when = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
 
 export async function viewConnections(c) {

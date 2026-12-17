@@ -1,7 +1,7 @@
 // Strava, Google Health, Oura, Polar and WHOOP: one row each in Connections.
 // Google Health: an admin adds one app for the whole server. Strava, Oura and Polar: each person adds their own
 // app's client ID and secret (kept for them alone), then signs in to their own account.
-export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍', polar: '❄️', whoop: '🟢' };
+export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍', polar: '❄️', whoop: '🟢', withings: '⚖️' };
 
 // What a source has brought in, from the numbers /api/sources gives: how many workouts and daily values, and how far back.
 // Dates stay as YYYY-MM-DD. Empty when nothing has arrived.

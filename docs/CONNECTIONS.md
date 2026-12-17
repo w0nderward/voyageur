@@ -1,6 +1,6 @@
-# Strava, Google Health (Fitbit), Oura, Polar and WHOOP
+# Strava, Google Health (Fitbit), Oura, Polar, WHOOP and Withings
 
-Voyageur can pull workouts and daily readings from these services. **Strava, Oura, Polar and WHOOP:** each person
+Voyageur can pull workouts and daily readings from these services. **Strava, Oura, Polar, WHOOP and Withings:** each person
 makes their own app on the service and pastes its Client ID and Secret into Connections (under More) → the
 service, then signs in. Your app is yours alone: it is stored encrypted, nobody else (the admin included)
 can use, see or change it, and adding or removing yours never affects anyone else. **Google Health:** an admin
@@ -37,6 +37,11 @@ Reads workouts, sleep, resting heart rate, HRV, steps and VO₂ max.
 1. developer.whoop.com: sign in with your WHOOP account, create an app, give it the scopes `read:workout`, `read:sleep`, `read:recovery`, `read:cycles` and `read:profile` (Voyageur also asks for offline access, which WHOOP needs to hand out a refresh token), and add the redirect address shown on the card.
 2. Paste the Client ID and Secret into Voyageur, then Connect. Workouts, sleep time, resting heart rate and HRV come in; recovery and strain scores are worked out by Voyageur from the data.
 3. Optional, for fast updates: in the WHOOP app page set **Webhook URL** to the address on the card (model version v2). WHOOP then tells Voyageur when there is new data and Voyageur fetches it. This needs your server reachable from the internet over HTTPS. Voyageur checks WHOOP's signature with your app secret, stores nothing from the message, and still syncs every few hours in case a message is lost.
+
+## Withings
+1. developer.withings.com/dashboard: create an app (Public API, no contract) and add the redirect address shown on the card.
+2. Paste the Client ID and Secret into Voyageur, then Connect straight away (Withings' sign-in code lasts 30 seconds). It asks for `user.metrics`.
+3. Weight and VO2 max come in, one reading a day (the last). Withings tokens last 3 hours and refresh by themselves; the refresh token lasts a year. There is no webhook (Withings does not sign them), so it syncs every few hours.
 
 ## COROS, Suunto and other apps
 COROS only gives its API to approved companies and Suunto only to partner-program companies, so neither can be connected directly. Connections has a guide for each under **Other watches**, and one for other apps, explaining the routes that work: the app's Apple Health sync with the Apple Health Shortcuts, or exporting FIT/GPX files into Activity files.
