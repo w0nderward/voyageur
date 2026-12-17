@@ -1,7 +1,25 @@
-// Strava, Google Health, Oura and Polar: one row each in Connections.
+// Strava, Google Health, Oura, Polar and WHOOP: one row each in Connections.
 // Google Health: an admin adds one app for the whole server. Strava, Oura and Polar: each person adds their own
 // app's client ID and secret (kept for them alone), then signs in to their own account.
-export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍', polar: '❄️' };
+export const SERVICE_ICONS = { strava: '🏃', google_health: '💚', oura: '💍', polar: '❄️', whoop: '🟢' };
+
+// What a source has brought in, from the numbers /api/sources gives: how many workouts and daily values, and how far back.
+// Dates stay as YYYY-MM-DD. Empty when nothing has arrived.
+export function coverageText(c) {
+  if (!c || (!c.activities && !c.daily)) return '';
+  const days = [c.activityFrom, c.dailyFrom].filter(Boolean).sort();
+  const last = [c.activityTo, c.dailyTo].filter(Boolean).sort();
+  const n = (k, one, many) => (k ? `${k.toLocaleString('en-US')} ${k === 1 ? one : many}` : null);
+  const what = [n(c.activities, 'workout', 'workouts'), n(c.daily, 'daily value', 'daily values')].filter(Boolean).join(' and ');
+  return `${what}${days.length ? `, from ${days[0]} to ${last[last.length - 1]}` : ''}.`;
+}
+
+// The coverage numbers of one source out of what /api/sources returned.
+export function coverageOf(src, key) {
+  const d = src.dailyRecords?.[key];
+  const a = src.activitySpan?.[key];
+  return { activities: src.activityRecords?.[key] || 0, activityFrom: a?.earliest || null, activityTo: a?.latest || null, daily: d?.n || 0, dailyFrom: d?.earliest || null, dailyTo: d?.latest || null };
+}
 
 // A button that shows or hides a box below it, for a setup guide inside a source's row.
 export function fold(h, label, kids, { open = false } = {}) {
@@ -29,6 +47,8 @@ export function providerPanel({ h, api, showError, toast, fmtWhen, isAdmin, info
     h('p', { class: 'small' }, info.help),
     h('p', { class: 'small' }, 'Redirect address: ', h('code', {}, info.redirectUri), ' ',
       h('button', { class: 'small', type: 'button', onclick: () => copy(info.redirectUri, 'Redirect address copied.') }, 'Copy')),
+    info.webhookUrl ? h('p', { class: 'small' }, 'Webhook address (optional, makes new data arrive within a minute): ', h('code', {}, info.webhookUrl), ' ',
+      h('button', { class: 'small', type: 'button', onclick: () => copy(info.webhookUrl, 'Webhook address copied.') }, 'Copy')) : null,
     h('p', { class: 'small' }, h('a', { href: info.setupUrl, target: '_blank', rel: 'noopener' }, `Open the ${info.label} developer page`)),
     idInput, secretInput,
     h('div', { class: 'row' }, saveApp),
@@ -48,12 +68,22 @@ export function providerPanel({ h, api, showError, toast, fmtWhen, isAdmin, info
     try { await api(`/api/providers/${info.key}/sync`, { method: 'POST', body: { full: true } }); toast('Re-syncing everything…'); setTimeout(reload, 1200); } catch (err) { showError(msg, err); e.target.disabled = false; }
   };
   const body = [];
+  if (isAdmin) {
+    const sw = h('input', { type: 'checkbox', id: `on-${info.key}`, checked: info.enabled !== false });
+    sw.onchange = async () => {
+      try { await api(`/api/admin/providers/${info.key}/enabled`, { method: 'PUT', body: { enabled: sw.checked } }); reload(); } catch (e) { sw.checked = !sw.checked; showError(msg, e); }
+    };
+    body.push(h('label', { class: 'radio small', for: `on-${info.key}` }, sw, `Switched on for everyone (admin). Off: nobody can connect ${info.label} and it stops syncing; sign-ins and data stay.`));
+  }
+  if (info.enabled === false) body.push(h('div', { class: 'notice small' }, `${info.label} is switched off on this server.`));
   if (mine && outcome === 'ok') body.push(h('div', { class: 'notice' }, `${info.label} is connected. The first sync can take a minute.`));
   if (mine && outcome === 'failed') body.push(h('div', { class: 'notice err' }, `Could not connect ${info.label}. Check the client ID, secret and redirect address, then try again.`));
   if (mine && outcome === 'denied') body.push(h('div', { class: 'notice err' }, `${info.label} was not allowed access.`));
   const guideText = h('p', { class: 'small' }, `Voyageur signs in to your ${info.label} account and only reads your workouts and daily data. It cannot change anything.`);
   if (info.connected) {
-    body.push(h('p', { class: 'small muted' }, info.running ? 'Syncing now…' : `Last synced ${fmtWhen(info.last_sync_at)}. Syncs by itself every few hours.`));
+    body.push(h('p', { class: 'small muted' }, info.running ? 'Syncing now…' : `Last synced ${fmtWhen(info.last_sync_at)}. Syncs by itself every few hours${info.webhookUrl ? ' and when the service says there is new data' : ''}.`));
+    const cover = coverageText(info.coverage);
+    if (cover) body.push(h('p', { class: 'small muted' }, `Brought in so far: ${cover}`));
     if (info.last_error) body.push(h('div', { class: 'notice err small' }, info.last_error));
     const guide = fold(h, 'Setup guide', [guideText, appSettings()], { open: guideOpen });
     body.push(h('div', { class: 'row conn-actions' },
@@ -101,7 +131,7 @@ export const GUIDES = {
     ],
   },
   other: {
-    name: 'Other fitness apps', icon: '🔗', sub: 'Wahoo, Zwift, Amazfit, WHOOP and more',
+    name: 'Other fitness apps', icon: '🔗', sub: 'Wahoo, Zwift, Amazfit and more',
     intro: 'Many apps do not offer personal API access. Almost all of them can do at least one of these:',
     steps: [
       'Write workouts to Apple Health. Switch it on in the app’s settings; the Apple Health Shortcuts then bring the data into Voyageur every day.',

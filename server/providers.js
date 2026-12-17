@@ -1,8 +1,8 @@
-// Strava, Google Health (Fitbit and Pixel Watch) and Oura, connected with OAuth 2.0.
+// Strava, Google Health (Fitbit and Pixel Watch), Oura, Polar and WHOOP, connected with OAuth 2.0.
 // The admin enters one client id and secret per service (kept sealed, like the SMTP password); each person
 // then signs in to their own account. Tokens are stored sealed and refreshed when they run out.
 // Everything here uses node:https through fetch and node:crypto only.
-import { randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { now } from './db.js';
 import { normalizeSport } from './sports.js';
 import { chunks, passing } from './garmin.js';
@@ -302,6 +302,112 @@ async function registerPolar({ fetchImpl, token, userId }) {
   if (!res.ok && res.status !== 409) throw new Error(`Polar would not register this account (HTTP ${res.status})`);
 }
 
+// ---- WHOOP --------------------------------------------------------------------------------------------
+
+const WHOOP_API = 'https://api.prod.whoop.com/developer/v2';
+const offsetSeconds = (tz) => {
+  const m = /^([+-])(\d{2}):?(\d{2})$/.exec(String(tz || ''));
+  return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 3600 + Number(m[3]) * 60) : 0; // "Z" and anything odd count as UTC
+};
+
+export function mapWhoopWorkout(w) {
+  if (!w || w.id == null) return null;
+  const start = Date.parse(w.start) / 1000;
+  const end = Date.parse(w.end) / 1000;
+  if (!Number.isFinite(start)) return null;
+  const local = localParts(start, offsetSeconds(w.timezone_offset));
+  const duration = Number.isFinite(end) && end > start ? Math.round(end - start) : null;
+  const sc = w.score_state === 'SCORED' && w.score ? w.score : {}; // numbers exist only once WHOOP has scored the workout
+  const kj = num(sc.kilojoule);
+  const type = w.sport_name || 'other';
+  return {
+    external_id: `wh_${cleanId(w.id)}`,
+    rec: {
+      start_utc: Math.round(start),
+      end_utc: Math.round(start) + Math.max(1, duration || 1),
+      local_date: local.date,
+      local_time: local.time,
+      sport: normalizeSport(type),
+      sport_raw: String(type).slice(0, 80),
+      name: null,
+      duration_s: clamp(duration, 7 * 86400),
+      distance_m: clamp(num(sc.distance_meter), 2_000_000),
+      elevation_m: clamp(num(sc.altitude_gain_meter), 30_000),
+      avg_hr: clamp(num(sc.average_heart_rate), 250),
+      kcal: clamp(kj == null ? null : Math.round(kj / 4.184), 50_000),
+    },
+  };
+}
+
+// The day a night belongs to is the day you woke up, in the time zone you were in.
+const whoopWakeDay = (s) => {
+  const end = Date.parse(s?.end) / 1000;
+  return Number.isFinite(end) ? localParts(end, offsetSeconds(s.timezone_offset)).date : null;
+};
+
+// `sleepDays` maps a sleep id to the day it ended, so a recovery lands on the day of its night.
+export function mapWhoopDaily(kind, items, sleepDays = new Map()) {
+  const out = [];
+  const push = (date, metric, value) => { if (date && value != null && Number.isFinite(value)) out.push({ date, metric, value }); };
+  if (kind === 'sleep') {
+    const total = new Map();
+    for (const s of items) {
+      if (!s || s.nap || s.score_state !== 'SCORED' || !s.score?.stage_summary) continue;
+      const st = s.score.stage_summary;
+      const ms = (num(st.total_light_sleep_time_milli) || 0) + (num(st.total_slow_wave_sleep_time_milli) || 0) + (num(st.total_rem_sleep_time_milli) || 0);
+      const day = whoopWakeDay(s);
+      if (day && ms > 0) total.set(day, (total.get(day) || 0) + ms / 1000);
+    }
+    for (const [day, sec] of total) push(day, 'sleep_s', Math.round(sec));
+  } else if (kind === 'recovery') {
+    for (const r of items) {
+      if (!r || r.score_state !== 'SCORED' || !r.score) continue;
+      const day = sleepDays.get(String(r.sleep_id)) || (typeof r.created_at === 'string' ? r.created_at.slice(0, 10) : null);
+      push(day, 'resting_hr', num(r.score.resting_heart_rate));
+      push(day, 'hrv_rmssd', num(r.score.hrv_rmssd_milli));
+    }
+  }
+  return out;
+}
+
+async function whoopAll(call, path, since, until) {
+  const out = [];
+  let next = null;
+  for (let i = 0; i < 80; i++) {
+    const url = `${WHOOP_API}/${path}?limit=25&start=${encodeURIComponent(`${since}T00:00:00.000Z`)}&end=${encodeURIComponent(`${until}T00:00:00.000Z`)}${next ? `&nextToken=${encodeURIComponent(next)}` : ''}`;
+    const r = await call(url);
+    if (Array.isArray(r?.records)) out.push(...r.records);
+    next = r?.next_token || null;
+    if (!next || !r?.records?.length) break;
+  }
+  return out;
+}
+
+async function pullWhoop(call, since, until, warn) {
+  const activities = [];
+  const daily = [];
+  const run = async (label, fn) => { try { await fn(); } catch (e) { if (e instanceof ProviderAuthError) throw e; warn(`${label}: ${e.message}`, e); } };
+  const sleepDays = new Map();
+  await run('sleep', async () => {
+    const sleeps = await whoopAll(call, 'activity/sleep', since, until);
+    for (const s of sleeps) { const d = whoopWakeDay(s); if (d && s.id != null) sleepDays.set(String(s.id), d); }
+    daily.push(...mapWhoopDaily('sleep', sleeps));
+  });
+  await run('recovery', async () => { daily.push(...mapWhoopDaily('recovery', await whoopAll(call, 'recovery', since, until), sleepDays)); });
+  await run('workouts', async () => { for (const w of await whoopAll(call, 'activity/workout', since, until)) { const m = mapWhoopWorkout(w); if (m) activities.push(m); } });
+  return { activities, daily };
+}
+
+// WHOOP signs each webhook: base64 HMAC-SHA256 of the timestamp header followed by the raw body, keyed with the app's client secret.
+export function verifyWhoopWebhook(secret, headers, raw) {
+  const ts = String(headers['x-whoop-signature-timestamp'] || '');
+  const sig = String(headers['x-whoop-signature'] || '');
+  if (!secret || !ts || !sig) return false;
+  const want = Buffer.from(createHmac('sha256', secret).update(ts + raw).digest('base64'));
+  const got = Buffer.from(sig);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
 // ---- The services -------------------------------------------------------------------------------------
 
 export const PROVIDERS = {
@@ -355,6 +461,19 @@ export const PROVIDERS = {
     help: 'You make your own app. At cloud.ouraring.com/oauth/applications create an application and add the redirect address shown below. You need an Oura account; a Gen3 or Ring 4 also needs an active Oura membership to have any data.',
     pull: pullOura,
   },
+  whoop: {
+    label: 'WHOOP',
+    authorize: 'https://api.prod.whoop.com/oauth/oauth2/auth',
+    token: 'https://api.prod.whoop.com/oauth/oauth2/token',
+    scope: 'offline read:workout read:sleep read:recovery read:cycles read:profile',
+    authExtra: {},
+    scopeSep: ' ',
+    stateLength: 8, // WHOOP asks for an eight-character state
+    setup: 'https://developer.whoop.com',
+    help: 'You make your own app. At developer.whoop.com sign in with your WHOOP account, create an app, request the workout, sleep, recovery, cycles and profile read scopes plus offline access, and add the redirect address shown below. A WHOOP membership is needed. WHOOP only tells Voyageur that new data exists when you also paste the webhook address shown below into the app\'s Webhook URL box (model version v2); without it Voyageur still checks every few hours.',
+    webhook: verifyWhoopWebhook,
+    pull: pullWhoop,
+  },
 };
 
 export const PROVIDER_KEYS = Object.keys(PROVIDERS);
@@ -383,6 +502,15 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
   };
 
   const redirectUri = (p) => `${cfg.appUrl}/api/oauth/${p}/callback`;
+  const webhookUri = (p, userId) => `${cfg.appUrl}/api/webhooks/${p}/${userId}`;
+
+  // The admin can switch a service off for everyone: nobody can connect it and nothing syncs, but sign-ins and data stay.
+  const isEnabled = (p) => !q.metaGet.get(`provider_off:${p}`);
+  function setEnabled(p, on) {
+    known(p);
+    if (on) q.metaDel.run(`provider_off:${p}`); else q.metaSet.run(`provider_off:${p}`, '1');
+    return isEnabled(p);
+  }
   const known = (p) => { if (!PROVIDERS[p]) { const e = new Error('Unknown service'); e.status = 404; throw e; } return PROVIDERS[p]; };
 
   // Google Health uses one app for the whole server (an admin adds it). Every other service uses
@@ -439,10 +567,11 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
 
   function startAuth(userId, p) {
     const def = known(p);
+    if (!isEnabled(p)) throw Object.assign(new Error(`${def.label} is switched off on this server.`), { status: 400 });
     const cred = appCredentials(p, userId);
     if (!cred) throw Object.assign(new Error(isShared(p) ? `${def.label} is not set up on this server yet. An admin adds it in Connections.` : `Add your own ${def.label} app first.`), { status: 400 });
     for (const [k, v] of states) if (v.until < Date.now()) states.delete(k);
-    const state = randomBytes(24).toString('base64url');
+    const state = randomBytes(def.stateLength ? Math.ceil(def.stateLength * 3 / 4) : 24).toString('base64url').slice(0, def.stateLength || 64);
     states.set(state, { userId, provider: p, until: Date.now() + 10 * 60_000 });
     const url = new URL(def.authorize);
     const params = { client_id: cred.clientId, redirect_uri: redirectUri(p), response_type: 'code', scope: def.scope, state, ...def.authExtra };
@@ -479,6 +608,7 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     if (running.has(id)) return { skipped: 'already running' };
     const acct = q.account.get(userId, p);
     if (!acct) return { skipped: 'not connected' };
+    if (!isEnabled(p)) return { skipped: 'switched off' };
     running.add(id);
     tried.set(id, now());
     // Still the connection this sync began with: not removed, nor removed and made again.
@@ -557,7 +687,9 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
       last_error: mine[p]?.last_error || null,
       last_sync_at: mine[p]?.last_sync_at || null,
       running: running.has(`${userId}:${p}`),
+      enabled: isEnabled(p),
       redirectUri: redirectUri(p),
+      webhookUrl: PROVIDERS[p].webhook ? webhookUri(p, userId) : null,
       setupUrl: PROVIDERS[p].setup,
       help: PROVIDERS[p].help,
     }));
@@ -569,13 +701,31 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     if (purge) store.deleteSource(userId, p, priorityFor(userId));
   }
 
+  // A webhook only says "something new is there": nothing in its body is trusted or stored. After the signature is
+  // checked against this person's own app secret, the person's data is fetched again the usual way. Always answers
+  // quickly; the regular schedule stays as the fallback for pings that never arrive.
+  const pinged = new Map();
+  function handleWebhook(p, userId, headers, raw) {
+    const def = PROVIDERS[p];
+    if (!def?.webhook) return { status: 404 };
+    const cred = Number.isInteger(userId) ? appCredentials(p, userId) : null;
+    if (!cred || !def.webhook(cred.clientSecret, headers, raw)) return { status: 401 };
+    if (!q.account.get(userId, p) || !isEnabled(p)) return { status: 200 };
+    const id = `${userId}:${p}`;
+    const last = pinged.get(id) || 0;
+    if (Date.now() - last < 30_000) return { status: 200, throttled: true };
+    pinged.set(id, Date.now());
+    syncUser(userId, p).catch((e) => log.warn(`${p} webhook sync user=${userId} failed: ${e.message}`));
+    return { status: 200, syncing: true };
+  }
+
   function startScheduler() {
     db.prepare("UPDATE provider_accounts SET status = CASE WHEN last_sync_at IS NULL THEN 'new' ELSE 'ok' END WHERE status = 'syncing'").run();
     if (!cfg.garminSyncHours) return;
     const tick = async () => {
       const cutoff = now() - cfg.garminSyncHours * 3600;
       for (const { user_id, provider } of q.due.all(cutoff)) {
-        if (!PROVIDERS[provider] || (tried.get(`${user_id}:${provider}`) || 0) >= cutoff) continue;
+        if (!PROVIDERS[provider] || !isEnabled(provider) || (tried.get(`${user_id}:${provider}`) || 0) >= cutoff) continue;
         await syncUser(user_id, provider);
         await sleep(5000);
       }
@@ -585,5 +735,5 @@ export function createProviders({ cfg, db, store, sealer, log, priorityFor, fetc
     setInterval(run, 15 * 60_000).unref();
   }
 
-  return { listFor, setApp, startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
+  return { listFor, setApp, setEnabled, isEnabled, handleWebhook, startAuth, finishAuth, syncUser, disconnect, startScheduler, isRunning: (u, p) => running.has(`${u}:${p}`), redirectUri };
 }

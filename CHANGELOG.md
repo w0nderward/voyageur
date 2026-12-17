@@ -5,6 +5,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-17
+
+### Added
+- **WHOOP:** connect your WHOOP account in Connections. Workouts (with heart rate, distance, climb and calories), sleep time, resting heart rate and HRV come in, counted once with the same workout from Garmin or Apple Health. Like Oura and Polar, you make your own app at developer.whoop.com and paste its client ID and secret. WHOOP's recovery and strain scores are not copied: Voyageur works those out itself from the data.
+- **New data in minutes, not hours (WHOOP):** each person's WHOOP card shows a webhook address. Paste it into your WHOOP app and Voyageur fetches new data when WHOOP says it is there. The signature is checked with your own app secret, nothing in the message is stored, and the regular sync stays as the fallback.
+- **Admins can switch a service off:** a switch on each service's card. Off, nobody can connect it and it stops syncing; sign-ins and data stay, and people who never connected it no longer see it.
+- **How much each source brought in:** every connected service's card says how many workouts and daily values it has delivered and from which date to which.
+
 ## [0.12.5] - 2026-12-17
 
 ### Fixed

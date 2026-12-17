@@ -1,6 +1,6 @@
-# Strava, Google Health (Fitbit), Oura and Polar
+# Strava, Google Health (Fitbit), Oura, Polar and WHOOP
 
-Voyageur can pull workouts and daily readings from these services. **Strava, Oura and Polar:** each person
+Voyageur can pull workouts and daily readings from these services. **Strava, Oura, Polar and WHOOP:** each person
 makes their own app on the service and pastes its Client ID and Secret into Connections (under More) → the
 service, then signs in. Your app is yours alone: it is stored encrypted, nobody else (the admin included)
 can use, see or change it, and adding or removing yours never affects anyone else. **Google Health:** an admin
@@ -33,10 +33,17 @@ Reads workouts, sleep, resting heart rate, HRV, steps and VO₂ max.
 1. admin.polaraccesslink.com: sign in with your Polar Flow account, create a client, enable exercise data, and add the redirect address as the authorization redirect URL (free, no review).
 2. Paste the Client ID and Secret into Voyageur, then Connect. Polar only keeps about the last 30 days of workouts available, so older ones cannot be fetched. Workouts only.
 
+## WHOOP
+1. developer.whoop.com: sign in with your WHOOP account, create an app, give it the scopes `read:workout`, `read:sleep`, `read:recovery`, `read:cycles` and `read:profile` (Voyageur also asks for offline access, which WHOOP needs to hand out a refresh token), and add the redirect address shown on the card.
+2. Paste the Client ID and Secret into Voyageur, then Connect. Workouts, sleep time, resting heart rate and HRV come in; recovery and strain scores are worked out by Voyageur from the data.
+3. Optional, for fast updates: in the WHOOP app page set **Webhook URL** to the address on the card (model version v2). WHOOP then tells Voyageur when there is new data and Voyageur fetches it. This needs your server reachable from the internet over HTTPS. Voyageur checks WHOOP's signature with your app secret, stores nothing from the message, and still syncs every few hours in case a message is lost.
+
 ## COROS, Suunto and other apps
 COROS only gives its API to approved companies and Suunto only to partner-program companies, so neither can be connected directly. Connections has a guide for each under **Other watches**, and one for other apps, explaining the routes that work: the app's Apple Health sync with the Apple Health Shortcuts, or exporting FIT/GPX files into Activity files.
 
 ## How it behaves
+- An admin can switch any service off for everyone (switch on its card). Off means no connecting and no syncing; existing sign-ins and data stay.
+- Each card shows how many workouts and daily values the service has brought in, and from when.
 - Each sync runs every few hours. **Re-sync** is on each source's row in Connections, and **Full re-sync** inside the row.
 - A workout also recorded by Garmin or Apple Health is counted once (same matching as those two). Which source wins
   follows your priority, with the new services after Garmin and Apple Health.
