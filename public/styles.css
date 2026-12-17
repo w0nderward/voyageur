@@ -224,7 +224,7 @@ main.page > div > .grid + .grid { margin-top: 1rem; }
 /* ---------- Year in review ---------- */
 .wrapped-banner {
   display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; cursor: pointer; border: 0; width: 100%; text-align: left;
-  color: #fff; background: color-mix(in srgb, var(--accent) 38%, #0b1210); border-radius: var(--radius); padding: 1.1rem 1.3rem;
+  color: #fff; background: color-mix(in srgb, var(--accent) 38%, #160a24); border-radius: var(--radius); padding: 1.1rem 1.3rem;
 }
 .wrapped-banner strong { font-size: 1.2rem; display: block; }
 .wrapped-banner .play { margin-left: auto; background: #fff; color: #10201a; border-radius: 999px; padding: .45rem 1rem; font-weight: 600; }
@@ -354,12 +354,12 @@ table.list select { min-height: 34px; padding: .25rem .5rem; font-size: .9rem; }
   min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
   display: flex; align-items: flex-start; justify-content: center;
   padding: clamp(1rem, 7vh, 4.5rem) 1rem 1rem;
-  background: #1f3a37;
+  background: #26123d;
 }
-.login-backdrop { position: fixed; inset: 0; z-index: -1; background: #1f3a37; }
+.login-backdrop { position: fixed; inset: 0; z-index: -1; background: #26123d; }
 .login-photo { position: absolute; inset: 0; background-size: cover; background-position: 50% 60%; opacity: 0; transition: opacity 1.6s ease; }
 .login-photo.on { opacity: 1; }
-.login-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(8 20 22 / 25%), rgb(8 20 22 / 5%) 40%, rgb(8 20 22 / 45%)); }
+.login-backdrop::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(22 10 36 / 25%), rgb(22 10 36 / 5%) 40%, rgb(22 10 36 / 45%)); }
 .login-caption { position: absolute; z-index: 1; left: 1rem; bottom: .8rem; color: #fff; font-size: .8rem; text-shadow: 0 1px 6px rgb(0 0 0 / 70%); }
 @media (min-width: 900px) { .login-page { justify-content: flex-start; align-items: center; padding-left: clamp(2rem, 9vw, 9rem); } }
 @media (prefers-reduced-motion: reduce) { .login-photo { transition: none; } }
@@ -368,7 +368,7 @@ table.list select { min-height: 34px; padding: .25rem .5rem; font-size: .9rem; }
   padding: 1.5rem; border-radius: var(--radius); border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background: color-mix(in srgb, var(--surface) 88%, transparent);
   -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-  box-shadow: 0 18px 50px rgb(10 30 40 / 28%);
+  box-shadow: 0 18px 50px rgb(29 14 48 / 28%);
   display: grid; gap: .9rem;
 }
 .login-card > img { width: 56px; height: 56px; border-radius: 14px; }
@@ -694,8 +694,8 @@ button, .btn { border-radius: 999px; padding-inline: 1.05rem; }
 nav.subtabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 2px; padding: 3px; margin: .25rem 0 1rem; border: 0; border-radius: 999px; background: var(--surface-2); max-width: 100%; width: max-content; }
 nav.subtabs a { flex: 1 0 auto; text-align: center; padding: .45rem .6rem; margin: 0; border: 0; border-radius: 999px; font-size: .85rem; color: var(--text); }
 nav.subtabs a[aria-current="page"] { background: var(--surface); box-shadow: 0 1px 4px rgb(0 0 0 / 14%); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) nav.subtabs a[aria-current="page"], :root:not([data-theme="light"]) .switch button[aria-pressed="true"] { background: #34483f; } }
-:root[data-theme="dark"] nav.subtabs a[aria-current="page"], :root[data-theme="dark"] .switch button[aria-pressed="true"] { background: #34483f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) nav.subtabs a[aria-current="page"], :root:not([data-theme="light"]) .switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 14%, var(--surface)); } }
+:root[data-theme="dark"] nav.subtabs a[aria-current="page"], :root[data-theme="dark"] .switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--text) 14%, var(--surface)); }
 .switch.wide { display: flex; max-width: 560px; }
 .switch.wide button { flex: 1; min-height: 36px; font-size: .85rem; color: var(--text); }
 
@@ -865,7 +865,7 @@ dialog.modal::backdrop { transition: opacity 200ms ease; }
 .icon-pick { display: grid; justify-items: center; gap: .35rem; cursor: pointer; position: relative; font-size: .85rem; }
 .icon-pick input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
 .icon-pick img { width: 64px; height: 64px; border-radius: 15px; outline: 3px solid transparent; outline-offset: 3px; transition: outline-color .15s; }
-.icon-pick input:checked + img { outline-color: var(--accent, #0a6e55); }
+.icon-pick input:checked + img { outline-color: var(--accent, #0c776f); }
 .icon-pick input:focus-visible + img { outline-color: var(--text); }
 
 /* Profile: one calm column per section */
@@ -1667,7 +1667,7 @@ button.rm-day:hover { background: var(--surface-2); }
 :root[data-accent="silver"] .card { background-image: linear-gradient(180deg, rgb(255 255 255 / 9%), rgb(255 255 255 / 0%) 60%); }
 :root[data-theme="light"][data-accent="silver"] .card { background-image: linear-gradient(180deg, rgb(255 255 255 / 70%), rgb(255 255 255 / 0%) 70%); }
 /* The year in review banner reads as a rich gradient of the chosen color. */
-:root[data-accent] .wrapped-banner { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 52%, #0b1012), color-mix(in srgb, var(--accent) 26%, #0b1012)); }
+:root[data-accent] .wrapped-banner { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 52%, #160a24), color-mix(in srgb, var(--accent) 26%, #160a24)); }
 
 dialog.modal.unsaved .row { margin-top: 1rem; }
 
