@@ -39,11 +39,11 @@ function weatherChip(c, card, slot) {
   if (!lastWeather.ask || Date.now() - lastWeather.at > 60_000) lastWeather = { at: Date.now(), ask: c.api('/api/weather/now') };
   lastWeather.ask.then((r) => {
     const w = r.weather;
-    if (!r.enabled || !w) return;
+    if (!r.enabled || !w) return slot.classList.remove('reserve');
     const sky = w.code == null ? ['clear', 'Clear'] : SKIES.find(([max]) => w.code <= max)?.slice(1) || ['cloud', 'Cloudy'];
     card.classList.add('sky', `sky-${w.day ? sky[0] : 'night'}`);
     slot.replaceChildren(`${w.day ? sky[1] : sky[0] === 'clear' ? 'Clear night' : sky[1]} · ${c.mi() ? `${Math.round(w.temp_c * 1.8 + 32)} °F` : `${Math.round(w.temp_c)} °C`}`);
-  }).catch(() => {});
+  }).catch(() => slot.classList.remove('reserve'));
 }
 
 // Energy Bank as a segmented bar under the gauges.
@@ -98,7 +98,7 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
     const macros = [n.protein_g != null ? `${Math.round(n.protein_g)} g protein` : null, n.carbs_g != null ? `${Math.round(n.carbs_g)} g carbs` : null].filter(Boolean).join(' · ');
     tiles.push(tappable(tile('Food today', Math.round(n.kcal).toLocaleString('en-US'), macros ? `calories · ${macros}` : 'calories eaten', null), 'Nutrition', () => c.go('/nutrition'), 'open the Nutrition page'));
   }
-  const sky = h('span', { class: 'small muted sky-line' });
+  const sky = h('span', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` }); // `reserve` holds the line's space until the weather arrives
   const card = h('section', { class: 'card scores' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), sky), ),
     h('div', { class: 'gauges' },

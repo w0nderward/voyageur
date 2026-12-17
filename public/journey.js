@@ -220,18 +220,29 @@ export async function viewJourney(c) {
 }
 
 // A small reference on Today: level, progress and quests done.
+// The last answer is kept so that Today, which is redrawn as it fills in, draws this card at once instead of
+// hiding it until the answer returns, which made it vanish and pop back and shifted the whole page down each time.
+// With nothing kept yet the card holds its space (class `loading`) until the answer arrives.
+let lastGame = null;
+function paintJourney(c, card, d) {
+  const { h } = c;
+  const done = d.quests.items.filter((q) => q.done).length;
+  card.hidden = false;
+  card.classList.remove('loading');
+  card.replaceChildren(h('div', { class: 'row' }, ring(h, d.level.level, d.level.into / d.level.span),
+    h('div', { class: 'grow' }, h('div', { class: 'journey-line' }, h('strong', {}, `Journey · Level ${d.level.level}`), h('span', { class: 'muted small' }, `${d.week_xp.toLocaleString()} XP this week`)),
+      h('div', { class: 'muted tiny' }, `${done} of ${d.quests.items.length} quests done · ${d.level.span - d.level.into} XP to level ${d.level.level + 1}`)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+    bar(h, d.level.into, d.level.span, `${d.level.into} of ${d.level.span} XP to the next level`));
+}
 export function journeyCard(c) {
   const { h, api, nav } = c;
-  const card = h('a', { class: 'card journey-card', href: '/journey', onclick: nav, hidden: true, 'aria-label': 'Open your Journey' });
+  const card = h('a', { class: 'card journey-card loading', href: '/journey', onclick: nav, 'aria-label': 'Open your Journey' });
+  if (lastGame) paintJourney(c, card, lastGame);
   api(`/api/game?lite=1&today=${localDate()}`).then((d) => {
-    if (!d.enabled) return;
-    const done = d.quests.items.filter((q) => q.done).length;
-    card.hidden = false;
-    card.replaceChildren(h('div', { class: 'row' }, ring(h, d.level.level, d.level.into / d.level.span),
-      h('div', { class: 'grow' }, h('div', { class: 'journey-line' }, h('strong', {}, `Journey · Level ${d.level.level}`), h('span', { class: 'muted small' }, `${d.week_xp.toLocaleString()} XP this week`)),
-        h('div', { class: 'muted tiny' }, `${done} of ${d.quests.items.length} quests done · ${d.level.span - d.level.into} XP to level ${d.level.level + 1}`)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
-      bar(h, d.level.into, d.level.span, `${d.level.into} of ${d.level.span} XP to the next level`));
-  }).catch(() => {});
+    lastGame = d.enabled ? d : null;
+    if (!d.enabled) { card.hidden = true; return; }
+    paintJourney(c, card, d);
+  }).catch(() => { if (!lastGame) card.hidden = true; });
   return card;
 }
 
