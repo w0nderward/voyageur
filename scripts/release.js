@@ -1,6 +1,6 @@
 // Prepare a new version:  npm run release -- patch|minor|major|X.Y.Z
 // Updates package.json, the service worker cache name and CHANGELOG.md. It does not commit or push:
-// once the change reaches main, push a signed tag (git tag -s vX.Y.Z) and GitHub publishes the release.
+// once the change reaches main, GitHub tests it and publishes the release (or push a signed tag: git tag -s vX.Y.Z).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

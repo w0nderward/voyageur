@@ -5,6 +5,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+### Fixed
+- **Releases are automatic again:** merging a version bump to main now tests it and publishes the GitHub release. Since signed tags became a manual step, no release was made after 0.10.11, so `vy update` kept installing 0.10.11. Signed tags still work; set the repository variable `AUTO_RELEASE` to `false` to sign them yourself.
+
 ## [0.12.3] - 2026-12-17
 
 ### Added
