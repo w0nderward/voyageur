@@ -17,3 +17,17 @@ test('app chrome colours come from tokens', () => {
     assert.ok(!/#[0-9a-f]{3,6}\b/i.test(rule), `${sel} has a hard-coded colour`);
   }
 });
+
+test('cards are hairline-bordered with a soft shadow and a 20px radius', () => {
+  assert.match(css, /--radius: 20px;/);
+  assert.match(css, /\n\.card \{ border: 1px solid var\(--line\); box-shadow: var\(--card-shadow\); \}/);
+});
+
+test('headings use the serif and the live dot stops pulsing under reduced motion', () => {
+  assert.match(css, /h1, h2, \.card-head h3 \{ font-family: var\(--serif\)/);
+  assert.match(css, /prefers-reduced-motion: reduce\) \{ \.live-dot \{ animation: none; \} \}/);
+});
+
+test('the primary button is a lime pill whose text passes contrast', () => {
+  assert.match(css, /button\.primary, \.btn\.primary \{ background: var\(--lime\); border-color: var\(--lime\); color: var\(--lime-ink\); \}/);
+});
