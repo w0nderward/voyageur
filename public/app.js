@@ -383,6 +383,13 @@ function shell(content) {
   };
   const side = (href, label, ic) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
   const more = moreGroups({ admin: state.me.user.isAdmin, game: state.me.settings.game !== false, review: reviewOn() });
+  // Every page opens with a small mono label naming its area, above the serif title.
+  const group = [...SIDE, ...more].find(([, rows]) => rows.some((r) => r[0] === state.route))?.[0];
+  const title = group && content?.querySelector?.('h1');
+  if (title && !title.parentElement.querySelector(':scope > .eyebrow')) {
+    const kicker = h('p', { class: 'eyebrow' }, group);
+    if (title.parentElement.classList.contains('section-title')) { const wrap = h('div', {}); title.replaceWith(wrap); wrap.append(kicker, title); } else title.before(kicker);
+  }
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),

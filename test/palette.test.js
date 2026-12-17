@@ -31,3 +31,22 @@ test('headings use the serif and the live dot stops pulsing under reduced motion
 test('the primary button is a lime pill whose text passes contrast', () => {
   assert.match(css, /button\.primary, \.btn\.primary \{ background: var\(--lime\); border-color: var\(--lime\); color: var\(--lime-ink\); \}/);
 });
+
+test('layout: frosted cards, gradient and pastel cards, numbered sections and a floating sidebar', () => {
+  assert.match(css, /\.card \{ background: var\(--glass\);/);
+  for (const v of ['.dk-plum', '.dk-teal', '.dk-moss', '.pastel-1', '.pastel-4', '.sec-head', '.sec-num', '.status-line', '.pair ']) assert.ok(css.includes(v), v);
+  assert.match(css, /\.sidenav \{ top: calc\(var\(--head-h, 3\.9rem\) \+ \.25rem\);[^}]*border-radius: 28px;/);
+  assert.match(css, /\.sidenav a\[aria-current="page"\] \{ background: var\(--pill\); color: var\(--pill-text\); \}/);
+});
+
+test('Home leads with the hero, then numbered sections', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  const order = ['todaySection(c, d, reload)', "secHead(h, '02'", "class: 'card dk dk-plum trends-card'", "secHead(h, '03', 'Your goals')", 'goalChips(c, d, reload)'].map((x) => app.indexOf(x));
+  assert.ok(order.every((i) => i > 0), 'all pieces present');
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('every page gets an area label above its title', () => {
+  const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(app, /Every page opens with a small mono label naming its area/);
+});
