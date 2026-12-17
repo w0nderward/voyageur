@@ -268,6 +268,16 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal(bad.headers.get('location'), '/connections?c=strava&oauth=failed', 'back to the Strava row on Connections');
   assert.equal((await b.fetch('/api/providers/nothing/connect', { method: 'POST', json: {} })).status, 404);
   assert.equal((await b.fetch('/api/providers/strava/app', { method: 'PUT', json: { clientId: '', clientSecret: '' } })).status, 200);
+  // WHOOP: an unsigned webhook is refused without a session; the admin can switch a service off and on.
+  const hook = await new Browser(cfg.appUrl).fetch('/api/webhooks/whoop/1', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } });
+  assert.equal(hook.status, 401, 'no signature, no sync');
+  assert.equal((await new Browser(cfg.appUrl).fetch('/api/webhooks/strava/1', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } })).status, 404);
+  assert.equal((await b.fetch('/api/admin/providers/nothing/enabled', { method: 'PUT', json: { enabled: false } })).status, 404);
+  assert.equal((await b.fetch('/api/admin/providers/whoop/enabled', { method: 'PUT', json: { enabled: 'no' } })).status, 400);
+  assert.equal((await b.fetch('/api/admin/providers/whoop/enabled', { method: 'PUT', json: { enabled: false } })).status, 200);
+  assert.equal((await (await b.fetch('/api/sources')).json()).providers.find((x) => x.key === 'whoop').enabled, false);
+  assert.equal((await b.fetch('/api/providers/whoop/connect', { method: 'POST', json: {} })).status, 400, 'switched off');
+  assert.equal((await b.fetch('/api/admin/providers/whoop/enabled', { method: 'PUT', json: { enabled: true } })).status, 200);
   assert.equal(run.sources, 'garmin,apple');
   assert.equal(run.distance_m, 5012, 'Garmin numbers win by default');
 

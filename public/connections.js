@@ -5,6 +5,7 @@ import { skeleton } from './skeleton.js';
 import { shortcutGuide } from './shortcut-guide.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { providerPanel, guidePanel, GUIDES, fold } from './providers.js';
+import { coverageOf, coverageText } from './providers.js';
 import { phoneCard } from './phone.js';
 
 // ---------- pure helpers (tested in test/connections.test.js) ----------
@@ -29,6 +30,7 @@ export function garminState(g = {}, now) {
 }
 
 export function providerState(x, isAdmin, now) {
+  if (x.enabled === false) return { tone: 'off', status: 'Switched off by the admin', action: null };
   if (!x.connected) {
     if (x.configured) return { tone: 'off', status: 'Not connected', action: 'connect' };
     if (!x.shared) return { tone: 'off', status: 'Add your own app to connect', action: 'connect' };
@@ -53,13 +55,13 @@ export function appleState(src, health, tokens = [], now = Date.now() / 1000) {
   return { tone: now - last >= 3 * 86400 ? 'warn' : 'ok', status: `Last data ${ago(last, now)}${device?.label ? `, from ${device.label}` : ''}`, action: null };
 }
 
-const ICON_OF = { strava: 'route', google_health: 'pulse', oura: 'ring', polar: 'watch' };
+const ICON_OF = { strava: 'route', google_health: 'pulse', oura: 'ring', polar: 'watch', whoop: 'pulse', withings: 'heart' };
 // One row per source, in the order they show.
 export function sourceRows(src, { health = null, tokens = [], isAdmin = false, now = Date.now() / 1000 } = {}) {
   return [
     { key: 'garmin', name: 'Garmin Connect', icon: 'watch', ...garminState(src.garmin, now) },
     { key: 'apple', name: 'Apple Health', icon: 'heart', ...appleState(src, health, tokens, now) },
-    ...(src.providers || []).map((x) => ({ key: x.key, name: x.label, icon: ICON_OF[x.key] || 'link', ...providerState(x, isAdmin, now) })),
+    ...(src.providers || []).filter((x) => x.enabled !== false || isAdmin || x.connected).map((x) => ({ key: x.key, name: x.label, icon: ICON_OF[x.key] || 'link', ...providerState(x, isAdmin, now) })),
     { key: 'watches', name: 'Other watches', icon: 'watch', tone: 'off', status: 'COROS, Suunto and more', action: null },
   ];
 }
@@ -117,8 +119,8 @@ function svg(name) {
   return el;
 }
 
-const LOG_NAMES = { garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar' };
-const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', manual: 'By hand', file: 'File' };
+const LOG_NAMES = { garmin: 'Garmin', apple: 'Apple', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', whoop: 'WHOOP', withings: 'Withings' };
+const SOURCE_NAMES = { garmin: 'Garmin', apple: 'Apple Health', strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', whoop: 'WHOOP', withings: 'Withings', manual: 'By hand', file: 'File' };
 const when = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never');
 
 export async function viewConnections(c) {
@@ -212,7 +214,7 @@ export async function viewConnections(c) {
     };
     const purge = h('input', { type: 'checkbox', id: 'purge-garmin' });
     return [
-      h('p', { class: 'small muted' }, `${count(src.activityRecords.garmin || 0, 'activity', 'activities')} and ${count(src.dailyRecords.garmin?.n || 0, 'daily value')}. Syncs by itself every few hours.`),
+      h('p', { class: 'small muted' }, `${coverageText(coverageOf(src, 'garmin')) ? `Brought in so far: ${coverageText(coverageOf(src, 'garmin'))}` : `${count(src.activityRecords.garmin || 0, 'activity', 'activities')} and ${count(src.dailyRecords.garmin?.n || 0, 'daily value')}.`} Syncs by itself every few hours.`),
       g.status === 'auth_error' ? h('div', { class: 'notice err small' }, 'Garmin rejected the key. Make a new one and paste it under Setup guide.') : null,
       g.last_error ? h('div', { class: 'notice err small' }, g.last_error) : null,
       h('div', { class: 'row conn-actions' }, h('button', { class: 'small', disabled: g.running, onclick: full }, 'Full re-sync'), fold1.button),
@@ -331,7 +333,8 @@ export async function viewConnections(c) {
 
   function drawSources(health, tokens) {
     fill(sourcesCard, sourceRows(src, { health, tokens, isAdmin }).map((r) => {
-      const info = (src.providers || []).find((x) => x.key === r.key);
+      const found = (src.providers || []).find((x) => x.key === r.key);
+      const info = found && { ...found, coverage: coverageOf(src, r.key) };
       const syncUrl = r.key === 'garmin' ? '/api/garmin/sync' : `/api/providers/${r.key}/sync`;
       const act = {
         resync: ['Re-sync', resync(syncUrl)],

@@ -62,7 +62,7 @@ import { createFriends, sharingOf, SHARE_KEYS } from './friends.js';
 import { backupNow, listBackups } from './backup.js';
 import { statfsSync } from 'node:fs';
 import {
-  HttpError, RateLimiter, clientIp, readJson, dropJsonKeys, securityHeaders, makeSealer, randomToken, sha256,
+  HttpError, RateLimiter, clientIp, readJson, readBody, dropJsonKeys, securityHeaders, makeSealer, randomToken, sha256,
 } from './security.js';
 
 // The ready-made Apple Health Shortcut. It asks for nothing when installed: each person types their server address and token into it once. An admin can point this at their own copy.
@@ -197,7 +197,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     garminDelete: db.prepare('DELETE FROM garmin_accounts WHERE user_id = ?'),
     syncLog: db.prepare('SELECT source, at, ok, summary FROM sync_log WHERE user_id = ? ORDER BY at DESC LIMIT 15'),
     sourceCounts: db.prepare('SELECT source, COUNT(*) AS n FROM activity_sources WHERE user_id = ? GROUP BY source'),
-    dailyCounts: db.prepare('SELECT source, COUNT(*) AS n, MAX(date) AS latest FROM daily_values WHERE user_id = ? GROUP BY source'),
+    sourceSpan: db.prepare('SELECT s.source AS source, MIN(a.local_date) AS earliest, MAX(a.local_date) AS latest FROM activity_sources s JOIN activities a ON a.id = s.activity_id WHERE s.user_id = ? GROUP BY s.source'),
+    dailyCounts: db.prepare('SELECT source, COUNT(*) AS n, MIN(date) AS earliest, MAX(date) AS latest FROM daily_values WHERE user_id = ? GROUP BY source'),
     mergedCount: db.prepare("SELECT COUNT(*) AS n FROM activities WHERE user_id = ? AND hidden = 0 AND sources LIKE '%apple%' AND sources LIKE '%garmin%'"),
     tokens: db.prepare('SELECT id, label, prefix, created_at, last_used_at, scope FROM api_tokens WHERE user_id = ? ORDER BY created_at DESC'),
     tokenCount: db.prepare('SELECT COUNT(*) AS n FROM api_tokens WHERE user_id = ?'),
@@ -1365,10 +1366,37 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
         garmin: acct ? { connected: true, ...acct, running: sync.isRunning(s.userId) } : { connected: false },
         providers: providers.listFor(s.userId),
         activityRecords: Object.fromEntries(q.sourceCounts.all(s.userId).map((r) => [r.source, r.n])),
-        dailyRecords: Object.fromEntries(q.dailyCounts.all(s.userId).map((r) => [r.source, { n: r.n, latest: r.latest }])),
+        dailyRecords: Object.fromEntries(q.dailyCounts.all(s.userId).map((r) => [r.source, { n: r.n, earliest: r.earliest, latest: r.latest }])),
+        activitySpan: Object.fromEntries(q.sourceSpan.all(s.userId).map((r) => [r.source, { earliest: r.earliest, latest: r.latest }])),
         merged: q.mergedCount.get(s.userId).n,
         log: q.syncLog.all(s.userId),
       });
+    }
+
+    // An admin switches a service on or off for everyone. Off: nobody can connect it and it stops syncing; sign-ins and data stay.
+    const enabledMatch = /^\/api\/admin\/providers\/([a-z_]+)\/enabled$/.exec(p);
+    if (enabledMatch && m === 'PUT') {
+      const s = requireAdmin(req, { mutate: true });
+      if (!PROVIDERS[enabledMatch[1]]) throw new HttpError(404, 'Unknown service');
+      const b = await readJson(req, 512);
+      if (typeof b.enabled !== 'boolean') throw new HttpError(400, 'enabled must be true or false');
+      const on = providers.setEnabled(enabledMatch[1], b.enabled);
+      audit.log('admin.provider_enabled', { actor: s.userId, detail: `${enabledMatch[1]} ${on ? 'on' : 'off'}`, ip });
+      return send(res, 200, { ok: true, enabled: on });
+    }
+
+    // A service's webhook: a signed "new data is there" ping for one person's own app. Cookies are ignored; the signature is the proof.
+    const hookMatch = /^\/api\/webhooks\/([a-z_]+)\/(\d{1,9})$/.exec(p);
+    if (hookMatch && m === 'GET') {
+      if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
+      const out = providers.handleHandshake(hookMatch[1], Number(hookMatch[2]), url.searchParams);
+      return send(res, out.status, out.body || { ok: false });
+    }
+    if (hookMatch && m === 'POST') {
+      if (!limits.ingest.take(`ip${ip}`)) throw new HttpError(429, 'Too many requests');
+      const raw = (await readBody(req, 64 * 1024)).toString('utf8');
+      const out = providers.handleWebhook(hookMatch[1], Number(hookMatch[2]), req.headers, raw);
+      return send(res, out.status, { ok: out.status === 200 });
     }
 
     // Google Health: the admin adds one app for everyone. Strava, Oura and Polar: each person adds their own app. Then each person signs in to their own account.

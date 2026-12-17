@@ -5,6 +5,16 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-17
+
+### Added
+- **WHOOP:** connect your WHOOP account in Connections. Workouts (with heart rate, distance, climb and calories), sleep time, resting heart rate and HRV come in, counted once with the same workout from Garmin or Apple Health. Like Oura and Polar, you make your own app at developer.whoop.com and paste its client ID and secret. WHOOP's recovery and strain scores are not copied: Voyageur works those out itself from the data.
+- **New data in minutes, not hours (WHOOP):** each person's WHOOP card shows a webhook address. Paste it into your WHOOP app and Voyageur fetches new data when WHOOP says it is there. The signature is checked with your own app secret, nothing in the message is stored, and the regular sync stays as the fallback.
+- **New data in minutes for Oura and Polar too:** after you connect, Voyageur registers its own webhook with Oura (and renews it daily, since Oura's run out) and with Polar (one per app; its signing key is kept sealed). Oura messages are checked with your app secret, Polar's with its signing key, and as with WHOOP nothing in a message is stored: it only makes Voyageur fetch again. Needs an https address; without one the regular sync is used.
+- **Withings:** connect a Withings scale or watch to bring in weight and VO2 max (one reading a day, the last one). Same own-app sign-in as the other services. Steps, sleep and workouts are not read yet: Withings' own documentation did not describe those answers well enough to build on, and its notifications are unsigned, so it syncs every few hours without a webhook.
+- **Admins can switch a service off:** a switch on each service's card. Off, nobody can connect it and it stops syncing; sign-ins and data stay, and people who never connected it no longer see it.
+- **How much each source brought in:** Garmin's card and every connected service's card say how many workouts and daily values it has delivered and from which date to which.
+
 ## [0.12.5] - 2026-12-17
 
 ### Fixed

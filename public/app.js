@@ -186,7 +186,7 @@ const fmtDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, {
 const fmtWhen = (t) => (t ? new Date(t * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'never');
 function sourceBadge(sources) {
   const all = String(sources || '').split(',').filter(Boolean);
-  const SERVICES = { strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar' };
+  const SERVICES = { strava: 'Strava', google_health: 'Google Health', oura: 'Oura', polar: 'Polar', whoop: 'WHOOP', withings: 'Withings' };
   const synced = all.filter((x) => x === 'garmin' || x === 'apple' || SERVICES[x]);
   const list = synced.length ? synced : all;
   if (list.length > 1 && list.every((x) => x === 'garmin' || x === 'apple' || SERVICES[x])) {
