@@ -86,17 +86,21 @@ export function stressScore(daily, today) {
   return { value: v, label: label(v), derived: true };
 }
 
-// One figure for how much is left in the tank, from recovery, sleep, stress and the day's strain.
+// One figure for how much is left in the tank. It starts the day at your charge (recovery and sleep, weighted 60/40)
+// and the day spends it: 5 points for each point of strain and a fifth of the stress score. So it is high after a good
+// night, falls as you train, and a hard, stressful day can empty it. Missing parts are left out; it needs recovery or sleep.
+export const ENERGY_STRAIN_COST = 5;
+export const ENERGY_STRESS_COST = 0.2;
 export function energyBank({ recovery, sleep, stress, strain }) {
-  const parts = [];
-  if (recovery != null) parts.push([0.4, recovery]);
-  if (sleep != null) parts.push([0.25, sleep]);
-  if (stress != null) parts.push([0.15, 100 - stress]);
-  if (strain != null && (recovery != null || sleep != null)) parts.push([0.2, 100 - strain * 10]);
   if (recovery == null && sleep == null) return null;
-  const w = parts.reduce((s, [x]) => s + x, 0);
-  const value = Math.round(clip(parts.reduce((s, [x, v]) => s + x * v, 0) / w, 0, 100));
-  return { value, level: value >= 70 ? 'high' : value >= 40 ? 'medium' : 'low' };
+  const parts = [];
+  if (recovery != null) parts.push([0.6, recovery]);
+  if (sleep != null) parts.push([0.4, sleep]);
+  const w = parts.reduce((t, [x]) => t + x, 0);
+  const charge = parts.reduce((t, [x, v]) => t + x * v, 0) / w;
+  const spent = (strain ?? 0) * ENERGY_STRAIN_COST + (stress ?? 0) * ENERGY_STRESS_COST;
+  const value = Math.round(clip(charge - spent, 0, 100));
+  return { value, level: value >= 70 ? 'high' : value >= 40 ? 'medium' : 'low', charge: Math.round(charge), spent: Math.round(spent) };
 }
 
 const latest = (daily, metric, today, within) => {

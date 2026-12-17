@@ -52,9 +52,21 @@ test('energy bank blends what it has and needs recovery or sleep', () => {
   assert.equal(energyBank({ recovery: null, sleep: null, stress: 20, strain: 3 }), null);
   const full = energyBank({ recovery: 90, sleep: 90, stress: 10, strain: 1 });
   const tired = energyBank({ recovery: 40, sleep: 50, stress: 70, strain: 8 });
-  assert.ok(full.value > 85 && full.level === 'high');
+  assert.ok(full.value > 80 && full.level === 'high');
   assert.ok(tired.value < 45 && tired.level !== 'high');
   assert.equal(energyBank({ recovery: 80, sleep: null, stress: null, strain: null }).value, 80);
+});
+
+test('energy bank starts at your charge and the day spends it', () => {
+  const morning = energyBank({ recovery: 70, sleep: 70, stress: 0, strain: 0 });
+  assert.equal(morning.value, 70);
+  assert.equal(morning.charge, 70);
+  const evening = energyBank({ recovery: 70, sleep: 70, stress: 30, strain: 6 });
+  assert.equal(evening.value, 34, 'a normal training day leaves about a third');
+  assert.equal(evening.spent, 36);
+  assert.equal(energyBank({ recovery: 71, sleep: 74, stress: 25, strain: 4.6 }).value, 44);
+  assert.equal(energyBank({ recovery: 30, sleep: 30, stress: 100, strain: 10 }).value, 0, 'never below 0');
+  assert.equal(energyBank({ recovery: 100, sleep: null, stress: null, strain: 0 }).value, 100);
 });
 
 test('biological age needs a birth year and moves by a few years', () => {

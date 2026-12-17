@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-17
+
+### Changed
+- **Energy Bank now works like a bank:** it starts the day at your charge (60% Recovery, 40% Sleep) and the day spends it: 5 points for each point of Strain and a fifth of your Stress score. Before, it was an average of the same four scores, which kept it in the 60s and 70s on almost every day. Now it is high after a good night, falls as you train, and can drop to the 20s or 30s after a hard, stressful day. Past days are recalculated with the new formula, using that day's full strain.
+
 ### Fixed
 - **Releases are automatic again:** merging a version bump to main now tests it and publishes the GitHub release. Since signed tags became a manual step, no release was made after 0.10.11, so `vy update` kept installing 0.10.11. Signed tags still work; set the repository variable `AUTO_RELEASE` to `false` to sign them yourself.
 

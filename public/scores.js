@@ -265,12 +265,18 @@ function scoreSpec(c, kind, sc) {
   }
   // energy
   const e = sc.energy;
-  const w = [['Recovery', 40, sc.recovery?.score ?? null], ['Sleep', 25, sc.sleep?.score ?? null], ['Stress (low is good)', 15, sc.stress ? 100 - sc.stress.value : null], ['Strain today (low is good)', 20, sc.recovery?.score != null || sc.sleep ? 100 - sc.strain.value * 10 : null]];
+  const rec = sc.recovery?.score ?? null; const slp = sc.sleep?.score ?? null;
+  const stressV = sc.stress?.value ?? null;
   return {
     title: `Energy Bank ${e.value}`, key: 'energy', y: 'Energy (0 to 100)', max: 100, best: '100',
-    intro: 'Energy Bank blends how much is left in the tank from four readings. Each is turned into a score out of 100 and weighted. Anything missing today is left out and the rest share its weight. Your Journal habits reach it through Recovery, Sleep and Strain.',
-    rows: w.map(([label, pct, v]) => row(label, v == null ? 'Not counted today' : `${Math.round(v)} of 100`, `${pct}% of the total`, label.startsWith('Recovery') ? 'Sleep, resting heart rate and HRV against your usual.' : label.startsWith('Sleep') ? 'Sleep at your goal, steadily.' : label.startsWith('Stress') ? 'Calmer days leave more in the bank.' : 'A hard day spends energy. A rest day keeps it.', '')),
-    maxNote: 'The most is 100: full recovery and sleep, low stress and a light day.',
+    intro: `Energy Bank is a tank that starts the day at your charge and is spent as the day goes on. Your charge today is ${e.charge}, from Recovery (60%) and Sleep (40%). So far ${e.spent} has been spent: 5 points for each point of Strain and a fifth of your Stress score. It is highest after a good night and falls as you train. Your Journal habits reach it through Recovery, Sleep and Strain.`,
+    rows: [
+      row('Recovery', rec == null ? 'Not counted today' : `${Math.round(rec)} of 100`, '60% of the charge', 'Sleep, resting heart rate and HRV against your usual.', ''),
+      row('Sleep', slp == null ? 'Not counted today' : `${Math.round(slp)} of 100`, '40% of the charge', 'Sleep at your goal, steadily.', ''),
+      row('Strain today (spends energy)', `${sc.strain.value} of 10`, `−${Math.round(sc.strain.value * 5)} points`, 'A hard day spends energy. A rest day keeps it.', ''),
+      row('Stress (spends energy)', stressV == null ? 'Not counted today' : `${Math.round(stressV)} of 100`, stressV == null ? '' : `−${Math.round(stressV * 0.2)} points`, 'Calmer days leave more in the bank.', ''),
+    ],
+    maxNote: 'The most is 100: full recovery and sleep, no strain and no stress.',
     note: 'Needs recovery or sleep to show.',
   };
 }
