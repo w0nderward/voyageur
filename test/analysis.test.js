@@ -181,3 +181,21 @@ test('saved filters are checked', () => {
   assert.throws(() => parseFilters([{ name: 'x' }]), /at least/);
   assert.throws(() => parseFilters([{ name: '', sport: 'run' }]));
 });
+
+test('habits and your next run need 4 runs each way and only count logged days', async () => {
+  const { habitRunEffects } = await import('../server/analysis.js');
+  const HABITS = [{ key: 'alcohol', label: 'Alcohol', kind: 'count', on: 1 }, { key: 'stretching', label: 'Stretching', kind: 'flag' }];
+  const date = (n) => `2026-11-${String(n).padStart(2, '0')}`;
+  const acts = []; const journal = {};
+  for (let n = 2; n <= 17; n++) {
+    const drink = n % 2 === 0;
+    journal[date(n - 1)] = drink ? { alcohol: 2 } : {};
+    acts.push({ sport: 'run', local_date: date(n), distance_m: 8000, duration_s: drink ? 2800 : 2600, avg_hr: 150 });
+  }
+  const rows = habitRunEffects(acts, journal, HABITS);
+  assert.equal(rows.length, 1, 'stretching was never logged, so it has no runs');
+  assert.equal(rows[0].key, 'alcohol');
+  assert.ok(rows[0].efficiency_pct < 0 && rows[0].pace_diff_s > 0, JSON.stringify(rows[0]));
+  assert.deepEqual(habitRunEffects(acts, null, HABITS), []);
+  assert.deepEqual(habitRunEffects(acts.slice(0, 5), journal, HABITS), []);
+});

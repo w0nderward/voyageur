@@ -10,12 +10,33 @@ const clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
 const r1 = (v) => Math.round(v * 10) / 10;
 
-// Effort for one day on a 0 to 10 scale. About an hour of steady running is around 5.
+// The curve's bend is set by your own usual training day, so a typical day for you scores about 5. A usual day
+// is the middle of your busy days in the 6 weeks before the date (the date itself is left out, so past scores
+// do not move as you train). With fewer than 3 such days, or none, the fixed 90 is used: that is a usual day of an hour.
+export const STRAIN_WINDOW = 42;
+export const STRAIN_MIN_DAYS = 3;
+export const STRAIN_FIXED = 90;
+export function usualLoad(activities, date, maxHr) {
+  const t = dayNum(date);
+  const byDay = new Map();
+  for (const a of activities) {
+    const n = dayNum(a.local_date);
+    if (n >= t - STRAIN_WINDOW && n < t) byDay.set(n, (byDay.get(n) || 0) + sessionLoad(a, maxHr));
+  }
+  const v = [...byDay.values()].filter((x) => x > 0).sort((a, b) => a - b);
+  if (v.length < STRAIN_MIN_DAYS) return null;
+  const mid = v.length >> 1;
+  return v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2;
+}
+export const strainScale = (usual) => (usual == null ? STRAIN_FIXED : clip(usual * 1.5, 45, 180));
+
+// Effort for one day on a 0 to 10 scale. A usual training day is around 5; for a new account, an hour of steady running is.
 export function strainOn(activities, date, maxHr, habits = null) {
   const load = activities.filter((a) => a.local_date === date).reduce((s, a) => s + sessionLoad(a, maxHr), 0);
   const jn = strainNudge(habits); // a stressful day or travel adds a little
-  const value = r1(Math.min(10, 10 * (1 - Math.exp(-load / 90)) + (jn?.points || 0)));
-  return { value, load: Math.round(load), level: value < 3.5 ? 'light' : value < 6.5 ? 'moderate' : value < 8.5 ? 'high' : 'all out', journal: jn };
+  const usual = load > 0 ? usualLoad(activities, date, maxHr) : null;
+  const value = r1(Math.min(10, 10 * (1 - Math.exp(-load / strainScale(usual))) + (jn?.points || 0)));
+  return { value, load: Math.round(load), level: value < 3.5 ? 'light' : value < 6.5 ? 'moderate' : value < 8.5 ? 'high' : 'all out', journal: jn, personal: usual != null, usual: usual == null ? null : Math.round(usual) };
 }
 
 export function strainDays(activities, today, maxHr, days = 7, journal = null) {
@@ -129,6 +150,20 @@ export function biologicalAge({ birthYear, birthday, sex, heightCm, daily, activ
   return { age, bioAge: r1(age + delta), delta, parts, best: r1(age + bestDelta), bestDelta, missing };
 }
 
+// One plain sentence for today from the readiness, strain target, ready clock, sleep and journal. Rules only.
+export function coachLine({ recovery, hardDay, target, ready, sleep, strain, ill = false, now = null }) {
+  const left = ready && now != null ? Math.max(0, Math.round((ready.readyAt - now) / 3600)) : 0;
+  if (ill) return { tone: 'low', text: 'You logged feeling ill. Rest today and let it pass before training.' };
+  if (!hardDay || !target) return null;
+  const range = `${target.low} to ${target.high}`;
+  const short = sleep && sleep.score < 65 ? ' Sleep was short, so keep it relaxed.' : '';
+  if (strain >= target.high + 0.5 && strain > 0) return { tone: 'low', text: `You are already past today's strain range (${range}). Rest and refuel.` };
+  if (hardDay.level === 'low') return { tone: 'low', text: `Take it easy today: easy movement only, strain under ${target.high}.${short}` };
+  if (left > 0 && hardDay.level !== 'good') return { tone: 'fair', text: `Keep it steady. Your legs need about ${left} more hours before a hard session; aim for strain ${range}.${short}` };
+  if (hardDay.level === 'fair') return { tone: 'fair', text: `A moderate day suits you: aim for strain ${range} and save the hardest effort.${short}` };
+  return { tone: 'good', text: left > 0 ? `You are rested. A hard session is fine once your legs are ready in about ${left} h; aim for strain ${range}.` : `Good day for a hard session: aim for strain ${range}.` };
+}
+
 // Everything the home screen shows, in one place.
 // `journal` maps a date to the habits logged that day (or is null when the person turned that off).
 // The rings for one day, worked out from what was known on that day. `strength` maps a date to its strength sessions.
@@ -171,21 +206,25 @@ export function dailyScores({ activities, daily, today, maxHr, settings = {}, jo
   const stress = stressScore(daily, today);
   const energy = energyBank({ recovery: recovery?.score ?? null, sleep: sleep?.score ?? null, stress: stress?.value ?? null, strain: strain.value });
   const todayRings = ringsOn({ activities, daily, date: today, maxHr, settings, journal, strength });
+  const readyNow = now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: sleepGoalOf(settings) });
+  const targetNow = strainTarget(recovery?.score ?? null, strain.value);
+  const hardNow = (() => {
+    if (!recovery) return null;
+    const wk = strainDays(activities, today, maxHr, 3, journal).slice(0, 2).map((x) => x.value);
+    const load = wk.reduce((a, b) => a + b, 0) / wk.length;
+    const score = Math.round(clip(recovery.score - clip((load - 4) * 5, 0, 20) + (load < 2 ? 5 : 0), 1, 100));
+    return { score, level: score >= 75 ? 'good' : score >= 55 ? 'fair' : 'low', recovery: recovery.score, load: Math.round(load * 10) / 10 };
+  })();
   return {
+    coach: now == null ? null : coachLine({ recovery, hardDay: hardNow, target: targetNow, ready: readyNow, sleep, strain: strain.value, ill: !!(journal?.[today]?.ill || before?.ill), now }),
     nutrition: daily[today]?.intake_kcal ? { kcal: daily[today].intake_kcal.value, protein_g: daily[today].protein_g?.value ?? null, carbs_g: daily[today].carbs_g?.value ?? null, fat_g: daily[today].fat_g?.value ?? null } : null,
     recovery: rec ? (recovery ? { score: recovery.score, level: recovery.level, parts: recovery.parts } : { pending: true }) : null,
-    strain: { ...strain, week: strainDays(activities, today, maxHr, 7, journal), target: strainTarget(recovery?.score ?? null, strain.value) },
+    strain: { ...strain, week: strainDays(activities, today, maxHr, 7, journal), target: targetNow },
     // When you are ready for another hard day. Only for today, since it depends on the time now.
-    ready: now == null ? null : readyClock(activities, { daily, journal, today, now, maxHr, goalH: sleepGoalOf(settings) }),
+    ready: readyNow,
     sleep, stress, energy,
     // Readiness for a hard day: Recovery, less a little when the last two days were hard, plus a little after two easy ones.
-    hardDay: (() => {
-      if (!recovery) return null;
-      const wk = strainDays(activities, today, maxHr, 3, journal).slice(0, 2).map((x) => x.value);
-      const load = wk.reduce((a, b) => a + b, 0) / wk.length;
-      const score = Math.round(clip(recovery.score - clip((load - 4) * 5, 0, 20) + (load < 2 ? 5 : 0), 1, 100));
-      return { score, level: score >= 75 ? 'good' : score >= 55 ? 'fair' : 'low', recovery: recovery.score, load: Math.round(load * 10) / 10 };
-    })(),
+    hardDay: hardNow,
     // Today's rings and whether each of the last seven days closed all three.
     rings: { ...todayRings, config: ringConfig(settings), options: ringOptions(), week: Array.from({ length: 7 }, (_, i) => { const d = iso(dayNum(today) - 6 + i); const r = i === 6 ? todayRings : ringsOn({ activities, daily, date: d, maxHr, settings, journal, strength }); return { date: d, closed: r.closed, all: r.all, extra: r.extra, rings: r.rings.map((x) => ({ id: x.id, slot: x.slot, pct: Math.round(x.pct * 100) / 100, closed: x.closed })) }; }) },
     bioAge: biologicalAge({ birthYear: settings.birthYear, birthday: settings.birthday, sex: settings.sex, heightCm: settings.heightCm, daily, activities, today }),

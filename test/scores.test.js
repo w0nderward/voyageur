@@ -373,3 +373,32 @@ test('with no sleep goal set, every part uses the same 7.5 hours', async () => {
   assert.equal(dailyScores({ activities: [], daily, today: '2026-12-06', maxHr: null, settings: {} }).sleep.goalH, 7.5);
   assert.equal(RING_OPTIONS.sleep.def, 7.5);
 });
+
+test('strain scales to your usual busy day and falls back to the fixed curve on a new account', async () => {
+  const { usualLoad, strainScale, coachLine } = await import('../server/scores.js');
+  const hour = (date) => ({ local_date: date, duration_s: 3600 });
+  const two = (date) => ({ local_date: date, duration_s: 7200 });
+  const hist = (mk) => [1, 2, 3, 4, 5, 6].map((n) => mk(day(n * 2)));
+  const base = strainOn([hour(TODAY)], TODAY, 190);
+  assert.equal(base.personal, false, 'under 3 busy days: fixed curve');
+  const hourly = strainOn([...hist(hour), hour(TODAY)], TODAY, 190);
+  assert.equal(hourly.value, base.value, 'an hour is a usual day, so the same as the fixed curve');
+  const heavy = strainOn([...hist(two), two(TODAY)], TODAY, 190);
+  assert.equal(heavy.personal, true);
+  assert.ok(Math.abs(heavy.value - 4.9) < 0.2, `a usual day scores about 5, got ${heavy.value}`);
+  assert.ok(strainOn([...hist(two), hour(TODAY)], TODAY, 190).value < base.value, 'an hour is easy for a two-hour runner');
+  assert.equal(usualLoad([hour(TODAY)], TODAY, 190), null, 'the day itself is not in its own baseline');
+  assert.equal(strainScale(null), 90);
+  assert.equal(strainScale(1000), 180);
+  assert.equal(strainScale(5), 45);
+  // Later training does not change an earlier day's score.
+  const earlier = strainOn([...hist(hour), hour(TODAY)], day(0), 190).value;
+  assert.equal(strainOn([...hist(hour), hour(TODAY), two(iso(dayNum(TODAY) + 1))], day(0), 190).value, earlier);
+  // coach line
+  const target = { low: 7, high: 10 };
+  assert.match(coachLine({ recovery: {}, hardDay: { level: 'good' }, target, ready: { readyAt: 0 }, sleep: null, strain: 0, now: 0 }).text, /Good day for a hard session/);
+  assert.equal(coachLine({ recovery: {}, hardDay: { level: 'low' }, target: { low: 0, high: 3 }, ready: null, sleep: null, strain: 0 }).tone, 'low');
+  assert.match(coachLine({ ill: true }).text, /ill/);
+  assert.match(coachLine({ recovery: {}, hardDay: { level: 'good' }, target: { low: 4, high: 7 }, ready: null, sleep: null, strain: 8 }).text, /past today/);
+  assert.equal(coachLine({ recovery: null, hardDay: null, target: null }), null);
+});

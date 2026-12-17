@@ -124,6 +124,27 @@ export function sleepVsRunning(activities, daily) {
   return buckets.map((b) => ({ label: b.label, runs: b.speeds.length, pace_s_per_km: b.speeds.length >= 3 ? Math.round(1000 / mean(b.speeds)) : null }));
 }
 
+// Runs the day after a logged habit against runs the day after a day without it. Efficiency is metres per minute per
+// heartbeat, so it holds when the effort differs. Only days you logged count; a day you never logged is not "without".
+// A pattern, not a cause. `habits` is the Journal's habit list and `journal` maps a date to the habits logged.
+export function habitRunEffects(activities, journal, habits, minEach = 4) {
+  if (!journal) return [];
+  const runs = activities.filter((a) => goodRun(a) && a.distance_m <= 16000 && a.avg_hr > 0)
+    .map((a) => ({ entry: journal[iso(dayNum(a.local_date) - 1)], speed: a.distance_m / a.duration_s, eff: (a.distance_m / (a.duration_s / 60)) / a.avg_hr }))
+    .filter((r) => r.entry);
+  const out = [];
+  for (const h of habits) {
+    const on = (e) => (h.kind === 'flag' ? e[h.key] === true : (e[h.key] || 0) >= h.on);
+    const yes = runs.filter((r) => on(r.entry));
+    const no = runs.filter((r) => !on(r.entry));
+    if (yes.length < minEach || no.length < minEach) continue;
+    const eY = mean(yes.map((r) => r.eff)); const eN = mean(no.map((r) => r.eff));
+    const pY = 1000 / mean(yes.map((r) => r.speed)); const pN = 1000 / mean(no.map((r) => r.speed));
+    out.push({ key: h.key, label: h.label, runs: yes.length, without: no.length, efficiency_pct: Math.round(((eY - eN) / eN) * 1000) / 10, pace_diff_s: Math.round(pY - pN) });
+  }
+  return out.sort((a, b) => Math.abs(b.efficiency_pct) - Math.abs(a.efficiency_pct));
+}
+
 // For each synced value: the newest day, days missing lately, and days where two sources disagree by a lot.
 export function syncHealth(rows, today, metrics, days = 14) {
   const t = dayNum(today);

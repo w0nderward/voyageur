@@ -135,6 +135,7 @@ function readyLines(c, sc) {
   const tg = sc.strain.target;
   const rd = sc.ready;
   const lines = [];
+  if (sc.coach) lines.push(`🧭 ${sc.coach.text}`);
   if (tg) {
     const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range ✅' : 'over, so rest up';
     lines.push(`🎯 Strain target ${tg.low} to ${tg.high} · ${state}`);
@@ -221,7 +222,7 @@ function scoreSpec(c, kind, sc) {
     const st = sc.strain;
     return {
       title: `Strain ${st.value.toFixed(1)}`, key: 'strain', y: 'Strain (0 to 10)', max: 10,
-      intro: 'Strain is how much effort you put in today, from 0 to 10. Each workout counts its minutes, weighted up when your average heart rate shows a harder effort. The scale bends, so each extra hour adds less. About an hour of steady running is around 5.',
+      intro: 'Strain is how much effort you put in today, from 0 to 10. Each workout counts its minutes, weighted up when your average heart rate shows a harder effort. The scale bends, so each extra hour adds less. A usual training day for you, worked out from your last 6 weeks, is around 5' + (st.personal ? ` (about ${st.usual} effort minutes).` : '. Until there are 3 busy days to learn from, an hour of steady running is around 5.'),
       rows: [row('Workload today', `${st.load} effort minutes`, st.level, 'Light is under 3.5, moderate under 6.5, high under 8.5, and all out above that.', ''),
         ...(st.target ? [row('Target for today', `${st.target.low} to ${st.target.high} · ${st.target.label}`, st.target.state === 'below' ? `${st.target.left} to go` : st.target.state === 'in' ? 'in range' : 'over', 'Picked from today’s Recovery: the higher it is, the more effort your body is ready for.', st.target.state === 'above' ? 'bad-text' : st.target.state === 'in' ? 'ok-text' : '')] : []),
         ...(sc.ready ? [row('Ready for a hard day', hoursUntil(sc.ready.readyAt) > 0 ? `in about ${hoursUntil(sc.ready.readyAt)} h` : 'now', hoursUntil(sc.ready.readyAt) > 0 ? readyAtText(sc.ready.readyAt) : 'recovered', 'The workout that needs longest sets the clock, and earlier ones from the last 3 days add a little. Sleep, naps, stretching, sauna, massage and the like shorten it. Feeling ill, sore or injured lengthens it.', '')] : []),

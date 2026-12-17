@@ -62,7 +62,8 @@ export function trendsCard(c) {
   c.api(`/api/trends?today=${localDate()}`).then((d) => {
     const eff = d.efficiency;
     const sleep = d.sleep.filter((b) => b.pace_s_per_km);
-    if (eff.length < 2 && sleep.length < 2) return card.remove();
+    const habits = d.habits || [];
+    if (eff.length < 2 && sleep.length < 2 && !habits.length) return card.remove();
     c.fill(card, h('h2', {}, 'Fitness trends'),
       eff.length > 1 ? h('div', { class: 'stack' }, h('h3', {}, 'Efficiency'),
         c.lineChart(eff.map((x) => [`${x.month}-15`, x.value]), { height: 110, y: 'Metres per heartbeat', x: 'Month', fmt: (v) => v.toFixed(2) }),
@@ -71,7 +72,13 @@ export function trendsCard(c) {
       sleep.length > 1 ? h('div', { class: 'stack' }, h('h3', {}, 'Sleep and running'),
         h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, 'Sleep that night'), h('th', { class: 'r' }, 'Average pace'), h('th', { class: 'r' }, 'Runs'))),
           h('tbody', {}, d.sleep.map((b) => h('tr', {}, h('td', {}, b.label), h('td', { class: 'r' }, b.pace_s_per_km ? paceOf(c, b.pace_s_per_km) : 'not enough runs'), h('td', { class: 'r muted' }, String(b.runs)))))),
-        h('p', { class: 'tiny muted' }, 'Runs of 3 to 16 km. This shows a pattern, not a cause: harder days also change how you sleep.')) : null);
+        h('p', { class: 'tiny muted' }, 'Runs of 3 to 16 km. This shows a pattern, not a cause: harder days also change how you sleep.')) : null,
+      habits.length ? h('div', { class: 'stack' }, h('h3', {}, 'Habits and your next run'),
+        h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, 'Day before'), h('th', { class: 'r' }, 'Runs'), h('th', { class: 'r' }, 'Efficiency'), h('th', { class: 'r' }, 'Pace'))),
+          h('tbody', {}, habits.map((x) => h('tr', {}, h('td', {}, x.label), h('td', { class: 'r muted' }, `${x.runs} / ${x.runs + x.without}`),
+            h('td', { class: 'r' }, `${x.efficiency_pct > 0 ? '+' : x.efficiency_pct < 0 ? '−' : ''}${Math.abs(x.efficiency_pct)}%`),
+            h('td', { class: 'r' }, x.pace_diff_s === 0 ? 'same' : `${Math.abs(x.pace_diff_s)} s/km ${x.pace_diff_s < 0 ? 'faster' : 'slower'}`))))),
+        h('p', { class: 'tiny muted' }, 'Runs of 3 to 16 km with a heart rate, the day after a Journal habit against the day after one without it. It needs 4 runs of each. A pattern, not a cause.')) : null);
   }).catch(() => card.remove());
   return card;
 }
