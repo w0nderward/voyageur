@@ -12,6 +12,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ### Fixed
 - **"Leave without saving?" no longer appears after you saved:** when the Save button sat in its own row or wrapper, pressing it did not clear the edits of the larger part of the page it belonged to, so leaving afterwards still asked. Saving now clears every edited part that holds the button. A form that fails its checks (a required field left empty) is not treated as saved, so it still asks.
+- **Today no longer jumps while it loads:** the Journey card and the weather line used to appear only after their answers arrived, and the Journey card disappeared and came back each time Today redrew, pushing everything down a few times and moving buttons under your thumb. Both now keep their space from the start, and the Journey card redraws at once from its last answer.
 
 ### Fixed
 - **Releases are automatic again:** merging a version bump to main now tests it and publishes the GitHub release. Since signed tags became a manual step, no release was made after 0.10.11, so `vy update` kept installing 0.10.11. Signed tags still work; set the repository variable `AUTO_RELEASE` to `false` to sign them yourself.
