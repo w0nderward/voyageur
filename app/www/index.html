@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Voyageur</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #1d3a36; color: #f2e8d0;
+    font: 17px/1.45 -apple-system, system-ui, sans-serif; padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem max(1.25rem, env(safe-area-inset-bottom)); }
+  main { width: min(26rem, 100%); display: grid; gap: 1rem; }
+  h1 { margin: 0; font-size: 1.8rem; }
+  p { margin: 0; }
+  .muted { color: #b9c9bf; font-size: .9rem; }
+  input, button { font: inherit; width: 100%; padding: .8rem 1rem; border-radius: .75rem; border: 1px solid #3d6e60; }
+  input { background: #27504a; color: #f2e8d0; }
+  button { background: #e9a54b; color: #1d3a36; font-weight: 600; border: 0; }
+  button.plain { background: transparent; color: #f2e8d0; border: 1px solid #3d6e60; font-weight: 400; }
+  .err { color: #ffb4a2; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Voyageur</h1>
+  <form id="setup" hidden>
+    <p class="muted">Enter the address of your own Voyageur server, for example voyageur.example.com or http://192.168.1.20:3000.</p>
+    <p></p>
+    <input id="addr" type="text" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Server address" aria-label="Server address" required>
+    <p></p>
+    <button type="submit">Connect</button>
+    <p id="msg" class="err" role="status"></p>
+  </form>
+  <section id="opening" hidden>
+    <p>Opening <strong id="host"></strong>…</p>
+    <p></p>
+    <button class="plain" id="change" type="button">Change server</button>
+  </section>
+  <section id="failed" hidden>
+    <p class="err">Could not reach <strong id="host2"></strong>. Check your connection (and that you are on your home network if the server is there).</p>
+    <p></p>
+    <button id="retry" type="button">Try again</button>
+    <p></p>
+    <button class="plain" id="change2" type="button">Change server</button>
+  </section>
+</main>
+<script>
+(() => {
+  const KEY = 'voyageur.server';
+  const $ = (id) => document.getElementById(id);
+  const store = { get() { try { return localStorage.getItem(KEY); } catch { return null; } }, set(v) { try { localStorage.setItem(KEY, v); } catch {} }, clear() { try { localStorage.removeItem(KEY); } catch {} } };
+  const show = (name) => { for (const id of ['setup', 'opening', 'failed']) $(id).hidden = id !== name; };
+
+  // "voyageur.example.com" becomes https://voyageur.example.com. A scheme the person typed is kept, but only http or https.
+  function normalize(text) {
+    let t = String(text || '').trim();
+    if (!t) return null;
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) t = `https://${t}`;
+    let u;
+    try { u = new URL(t); } catch { return null; }
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    if (!u.hostname) return null;
+    return `${u.origin}${u.pathname.replace(/\/+$/, '')}`;
+  }
+
+  // Reachable? An opaque answer is enough: the server does not have to allow this page to read it.
+  async function reachable(base) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 7000);
+    try { await fetch(`${base}/healthz`, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal }); return true; } catch { return false; } finally { clearTimeout(timer); }
+  }
+
+  let cancelled = false;
+  async function open(base) {
+    cancelled = false;
+    $('host').textContent = $('host2').textContent = new URL(base).host;
+    show('opening');
+    const ok = await reachable(base);
+    if (cancelled) return;
+    if (ok) location.replace(base); else show('failed');
+  }
+  const change = () => { cancelled = true; store.clear(); $('addr').value = ''; show('setup'); $('addr').focus(); };
+
+  $('setup').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const base = normalize($('addr').value);
+    if (!base) { $('msg').textContent = 'That does not look like an address.'; return; }
+    $('msg').textContent = '';
+    store.set(base);
+    open(base);
+  });
+  $('change').addEventListener('click', change);
+  $('change2').addEventListener('click', change);
+  $('retry').addEventListener('click', () => open(store.get()));
+
+  const saved = store.get();
+  if (saved && normalize(saved)) open(saved); else show('setup');
+})();
+</script>
+</body>
+</html>
