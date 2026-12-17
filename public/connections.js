@@ -5,7 +5,7 @@ import { skeleton } from './skeleton.js';
 import { shortcutGuide } from './shortcut-guide.js';
 import { readActivityFiles, readAppleRoutes } from './tracks.js';
 import { providerPanel, guidePanel, GUIDES, fold } from './providers.js';
-import { coverageOf } from './providers.js';
+import { coverageOf, coverageText } from './providers.js';
 import { phoneCard } from './phone.js';
 
 // ---------- pure helpers (tested in test/connections.test.js) ----------
@@ -214,7 +214,7 @@ export async function viewConnections(c) {
     };
     const purge = h('input', { type: 'checkbox', id: 'purge-garmin' });
     return [
-      h('p', { class: 'small muted' }, `${count(src.activityRecords.garmin || 0, 'activity', 'activities')} and ${count(src.dailyRecords.garmin?.n || 0, 'daily value')}. Syncs by itself every few hours.`),
+      h('p', { class: 'small muted' }, `${coverageText(coverageOf(src, 'garmin')) ? `Brought in so far: ${coverageText(coverageOf(src, 'garmin'))}` : `${count(src.activityRecords.garmin || 0, 'activity', 'activities')} and ${count(src.dailyRecords.garmin?.n || 0, 'daily value')}.`} Syncs by itself every few hours.`),
       g.status === 'auth_error' ? h('div', { class: 'notice err small' }, 'Garmin rejected the key. Make a new one and paste it under Setup guide.') : null,
       g.last_error ? h('div', { class: 'notice err small' }, g.last_error) : null,
       h('div', { class: 'row conn-actions' }, h('button', { class: 'small', disabled: g.running, onclick: full }, 'Full re-sync'), fold1.button),

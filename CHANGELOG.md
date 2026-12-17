@@ -13,7 +13,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 - **New data in minutes for Oura and Polar too:** after you connect, Voyageur registers its own webhook with Oura (and renews it daily, since Oura's run out) and with Polar (one per app; its signing key is kept sealed). Oura messages are checked with your app secret, Polar's with its signing key, and as with WHOOP nothing in a message is stored: it only makes Voyageur fetch again. Needs an https address; without one the regular sync is used.
 - **Withings:** connect a Withings scale or watch to bring in weight and VO2 max (one reading a day, the last one). Same own-app sign-in as the other services. Steps, sleep and workouts are not read yet: Withings' own documentation did not describe those answers well enough to build on, and its notifications are unsigned, so it syncs every few hours without a webhook.
 - **Admins can switch a service off:** a switch on each service's card. Off, nobody can connect it and it stops syncing; sign-ins and data stay, and people who never connected it no longer see it.
-- **How much each source brought in:** every connected service's card says how many workouts and daily values it has delivered and from which date to which.
+- **How much each source brought in:** Garmin's card and every connected service's card say how many workouts and daily values it has delivered and from which date to which.
 
 ## [0.12.5] - 2026-12-17
 
