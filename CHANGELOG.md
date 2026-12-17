@@ -5,6 +5,8 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.7] - 2026-12-17
+
 ### Added
 - **iPhone app shell for TestFlight:** the new `app/` folder holds a small Capacitor app that asks for your server's address and opens Voyageur full screen, plus a README with every step to build it on a Mac and send it to TestFlight. Written but not yet built or run on a Mac. The server and web app are unchanged.
 
