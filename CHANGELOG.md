@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-17
+
+### Fixed
+- **Today no longer jumps while it loads:** the Journey card and the weather line used to appear only after their answers arrived, and the Journey card disappeared and came back each time Today redrew, pushing everything down a few times and moving buttons under your thumb. Both now keep their space from the start, and the Journey card redraws at once from its last answer.
+
 ## [0.12.4] - 2026-12-17
 
 ### Changed
