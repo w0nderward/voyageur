@@ -1,0 +1,11 @@
+{
+  "appId": "com.example.voyageur",
+  "appName": "Voyageur",
+  "webDir": "www",
+  "server": {
+    "allowNavigation": ["*"]
+  },
+  "ios": {
+    "contentInset": "never"
+  }
+}
