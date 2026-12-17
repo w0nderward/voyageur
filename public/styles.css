@@ -2093,3 +2093,6 @@ button.chip.react svg.glyph { width: 18px; height: 18px; }
 .dk .bar-track { background: rgb(255 255 255 / 22%); }
 .pair .trends-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem .75rem; margin-top: .75rem; }
 .page-title .eyebrow, h1 + .status-line { margin-bottom: .1rem; }
+.side .dk h2 { font-family: var(--serif); }
+.side .dk .side-stats .big { font-weight: 300; font-size: 1.4rem; }
+.nut-dial.dk .nd-big { font-weight: 300; }
