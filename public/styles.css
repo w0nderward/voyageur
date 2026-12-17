@@ -2085,3 +2085,9 @@ button.chip.react svg.glyph { width: 18px; height: 18px; }
   nav.tabs { background: var(--glass); backdrop-filter: blur(20px) saturate(1.1); -webkit-backdrop-filter: blur(20px) saturate(1.1); border: 1px solid var(--line); box-shadow: var(--card-shadow); }
   nav.tabs a[aria-current="page"] { background: var(--pill); color: var(--pill-text); }
 }
+.dk .trends-stats strong { font-size: 1.7rem; font-weight: 300; letter-spacing: -.02em; }
+.dk.trends-card h2 { font-size: 1.4rem; }
+.pair { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
+.pair > .journey-card { padding: 1.1rem 1.2rem; display: flex; flex-direction: column; justify-content: center; }
+.status-line { margin-bottom: 1.1rem; }
+.dk .bar-track { background: rgb(255 255 255 / 22%); }

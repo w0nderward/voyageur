@@ -236,7 +236,7 @@ function paintJourney(c, card, d) {
 }
 export function journeyCard(c) {
   const { h, api, nav } = c;
-  const card = h('a', { class: 'card journey-card loading', href: '/journey', onclick: nav, 'aria-label': 'Open your Journey' });
+  const card = h('a', { class: 'card dk dk-teal journey-card loading', href: '/journey', onclick: nav, 'aria-label': 'Open your Journey' });
   if (lastGame) paintJourney(c, card, lastGame);
   api(`/api/game?lite=1&today=${localDate()}`).then((d) => {
     lastGame = d.enabled ? d : null;

@@ -100,10 +100,10 @@ export function goalChips(c, d, reload) {
         d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]), 'weight'));
   }
   if (!items.length) return h('a', { class: 'goal-chips-empty small', href: '/profile?tab=goals', onclick: nav }, 'Set step, sleep, workout, distance or weight goals to follow them here →');
-  const chip = (it) => h('button', { type: 'button', class: `goal-chip ${it.tone}`, 'aria-haspopup': 'dialog', onclick: () => openModal(c, 'goal-title', it.title, it.card, h('p', { class: 'small' }, h('a', { href: '/profile?tab=goals', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Edit goals'))) },
+  const chip = (it, i) => h('button', { type: 'button', class: `goal-chip pastel-${(i % 4) + 1} ${it.tone}`, 'aria-haspopup': 'dialog', onclick: () => openModal(c, 'goal-title', it.title, it.card, h('p', { class: 'small' }, h('a', { href: '/profile?tab=goals', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Edit goals'))) },
     it.share == null ? h('span', { class: 'chip-icon', 'aria-hidden': 'true' }, '⚖️') : ring(h, it.share, '', { tone: it.tone, label: `${pct(it.share, 1)} percent` }),
     h('b', {}, it.title), h('span', { class: 'muted' }, it.short));
-  return h('div', { class: 'goal-chips', role: 'group', 'aria-label': 'Your goals' }, items.map(chip));
+  return h('div', { class: 'goal-chips', role: 'group', 'aria-label': 'Your goals' }, items.map((it, i) => chip(it, i)));
 }
 
 export function todaySection(c, d, reload) {
