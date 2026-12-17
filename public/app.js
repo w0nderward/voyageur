@@ -20,7 +20,7 @@ applyTheme(savedTheme());
 
 // The accent color: kept on the account so it follows a person to every device, and on this device so the
 // first paint is already the right color.
-const ACCENT_LIST = [['coral', 'Coral', '#ff8a7a'], ['terracotta', 'Terracotta', '#eb9a7c'], ['amber', 'Amber', '#ffb25e'], ['gold', 'Gold', '#f4d65c'], ['', 'Green', '#5fd38d'], ['mint', 'Mint', '#8fe3bd'], ['teal', 'Teal', '#4fd1cc'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#86a9ff'], ['indigo', 'Indigo', '#a0a3ff'], ['violet', 'Violet', '#bc9fff'], ['pink', 'Pink', '#ff93d3'], ['rose', 'Rose', '#ff8fae'], ['silver', 'Silver', '#e3e7ec'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
+const ACCENT_LIST = [['coral', 'Coral', '#ff8a7a'], ['terracotta', 'Terracotta', '#eb9a7c'], ['amber', 'Amber', '#ffb25e'], ['gold', 'Gold', '#f4d65c'], ['', 'Voyageur', '#3cc2ba'], ['mint', 'Mint', '#8fe3bd'], ['teal', 'Lagoon', '#4fc6e0'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#86a9ff'], ['indigo', 'Indigo', '#a0a3ff'], ['violet', 'Violet', '#bc9fff'], ['pink', 'Pink', '#ff93d3'], ['rose', 'Rose', '#ff8fae'], ['silver', 'Silver', '#e3e7ec'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
 const savedAccent = () => { try { return localStorage.getItem('vy-accent') || ''; } catch { return ''; } };
 function applyAccent(a) {
   if (a) document.documentElement.dataset.accent = a; else delete document.documentElement.dataset.accent;
