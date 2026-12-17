@@ -58,8 +58,8 @@ function resolve(value, vars, depth = 0) {
 function theme(rs, mode, accent) {
   const sel = mode === 'light'
     ? [':root', ':root[data-theme="light"]']
-    : [':root', ':root[data-theme="dark"]'];
-  const accSel = accent ? (mode === 'light' ? `:root[data-accent="${accent}"]` : `:root[data-theme="dark"][data-accent="${accent}"]`) : null;
+    : mode === 'hero' ? [':root', ':root[data-theme="dark"]', '.hero-stage'] : [':root', ':root[data-theme="dark"]'];
+  const accSel = accent && mode !== 'hero' ? (mode === 'light' ? `:root[data-accent="${accent}"]` : `:root[data-theme="dark"][data-accent="${accent}"]`) : null;
   const vars = {};
   for (const s of accSel ? [...sel, accSel] : sel) for (const r of rs) if (r.selector === s && !r.media) Object.assign(vars, decls(r.body));
   return vars;
@@ -79,16 +79,14 @@ export function checkTheme(css) {
     const r = ratio(f, b);
     if (r < need) fails.push({ theme: mode, accent: accent || 'default', pair: label, ratio: Math.round(r * 100) / 100, need });
   };
-  for (const mode of ['light', 'dark']) {
-    for (const accent of accents) {
+  for (const mode of ['light', 'dark', 'hero']) {
+    for (const accent of mode === 'hero' ? [null] : accents) {
       const v = theme(rs, mode, accent);
       for (const bg of ['--bg', '--surface', '--surface-2']) for (const t of TEXT) check(mode, accent, `${t} on ${bg}`, t, bg, 4.5, v);
       for (const bg of ['--bg', '--surface']) for (const t of FIELDS) check(mode, accent, `${t} on ${bg}`, t, bg, 4.5, v);
       check(mode, accent, '--accent on --accent-soft', '--accent', '--accent-soft', 4.5, v);
       check(mode, accent, '--on-accent on --accent', '--on-accent', '--accent', 4.5, v);
       check(mode, accent, '--lime-ink on --lime', '--lime-ink', '--lime', 4.5, v);
-      check(mode, accent, '--hero-text on --plum', '--hero-text', '--plum', 4.5, v);
-      check(mode, accent, '--hero-accent on --plum', '--hero-accent', '--plum', 4.5, v);
     }
   }
   return fails;

@@ -15,7 +15,7 @@ test('every text, accent and hero pair passes AA in both themes', () => {
 });
 
 test('the new brand tokens exist', () => {
-  for (const t of ['--plum', '--lime', '--lime-ink', '--teal', '--teal-ink', '--teal-tint', '--ink-2', '--card-shadow', '--hero-text', '--hero-accent']) assert.ok(css.includes(`${t}:`), t);
+  for (const t of ['--plum', '--lime', '--lime-ink', '--teal', '--teal-ink', '--teal-tint', '--ink-2', '--card-shadow']) assert.ok(css.includes(`${t}:`), t);
 });
 
 test('dark colours agree between the automatic and the manual dark blocks', () => {
