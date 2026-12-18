@@ -2289,3 +2289,10 @@ main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
 }
 .b-spark-d i { background: #bfe0d9; }
 .b-spark-d.now i { background: var(--teal, #0a5c60); }
+@media (min-width: 1080px) {
+  .bento-today .detail-score { grid-column: span 2; }
+  .bento-today .detail-monitor { grid-column: 1 / -1; align-self: stretch; }
+  .bento-today .detail-monitor > * { width: 100%; }
+}
+.b-fuel .b-ring-wrap strong { font-size: 1.5rem; letter-spacing: -.02em; }
+.b-latest .b-route, .b-latest .b-route svg { background: transparent; }
