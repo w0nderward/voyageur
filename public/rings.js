@@ -14,9 +14,9 @@ const show = (c, r) => { const u = unitOf(c, r.kind); return `${num(r.kind, r.va
 function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
   const svg = el('svg', { viewBox: '0 0 120 120', class: cls, 'aria-hidden': 'true' });
   // Each ring runs from a deeper shade at its start to a lighter one at its end, like Apple's.
-  const TONE = { 0: [[348, 78, 44], [340, 88, 64]], 1: [[108, 62, 38], [80, 82, 58]], 2: [[204, 88, 44], [172, 78, 66]] };
+  const TONE = { 0: [[352, 74, 50], [338, 86, 62]], 1: [[96, 70, 50], [76, 92, 58]], 2: [[192, 80, 54], [168, 76, 66]] };
   const mix = (a, b, t) => `hsl(${(a[0] + (b[0] - a[0]) * t).toFixed(0)} ${(a[1] + (b[1] - a[1]) * t).toFixed(0)}% ${(a[2] + (b[2] - a[2]) * t).toFixed(0)}%)`;
-  const capR = cls === 'rings-svg' ? 5.5 : 6;
+  const capR = 6.7;
   const at = (rad, frac) => { const ang = frac * 2 * Math.PI - Math.PI / 2; return [60 + rad * Math.cos(ang), 60 + rad * Math.sin(ang)]; };
   const cap = (rad, frac, color, shadow) => {
     const [x, y] = at(rad, frac);
@@ -32,14 +32,17 @@ function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
     const n = Math.ceil(total);
     for (let k = 0; k < Math.min(n, 4); k++) {
       const part = Math.min(1, k < n - 1 ? 1 : total - (n - 1) || 1);
-      const N = 40;
+      const N = 90;
       // The arc is drawn in short pieces, each a little lighter than the last.
       for (let g = 0; g < N; g++) {
         const a = (g / N) * part; const b = ((g + 1) / N) * part;
-        svg.append(el('circle', { class: 'rg-seg', cx: 60, cy: 60, r: rad, stroke: mix(c0, c1, (g + 0.5) / N), 'stroke-dasharray': `${((b - a) * len + (g < N - 1 ? 0.7 : 0)).toFixed(2)} ${len.toFixed(2)}`, 'stroke-dashoffset': (-a * len).toFixed(2), transform: 'rotate(-90 60 60)' }));
+        svg.append(el('circle', { class: 'rg-seg', cx: 60, cy: 60, r: rad, stroke: mix(c0, c1, (g + 0.5) / N), 'stroke-dasharray': `${((b - a) * len + (g < N - 1 ? 1.4 : 0)).toFixed(2)} ${len.toFixed(2)}`, 'stroke-dashoffset': (-a * len).toFixed(2), transform: 'rotate(-90 60 60)' }));
       }
       svg.append(cap(rad, 0, mix(c0, c1, 0), false));
-      svg.append(cap(rad, part, mix(c0, c1, 1), true));
+      // A soft shadow just behind the end cap, along the ring, falling on whatever is underneath.
+      const back = Math.max(0, part - 4.2 / len);
+      if (part > 0.04 || k > 0) { const [sx, sy] = at(rad, back); const sh = el('circle', { class: 'rg-shade', cx: sx.toFixed(2), cy: sy.toFixed(2), r: capR }); svg.append(sh); }
+      svg.append(cap(rad, part, mix(c0, c1, 1), false));
     }
   });
   return svg;

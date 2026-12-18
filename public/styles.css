@@ -2359,3 +2359,8 @@ main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
 .rings-svg circle.rg-seg, .rings-mini circle.rg-seg { stroke-linecap: butt; filter: none; }
 .rings-svg circle.rg-cap, .rings-mini circle.rg-cap, circle.rg-cap { stroke: none; }
 circle.rg-cap-end { filter: drop-shadow(-1.5px 0 2.4px rgb(0 0 0 / .55)); }
+
+.rings-svg circle.rg-seg, .rings-svg circle.rg-track, .rings-mini circle.rg-seg, .rings-mini circle.rg-track { stroke-width: 13.4; }
+.rg-track { opacity: .3; }
+circle.rg-shade { fill: #000; stroke: none; opacity: .5; filter: blur(2.2px); }
+circle.rg-cap-end { filter: none; }
