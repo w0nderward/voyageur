@@ -13,26 +13,33 @@ const show = (c, r) => { const u = unitOf(c, r.kind); return `${num(r.kind, r.va
 // Three rings drawn one inside the other. `laps` lets a ring keep going past 100%; the month view draws just one lap.
 function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
   const svg = el('svg', { viewBox: '0 0 120 120', class: cls, 'aria-hidden': 'true' });
+  // Each ring runs from a deeper shade at its start to a lighter one at its end, like Apple's.
+  const TONE = { 0: [[348, 78, 44], [340, 88, 64]], 1: [[108, 62, 38], [80, 82, 58]], 2: [[204, 88, 44], [172, 78, 66]] };
+  const mix = (a, b, t) => `hsl(${(a[0] + (b[0] - a[0]) * t).toFixed(0)} ${(a[1] + (b[1] - a[1]) * t).toFixed(0)}% ${(a[2] + (b[2] - a[2]) * t).toFixed(0)}%)`;
+  const capR = cls === 'rings-svg' ? 5.5 : 6;
+  const at = (rad, frac) => { const ang = frac * 2 * Math.PI - Math.PI / 2; return [60 + rad * Math.cos(ang), 60 + rad * Math.sin(ang)]; };
+  const cap = (rad, frac, color, shadow) => {
+    const [x, y] = at(rad, frac);
+    const c = el('circle', { class: `rg-cap${shadow ? ' rg-cap-end' : ''}`, cx: x.toFixed(2), cy: y.toFixed(2), r: capR });
+    c.style.fill = color; return c;
+  };
   rings.forEach((r, i) => {
     const rad = 52 - i * 16; const len = 2 * Math.PI * rad;
+    const [c0, c1] = TONE[r.slot] || TONE[0];
     svg.append(el('circle', { class: `rg-track rg-${r.slot}`, cx: 60, cy: 60, r: rad, transform: 'rotate(-90 60 60)' }));
     const total = laps ? r.pct : Math.min(1, r.pct);
-    // Each lap past 100% is drawn on top of the last, a shade lighter.
+    if (!(total > 0.005)) return;
     const n = Math.ceil(total);
     for (let k = 0; k < Math.min(n, 4); k++) {
-      const part = k < n - 1 ? 1 : total - (n - 1) || 1;
-      if (part > 0) svg.append(el('circle', { class: `rg-fill rg-${r.slot} lap${Math.min(k, 3)}`, cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
-      if (part > 0) svg.append(el('circle', { class: 'sheen rg-sheen', cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
-      // Brighter toward the end, so the head stands out: stacked faint arcs, each starting a little further along.
-      if (part > 0.04) for (let g = 1; g <= 14; g++) {
-        const from = (g / 15) * Math.min(1, part) * len; const rest = Math.min(1, part) * len - from;
-        svg.append(el('circle', { class: 'rg-glow', cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${rest.toFixed(1)} ${len.toFixed(1)}`, 'stroke-dashoffset': (-from).toFixed(1), transform: 'rotate(-90 60 60)' }));
+      const part = Math.min(1, k < n - 1 ? 1 : total - (n - 1) || 1);
+      const N = 40;
+      // The arc is drawn in short pieces, each a little lighter than the last.
+      for (let g = 0; g < N; g++) {
+        const a = (g / N) * part; const b = ((g + 1) / N) * part;
+        svg.append(el('circle', { class: 'rg-seg', cx: 60, cy: 60, r: rad, stroke: mix(c0, c1, (g + 0.5) / N), 'stroke-dasharray': `${((b - a) * len + (g < N - 1 ? 0.7 : 0)).toFixed(2)} ${len.toFixed(2)}`, 'stroke-dashoffset': (-a * len).toFixed(2), transform: 'rotate(-90 60 60)' }));
       }
-    }
-    // The end of the ring: a bright round head that throws a little shadow on the lap beneath, like Apple's rings.
-    if (total > 0.02) {
-      const frac = total % 1 || 1; const ang = frac * 2 * Math.PI - Math.PI / 2;
-      svg.append(el('circle', { class: `rg-head rg-h${r.slot}`, cx: (60 + rad * Math.cos(ang)).toFixed(2), cy: (60 + rad * Math.sin(ang)).toFixed(2), r: 5.5 }));
+      svg.append(cap(rad, 0, mix(c0, c1, 0), false));
+      svg.append(cap(rad, part, mix(c0, c1, 1), true));
     }
   });
   return svg;
