@@ -2365,3 +2365,7 @@ circle.rg-cap-end { filter: drop-shadow(-1.5px 0 2.4px rgb(0 0 0 / .55)); }
 circle.rg-shade { fill: #000; stroke: none; opacity: .5; filter: blur(2.2px); }
 circle.rg-cap-end { filter: none; }
 circle.rg-shade { opacity: 1; filter: blur(2.4px); }
+circle.rg-shade { filter: none !important; opacity: 1 !important; fill-opacity: 1 !important; stroke: none; }
+
+.rings-svg circle.rg-seg, .rings-svg circle.rg-track, .rings-mini circle.rg-seg, .rings-mini circle.rg-track { stroke-width: 12.8; }
+.rg-track { opacity: .26; }
