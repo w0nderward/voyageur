@@ -64,6 +64,7 @@ import { viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { GUIDES } from './providers.js';
 import { todaySection, goalChips } from './home.js';
+import { bentoGrid, headlineBlock } from './bento.js';
 import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
@@ -381,7 +382,7 @@ function shell(content) {
     const a = AREAS[key];
     return h('a', { href: areaHref(key), 'aria-current': area === key ? 'page' : null, onclick: nav }, tabIcon(a.icon), h('span', {}, a.label));
   };
-  const side = (href, label, ic) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
+  const side = (href, label, ic) => h('a', { href, title: label, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
   const more = moreGroups({ admin: state.me.user.isAdmin, game: state.me.settings.game !== false, review: reviewOn() });
   // Every page opens with a small mono label naming its area, above the serif title.
   const group = [...SIDE, ...more].find(([, rows]) => rows.some((r) => r[0] === state.route))?.[0];
@@ -719,8 +720,10 @@ async function viewDashboard(trends = false) {
   }
   const picker = trends ? periodPicker(activityContext(), period) : null;
   const status = h('p', { class: 'status-line', hidden: true });
+  const sideP = trends ? null : api(`/api/side?today=${localDate()}`).catch(() => null);
+  const nutP = trends ? null : api(`/api/nutrition?today=${localDate()}&days=7`).catch(() => null);
   shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Today'), trends ? null : status), null),
-    homeTabs(activityContext(), trends ? '/trends' : '/'), picker, sides(body)));
+    homeTabs(activityContext(), trends ? '/trends' : '/'), picker, trends ? sides(body) : body));
   if (trends) return viewTrends(activityContext(), body, period);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
   let shown = null;
@@ -738,23 +741,28 @@ async function viewDashboard(trends = false) {
     const t = d.totals;
     const isCurrentYear = d.year === new Date().getFullYear();
     const rec = d.scores?.recovery;
-    const lines = { good: 'ready for a hard day', fair: 'a moderate day suits you', low: 'take it easy today' };
-    status.hidden = !(isCurrentYear && rec?.score != null && lines[rec.level]);
-    if (!status.hidden) status.textContent = `Recovery ${rec.score} of 100, ${lines[rec.level]}.`;
+    status.hidden = true;
+    const slot = h('div');
+    if (isCurrentYear && d.scores) {
+      Promise.all([sideP, nutP]).then(([sd, nu]) => { try { slot.replaceChildren(bentoGrid(c, d, sd, nu, state.me.settings.game !== false ? [journeyCard(c)] : [])); } catch (e) { console.error(e); } });
+    }
 
     fill(body,
       isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
+      isCurrentYear && d.scores ? headlineBlock(c, d) : null,
+      isCurrentYear && d.scores ? slot : null,
+      isCurrentYear && d.scores ? secHead(h, '02', 'Today in detail') : null,
       isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
-      secHead(h, '02', isCurrentYear ? `${d.year} so far` : String(d.year)),
+      secHead(h, '03', isCurrentYear ? `${d.year} so far` : String(d.year)),
       h('div', { class: 'pair' },
         h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
           h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Trends'), h('span', { 'aria-hidden': 'true' }, '›')),
           h('div', { class: 'trends-stats' },
             [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
               .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v))))),
-        isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null),
-      isCurrentYear && d.scores ? secHead(h, '03', 'Your goals') : null,
+        null),
+      isCurrentYear && d.scores ? secHead(h, '04', 'Your goals') : null,
       isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
       d.review && !reviewDismissed(d.year) ? (() => {
         const row = h('div', { class: 'wrapped-wrap' },
