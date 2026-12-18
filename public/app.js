@@ -699,11 +699,10 @@ function bodyTiles(d, { from, to, key }) {
 }
 
 // A numbered section heading in the page flow: a small tile with the number, then a serif title.
-const secHead = (h, n, title) => h('div', { class: 'sec-head' }, h('span', { class: 'sec-num', 'aria-hidden': 'true' }, n), h('h2', {}, title));
 
-async function viewDashboard(trends = false) {
+async function viewDashboard(trends = false, detail = false) {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
-  const reload = () => viewDashboard(trends);
+  const reload = () => viewDashboard(trends, detail);
   if (!trends) state.year = new Date().getFullYear();
   const now = state.year === new Date().getFullYear();
   // Trends always shows the year under way, whichever year Activities was last showing.
@@ -722,7 +721,7 @@ async function viewDashboard(trends = false) {
   const status = h('p', { class: 'status-line', hidden: true });
   const sideP = trends ? null : api(`/api/side?today=${localDate()}`).catch(() => null);
   const nutP = trends ? null : api(`/api/nutrition?today=${localDate()}&days=7`).catch(() => null);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', { class: trends ? '' : 'sr-only' }, trends ? 'Trends' : 'Today'), trends ? null : status), null),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', { class: trends || detail ? '' : 'sr-only' }, trends ? 'Trends' : detail ? 'Today in detail' : 'Today'), trends ? null : status), null),
     homeTabs(activityContext(), trends ? '/trends' : '/'), picker, trends ? sides(body) : body));
   if (trends) return viewTrends(activityContext(), body, period);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
@@ -747,32 +746,30 @@ async function viewDashboard(trends = false) {
       Promise.all([sideP, nutP]).then(([sd, nu]) => { try { slot.replaceChildren(bentoGrid(c, d, sd, nu, state.me.settings.game !== false ? [journeyCard(c)] : [])); } catch (e) { console.error(e); } });
     }
 
+    const trendsCard = h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Trends'), h('span', { 'aria-hidden': 'true' }, '›')),
+      h('div', { class: 'trends-stats' },
+        [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
+          .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v)))));
+    const reviewBanner = d.review && !reviewDismissed(d.year) ? (() => {
+      const row = h('div', { class: 'wrapped-wrap' },
+        h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+          h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+          h('span', { class: 'play' }, 'Play ▶')),
+        h('button', { class: 'wrapped-x', type: 'button', 'aria-label': 'Dismiss your year in review', onclick: () => { try { localStorage.setItem(`vy.review.${d.year}`, '1'); } catch { /* no storage */ } row.remove(); } }, '×'));
+      return row;
+    })() : null;
+    if (detail) {
+      fill(body, isCurrentYear && d.scores ? todaySection(c, d, reload) : null, isCurrentYear && d.scores ? goalChips(c, d, reload) : null);
+      return;
+    }
     fill(body,
-      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
+      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? 'Updating your scores, streaks and goals…' : 'Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
       isCurrentYear && d.scores ? headlineBlock(c, d) : null,
       isCurrentYear && d.scores ? slot : null,
-      isCurrentYear && d.scores ? secHead(h, '02', 'Today in detail') : null,
-      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
-      secHead(h, '03', isCurrentYear ? `${d.year} so far` : String(d.year)),
-      h('div', { class: 'pair' },
-        h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
-          h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Trends'), h('span', { 'aria-hidden': 'true' }, '›')),
-          h('div', { class: 'trends-stats' },
-            [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
-              .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v))))),
-        null),
-      isCurrentYear && d.scores ? secHead(h, '04', 'Your goals') : null,
-      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
-      d.review && !reviewDismissed(d.year) ? (() => {
-        const row = h('div', { class: 'wrapped-wrap' },
-          h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
-            h('span', { style: 'font-size:2rem' }, '🎬'),
-            h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-            h('span', { class: 'play' }, 'Play ▶')),
-          h('button', { class: 'wrapped-x', type: 'button', 'aria-label': 'Dismiss your year in review', onclick: () => { try { localStorage.setItem(`vy.review.${d.year}`, '1'); } catch { /* no storage */ } row.remove(); } }, '×'));
-        return row;
-      })() : null,
+      isCurrentYear ? null : trendsCard,
+      isCurrentYear ? reviewBanner : null,
       isCurrentYear ? startedCard(c) : null,
       isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
     );
@@ -1600,6 +1597,7 @@ function render() {
   if (state.route === '/guides') return viewGuides();
   if (state.route === '/progress') return viewProgress(activityContext());
   if (state.route === '/records') return viewRecords(activityContext());
+  if (state.route === '/today') return viewDashboard(false, true);
   if (state.route === '/month') { history.replaceState({}, '', '/trends?period=month'); state.route = '/trends'; return render(); }
   if (state.route === '/trends') return viewDashboard(true);
   if (state.route === '/history') return viewHistory(activityContext());
@@ -1656,7 +1654,7 @@ document.addEventListener('visibilitychange', async () => {
     const me = await api('/api/me');
     if (me.build !== state.me.build) return location.reload();
     state.me = me;
-    if (['/', '/trends', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
+    if (['/', '/today', '/trends', '/progress', '/records', '/month', '/history', '/activities', '/calendar', '/friends'].includes(state.route)) render();
   } catch { /* offline: keep what is on screen */ }
 });
 

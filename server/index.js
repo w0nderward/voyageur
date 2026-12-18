@@ -76,7 +76,7 @@ const TYPES = {
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
 const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
-const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/map', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/connections', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
+const SPA_ROUTES = new Set(['/', '/today', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/map', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/connections', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
 const LONG_UPLOADS = new Set(['/api/import', '/api/apple/import', '/api/ingest/apple']);

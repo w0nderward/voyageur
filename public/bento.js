@@ -33,7 +33,7 @@ export function fallbackHead(now = new Date()) {
 export function headlineBlock(c, d) {
   const { h } = c;
   const x = headline(d.scores?.recovery, d.scores?.coach) || fallbackHead();
-  return h('div', { class: 'bento-head' }, h('h2', { class: 'bento-title' }, x.lead), h('p', { class: 'muted' }, x.guide));
+  return h('div', { class: 'bento-head' }, h('h2', { class: 'bento-title' }, x.lead), h('p', { class: 'muted' }, x.guide), h('div', { class: 'bento-cta' }, h('a', { class: 'btn primary', href: '/plan', onclick: c.nav }, 'Open today\'s plan'), h('a', { class: 'btn ghost', href: '/today', onclick: c.nav }, 'Today in detail')));
 }
 
 const pill = (h, label, value) => h('span', { class: 'b-pill' }, h('span', { class: 'b-pill-k' }, label), value == null ? null : h('strong', {}, value));
