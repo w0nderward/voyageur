@@ -2203,3 +2203,5 @@ h1 { font-weight: 600; }
 .b-heroNum { display: flex; align-items: flex-end; gap: .5rem; } .b-heroNum .b-big { width: min(70%, 9rem); } .b-pct { font-size: 2.2rem; font-weight: 600; line-height: .9; color: var(--lime, #d4f054); }
 .b-latest .b-stat { margin-top: auto; }
 .dotnum svg { display: block; width: 100%; } .dotnum .off { opacity: .08; } .dotnum circle { r: .4px; }
+.b-fig-empty { color: var(--muted); }
+.b-ready-empty { justify-content: flex-start; }

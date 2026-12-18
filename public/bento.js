@@ -57,7 +57,7 @@ export function readinessTile(c, d) {
   if (rec?.score == null) {
     return h('section', { class: 'card dk dk-plum b-ready b-ready-empty' },
       h('div', { class: 'b-top' }, h('h3', {}, 'Readiness')),
-      dotNum(h, '--', 'b-big'),
+      h('strong', { class: 'b-fig b-fig-empty' }, '--'),
       h('p', { class: 'small muted' }, 'Sync a few nights of sleep and heart rate from your watch and your readiness will show here.'),
       h('a', { class: 'small', href: '/connections', onclick: c.nav }, 'Set up sync'));
   }
@@ -131,7 +131,7 @@ export function latestTile(c, side) {
   }).catch(() => route.remove());
   const pace = a.distance_m > 0 && a.duration_s > 0 && ['run', 'walk', 'hike'].includes(a.sport) ? `${minSec(a.duration_s / (c.mi() ? a.distance_m / 1609.344 : a.distance_m / 1000))}/${c.mi() ? 'mi' : 'km'}` : null;
   return h('a', { class: 'card b-latest', href: `/activities/${a.id}`, onclick: c.nav },
-    h('div', { class: 'b-top' }, h('h3', {}, `Latest ${(sports[a.sport] || a.sport || 'workout').toLowerCase()}`), h('span', { class: 'b-badge' }, a.local_date)),
+    h('div', { class: 'b-top' }, h('h3', {}, `Latest ${(sports[a.sport] || a.sport || 'workout').toLowerCase()}`), h('span', { class: 'b-badge' }, c.fmtDate(a.local_date))),
     route,
     h('div', { class: 'b-stat' }, h('strong', {}, a.distance_m ? fmtDist(a.distance_m, 2) : minSec(a.duration_s)), pace ? h('span', { class: 'muted' }, pace) : null));
 }
