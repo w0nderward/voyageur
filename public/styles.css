@@ -2260,3 +2260,32 @@ main.page h1, .page-title h1 { font-size: clamp(2rem, 4vw, 2.75rem); font-weight
 h1 + .eyebrow, .eyebrow + h1 { }
 main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
 .calendar-card, .cal-card { background: var(--pastel-1); }
+
+/* ---------- hierarchy: one lead tile per section, big figures, no holes ---------- */
+.bento-title { font-size: clamp(2.6rem, 6vw, 4.6rem); line-height: .98; letter-spacing: -.035em; font-weight: 650; max-width: 16ch; }
+.bento-sub { font-size: 1.05rem; font-weight: 600; letter-spacing: -.01em; margin: 1.6rem 0 .7rem; }
+.b-ready { min-height: 22rem; }
+.b-ready .b-big, .b-heroNum .dotnum { transform-origin: left top; }
+.b-heroNum { font-size: 1.6em; }
+.b-latest .b-stat strong, .b-volume .b-fig, .b-fuel .b-ring-wrap strong { font-size: clamp(2.4rem, 4vw, 3.4rem); font-weight: 600; letter-spacing: -.03em; line-height: 1; }
+.b-latest .b-stat { flex-direction: column; align-items: flex-start; gap: .25rem; }
+.b-latest .b-route { flex: 1; display: grid; place-items: center; min-height: 6rem; }
+.b-route-path { stroke: var(--lime, #d4f054); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.b-spark { display: flex; gap: .5rem; align-items: flex-end; height: 8rem; margin-top: auto; }
+.b-spark-d { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.b-spark-d i { display: block; min-height: .5rem; border-radius: 8px; background: var(--pastel-3, #d9e8e3); }
+.b-spark-d.now i { background: var(--teal, #0a5c60); }
+.b-rhythm { background: var(--pastel-2); }
+.b-goals { background: var(--pastel-3); }
+@media (min-width: 1080px) {
+  .bento-today .detail-coach { grid-column: 2 / span 3; }
+  .bento-today .detail-rings:last-child { grid-column: 1 / -1; }
+  .bento-train .b-load { min-height: 17rem; }
+}
+.card.pastel-1 { background: var(--pastel-1); } .card.pastel-2 { background: var(--pastel-2); } .card.pastel-3 { background: var(--pastel-3); } .card.pastel-4 { background: var(--pastel-4); }
+@media (min-width: 1080px) {
+  .bento-today .detail-rings { grid-column: 1 / -1; }
+  .bento-today .detail-rings > .stack, .bento-today .detail-rings .rings-body { display: flex; flex-wrap: wrap; gap: 1.5rem 3rem; align-items: center; }
+}
+.b-spark-d i { background: #bfe0d9; }
+.b-spark-d.now i { background: var(--teal, #0a5c60); }
