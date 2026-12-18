@@ -2364,3 +2364,4 @@ circle.rg-cap-end { filter: drop-shadow(-1.5px 0 2.4px rgb(0 0 0 / .55)); }
 .rg-track { opacity: .3; }
 circle.rg-shade { fill: #000; stroke: none; opacity: .5; filter: blur(2.2px); }
 circle.rg-cap-end { filter: none; }
+circle.rg-shade { opacity: 1; filter: blur(2.4px); }

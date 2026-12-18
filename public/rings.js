@@ -32,17 +32,21 @@ function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
     const n = Math.ceil(total);
     for (let k = 0; k < Math.min(n, 4); k++) {
       const part = Math.min(1, k < n - 1 ? 1 : total - (n - 1) || 1);
+      // Each lap past the first is a shade lighter, so it reads as lying on top of the one below.
+      const lift = Math.min(k, 3) * 4;
+      const lc0 = [c0[0], c0[1], Math.min(88, c0[2] + lift)]; const lc1 = [c1[0], c1[1], Math.min(92, c1[2] + lift)];
       const N = 90;
-      // The arc is drawn in short pieces, each a little lighter than the last.
       for (let g = 0; g < N; g++) {
         const a = (g / N) * part; const b = ((g + 1) / N) * part;
-        svg.append(el('circle', { class: 'rg-seg', cx: 60, cy: 60, r: rad, stroke: mix(c0, c1, (g + 0.5) / N), 'stroke-dasharray': `${((b - a) * len + (g < N - 1 ? 1.4 : 0)).toFixed(2)} ${len.toFixed(2)}`, 'stroke-dashoffset': (-a * len).toFixed(2), transform: 'rotate(-90 60 60)' }));
+        svg.append(el('circle', { class: 'rg-seg', cx: 60, cy: 60, r: rad, stroke: mix(lc0, lc1, (g + 0.5) / N), 'stroke-dasharray': `${((b - a) * len + (g < N - 1 ? 1.4 : 0)).toFixed(2)} ${len.toFixed(2)}`, 'stroke-dashoffset': (-a * len).toFixed(2), transform: 'rotate(-90 60 60)' }));
       }
-      svg.append(cap(rad, 0, mix(c0, c1, 0), false));
-      // A soft shadow just behind the end cap, along the ring, falling on whatever is underneath.
-      const back = Math.max(0, part - 4.2 / len);
-      if (part > 0.04 || k > 0) { const [sx, sy] = at(rad, back); const sh = el('circle', { class: 'rg-shade', cx: sx.toFixed(2), cy: sy.toFixed(2), r: capR }); svg.append(sh); }
-      svg.append(cap(rad, part, mix(c0, c1, 1), false));
+      if (k === 0) svg.append(cap(rad, 0, mix(lc0, lc1, 0), false));
+      // The end cap throws a shadow back along the ring onto whatever lies beneath it: the empty track, or the lap below.
+      if (part > 0.04 || k > 0) for (const [back, op] of [[3.2, 0.55], [7.5, 0.3]]) {
+        const [sx, sy] = at(rad, Math.max(0, part - back / len));
+        svg.append(el('circle', { class: 'rg-shade', cx: sx.toFixed(2), cy: sy.toFixed(2), r: capR, 'fill-opacity': op }));
+      }
+      svg.append(cap(rad, part, mix(lc0, lc1, 1), false));
     }
   });
   return svg;
