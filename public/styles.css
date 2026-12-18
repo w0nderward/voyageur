@@ -2297,3 +2297,26 @@ main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
 }
 .b-fuel .b-ring-wrap strong { font-size: 1.5rem; letter-spacing: -.02em; }
 .b-latest .b-route, .b-latest .b-route svg { background: transparent; }
+/* ---------- phone: the main layout ---------- */
+@media (max-width: 639px) {
+  .bento { grid-template-columns: 1fr 1fr; gap: .7rem; }
+  .bento > * { grid-column: 1 / -1; }
+  .bento-today .detail-score { grid-column: span 1; }
+  .bento-today .detail-score .score-tile { padding: 0; }
+  .detail-monitor .mon-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .detail-monitor .mon-grid > * { padding: .7rem .6rem; min-width: 0; }
+  .detail-monitor .mon-grid .value, .detail-monitor .mon-grid strong { font-size: 1.15rem; }
+  .bento-title { font-size: clamp(2.2rem, 10.5vw, 2.9rem); }
+  .bento-sub { margin: 1.3rem 0 .55rem; }
+  .bento-train .b-volume, .bento-train .b-latest { grid-column: span 1; }
+  .bento-train .b-latest .b-route { min-height: 4.5rem; }
+  .bento-train .b-volume .b-fig, .bento-train .b-latest .b-stat strong { font-size: 2rem; }
+  .bento-train .b-rhythm { grid-column: 1 / -1; }
+  .page-stack { padding-bottom: 6.5rem; }
+  main { padding-bottom: 6.5rem; }
+}
+@media (max-width: 639px) {
+  .detail-monitor .mon-grid .value, .detail-monitor .mon-grid strong { font-size: .98rem; white-space: nowrap; }
+  .detail-monitor .mon-grid [class*="unit"], .detail-monitor .mon-grid small { font-size: .7rem; }
+  .detail-monitor .mon-grid > * { padding: .65rem .5rem; overflow: hidden; }
+}
