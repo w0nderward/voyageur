@@ -24,6 +24,11 @@ function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
       if (part > 0) svg.append(el('circle', { class: `rg-fill rg-${r.slot} lap${Math.min(k, 3)}`, cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
       if (part > 0) svg.append(el('circle', { class: 'sheen rg-sheen', cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
     }
+    // The end of the ring: a bright round head that throws a little shadow on the lap beneath, like Apple's rings.
+    if (total > 0.02) {
+      const frac = total % 1 || 1; const ang = frac * 2 * Math.PI - Math.PI / 2;
+      svg.append(el('circle', { class: `rg-head rg-h${r.slot}`, cx: (60 + rad * Math.cos(ang)).toFixed(2), cy: (60 + rad * Math.sin(ang)).toFixed(2), r: 5.5 }));
+    }
   });
   return svg;
 }

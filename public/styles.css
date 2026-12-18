@@ -2341,3 +2341,5 @@ main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
 }
 .mon-bar i { bottom: var(--p, 50%); }
 @media (max-width: 639px) { .detail-monitor .mon-bar i { bottom: auto; left: var(--p, 50%); } }
+.rg-head { stroke: none; filter: drop-shadow(0 0 2.6px rgb(0 0 0 / .75)); }
+.rg-h0 { fill: hsl(350 88% 68%); } .rg-h1 { fill: hsl(96 80% 62%); } .rg-h2 { fill: hsl(190 85% 70%); }
