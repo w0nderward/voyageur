@@ -2264,7 +2264,8 @@ main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
 /* ---------- hierarchy: one lead tile per section, big figures, no holes ---------- */
 .bento-title { font-size: clamp(2.6rem, 6vw, 4.6rem); line-height: .98; letter-spacing: -.035em; font-weight: 650; max-width: 16ch; }
 .bento-sub { font-size: 1.05rem; font-weight: 600; letter-spacing: -.01em; margin: 1.6rem 0 .7rem; }
-.b-ready { min-height: 22rem; }
+.b-ready { min-height: 0; }
+@media (min-width: 640px) { .b-ready { min-height: 22rem; } }
 .b-ready .b-big, .b-heroNum .dotnum { transform-origin: left top; }
 .b-heroNum { font-size: 1.6em; }
 .b-latest .b-stat strong, .b-volume .b-fig, .b-fuel .b-ring-wrap strong { font-size: clamp(2.4rem, 4vw, 3.4rem); font-weight: 600; letter-spacing: -.03em; line-height: 1; }

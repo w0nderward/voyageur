@@ -138,6 +138,8 @@ export const reviewOpen = (year, today) => today >= `${year}-12-15` && today.sta
 export const reviewAllowed = (year, today, open = reviewOpen) => Number(year) < Number(today.slice(0, 4)) || open(year, today);
 
 export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {}, requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  // Preview only (DEV_LOGIN): fill gaps in the made-up data so every screen shows something. Adds only what is missing.
+  if (cfg.devAuth) import('../scripts/demo-fill.js').then((m) => m.fillDemo(db)).catch(() => {});
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);

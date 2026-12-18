@@ -1,10 +1,11 @@
 // Fills the gaps in the demo data so every part of the app shows something, including today.
 // Safe to run again and again: it only adds what is missing, and only touches the demo person and made-up friends.
+import { pathToFileURL } from 'node:url';
 import { openDb } from '../server/db.js';
 
-const db = openDb(process.env.DATA_DIR || './data');
+export function fillDemo(db) {
 const user = db.prepare("SELECT id FROM users WHERE iss = 'dev' AND sub = 'dev-user'").get();
-if (!user) process.exit(0);
+if (!user) return;
 const uid = user.id;
 const now = Math.floor(Date.now() / 1000);
 let seed = 7;
@@ -93,5 +94,11 @@ if (!db.prepare('SELECT 1 FROM challenges WHERE creator_id = ? LIMIT 1').get(uid
 }
 const latest = db.prepare('SELECT id FROM activities WHERE user_id = ? AND hidden = 0 ORDER BY start_utc DESC LIMIT 1').get(uid);
 if (latest) db.prepare('INSERT OR IGNORE INTO reflections (user_id, activity_id, feel, note, updated_at) VALUES (?,?,?,?,?)').run(uid, latest.id, 4, 'Easy pace, strong finish.', now);
-db.close();
-console.log('Demo data filled in.');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const db = openDb(process.env.DATA_DIR || './data');
+  fillDemo(db);
+  db.close();
+  console.log('Demo data filled in.');
+}
