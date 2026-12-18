@@ -23,6 +23,11 @@ function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
       const part = k < n - 1 ? 1 : total - (n - 1) || 1;
       if (part > 0) svg.append(el('circle', { class: `rg-fill rg-${r.slot} lap${Math.min(k, 3)}`, cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
       if (part > 0) svg.append(el('circle', { class: 'sheen rg-sheen', cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
+      // Brighter toward the end, so the head stands out: stacked faint arcs, each starting a little further along.
+      if (part > 0.04) for (let g = 1; g <= 14; g++) {
+        const from = (g / 15) * Math.min(1, part) * len; const rest = Math.min(1, part) * len - from;
+        svg.append(el('circle', { class: 'rg-glow', cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${rest.toFixed(1)} ${len.toFixed(1)}`, 'stroke-dashoffset': (-from).toFixed(1), transform: 'rotate(-90 60 60)' }));
+      }
     }
     // The end of the ring: a bright round head that throws a little shadow on the lap beneath, like Apple's rings.
     if (total > 0.02) {
