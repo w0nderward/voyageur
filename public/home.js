@@ -106,15 +106,16 @@ export function goalChips(c, d, reload) {
   return h('div', { class: 'goal-chips', role: 'group', 'aria-label': 'Your goals' }, items.map((it, i) => chip(it, i)));
 }
 
-export function todaySection(c, d, reload) {
+/** The day's detail as separate tiles, sorted by what they are so Home can place each one. */
+export function detailTiles(c, d) {
+  const parts = scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true }), { split: true, title: 'Scores' }) || [];
+  const by = (cls) => parts.filter((p) => p.classList.contains(cls));
+  return { scores: by('detail-scores'), rings: by('detail-rings'), coach: by('detail-coach'), smalls: by('detail-score'), monitor: monitorCard(c) };
+}
+
+export function goalsTile(c, d, reload) {
   const { h } = c;
-  const tiles = scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true }), { split: true }) || [];
-  return h('section', { class: 'detail' },
-    h('h2', { class: 'bento-sub' }, 'Today in detail'),
-    h('div', { class: 'bento bento-detail' }, tiles),
-    h('p', { class: 'tiny muted detail-note' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.'),
-    nutritionCard(c), monitorCard(c),
-    h('h2', { class: 'bento-sub' }, 'Your goals'), goalChips(c, d, reload));
+  return h('section', { class: 'card b-goals' }, h('div', { class: 'b-top' }, h('h3', {}, 'Goals'), h('a', { class: 'small', href: '/profile?tab=goals', onclick: c.nav }, 'Edit')), goalChips(c, d, reload));
 }
 
 export function totalsPanel(c, year, stats, note) {

@@ -166,9 +166,17 @@ export function rhythmTile(c, d, side) {
       : h('div', { class: 'b-spark', role: 'img', 'aria-label': 'Strain this week' }, week.map((w) => h('div', { class: `b-spark-d${w.date === todayIso ? ' now' : ''}` }, h('i', { style: `height:${Math.max(6, Math.round(((w.value || 0) / 10) * 100))}%` }), h('span', { class: 'tiny' }, new Date(`${w.date}T12:00`).toLocaleDateString(undefined, { weekday: 'narrow' }))))));
 }
 
-/** The grid itself. `extra` are the Journey and goals nodes that fill the last row. */
-export function bentoGrid(c, d, side, nut, extra = []) {
+const section = (h, title, cls, tiles, after = null) => h('section', { class: 'home-section' }, h('h2', { class: 'bento-sub' }, title), h('div', { class: `bento ${cls}` }, tiles.filter(Boolean)), after);
+
+/**
+ * Home, in the order you ask yourself things: how am I today, what have I trained, how am I tracking.
+ * `detail` holds the score, ring, coach and monitor tiles built in home.js; `goals` and `journey` fill the last section.
+ */
+export function homeSections(c, d, side, nut, { detail = {}, goals = null, journey = [] } = {}) {
   const { h } = c;
-  const tiles = [readinessTile(c, d), loadTile(c), volumeTile(c, d), latestTile(c, side), fuelTile(c, nut), rhythmTile(c, d, side), ...extra].filter(Boolean);
-  return h('div', { class: 'bento' }, tiles);
+  return [
+    section(h, 'Today', 'bento-today', [readinessTile(c, d), ...(detail.scores || []), ...(detail.coach || []), ...(detail.smalls || []), ...(detail.rings || []), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null]),
+    section(h, 'Training', 'bento-train', [loadTile(c), latestTile(c, side), volumeTile(c, d), rhythmTile(c, d, side)]),
+    section(h, 'Goals and habits', 'bento-habits', [fuelTile(c, nut), goals, ...journey]),
+  ];
 }

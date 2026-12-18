@@ -63,8 +63,8 @@ import { onThisDayCard } from './insights.js';
 import { viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { GUIDES } from './providers.js';
-import { todaySection } from './home.js';
-import { bentoGrid, headlineBlock } from './bento.js';
+import { detailTiles, goalsTile } from './home.js';
+import { homeSections, headlineBlock } from './bento.js';
 import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
@@ -743,7 +743,7 @@ async function viewDashboard(trends = false) {
     status.hidden = true;
     const slot = h('div');
     if (isCurrentYear && d.scores) {
-      Promise.all([sideP, nutP]).then(([sd, nu]) => { try { slot.replaceChildren(bentoGrid(c, d, sd, nu, state.me.settings.game !== false ? [journeyCard(c)] : [])); } catch (e) { console.error(e); } });
+      Promise.all([sideP, nutP]).then(([sd, nu]) => { try { slot.replaceChildren(...homeSections(c, d, sd, nu, { detail: detailTiles(c, d), goals: goalsTile(c, d, reload), journey: state.me.settings.game !== false ? [journeyCard(c)] : [] })); } catch (e) { console.error(e); } });
     }
 
     const trendsCard = h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
@@ -764,7 +764,6 @@ async function viewDashboard(trends = false) {
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
       isCurrentYear && d.scores ? headlineBlock(c, d) : null,
       isCurrentYear && d.scores ? slot : null,
-      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
       isCurrentYear ? null : trendsCard,
       isCurrentYear ? reviewBanner : null,
       isCurrentYear ? startedCard(c) : null,

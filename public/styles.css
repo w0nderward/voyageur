@@ -2110,16 +2110,6 @@ button.chip.react svg.glyph { width: 18px; height: 18px; }
 .bento { display: grid; gap: .9rem; grid-template-columns: 1fr; margin-bottom: .6rem; }
 .bento > .card { margin: 0; min-width: 0; display: flex; flex-direction: column; gap: .7rem; border-radius: 26px; text-decoration: none; color: var(--text); }
 .bento > .journey-card { grid-column: 1 / -1; }
-@media (min-width: 640px) { .bento { grid-template-columns: repeat(2, 1fr); } .b-ready { grid-row: span 2; } }
-@media (min-width: 1080px) {
-  .bento { grid-template-columns: repeat(4, 1fr); }
-  .b-ready { grid-column: 1; grid-row: 1 / span 2; }
-  .b-load { grid-column: 2 / span 3; }
-  .b-volume { grid-column: 2 / span 2; }
-  .b-latest { grid-column: 4; }
-  .b-fuel { grid-column: 1 / span 2; }
-  .b-rhythm { grid-column: 3 / span 2; }
-}
 .b-top { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .b-top h3 { margin: 0; font-size: 1rem; font-weight: 600; }
 .b-badge { font-family: var(--mono); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; padding: .3rem .65rem; border-radius: 999px; background: rgb(255 255 255 / 14%); }
@@ -2221,4 +2211,33 @@ h1 { font-weight: 600; }
 @media (min-width: 640px) and (max-width: 1079px) { .bento-detail .detail-rings, .bento-detail .detail-coach { grid-column: 1 / -1; } }
 .detail-note { margin: 0; }
 .bento-detail .detail-score .score-tile { background: none; border: 0; padding: 0; }
-@media (min-width: 1080px) { .bento-detail .detail-score { grid-column: span 2; } }
+
+/* Home sections: Today, Training, Goals and habits. */
+.home-section { margin-top: 1.6rem; } .home-section > .bento-sub { margin: 0 0 .7rem; }
+.bento > .card, .bento > .detail-monitor { min-width: 0; }
+.detail-monitor > div > h2 { margin: 0 0 .5rem; font-size: 1rem; } .detail-monitor .mon-grid { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); }
+.bento-today .detail-note { grid-column: 1 / -1; }
+@media (min-width: 640px) {
+  .bento { grid-template-columns: repeat(2, 1fr); grid-auto-flow: dense; }
+  .bento .detail-scores, .bento .detail-rings, .bento .b-load, .bento .b-fuel, .bento .b-goals, .bento > .journey-card, .bento .detail-monitor { grid-column: 1 / -1; }
+}
+@media (min-width: 1080px) {
+  .bento { grid-template-columns: repeat(4, 1fr); }
+  .bento-today .b-ready { grid-column: 1; grid-row: 1 / span 2; }
+  .bento-today .detail-scores { grid-column: 2 / span 3; }
+  .bento-today .detail-coach { grid-column: 2 / span 2; }
+  .bento-today .detail-score { grid-column: 4; }
+  .bento-today .detail-rings { grid-column: 1 / span 2; }
+  .bento-today .detail-monitor { grid-column: 3 / span 2; }
+  .bento-train .b-load { grid-column: 1 / span 3; }
+  .bento-train .b-latest { grid-column: 4; }
+  .bento-train .b-volume { grid-column: 1 / span 2; }
+  .bento-train .b-rhythm { grid-column: 3 / span 2; }
+  .bento-habits .b-fuel { grid-column: 1 / span 2; }
+  .bento-habits .b-goals { grid-column: 3 / span 2; }
+  .bento-habits > .journey-card { grid-column: 1 / -1; }
+}
+.bento .detail-score { display: grid; align-content: center; }
+.bento .detail-score .score-tile { background: transparent; border: 0; padding: 0; }
+.b-goals .goal-chips { flex-wrap: wrap; overflow: visible; }
+.bento-today .detail-monitor { align-self: start; }
