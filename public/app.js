@@ -20,7 +20,7 @@ applyTheme(savedTheme());
 
 // The accent color: kept on the account so it follows a person to every device, and on this device so the
 // first paint is already the right color.
-const ACCENT_LIST = [['coral', 'Coral', '#ff8a7a'], ['terracotta', 'Terracotta', '#eb9a7c'], ['amber', 'Amber', '#ffb25e'], ['gold', 'Gold', '#f4d65c'], ['', 'Green', '#5fd38d'], ['mint', 'Mint', '#8fe3bd'], ['teal', 'Teal', '#4fd1cc'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#86a9ff'], ['indigo', 'Indigo', '#a0a3ff'], ['violet', 'Violet', '#bc9fff'], ['pink', 'Pink', '#ff93d3'], ['rose', 'Rose', '#ff8fae'], ['silver', 'Silver', '#e3e7ec'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
+const ACCENT_LIST = [['coral', 'Coral', '#ff8a7a'], ['terracotta', 'Terracotta', '#eb9a7c'], ['amber', 'Amber', '#ffb25e'], ['gold', 'Gold', '#f4d65c'], ['', 'Voyageur', '#3cc2ba'], ['mint', 'Mint', '#8fe3bd'], ['teal', 'Lagoon', '#4fc6e0'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#86a9ff'], ['indigo', 'Indigo', '#a0a3ff'], ['violet', 'Violet', '#bc9fff'], ['pink', 'Pink', '#ff93d3'], ['rose', 'Rose', '#ff8fae'], ['silver', 'Silver', '#e3e7ec'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
 const savedAccent = () => { try { return localStorage.getItem('vy-accent') || ''; } catch { return ''; } };
 function applyAccent(a) {
   if (a) document.documentElement.dataset.accent = a; else delete document.documentElement.dataset.accent;
@@ -383,6 +383,13 @@ function shell(content) {
   };
   const side = (href, label, ic) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
   const more = moreGroups({ admin: state.me.user.isAdmin, game: state.me.settings.game !== false, review: reviewOn() });
+  // Every page opens with a small mono label naming its area, above the serif title.
+  const group = [...SIDE, ...more].find(([, rows]) => rows.some((r) => r[0] === state.route))?.[0];
+  const title = group && content?.querySelector?.('h1');
+  if (title && !title.parentElement.querySelector(':scope > .eyebrow')) {
+    const kicker = h('p', { class: 'eyebrow' }, group);
+    if (title.parentElement.classList.contains('section-title')) { const wrap = h('div', {}); title.replaceWith(wrap); wrap.append(kicker, title); } else title.before(kicker);
+  }
   $app.replaceChildren(
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '/', onclick: nav }, h('img', { src: `/icons/${currentIcon()}.svg`, alt: '', class: 'brand-icon' }), 'Voyageur'),
@@ -690,6 +697,9 @@ function bodyTiles(d, { from, to, key }) {
   }).filter(Boolean));
 }
 
+// A numbered section heading in the page flow: a small tile with the number, then a serif title.
+const secHead = (h, n, title) => h('div', { class: 'sec-head' }, h('span', { class: 'sec-num', 'aria-hidden': 'true' }, n), h('h2', {}, title));
+
 async function viewDashboard(trends = false) {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
   const reload = () => viewDashboard(trends);
@@ -708,7 +718,8 @@ async function viewDashboard(trends = false) {
     return dayContent(activityContext(), body, chosen, openDay);
   }
   const picker = trends ? periodPicker(activityContext(), period) : null;
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Today')), null),
+  const status = h('p', { class: 'status-line', hidden: true });
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Today'), trends ? null : status), null),
     homeTabs(activityContext(), trends ? '/trends' : '/'), picker, sides(body)));
   if (trends) return viewTrends(activityContext(), body, period);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
@@ -726,10 +737,25 @@ async function viewDashboard(trends = false) {
 
     const t = d.totals;
     const isCurrentYear = d.year === new Date().getFullYear();
+    const rec = d.scores?.recovery;
+    const lines = { good: 'ready for a hard day', fair: 'a moderate day suits you', low: 'take it easy today' };
+    status.hidden = !(isCurrentYear && rec?.score != null && lines[rec.level]);
+    if (!status.hidden) status.textContent = `Recovery ${rec.score} of 100, ${lines[rec.level]}.`;
 
     fill(body,
+      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
+      isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
+      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
+      secHead(h, '02', isCurrentYear ? `${d.year} so far` : String(d.year)),
+      h('div', { class: 'pair' },
+        h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
+          h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Trends'), h('span', { 'aria-hidden': 'true' }, '›')),
+          h('div', { class: 'trends-stats' },
+            [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
+              .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v))))),
+        isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null),
+      isCurrentYear && d.scores ? secHead(h, '03', 'Your goals') : null,
       isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
-      isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null,
       d.review && !reviewDismissed(d.year) ? (() => {
         const row = h('div', { class: 'wrapped-wrap' },
           h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
@@ -740,14 +766,6 @@ async function viewDashboard(trends = false) {
         return row;
       })() : null,
       isCurrentYear ? startedCard(c) : null,
-      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
-      isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
-      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
-      h('a', { class: 'card trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
-        h('div', { class: 'row' }, h('h2', { class: 'grow' }, `Trends · ${d.year} so far`), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
-        h('div', { class: 'trends-stats' },
-          [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
-            .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v))))),
       isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
     );
   };
@@ -774,13 +792,13 @@ function sidePanels(side, ctx) {
   const unitless = (m) => fmtDist(m, m >= (mi() ? 16093 : 10000) ? 0 : 1);
   const w = side.week;
   const left = h('aside', { class: 'side side-l stack', 'aria-label': 'You' },
-    h('div', { class: 'card stack' }, h('h2', {}, 'This week'),
+    h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, 'This week'),
       h('div', { class: 'side-stats' }, h('div', {}, h('strong', { class: 'big' }, w.distance_m ? unitless(w.distance_m) : '0'), h('div', { class: 'tiny muted' }, 'Distance')),
         h('div', {}, h('strong', { class: 'big' }, fmtDuration(w.duration_s)), h('div', { class: 'tiny muted' }, 'Time')), h('div', {}, h('strong', { class: 'big' }, String(w.sessions)), h('div', { class: 'tiny muted' }, 'Sessions'))),
       side.streak.current || side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak${side.streak.goal ? ` · ${side.streak.thisWeek} of ${count(side.streak.goal, 'session')} this week` : ''}`) : h('div', { class: 'small muted' }, 'Any activity in a week starts a streak.')),
     side.latest ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest activity'), h('a', { class: 'row-link', href: `/activities/${side.latest.id}`, onclick: nav }, side.latest.name || SPORT_LABEL[side.latest.sport] || side.latest.sport),
       h('div', { class: 'small muted' }, `${fmtDate(side.latest.local_date)} · ${side.latest.distance_m ? `${fmtDist(side.latest.distance_m, 1)} · ` : ''}${fmtDuration(side.latest.duration_s)}`)) : null,
-    side.goals.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Goals'), side.goals.map((g) => h('div', { class: 'small' }, `${g.sport ? SPORT_LABEL[g.sport] || g.sport[0].toUpperCase() + g.sport.slice(1) : 'All sports'} ${g.metric === 'distance' ? 'distance' : g.metric === 'time' ? 'time' : 'sessions'} per ${g.period}`, h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, (g.done / g.target) * 100).toFixed(1)}%` }))))) : null);
+    side.goals.length ? h('div', { class: 'card stack dk dk-moss' }, h('h2', {}, 'Goals'), side.goals.map((g) => h('div', { class: 'small' }, `${g.sport ? SPORT_LABEL[g.sport] || g.sport[0].toUpperCase() + g.sport.slice(1) : 'All sports'} ${g.metric === 'distance' ? 'distance' : g.metric === 'time' ? 'time' : 'sessions'} per ${g.period}`, h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, (g.done / g.target) * 100).toFixed(1)}%` }))))) : null);
   const right = h('aside', { class: 'side side-r stack', 'aria-label': 'Coming up' }, planGlance(ctx, side),
     h('div', { class: 'card stack' }, h('h2', {}, 'Friends'), h('div', {}, h('a', { href: '/challenges', onclick: nav }, 'Challenges')), h('div', {}, h('a', { href: '/friends/people', onclick: nav }, 'Add a friend or see who is here'))));
   return [left, right];

@@ -89,8 +89,8 @@ export function drawShareCard(c, d, withRoute) {
   canvas.height = 1080;
   const g = canvas.getContext('2d');
   const grad = g.createLinearGradient(0, 0, 1080, 1080);
-  grad.addColorStop(0, '#0f3b33');
-  grad.addColorStop(1, '#2f6f5e');
+  grad.addColorStop(0, '#26123d');
+  grad.addColorStop(1, '#3d1d58');
   g.fillStyle = grad;
   g.fillRect(0, 0, 1080, 1080);
   g.fillStyle = '#fff';

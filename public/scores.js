@@ -99,8 +99,8 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
     tiles.push(tappable(tile('Food today', Math.round(n.kcal).toLocaleString('en-US'), macros ? `calories · ${macros}` : 'calories eaten', null), 'Nutrition', () => c.go('/nutrition'), 'open the Nutrition page'));
   }
   const sky = h('span', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` }); // `reserve` holds the line's space until the weather arrives
-  const card = h('section', { class: 'card scores' },
-    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), sky), ),
+  const card = h('section', { class: past ? 'card scores' : 'card scores hero-stage' },
+    h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), past ? null : h('span', { class: 'live-dot', 'aria-hidden': 'true' }), h('div', {}, sky)), ),
     h('div', { class: 'gauges' },
       tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
       tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),

@@ -5,6 +5,14 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.7] - 2026-12-17
+
+### Changed
+- **A new look:** a warm cream page, a deep-plum "Today" card with a serif headline, teal for links and active tabs, and lime for the main buttons. Headlines are set in Newsreader, text in Schibsted Grotesk and small labels in Space Mono. Dark mode is plum too. Cards have a thin outline and a soft shadow, and the top bar blurs what scrolls under it.
+- **A new layout to match:** Today now opens with the plum card, then numbered sections ("2026 so far", "Your goals") with a deep-plum Trends card, a teal Journey card and soft pastel goal chips. Everyday cards are frosted glass over a soft pastel wash. Every page gets a small area label (Activity, Progress, Health…) above its serif title, and today's recovery shows as an italic line under the Today title. The sidebar is a floating frosted panel with the current page as a dark pill, and the phone tab bar is a frosted pill to match.
+- **The fonts come from your own server:** they are bundled (about 110 KB, SIL Open Font License) so the page still loads nothing from other sites. If a font is missing, the page falls back to your device's fonts.
+- **Colour choices:** the default colour is now "Voyageur" (teal) instead of green, and the old "Teal" is now "Lagoon", a bluer teal. Your saved choice is kept. Every colour pair, for all 16 choices in light and dark, is checked for readable contrast (`node scripts/contrast.js`).
+
 ## [0.12.6] - 2026-12-17
 
 ### Added

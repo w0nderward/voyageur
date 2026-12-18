@@ -149,7 +149,7 @@ export async function viewNutrition(c) {
 
     // Calorie dial.
     const frac = t.kcal ? eaten / t.kcal : 0;
-    const dial = tappable(h('div', { class: 'card nut-dial' },
+    const dial = tappable(h('div', { class: 'card nut-dial dk dk-teal' },
       html(h, 'div', 'nd-svg', dialSvg(Math.min(1, frac), over)),
       h('div', { class: 'nd-center' }, h('div', { class: 'nd-big' }, logged ? num(eaten) : '–'), h('div', { class: 'small muted' }, logged ? 'calories eaten' : 'nothing logged')),
       h('div', { class: 'nd-foot small' }, t.kcal ? h('span', {}, over ? `${num(eaten - t.kcal)} over` : `${num(t.kcal - eaten)} left`) : h('a', { href: '/profile?tab=goals', onclick: c.nav }, 'Set a calorie goal ›'), h('span', { class: 'muted' }, t.kcal ? `${t.own.kcal ? 'goal' : 'burned about'} ${num(t.kcal)}` : ''))),

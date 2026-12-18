@@ -283,7 +283,7 @@ export async function viewPlan(c) {
     const ahead = list.find((d) => d.date >= today && !d.skipped && d.status !== 'done');
     const todays = list.filter((d) => d.date === today);
 
-    const header = h('div', { class: 'card stack' },
+    const header = h('div', { class: 'card stack dk dk-plum' },
       h('div', { class: 'row' }, upcoming.length > 1 ? h('select', { 'aria-label': 'Race', onchange: (e) => { chosen = Number(e.target.value); draw(all); } }, upcoming.map((r) => h('option', { value: r.n, selected: r.n === race.n }, r.name))) : h('h2', { class: 'grow' }, race.name),
         upcoming.length > 1 ? h('span', { class: 'spacer' }) : null,
         h('button', { class: 'quiet', 'aria-label': 'Delete race', onclick: () => { if (confirm(`Delete ${race.name} and its plan?`)) send('/api/races', 'PUT', { races: all.filter((r) => r.n !== race.n).map(plain) }); } }, '✕')),
@@ -295,7 +295,7 @@ export async function viewPlan(c) {
       plan.warnings.map((t) => h('p', { class: 'small warn' }, `⚠️ ${t}`)),
       plan.shoeWarning ? h('p', { class: 'small warn' }, `👟 Your ${plan.shoeWarning.name} will pass ${c.fmtDist(plan.shoeWarning.limit_m, 0)} ${plan.shoeWarning.text}${plan.shoeWarning.before_race ? ', before the race' : ''}. Run a pair in for a couple of weeks before race day rather than starting new shoes on the day.`) : null);
 
-    const workout = h('div', { class: 'card stack' }, h('h2', {}, todays.length ? 'Today’s workout' : ahead ? 'Next workout' : 'No more workouts'),
+    const workout = h('div', { class: 'card stack dk dk-teal' }, h('h2', {}, todays.length ? 'Today’s workout' : ahead ? 'Next workout' : 'No more workouts'),
       (todays.length ? todays : ahead ? [ahead] : []).map((d) => h('div', { class: 'stack' },
         h('div', {}, h('span', { 'aria-hidden': 'true' }, `${SESSION[d.type]} `), h('strong', {}, d.title), d.date !== today ? h('span', { class: 'muted' }, ` · ${weekday(d.date)}`) : null),
         d.note ? h('p', { class: 'small note' }, `📝 ${d.note}`) : null,
