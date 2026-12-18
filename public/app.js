@@ -795,22 +795,6 @@ async function viewDashboard(trends = false) {
   draw(d);
 }
 
-// The small panels beside the cards on a wide screen: you on the left, what is coming up on the right.
-function sidePanels(side, ctx) {
-  const unitless = (m) => fmtDist(m, m >= (mi() ? 16093 : 10000) ? 0 : 1);
-  const w = side.week;
-  const left = h('aside', { class: 'side side-l stack', 'aria-label': 'You' },
-    h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, 'This week'),
-      h('div', { class: 'side-stats' }, h('div', {}, h('strong', { class: 'big' }, w.distance_m ? unitless(w.distance_m) : '0'), h('div', { class: 'tiny muted' }, 'Distance')),
-        h('div', {}, h('strong', { class: 'big' }, fmtDuration(w.duration_s)), h('div', { class: 'tiny muted' }, 'Time')), h('div', {}, h('strong', { class: 'big' }, String(w.sessions)), h('div', { class: 'tiny muted' }, 'Sessions'))),
-      side.streak.current || side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak${side.streak.goal ? ` · ${side.streak.thisWeek} of ${count(side.streak.goal, 'session')} this week` : ''}`) : h('div', { class: 'small muted' }, 'Any activity in a week starts a streak.')),
-    side.latest ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest activity'), h('a', { class: 'row-link', href: `/activities/${side.latest.id}`, onclick: nav }, side.latest.name || SPORT_LABEL[side.latest.sport] || side.latest.sport),
-      h('div', { class: 'small muted' }, `${fmtDate(side.latest.local_date)} · ${side.latest.distance_m ? `${fmtDist(side.latest.distance_m, 1)} · ` : ''}${fmtDuration(side.latest.duration_s)}`)) : null,
-    side.goals.length ? h('div', { class: 'card stack dk dk-moss' }, h('h2', {}, 'Goals'), side.goals.map((g) => h('div', { class: 'small' }, `${g.sport ? SPORT_LABEL[g.sport] || g.sport[0].toUpperCase() + g.sport.slice(1) : 'All sports'} ${g.metric === 'distance' ? 'distance' : g.metric === 'time' ? 'time' : 'sessions'} per ${g.period}`, h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, (g.done / g.target) * 100).toFixed(1)}%` }))))) : null);
-  const right = h('aside', { class: 'side side-r stack', 'aria-label': 'Coming up' }, planGlance(ctx, side),
-    h('div', { class: 'card stack' }, h('h2', {}, 'Friends'), h('div', {}, h('a', { href: '/challenges', onclick: nav }, 'Challenges')), h('div', {}, h('a', { href: '/friends/people', onclick: nav }, 'Add a friend or see who is here'))));
-  return [left, right];
-}
 
 
 // Activity: your own workouts as one list grouped by week (public/activity-list.js). Friends' workouts are under Friends.
@@ -848,11 +832,9 @@ function pic(userId, fallback, cls = 'avatar') {
 }
 
 // The Home pages share one layout: your week on the left, the page in the middle, the plan on the right.
+// Pages used to have panels on both sides on a wide screen. The cards now use the full width, so this only wraps the page.
 function sides(main) {
-  const left = h('div', { class: 'side-slot side-l' }, skeleton(h, 'lines'));
-  const right = h('div', { class: 'side-slot side-r' }, skeleton(h, 'lines'));
-  api(`/api/side?today=${localDate()}`).then((side) => { const [l, r] = sidePanels(side, activityContext()); left.replaceWith(l); right.replaceWith(r); }).catch(() => { /* the panels are optional */ });
-  return h('div', { class: 'cols' }, left, h('section', { class: 'main-col' }, main), right);
+  return h('section', { class: 'main-col' }, main);
 }
 
 const activityContext = () => ({
@@ -1491,7 +1473,7 @@ async function viewLogin() {
   let methods = { local: false, oidc: true };
   try { methods = await (await fetch('/api/auth/methods', { cache: 'no-store' })).json(); } catch { /* offer Authentik */ }
   const err = h('div', { role: 'alert' });
-  const email = h('input', { type: 'email', id: 'login-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
+  const email = h('input', { type: 'text', inputmode: 'email', id: 'login-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
   const pw = h('input', { type: 'password', id: 'login-password', autocomplete: 'current-password', required: true });
   const submit = h('button', { class: 'primary', type: 'submit' }, 'Sign in');
   const code = h('input', { type: 'text', id: 'login-code', inputmode: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' });

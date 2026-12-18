@@ -164,7 +164,7 @@ function rewardsCard(c, d) {
 
 export async function viewJourney(c) {
   const { h, api, shell, fill, showError } = c;
-  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
   shell(h('div', {}, h('h1', {}, 'Journey'), body));
   let d;
   try { d = await api(`/api/game?today=${localDate()}`); } catch (e) { return showError(body, e); }
