@@ -39,3 +39,10 @@ test('the headline follows recovery', () => {
   assert.equal(headline(null), null);
   assert.equal(headline({ score: null, level: 'fair' }), null);
 });
+
+import { fallbackHead } from '../public/bento.js';
+test('with no recovery score the headline greets by the time of day', () => {
+  assert.equal(fallbackHead(new Date(2026, 11, 17, 9)).lead, 'Good morning.');
+  assert.equal(fallbackHead(new Date(2026, 11, 17, 14)).lead, 'Good afternoon.');
+  assert.equal(fallbackHead(new Date(2026, 11, 17, 23)).lead, 'Good evening.');
+});

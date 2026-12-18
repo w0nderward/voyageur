@@ -2166,3 +2166,5 @@ button.chip.react svg.glyph { width: 18px; height: 18px; }
 .b-spark { display: flex; gap: .4rem; align-items: flex-end; height: 5.4rem; } .b-spark-d { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: .3rem; }
 .b-spark-d i { display: block; width: 100%; border-radius: 8px; background: var(--accent-soft); } .b-spark-d.now i { background: var(--accent); } .b-spark-d span { color: var(--muted); }
 .b-skel { height: 7rem; border-radius: 16px; background: rgb(255 255 255 / 10%); }
+
+.b-ready-empty p { margin: 0; } .b-ready-empty .dotnum { opacity: .6; }

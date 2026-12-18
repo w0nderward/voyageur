@@ -24,9 +24,15 @@ export function headline(rec, coach) {
   return { lead: HEAD[rec.level][0], italic: `Readiness is ${rec.score}%.`, guide: coach?.text || `Recovery ${rec.score} of 100, ${HEAD[rec.level][1]}.` };
 }
 
+/** No recovery score yet: greet by the time of day and say what is missing. */
+export function fallbackHead(now = new Date()) {
+  const hr = now.getHours();
+  return { lead: hr < 12 ? 'Good morning.' : hr < 18 ? 'Good afternoon.' : 'Good evening.', italic: 'Readiness is on its way.', guide: 'Recovery shows up once your watch has a few nights of sleep and heart-rate data.' };
+}
+
 export function headlineBlock(c, d) {
   const { h } = c;
-  const x = headline(d.scores?.recovery, d.scores?.coach);
+  const x = headline(d.scores?.recovery, d.scores?.coach) || fallbackHead();
   if (!x) return null;
   return h('div', { class: 'bento-head' }, h('h2', { class: 'bento-title' }, x.lead, h('em', {}, x.italic)), h('p', { class: 'muted' }, x.guide));
 }
@@ -48,7 +54,13 @@ export function readinessTile(c, d) {
   const { h } = c;
   const sc = d.scores;
   const rec = sc?.recovery;
-  if (rec?.score == null) return null;
+  if (rec?.score == null) {
+    return h('section', { class: 'card dk dk-plum b-ready b-ready-empty' },
+      h('div', { class: 'b-top' }, h('h3', {}, 'Readiness')),
+      dotNum(h, '--', 'b-big'),
+      h('p', { class: 'small muted' }, 'Sync a few nights of sleep and heart rate from your watch and your readiness will show here.'),
+      h('a', { class: 'small', href: '/connections', onclick: c.nav }, 'Set up sync'));
+  }
   const hrv = rec.parts?.find((p) => p.key === 'hrv')?.value;
   const level = { good: 'Strong', fair: 'Normal', low: 'Low' }[rec.level];
   return h('section', { class: 'card dk dk-plum b-ready' },
@@ -77,7 +89,7 @@ export function loadTile(c) {
   const { h } = c;
   const chart = h('div', { class: 'b-chart-wrap' }, h('div', { class: 'b-skel', 'aria-label': 'Loading', role: 'status' }));
   let all = [];
-  const show = (n) => { chart.replaceChildren(all.length ? loadChart(all.slice(-n)) : h('p', { class: 'small muted' }, 'Not enough days yet.')); };
+  const show = (n) => { const part = all.slice(-n); const has = part.some((v) => v.recovery != null || (v.strain || 0) > 0); chart.replaceChildren(all.length && has ? loadChart(all.slice(-n)) : h('p', { class: 'small muted' }, 'No recovery or strain data for this period yet.')); };
   const seg = h('div', { class: 'b-seg', role: 'group', 'aria-label': 'Range' });
   const btn = (label, n) => { const b = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { for (const o of seg.children) o.setAttribute('aria-pressed', String(o === b)); show(n); } }, label); return b; };
   const wk = btn('Week', 7); const mo = btn('Month', 30);
@@ -115,8 +127,8 @@ export function latestTile(c, side) {
   c.api(`/api/activities/sketches?ids=${a.id}`).then((r) => {
     const lines = r.sketches?.[a.id];
     const dd = lines && sketchPath(lines, 200, 110, 8);
-    if (dd) route.replaceChildren(svg('svg', { viewBox: '0 0 200 110', 'aria-hidden': 'true' }, svg('path', { d: dd, class: 'b-route-path' })));
-  }).catch(() => {});
+    if (dd) route.replaceChildren(svg('svg', { viewBox: '0 0 200 110', 'aria-hidden': 'true' }, svg('path', { d: dd, class: 'b-route-path' }))); else route.remove();
+  }).catch(() => route.remove());
   const pace = a.distance_m > 0 && a.duration_s > 0 && ['run', 'walk', 'hike'].includes(a.sport) ? `${minSec(a.duration_s / (c.mi() ? a.distance_m / 1609.344 : a.distance_m / 1000))}/${c.mi() ? 'mi' : 'km'}` : null;
   return h('a', { class: 'card b-latest', href: `/activities/${a.id}`, onclick: c.nav },
     h('div', { class: 'b-top' }, h('h3', {}, `Latest ${(sports[a.sport] || a.sport || 'workout').toLowerCase()}`), h('span', { class: 'b-badge' }, a.local_date)),
