@@ -2208,3 +2208,17 @@ h1 { font-weight: 600; }
 .bento-cta { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; } .bento-cta .btn { min-height: 44px; border-radius: 999px; display: inline-flex; align-items: center; padding: 0 1.2rem; text-decoration: none; font-weight: 600; }
 .bento-cta .btn.ghost { background: transparent; border-color: transparent; color: var(--text); }
 .bento-cta .btn.primary { background: var(--pill, #19092b); color: var(--pill-text, #fff); border-color: transparent; }
+
+/* Today in detail: the same tile grid, one tile per thing. */
+.detail { margin-top: 1.4rem; display: grid; gap: .9rem; }
+.bento-sub { font-size: 1.25rem; margin: .8rem 0 0; }
+.bento-detail > .card { border-radius: 22px; min-width: 0; }
+.bento-detail .detail-scores { grid-column: 1 / -1; }
+.bento-detail .gauges { margin: .2rem 0; }
+.bento-detail .detail-score { display: grid; align-content: center; }
+.bento-detail h3 { margin: 0 0 .4rem; font-size: 1rem; }
+@media (min-width: 1080px) { .bento-detail .detail-rings, .bento-detail .detail-coach { grid-column: span 2; } }
+@media (min-width: 640px) and (max-width: 1079px) { .bento-detail .detail-rings, .bento-detail .detail-coach { grid-column: 1 / -1; } }
+.detail-note { margin: 0; }
+.bento-detail .detail-score .score-tile { background: none; border: 0; padding: 0; }
+@media (min-width: 1080px) { .bento-detail .detail-score { grid-column: span 2; } }

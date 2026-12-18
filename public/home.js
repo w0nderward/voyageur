@@ -108,7 +108,13 @@ export function goalChips(c, d, reload) {
 
 export function todaySection(c, d, reload) {
   const { h } = c;
-  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), nutritionCard(c), monitorCard(c)];
+  const tiles = scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true }), { split: true }) || [];
+  return h('section', { class: 'detail' },
+    h('h2', { class: 'bento-sub' }, 'Today in detail'),
+    h('div', { class: 'bento bento-detail' }, tiles),
+    h('p', { class: 'tiny muted detail-note' }, 'Worked out from your own readings against your last 30 days. Rules of thumb, not medical advice.'),
+    nutritionCard(c), monitorCard(c),
+    h('h2', { class: 'bento-sub' }, 'Your goals'), goalChips(c, d, reload));
 }
 
 export function totalsPanel(c, year, stats, note) {

@@ -39,12 +39,11 @@ test('layout: frosted cards, gradient and pastel cards, numbered sections and a 
   assert.match(css, /\.sidenav a\[aria-current="page"\] \{ background: var\(--pill\); color: var\(--pill-text\); \}/);
 });
 
-test('Home is the headline and the tile grid, with the detail on its own page', () => {
+test('Home is the headline, the tile grid, then the day in detail and goals', () => {
   const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-  const order = ['headlineBlock(c, d)', 'isCurrentYear && d.scores ? slot'].map((x) => app.indexOf(x));
+  const order = ['headlineBlock(c, d)', 'isCurrentYear && d.scores ? slot', 'todaySection(c, d, reload)'].map((x) => app.indexOf(x));
   assert.ok(order.every((i) => i > 0), 'all pieces present');
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
-  assert.match(app, /state\.route === '\/today'/);
   assert.doesNotMatch(app, /secHead\(/);
 });
 
