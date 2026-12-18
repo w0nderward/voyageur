@@ -167,7 +167,7 @@ export async function viewNutrition(c) {
       d.weightKg && day[k] !== null ? h('p', { class: 'small' }, `${(day[k] / d.weightKg).toFixed(1)} g per kg of body weight.`) : null,
       day[k] !== null && day.intake_kcal ? h('p', { class: 'small' }, `${Math.round(((day[k] * MACRO.find((m) => m[0] === k)[3]) / day.intake_kcal) * 100)}% of the day’s calories.`) : null,
       ...charts(c, d).slice(1));
-    const goals = h('div', { class: 'card stack' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Goals'), h('a', { class: 'small', href: '/profile?tab=goals', onclick: c.nav }, 'Edit ›')),
+    const goals = h('div', { class: 'card stack pastel-1' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Goals'), h('a', { class: 'small', href: '/profile?tab=goals', onclick: c.nav }, 'Edit ›')),
       h('div', { class: 'nut-macros' }, MACRO.map(([k, label, cls]) => tappable(h('div', { class: 'nut-macro' }, html(h, 'span', 'nm-ring', miniRing(t[k] ? (day[k] ?? 0) / t[k] : 0, cls)), h('div', { class: 'small muted' }, label), h('strong', {}, logged ? left(k, day[k]) : '–')),
         label, macroDetail(k, label), 'more detail'))));
 

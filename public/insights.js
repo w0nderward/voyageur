@@ -39,7 +39,7 @@ export function fitnessCard(c, series) {
   if (series.length < 14) return h('div', { class: 'card stack' }, h('h2', {}, 'Fitness and fatigue'), h('p', { class: 'muted' }, 'A few weeks of training are needed first.'));
   const now = series[series.length - 1];
   const form = Math.round(now.fitness - now.fatigue);
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Fitness and fatigue'),
+  return h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, 'Fitness and fatigue'),
     h('div', { class: 'row' }, h('span', { class: 'key fitness' }, `Fitness ${Math.round(now.fitness)}`), h('span', { class: 'key fatigue' }, `Fatigue ${Math.round(now.fatigue)}`), h('strong', {}, `Form ${form > 0 ? '+' : ''}${form}`)),
     chart(),
     h('p', { class: 'muted small' }, 'Positive form means you are fresh. Fitness builds over about six weeks.'));

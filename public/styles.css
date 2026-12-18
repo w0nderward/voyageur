@@ -2241,3 +2241,22 @@ h1 { font-weight: 600; }
 .bento .detail-score .score-tile { background: transparent; border: 0; padding: 0; }
 .b-goals .goal-chips { flex-wrap: wrap; overflow: visible; }
 .bento-today .detail-monitor { align-self: start; }
+
+/* ---------- every page is a tile grid under one header ---------- */
+main.page h1, .page-title h1 { font-size: clamp(2rem, 4vw, 2.75rem); font-weight: 600; letter-spacing: -.025em; line-height: 1.06; margin: 0 0 .5rem; }
+.page-title .eyebrow { display: none; }
+@media (min-width: 640px) {
+  .page-stack.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: .9rem; column-width: auto; grid-auto-flow: dense; align-items: stretch; }
+  .page-stack.cards > * { margin: 0 !important; break-inside: auto; min-width: 0; }
+  .page-stack.cards > :not(.card) { grid-column: 1 / -1; }
+  .page-stack.cards > .card { display: flex; flex-direction: column; }
+  .records-page > .card.tile:nth-child(3n+1) { background: var(--pastel-1); } .records-page > .card.tile:nth-child(3n+2) { background: var(--pastel-2); } .records-page > .card.tile:nth-child(3n) { background: var(--pastel-3); }
+}
+.lift-records { background: var(--pastel-2); }
+.journal-tiles { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+.journal-tiles > .journal-week, .journal-tiles > .journal-save { grid-column: 1 / -1; }
+.journal-tiles > .card { margin: 0; }
+
+h1 + .eyebrow, .eyebrow + h1 { }
+main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
+.calendar-card, .cal-card { background: var(--pastel-1); }

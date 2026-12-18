@@ -6,6 +6,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [Unreleased]
 
 ### Changed
+- Every page now follows the tile layout: Home is split into Today, Training and Goals and habits; Progress, Journey, Trends, Plan and Journal use colour tiles for their key figures and a tile grid for the rest, and the small page labels above titles are gone.
 - Cleaner look across the app: flat colour tiles with no gradients, glows or shadows, plain sans headings, sentence-case labels and one plain headline on Home. The dot-matrix number is kept for the readiness score only, with a 14-day strip under it.
 - **Home is now a grid of tiles:** a two-line headline ("Recovery in progress. *Readiness is 63%.*"), then Readiness, Load vs recovery (Week or Month), Weekly volume, Latest run with its route, Daily fueling, Today's rhythm and your Journey. The old Today card, health monitor, Trends and goals follow below. The side panels are gone from Home.
 - **Cards use the whole page:** the side panels on Progress, Records, History and Activities are gone, and Journey flows in columns like the other pages.

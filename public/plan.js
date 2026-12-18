@@ -344,13 +344,13 @@ export async function viewPlan(c) {
     const conditions = plan.paces ? conditionsCard(c, plan) : null;
 
     const weeks = plan.weeks.filter((w) => w.phase !== 'earlier' || w.volume_m);
-    const chart = h('div', { class: 'card stack' }, h('h2', {}, 'Weekly distance'),
+    const chart = h('div', { class: 'card stack dk dk-teal' }, h('h2', {}, 'Weekly distance'),
       c.barChart(weeks.map((w) => w.volume_m / unit), { labels: weeks.map((w, i) => (i % 2 === 0 ? `${Number(w.start.slice(5, 7))}/${Number(w.start.slice(8))}` : '')), height: 130, highlightLast: false, y: `Planned distance (${c.mi() ? 'mi' : 'km'})`, x: 'Week starting (month/day)' }),
       h('p', { class: 'small muted' }, 'Gentle build, an easier week every fourth week, then a taper. The last bar is race week.'));
 
     const versus = h('div', { class: 'card stack' }, h('h2', {}, 'Plan vs what you ran'), planVsActual(c, weeks, unit, today), plan.adherence ? h('p', { class: 'small' }, `✅ You have done about ${plan.adherence.percent}% of the workouts planned so far${plan.adherence.last4 ? `, ${plan.adherence.last4.percent}% over the last 4 weeks` : ''}.`) : null);
 
-    const thisWeek = h('div', { class: 'card stack' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week', h('span', { class: 'muted small' }, ` ${current.label || PHASE[current.phase]} · ${total(current)}`)), weekList(current));
+    const thisWeek = h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week', h('span', { class: 'muted small' }, ` ${current.label || PHASE[current.phase]} · ${total(current)}`)), weekList(current));
 
     const every = h('div', { class: 'card stack' }, h('h2', {}, `All ${weeks.length} weeks`), weeks.map((w) => {
       const inside = h('div', {});

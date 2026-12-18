@@ -30,7 +30,7 @@ export async function viewJournal(c) {
   let d;
   try { d = await c.api(`/api/journal?today=${localDate()}`); } catch (e) { return c.showError(body, e); }
   let date = localDate();
-  const form = h('div', { class: 'card stack' });
+  const form = h('div', { class: 'journal-tiles' });
   const effects = h('div', { class: 'card stack' });
 
   async function paint(entry) {
@@ -80,14 +80,17 @@ export async function viewJournal(c) {
       const fs = flags.filter(([g]) => g === key).map(([, el]) => el);
       return h('section', { class: 'stack journal-group' }, h('h3', {}, label), cs.length ? h('div', { class: 'stack' }, cs) : null, fs.length ? h('div', { class: 'chips' }, fs) : null);
     };
-    c.fill(form, h('div', { class: 'dash-head' }, h('h2', {}, date === localDate() ? 'Today' : c.fmtDate(date)), day), strip,
-      h('div', { class: 'journal-grid' }, d.groups.map(groupSection)),
-      autoSection(c, entry, date, () => go(date)),
-      h('div', {}, h('div', { class: 'small muted' }, 'Mood'), moods), field(h, 'Note', note),
-      h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
-        try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value, off: Object.keys(auto).filter((k) => habits[k] !== true) } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
-      } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.')),
-      Object.keys(auto).length ? h('p', { class: 'muted tiny' }, 'Habits with a reason beside them were ticked from your own data. Untick any that are wrong.') : null, msg);
+    const tint = ['', 'pastel-1', 'pastel-4', '', 'pastel-2'];
+    const groups = d.groups.map((g, i) => { const s = groupSection(g); s.className = `card stack journal-group ${tint[i % tint.length]}`.trim(); return s; });
+    c.fill(form,
+      h('section', { class: 'card stack journal-week' }, h('div', { class: 'dash-head' }, h('h2', {}, date === localDate() ? 'Today' : c.fmtDate(date)), day), strip),
+      ...groups,
+      h('section', { class: 'card stack dk dk-teal journal-auto' }, autoSection(c, entry, date, () => go(date))),
+      h('section', { class: 'card stack journal-save' }, h('div', {}, h('div', { class: 'small muted' }, 'Mood'), moods), field(h, 'Note', note),
+        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
+          try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value, off: Object.keys(auto).filter((k) => habits[k] !== true) } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
+        } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.')),
+        Object.keys(auto).length ? h('p', { class: 'muted tiny' }, 'Habits with a reason beside them were ticked from your own data. Untick any that are wrong.') : null, msg));
   }
   paint(d.today);
 
