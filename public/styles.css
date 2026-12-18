@@ -2320,3 +2320,24 @@ main :where(div, header) > p.eyebrow:has(+ h1) { display: none; }
   .detail-monitor .mon-grid [class*="unit"], .detail-monitor .mon-grid small { font-size: .7rem; }
   .detail-monitor .mon-grid > * { padding: .65rem .5rem; overflow: hidden; }
 }
+
+/* ---------- rings with body: a recessed track, a lit tube and a soft contact shadow ---------- */
+.sheen { fill: none; stroke: #fff; stroke-opacity: .34; stroke-linecap: round; pointer-events: none; }
+.g-sheen { stroke-width: 3.2; } .ring-sheen { stroke-width: 3; } .rg-sheen { stroke-width: 4; }
+.g-fill, .ring-fill, .rg-fill { filter: drop-shadow(0 1.2px 1.2px rgb(0 0 0 / .38)); }
+.g-track, .ring-track { stroke: rgb(0 0 0 / .22); }
+.card:not(.dk) .g-track, .card:not(.dk) .ring-track { stroke: rgb(30 14 48 / .09); }
+.rg-track { opacity: .28; }
+.dk .rg-track { opacity: .3; }
+@media (prefers-reduced-transparency: reduce) { .sheen { stroke-opacity: .2; } }
+@media (max-width: 639px) {
+  .detail-monitor .mon-tile { padding: .7rem .65rem; padding-right: .65rem; }
+  .detail-monitor .mon-value { font-size: 1.1rem; white-space: nowrap; }
+  .detail-monitor .mon-value .small { font-size: .7rem; }
+  .detail-monitor .mon-status { font-size: .75rem; }
+  .detail-monitor .mon-bar { position: relative; inset: auto; right: auto; top: auto; bottom: auto; width: 100%; height: 8px; margin-top: .4rem; }
+  .detail-monitor .mon-bar b { top: 0; bottom: 0; left: 25%; right: 25%; }
+  .detail-monitor .mon-bar i { top: -5px; width: 16px; height: 16px; margin: 0 0 0 -8px; }
+}
+.mon-bar i { bottom: var(--p, 50%); }
+@media (max-width: 639px) { .detail-monitor .mon-bar i { bottom: auto; left: var(--p, 50%); } }

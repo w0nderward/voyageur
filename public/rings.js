@@ -22,6 +22,7 @@ function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
     for (let k = 0; k < Math.min(n, 4); k++) {
       const part = k < n - 1 ? 1 : total - (n - 1) || 1;
       if (part > 0) svg.append(el('circle', { class: `rg-fill rg-${r.slot} lap${Math.min(k, 3)}`, cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
+      if (part > 0) svg.append(el('circle', { class: 'sheen rg-sheen', cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
     }
   });
   return svg;

@@ -12,7 +12,7 @@ export function monitorCard(c) {
     const tile = (x) => {
       const ok = x.status === 'normal'; const off = x.status && !ok;
       const bar = h('div', { class: 'mon-bar', role: 'img', 'aria-label': x.status ? `${x.label} ${WORD[x.status]}` : x.label });
-      if (x.status) { const dot = h('i'); dot.style.bottom = `${Math.round(((x.z + 2) / 4) * 80 + 10)}%`; bar.append(h('b'), dot); }
+      if (x.status) { const dot = h('i'); dot.style.setProperty('--p', `${Math.round(((x.z + 2) / 4) * 80 + 10)}%`); bar.append(h('b'), dot); }
       const el = h('div', { class: `card mon-tile${off ? (x.worse ? ' warn' : ' note') : ''}` },
         h('div', { class: 'small muted' }, x.label),
         h('div', { class: 'mon-value' }, x.key === 'sleep' ? FMT.sleep(x.value) : FMT[x.key](x.value), x.key === 'sleep' ? null : h('span', { class: 'small muted' }, ` ${x.unit}`)),

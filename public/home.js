@@ -37,6 +37,7 @@ function ring(h, share, middle, { tone = '', large = false, label } = {}) {
   const turn = `rotate(${large ? 135 : -90} 32 32)`;
   svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: turn, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
   if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
+  if (part > 0) svg.append(el('circle', { class: 'sheen ring-sheen', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
   return h('div', { class: `ring ${large ? 'large' : ''} ${tone}`, role: 'img', 'aria-label': label || `${Math.round(part * 100)} percent` }, svg, h('span', {}, middle));
 }
 
