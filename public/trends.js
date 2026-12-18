@@ -36,7 +36,7 @@ export async function viewTrends(c, body, key) {
   const against = prev ? `the ${m.days} days before` : null;
   const delta = (a, b, f) => (b > 0 && against ? `${a >= b ? '+' : '−'}${f(Math.abs(a - b))} vs ${against}` : null);
 
-  const heroBox = h('div', { class: 'card stack trends-hero' });
+  const heroBox = h('div', { class: 'card stack trends-hero dk dk-teal' });
   const drawHero = () => {
     const [name, fmt, scale, yTitle] = MET[metric];
     fill(heroBox,

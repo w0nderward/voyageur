@@ -63,7 +63,8 @@ import { onThisDayCard } from './insights.js';
 import { viewCompare } from './places.js';
 import { viewStrength } from './log.js';
 import { GUIDES } from './providers.js';
-import { todaySection, goalChips } from './home.js';
+import { detailTiles, goalsTile } from './home.js';
+import { homeSections, headlineBlock } from './bento.js';
 import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
 import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
@@ -381,7 +382,7 @@ function shell(content) {
     const a = AREAS[key];
     return h('a', { href: areaHref(key), 'aria-current': area === key ? 'page' : null, onclick: nav }, tabIcon(a.icon), h('span', {}, a.label));
   };
-  const side = (href, label, ic) => h('a', { href, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
+  const side = (href, label, ic) => h('a', { href, title: label, 'aria-current': state.route === href ? 'page' : null, onclick: nav }, icon(ic), h('span', {}, label));
   const more = moreGroups({ admin: state.me.user.isAdmin, game: state.me.settings.game !== false, review: reviewOn() });
   // Every page opens with a small mono label naming its area, above the serif title.
   const group = [...SIDE, ...more].find(([, rows]) => rows.some((r) => r[0] === state.route))?.[0];
@@ -698,7 +699,6 @@ function bodyTiles(d, { from, to, key }) {
 }
 
 // A numbered section heading in the page flow: a small tile with the number, then a serif title.
-const secHead = (h, n, title) => h('div', { class: 'sec-head' }, h('span', { class: 'sec-num', 'aria-hidden': 'true' }, n), h('h2', {}, title));
 
 async function viewDashboard(trends = false) {
   const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'dash'));
@@ -719,8 +719,10 @@ async function viewDashboard(trends = false) {
   }
   const picker = trends ? periodPicker(activityContext(), period) : null;
   const status = h('p', { class: 'status-line', hidden: true });
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Today'), trends ? null : status), null),
-    homeTabs(activityContext(), trends ? '/trends' : '/'), picker, sides(body)));
+  const sideP = trends ? null : api(`/api/side?today=${localDate()}`).catch(() => null);
+  const nutP = trends ? null : api(`/api/nutrition?today=${localDate()}&days=7`).catch(() => null);
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', { class: trends ? '' : 'sr-only' }, trends ? 'Trends' : 'Today'), trends ? null : status), null),
+    homeTabs(activityContext(), trends ? '/trends' : '/'), picker, trends ? sides(body) : body));
   if (trends) return viewTrends(activityContext(), body, period);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
   let shown = null;
@@ -738,33 +740,32 @@ async function viewDashboard(trends = false) {
     const t = d.totals;
     const isCurrentYear = d.year === new Date().getFullYear();
     const rec = d.scores?.recovery;
-    const lines = { good: 'ready for a hard day', fair: 'a moderate day suits you', low: 'take it easy today' };
-    status.hidden = !(isCurrentYear && rec?.score != null && lines[rec.level]);
-    if (!status.hidden) status.textContent = `Recovery ${rec.score} of 100, ${lines[rec.level]}.`;
+    status.hidden = true;
+    const slot = h('div');
+    if (isCurrentYear && d.scores) {
+      Promise.all([sideP, nutP]).then(([sd, nu]) => { try { slot.replaceChildren(...homeSections(c, d, sd, nu, { detail: detailTiles(c, d), goals: goalsTile(c, d, reload), journey: state.me.settings.game !== false ? [journeyCard(c)] : [] })); } catch (e) { console.error(e); } });
+    }
 
+    const trendsCard = h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
+      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Trends'), h('span', { 'aria-hidden': 'true' }, '›')),
+      h('div', { class: 'trends-stats' },
+        [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
+          .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v)))));
+    const reviewBanner = d.review && !reviewDismissed(d.year) ? (() => {
+      const row = h('div', { class: 'wrapped-wrap' },
+        h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
+          h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
+          h('span', { class: 'play' }, 'Play ▶')),
+        h('button', { class: 'wrapped-x', type: 'button', 'aria-label': 'Dismiss your year in review', onclick: () => { try { localStorage.setItem(`vy.review.${d.year}`, '1'); } catch { /* no storage */ } row.remove(); } }, '×'));
+      return row;
+    })() : null;
     fill(body,
-      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? '⏳ Updating your scores, streaks and goals…' : '⏳ Still loading your scores, streaks and goals…') : null,
+      isCurrentYear && pending ? h('p', { class: 'muted small updating', role: 'status' }, d.scores ? 'Updating your scores, streaks and goals…' : 'Still loading your scores, streaks and goals…') : null,
       isCurrentYear && pending && !d.scores ? h('div', { class: 'card' }, skeleton(h, 'dash')) : null,
-      isCurrentYear && d.scores ? todaySection(c, d, reload) : null,
-      secHead(h, '02', isCurrentYear ? `${d.year} so far` : String(d.year)),
-      h('div', { class: 'pair' },
-        h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
-          h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Trends'), h('span', { 'aria-hidden': 'true' }, '›')),
-          h('div', { class: 'trends-stats' },
-            [['Sessions', t.sessions.toLocaleString()], ['Distance', fmtDist(t.distance_m, 0)], ['Time', fmtHours(t.duration_s)], ['Day streak', String(d.streaks.current)]]
-              .map(([k, v]) => h('div', {}, h('div', { class: 'tiny muted' }, k), h('strong', {}, v))))),
-        isCurrentYear && state.me.settings.game !== false ? journeyCard(c) : null),
-      isCurrentYear && d.scores ? secHead(h, '03', 'Your goals') : null,
-      isCurrentYear && d.scores ? goalChips(c, d, reload) : null,
-      d.review && !reviewDismissed(d.year) ? (() => {
-        const row = h('div', { class: 'wrapped-wrap' },
-          h('button', { class: 'wrapped-banner', onclick: () => go(`/wrapped?year=${d.year}`) },
-            h('span', { style: 'font-size:2rem' }, '🎬'),
-            h('span', { class: 'banner-text' }, h('strong', {}, `Your ${d.year} in review`), h('span', { class: 'small' }, 'Your year as a story you can share')),
-            h('span', { class: 'play' }, 'Play ▶')),
-          h('button', { class: 'wrapped-x', type: 'button', 'aria-label': 'Dismiss your year in review', onclick: () => { try { localStorage.setItem(`vy.review.${d.year}`, '1'); } catch { /* no storage */ } row.remove(); } }, '×'));
-        return row;
-      })() : null,
+      isCurrentYear && d.scores ? headlineBlock(c, d) : null,
+      isCurrentYear && d.scores ? slot : null,
+      isCurrentYear ? null : trendsCard,
+      isCurrentYear ? reviewBanner : null,
       isCurrentYear ? startedCard(c) : null,
       isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
     );
@@ -787,22 +788,6 @@ async function viewDashboard(trends = false) {
   draw(d);
 }
 
-// The small panels beside the cards on a wide screen: you on the left, what is coming up on the right.
-function sidePanels(side, ctx) {
-  const unitless = (m) => fmtDist(m, m >= (mi() ? 16093 : 10000) ? 0 : 1);
-  const w = side.week;
-  const left = h('aside', { class: 'side side-l stack', 'aria-label': 'You' },
-    h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, 'This week'),
-      h('div', { class: 'side-stats' }, h('div', {}, h('strong', { class: 'big' }, w.distance_m ? unitless(w.distance_m) : '0'), h('div', { class: 'tiny muted' }, 'Distance')),
-        h('div', {}, h('strong', { class: 'big' }, fmtDuration(w.duration_s)), h('div', { class: 'tiny muted' }, 'Time')), h('div', {}, h('strong', { class: 'big' }, String(w.sessions)), h('div', { class: 'tiny muted' }, 'Sessions'))),
-      side.streak.current || side.streak.goal ? h('div', { class: 'small' }, `🔥 ${side.streak.current || 0} week streak${side.streak.goal ? ` · ${side.streak.thisWeek} of ${count(side.streak.goal, 'session')} this week` : ''}`) : h('div', { class: 'small muted' }, 'Any activity in a week starts a streak.')),
-    side.latest ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest activity'), h('a', { class: 'row-link', href: `/activities/${side.latest.id}`, onclick: nav }, side.latest.name || SPORT_LABEL[side.latest.sport] || side.latest.sport),
-      h('div', { class: 'small muted' }, `${fmtDate(side.latest.local_date)} · ${side.latest.distance_m ? `${fmtDist(side.latest.distance_m, 1)} · ` : ''}${fmtDuration(side.latest.duration_s)}`)) : null,
-    side.goals.length ? h('div', { class: 'card stack dk dk-moss' }, h('h2', {}, 'Goals'), side.goals.map((g) => h('div', { class: 'small' }, `${g.sport ? SPORT_LABEL[g.sport] || g.sport[0].toUpperCase() + g.sport.slice(1) : 'All sports'} ${g.metric === 'distance' ? 'distance' : g.metric === 'time' ? 'time' : 'sessions'} per ${g.period}`, h('div', { class: 'progress' }, h('div', { style: `width:${Math.min(100, (g.done / g.target) * 100).toFixed(1)}%` }))))) : null);
-  const right = h('aside', { class: 'side side-r stack', 'aria-label': 'Coming up' }, planGlance(ctx, side),
-    h('div', { class: 'card stack' }, h('h2', {}, 'Friends'), h('div', {}, h('a', { href: '/challenges', onclick: nav }, 'Challenges')), h('div', {}, h('a', { href: '/friends/people', onclick: nav }, 'Add a friend or see who is here'))));
-  return [left, right];
-}
 
 
 // Activity: your own workouts as one list grouped by week (public/activity-list.js). Friends' workouts are under Friends.
@@ -840,11 +825,9 @@ function pic(userId, fallback, cls = 'avatar') {
 }
 
 // The Home pages share one layout: your week on the left, the page in the middle, the plan on the right.
+// Pages used to have panels on both sides on a wide screen. The cards now use the full width, so this only wraps the page.
 function sides(main) {
-  const left = h('div', { class: 'side-slot side-l' }, skeleton(h, 'lines'));
-  const right = h('div', { class: 'side-slot side-r' }, skeleton(h, 'lines'));
-  api(`/api/side?today=${localDate()}`).then((side) => { const [l, r] = sidePanels(side, activityContext()); left.replaceWith(l); right.replaceWith(r); }).catch(() => { /* the panels are optional */ });
-  return h('div', { class: 'cols' }, left, h('section', { class: 'main-col' }, main), right);
+  return h('section', { class: 'main-col' }, main);
 }
 
 const activityContext = () => ({
@@ -1483,7 +1466,7 @@ async function viewLogin() {
   let methods = { local: false, oidc: true };
   try { methods = await (await fetch('/api/auth/methods', { cache: 'no-store' })).json(); } catch { /* offer Authentik */ }
   const err = h('div', { role: 'alert' });
-  const email = h('input', { type: 'email', id: 'login-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
+  const email = h('input', { type: 'text', inputmode: 'email', id: 'login-email', autocomplete: 'username', required: true, autocapitalize: 'none', spellcheck: 'false' });
   const pw = h('input', { type: 'password', id: 'login-password', autocomplete: 'current-password', required: true });
   const submit = h('button', { class: 'primary', type: 'submit' }, 'Sign in');
   const code = h('input', { type: 'text', id: 'login-code', inputmode: 'text', autocomplete: 'one-time-code', autocapitalize: 'characters', spellcheck: 'false' });

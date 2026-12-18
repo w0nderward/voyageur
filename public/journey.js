@@ -111,7 +111,7 @@ function badgesCard(c, families) {
 function tripCard(c, d, again) {
   const { h, api } = c;
   const set = async (trip) => { try { await api(`/api/settings?today=${localDate()}`, { method: 'PUT', body: { trip } }); again(); } catch (e) { c.showError(card, e); } };
-  const card = h('div', { class: 'card stack trip-card' });
+  const card = h('div', { class: 'card stack trip-card dk dk-teal' });
   const tr = d.trip;
   if (!tr) {
     c.fill(card, h('h2', {}, 'Virtual journey'),
@@ -153,7 +153,7 @@ function rewardsCard(c, d) {
   const { h, api } = c;
   const mine = c.settings().frame || '';
   const pick = async (id) => { try { await api('/api/settings', { method: 'PUT', body: { frame: id } }); await c.reloadMe(); c.go('/journey'); } catch (e) { c.showError(card, e); } };
-  const card = h('div', { class: 'card stack' }, h('h2', {}, 'Rewards'),
+  const card = h('div', { class: 'card stack pastel-1' }, h('h2', {}, 'Rewards'),
     h('p', { class: 'small' }, `Your title: `, h('strong', {}, d.title), ` · level ${d.level.level}`),
     h('p', { class: 'muted small' }, 'Frames go around your picture. They unlock as you level up and only change how things look.'),
     h('div', { class: 'row frames' }, [{ id: '', name: 'None', level: 1, unlocked: true }, ...d.frames].map((f) => h('button', { type: 'button', class: `frame-pick${mine === f.id ? ' on' : ''}`, disabled: !f.unlocked, 'aria-pressed': String(mine === f.id), onclick: () => pick(f.id) },
@@ -164,7 +164,7 @@ function rewardsCard(c, d) {
 
 export async function viewJourney(c) {
   const { h, api, shell, fill, showError } = c;
-  const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
   shell(h('div', {}, h('h1', {}, 'Journey'), body));
   let d;
   try { d = await api(`/api/game?today=${localDate()}`); } catch (e) { return showError(body, e); }
@@ -176,7 +176,7 @@ export async function viewJourney(c) {
   const L = d.level;
   const hrShare = d.method.hr + d.method.time ? d.method.hr : 0;
   fill(body,
-    h('div', { class: 'card stack journey-head' },
+    h('div', { class: 'card stack journey-head dk dk-plum' },
       h('div', { class: 'row' }, ring(h, L.level, L.into / L.span),
         h('div', { class: 'grow' }, h('h2', {}, `Level ${L.level}`), h('p', { class: 'num big' }, `${L.xp.toLocaleString()} XP`),
           h('p', { class: 'muted small' }, `${(L.to - L.xp).toLocaleString()} XP to level ${L.level + 1} · ${d.week_xp.toLocaleString()} XP this week`))),
@@ -186,7 +186,7 @@ export async function viewJourney(c) {
         : 'XP comes from minutes and how hard that kind of workout usually is. Record heart rate and set a maximum in Profile to count zones instead.'),
       h('p', { class: 'muted small' }, `Rings: close one for 10 XP, two for 25, all three for 50. All three on days in a row adds 10% for each day, up to double. Each extra lap past 100% on a ring adds 5 XP (up to three laps per ring).${d.rings.run ? ` You are on ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)}).` : ''} ${d.rings.xp.toLocaleString()} XP from rings so far.`)),
 
-    h('div', { class: 'card stack' }, h('h2', {}, 'This week’s quests'),
+    h('div', { class: 'card stack dk dk-moss' }, h('h2', {}, 'This week’s quests'),
       h('p', { class: 'muted small' }, 'Set from what you have been doing lately, so they are within reach. Each one finished earns 75 XP. Rest days never count against you.'),
       d.quests.items.map((q) => h('div', { class: `quest${q.done ? ' done' : ''}` },
         h('div', { class: 'row' }, h('span', { 'aria-hidden': 'true' }, q.done ? '✅' : '🎯'), h('span', { class: 'grow' }, q.id === 'distance' ? `Cover ${c.fmtDist(q.goal, 0)}` : q.label), h('span', { class: 'muted small' }, q.done ? `+${q.xp} XP` : progress(c, q))),

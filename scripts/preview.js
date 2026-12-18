@@ -16,6 +16,10 @@ if (!existsSync(`${dir}/voyageur.db`) && !existsSync(`${dir}`)) {
 }
 // Older demo data may have no goals yet, so the goal chips would be empty. This only fills in what is missing.
 else spawnSync(process.execPath, [...flags, 'scripts/demo-data.js', '--goals'], { env, stdio: 'ignore' });
+// Fills any gaps (today's numbers, a route, journal, labs, friends) so every screen shows something. Safe to repeat.
+spawnSync(process.execPath, [...flags, 'scripts/demo-fill.js'], { env, stdio: 'inherit' });
+// The demo person can also sign in at the login page as "demo" with the password "demo" (preview only).
+spawnSync(process.execPath, [...flags, 'scripts/demo-password.js'], { env, stdio: 'inherit' });
 // The key is kept with the demo data so a restart does not sign you out.
 mkdirSync(dir, { recursive: true });
 const keyFile = `${dir}/.preview-key`;

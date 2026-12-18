@@ -12,6 +12,7 @@ const gauge = (h, share, tone, middle, small, label) => {
   const svg = el('svg', { viewBox: '0 0 92 92', 'aria-hidden': 'true' });
   svg.append(el('circle', { class: 'g-track', cx: 46, cy: 46, r, transform: 'rotate(-90 46 46)' }));
   if (part > 0) svg.append(el('circle', { class: 'g-fill', cx: 46, cy: 46, r, 'stroke-dasharray': `${(part * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 46 46)' }));
+  if (part > 0) svg.append(el('circle', { class: 'sheen g-sheen', cx: 46, cy: 46, r, 'stroke-dasharray': `${(part * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 46 46)' }));
   return h('div', { class: `gauge ${tone}`, role: 'img', 'aria-label': label }, svg, h('div', { class: 'g-mid' }, h('strong', {}, middle), small ? h('span', {}, small) : null));
 };
 
@@ -70,7 +71,7 @@ function hardDayDialog(c, sc) {
     h('p', { class: 'tiny muted' }, 'A rule of thumb for planning, not medical advice.'));
 }
 
-export function scoresCard(c, sc, rings = null, { title = 'Today', past = false } = {}) {
+export function scoresCard(c, sc, rings = null, { title = 'Today', past = false, split = false } = {}) {
   const { h, nav } = c;
   if (!sc) return null;
   const rec = sc.recovery;
@@ -99,6 +100,23 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
     tiles.push(tappable(tile('Food today', Math.round(n.kcal).toLocaleString('en-US'), macros ? `calories · ${macros}` : 'calories eaten', null), 'Nutrition', () => c.go('/nutrition'), 'open the Nutrition page'));
   }
   const sky = h('span', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` }); // `reserve` holds the line's space until the weather arrives
+  if (split) {
+    // The same pieces as separate tiles: the four scores, the rings, the coach lines and each small score on its own.
+    const gauges = h('div', { class: 'gauges' },
+      tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
+      tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
+      tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc)),
+      tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc)));
+    const head = h('section', { class: 'card dk dk-plum detail-scores' },
+      h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), h('div', {}, sky))), gauges, energyBar(c, sc));
+    weatherChip(c, head, sky);
+    const lines = readyLines(c, sc);
+    const out = [head];
+    if (rings) out.push(h('section', { class: 'card detail-rings' }, rings));
+    out.push(h('section', { class: 'card dk dk-moss detail-coach' }, h('h3', {}, 'Coach'), lines, h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log'))));
+    for (const t of tiles) out.push(h('div', { class: 'card detail-score' }, t));
+    return out;
+  }
   const card = h('section', { class: past ? 'card scores' : 'card scores hero-stage' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), past ? null : h('span', { class: 'live-dot', 'aria-hidden': 'true' }), h('div', {}, sky)), ),
     h('div', { class: 'gauges' },

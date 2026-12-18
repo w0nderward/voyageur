@@ -37,6 +37,7 @@ function ring(h, share, middle, { tone = '', large = false, label } = {}) {
   const turn = `rotate(${large ? 135 : -90} 32 32)`;
   svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: turn, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
   if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
+  if (part > 0) svg.append(el('circle', { class: 'sheen ring-sheen', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
   return h('div', { class: `ring ${large ? 'large' : ''} ${tone}`, role: 'img', 'aria-label': label || `${Math.round(part * 100)} percent` }, svg, h('span', {}, middle));
 }
 
@@ -106,9 +107,16 @@ export function goalChips(c, d, reload) {
   return h('div', { class: 'goal-chips', role: 'group', 'aria-label': 'Your goals' }, items.map((it, i) => chip(it, i)));
 }
 
-export function todaySection(c, d, reload) {
+/** The day's detail as separate tiles, sorted by what they are so Home can place each one. */
+export function detailTiles(c, d) {
+  const parts = scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true }), { split: true, title: 'Scores' }) || [];
+  const by = (cls) => parts.filter((p) => p.classList.contains(cls));
+  return { scores: by('detail-scores'), rings: by('detail-rings'), coach: by('detail-coach'), smalls: by('detail-score'), monitor: monitorCard(c) };
+}
+
+export function goalsTile(c, d, reload) {
   const { h } = c;
-  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), nutritionCard(c), monitorCard(c)];
+  return h('section', { class: 'card b-goals' }, h('div', { class: 'b-top' }, h('h3', {}, 'Goals'), h('a', { class: 'small', href: '/profile?tab=goals', onclick: c.nav }, 'Edit')), goalChips(c, d, reload));
 }
 
 export function totalsPanel(c, year, stats, note) {

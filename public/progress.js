@@ -148,7 +148,7 @@ function loadCard(c, l) {
   const w = loadWords(l);
   const week = (x) => `${Number(x.start.slice(5, 7))}/${Number(x.start.slice(8))}`;
   const avg = l.usual_s > 0 ? Math.round((l.usual_s / 3600) * 10) / 10 : null;
-  return h('div', { class: 'card stack fitness-load' }, h('h2', {}, 'Training load', h('span', { class: `badge ${w.tone}` }, w.word)),
+  return h('div', { class: 'card stack fitness-load dk dk-moss' }, h('h2', {}, 'Training load', h('span', { class: `badge ${w.tone}` }, w.word)),
     h('p', {}, w.sentence),
     w.note ? h('p', { class: 'muted small' }, w.note) : null,
     c.barChart(l.weeks.map((x) => x.duration_s / 3600), { dates: l.weeks.map((x) => x.start), labels: l.weeks.map((x, i) => (i % 3 === 2 ? week(x) : '')), height: 110, highlightLast: true, ref: avg, y: 'Training time (hours)', x: 'Week starting' }),
