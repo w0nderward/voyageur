@@ -13,41 +13,41 @@ const svg = (tag, attrs = {}, ...kids) => {
 };
 
 export const HEAD = {
-  good: ['Ready to go.', 'a hard day suits you'],
-  fair: ['Recovery in progress.', 'a moderate day suits you'],
-  low: ['Take it easy.', 'rest is the plan today'],
+  good: ['Ready for a hard day', 'a hard day suits you'],
+  fair: ['Keep it moderate today', 'a moderate day suits you'],
+  low: ['Take it easy today', 'rest is the plan today'],
 };
 
-/** The two headline lines and the guidance under them, from today's recovery. Null when there is no score yet. */
+/** The headline and the guidance under it, from today's recovery. Null when there is no score yet. */
 export function headline(rec, coach) {
   if (rec?.score == null || !HEAD[rec.level]) return null;
-  return { lead: HEAD[rec.level][0], italic: `Readiness is ${rec.score}%.`, guide: coach?.text || `Recovery ${rec.score} of 100, ${HEAD[rec.level][1]}.` };
+  return { lead: HEAD[rec.level][0], guide: coach?.text || `Recovery is ${rec.score} of 100, ${HEAD[rec.level][1]}.` };
 }
 
 /** No recovery score yet: greet by the time of day and say what is missing. */
 export function fallbackHead(now = new Date()) {
   const hr = now.getHours();
-  return { lead: hr < 12 ? 'Good morning.' : hr < 18 ? 'Good afternoon.' : 'Good evening.', italic: 'Readiness is on its way.', guide: 'Recovery shows up once your watch has a few nights of sleep and heart-rate data.' };
+  return { lead: hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening', guide: 'Readiness shows up once your watch has a few nights of sleep and heart rate data.' };
 }
 
 export function headlineBlock(c, d) {
   const { h } = c;
   const x = headline(d.scores?.recovery, d.scores?.coach) || fallbackHead();
-  if (!x) return null;
-  return h('div', { class: 'bento-head' }, h('h2', { class: 'bento-title' }, x.lead, h('em', {}, x.italic)), h('p', { class: 'muted' }, x.guide));
+  return h('div', { class: 'bento-head' }, h('h2', { class: 'bento-title' }, x.lead), h('p', { class: 'muted' }, x.guide));
 }
 
 const pill = (h, label, value) => h('span', { class: 'b-pill' }, h('span', { class: 'b-pill-k' }, label), value == null ? null : h('strong', {}, value));
 
-/** A half-circle dial, filled to pct (0 to 100). */
-export function dial(pct, label) {
-  const p = Math.max(0, Math.min(100, pct)) / 100;
-  const r = 52; const cx = 60; const cy = 60;
-  const pt = (t) => [cx - r * Math.cos(Math.PI * t), cy - r * Math.sin(Math.PI * t)];
-  const [x1, y1] = pt(0); const [x2, y2] = pt(p || 0.001); const [x3, y3] = pt(1);
-  const s = svg('svg', { viewBox: '0 0 120 70', class: 'b-dial', role: 'img', 'aria-label': label });
-  s.append(svg('path', { d: `M${x1} ${y1}A${r} ${r} 0 0 1 ${x3} ${y3}`, class: 'b-dial-bg' }), svg('path', { d: `M${x1} ${y1}A${r} ${r} 0 ${p > 1 ? 1 : 0} 1 ${x2} ${y2}`, class: 'b-dial-fg' }), svg('circle', { cx: x2, cy: y2, r: 4.5, class: 'b-dial-dot' }));
-  return s;
+/** The last 14 days of recovery as small bars, today in lime. Fills in once the history loads, and removes itself when there is none. */
+function strip14(c) {
+  const { h } = c;
+  const wrap = h('div', { class: 'b-strip' });
+  c.api(`/api/scores/history?today=${localDate()}`).then((r) => {
+    const days = (r.days || []).slice(-14);
+    if (!days.some((v) => v.recovery != null)) { wrap.remove(); return; }
+    wrap.append(h('div', { class: 'b-sub' }, 'Last 14 days'), h('div', { class: 'b-strip-bars', role: 'img', 'aria-label': 'Recovery, last 14 days' }, days.map((v, i) => h('i', { class: i === days.length - 1 ? 'now' : '', style: `height:${Math.max(6, v.recovery ?? 0)}%` }))));
+  }).catch(() => wrap.remove());
+  return wrap;
 }
 
 export function readinessTile(c, d) {
@@ -65,9 +65,9 @@ export function readinessTile(c, d) {
   const level = { good: 'Strong', fair: 'Normal', low: 'Low' }[rec.level];
   return h('section', { class: 'card dk dk-plum b-ready' },
     h('div', { class: 'b-top' }, h('h3', {}, 'Readiness'), h('span', { class: 'b-badge' }, level)),
-    dotNum(h, `${rec.score}%`, 'b-big'),
-    h('div', { class: 'b-sub' }, 'of 100'),
-    h('div', { class: 'b-dial-wrap' }, dial(rec.score, `Recovery ${rec.score} of 100`), h('div', { class: 'b-dial-cap' }, h('span', {}, level.toUpperCase()), h('strong', {}, String(sc.strain?.target?.high != null ? Math.round(sc.strain.target.high * 10) : rec.score)))),
+    h('div', { class: 'b-heroNum' }, dotNum(h, String(rec.score), 'b-big'), h('span', { class: 'b-pct', 'aria-hidden': 'true' }, '%')),
+    h('div', { class: 'b-sub' }, 'out of 100'),
+    strip14(c),
     h('div', { class: 'b-pills' }, hrv != null ? pill(h, 'HRV', `${Math.round(hrv)} ms`) : null, sc.sleep?.score != null ? pill(h, 'Sleep', String(sc.sleep.score)) : null, sc.energy?.value != null ? pill(h, 'Energy', `${sc.energy.value}%`) : null));
 }
 
@@ -114,7 +114,7 @@ export function volumeTile(c, d) {
   const pct = usualWeek ? Math.round((thisWeek / usualWeek) * 100) : null;
   return h('a', { class: 'card dk dk-moss b-volume', href: '/activities', onclick: c.nav, 'aria-label': `Weekly volume, ${fmtDist(total)}. Open activities` },
     h('div', { class: 'b-top' }, h('h3', {}, 'Weekly volume'), pct != null ? h('span', { class: 'b-badge' }, pct >= 80 ? 'On track' : 'Light week') : null),
-    h('div', { class: 'b-numrow' }, dotNum(h, num, 'b-big b-mid'), h('span', { class: 'b-unit' }, km ? 'km' : 'mi')),
+    h('div', { class: 'b-numrow' }, h('strong', { class: 'b-fig' }, num), h('span', { class: 'b-unit' }, km ? 'km' : 'mi')),
     h('div', { class: 'b-sub' }, `${thisWeek} of ${usualWeek || '—'} usual sessions${pct != null ? ` · ${pct}%` : ''}`),
     h('div', { class: 'b-days', 'aria-hidden': 'true' }, days.map((v, i) => h('div', { class: `b-day${i === today ? ' now' : ''}` }, h('i', { style: `height:${Math.max(6, Math.round(((v || 0) / top) * 100))}%` }), h('span', {}, 'MTWTFSS'[i])))));
 }

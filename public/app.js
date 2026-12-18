@@ -722,7 +722,7 @@ async function viewDashboard(trends = false) {
   const status = h('p', { class: 'status-line', hidden: true });
   const sideP = trends ? null : api(`/api/side?today=${localDate()}`).catch(() => null);
   const nutP = trends ? null : api(`/api/nutrition?today=${localDate()}&days=7`).catch(() => null);
-  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', {}, trends ? 'Trends' : 'Today'), trends ? null : status), null),
+  shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('div', {}, h('p', { class: 'eyebrow' }, eyebrow), h('h1', { class: trends ? '' : 'sr-only' }, trends ? 'Trends' : 'Today'), trends ? null : status), null),
     homeTabs(activityContext(), trends ? '/trends' : '/'), picker, trends ? sides(body) : body));
   if (trends) return viewTrends(activityContext(), body, period);
   const key = `vy.dash.${state.me?.user?.id ?? 0}.${state.year}`;
