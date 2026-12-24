@@ -248,7 +248,8 @@ export function scoreHistory({ activities, daily, today, maxHr, goalH = SLEEP_GO
     const sleep = sleepScore(daily, date, goalH, before)?.score ?? null;
     const stress = stressScore(daily, date)?.value ?? null;
     const energy = energyBank({ recovery, sleep, stress, strain })?.value ?? null;
-    out.push({ date, recovery, strain, sleep, stress, energy });
+    const target = strainTarget(recovery, strain);
+    out.push({ date, recovery, strain, sleep, stress, energy, low: target?.low ?? null, high: target?.high ?? null });
   }
   return out;
 }

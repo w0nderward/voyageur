@@ -1,7 +1,7 @@
 // The Home grid: a headline, then tiles on a pastel wash. Each tile reads data the dashboard already has.
 import { sketchPath } from './activity-list.js';
 import { minSec } from './format.js';
-import { scoreGauges, homeExtras, weatherLine } from './scores.js';
+import { scoreGauges, homeExtras, weatherLine, openModal } from './scores.js';
 
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -78,20 +78,55 @@ export function loadChart(days) {
   return s;
 }
 
+const mean = (list) => list.reduce((a, v) => a + v, 0) / list.length;
+
+/**
+ * The last seven finished days of strain against what each day's recovery supported. `at` places the
+ * marker from 0 to 100, with the balanced zone from 35 to 65. Null with under four days to go on.
+ */
+export function balance(days) {
+  const week = days.slice(-8, -1).filter((v) => v.low != null && v.strain != null);
+  if (week.length < 4) return null;
+  const strain = mean(week.map((v) => v.strain));
+  const low = mean(week.map((v) => v.low));
+  const high = mean(week.map((v) => v.high));
+  const at = strain < low ? (strain / low) * 35 : strain <= high ? 35 + ((strain - low) / (high - low)) * 30 : 65 + ((strain - high) / Math.max(0.1, 10 - high)) * 35;
+  const label = strain < low ? 'Room to do more' : strain <= high ? 'Well balanced' : 'Ease off a bit';
+  return { label, at: Math.round(Math.min(97, Math.max(3, at))), strain, low, high };
+}
+
+/** Recovery and strain over a week or a month, behind the balance tile. */
+function loadDialog(c, all, b) {
+  const { h } = c;
+  const chart = h('div', { class: 'b-chart-wrap' });
+  const seg = h('div', { class: 'b-seg', role: 'group', 'aria-label': 'Range' });
+  const show = (n, on) => { for (const o of seg.children) o.setAttribute('aria-pressed', String(o === on)); chart.replaceChildren(loadChart(all.slice(-n))); };
+  const btn = (label, n) => { const el = h('button', { type: 'button', onclick: () => show(n, el) }, label); return el; };
+  seg.append(btn('Week', 7), btn('Month', 30));
+  show(7, seg.firstChild);
+  openModal(c, 'load-title', 'Load vs recovery',
+    b ? h('p', {}, `Your strain averaged ${b.strain.toFixed(1)} a day over the last week. Your recovery supported ${b.low.toFixed(1)} to ${b.high.toFixed(1)}.`) : h('p', { class: 'muted' }, 'A few more days of recovery data are needed before this can say how balanced you are.'),
+    seg, chart, h('div', { class: 'b-legend small' }, h('span', { class: 'b-key b-key-line' }, 'Recovery'), h('span', { class: 'b-key b-key-bar' }, 'Strain')));
+}
+
 export function loadTile(c) {
   const { h } = c;
-  const chart = h('div', { class: 'b-chart-wrap' }, h('div', { class: 'b-skel', 'aria-label': 'Loading', role: 'status' }));
+  const body = h('div', { class: 'bal-body' }, h('div', { class: 'b-skel', 'aria-label': 'Loading', role: 'status' }));
   let all = [];
-  const show = (n) => { const part = all.slice(-n); const has = part.some((v) => v.recovery != null || (v.strain || 0) > 0); chart.replaceChildren(all.length && has ? loadChart(all.slice(-n)) : h('p', { class: 'small muted' }, 'No recovery or strain data for this period yet.')); };
-  const seg = h('div', { class: 'b-seg', role: 'group', 'aria-label': 'Range' });
-  const btn = (label, n) => { const b = h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { for (const o of seg.children) o.setAttribute('aria-pressed', String(o === b)); show(n); } }, label); return b; };
-  const wk = btn('Week', 7); const mo = btn('Month', 30);
-  seg.append(wk, mo); wk.setAttribute('aria-pressed', 'true');
-  c.api(`/api/scores/history?today=${localDate()}`).then((r) => { all = r.days || []; show(7); }).catch(() => { chart.replaceChildren(h('p', { class: 'small muted' }, 'Could not load.')); });
-  return h('section', { class: 'card dk dk-teal b-load' },
-    h('div', { class: 'b-top' }, h('h3', {}, 'Load vs recovery'), seg),
-    chart,
-    h('div', { class: 'b-legend small' }, h('span', { class: 'b-key b-key-line' }, 'Recovery'), h('span', { class: 'b-key b-key-bar' }, 'Strain')));
+  let now = null;
+  const tile = h('button', { type: 'button', class: 'card b-load', 'aria-haspopup': 'dialog', onclick: () => { if (all.length) loadDialog(c, all, now); } },
+    h('span', { class: 'b-top' }, h('strong', { class: 'bal-title' }, 'Training balance'), h('span', { class: 'small muted' }, 'Last 7 days')), body);
+  c.api(`/api/scores/history?today=${localDate()}`).then((r) => {
+    all = r.days || [];
+    now = balance(all);
+    if (!now) { body.replaceChildren(h('span', { class: 'small muted' }, 'Shows up after a few days of recovery data.')); return; }
+    const dot = h('i', { class: 'bal-dot' });
+    dot.style.left = `${now.at}%`;
+    body.replaceChildren(h('strong', { class: 'bal-verdict' }, now.label),
+      h('span', { class: 'bal-track', 'aria-hidden': 'true' }, h('i', { class: 'bal-zone' }), dot),
+      h('span', { class: 'bal-ends small muted', 'aria-hidden': 'true' }, h('span', {}, 'Resting'), h('span', {}, 'Balanced'), h('span', {}, 'Overdoing')));
+  }).catch(() => { body.replaceChildren(h('span', { class: 'small muted' }, 'Could not load.')); });
+  return tile;
 }
 
 export function volumeTile(c, d) {
@@ -124,7 +159,7 @@ export function latestTile(c, side) {
   }).catch(() => route.remove());
   const pace = a.distance_m > 0 && a.duration_s > 0 && ['run', 'walk', 'hike'].includes(a.sport) ? `${minSec(a.duration_s / (c.mi() ? a.distance_m / 1609.344 : a.distance_m / 1000))}/${c.mi() ? 'mi' : 'km'}` : null;
   return h('a', { class: 'card b-latest dk dk-plum', href: `/activities/${a.id}`, onclick: c.nav },
-    h('div', { class: 'b-top' }, h('h3', {}, `Latest ${(sports[a.sport] || a.sport || 'workout').toLowerCase()}`), h('span', { class: 'b-badge' }, c.fmtDate(a.local_date))),
+    h('div', { class: 'b-top' }, h('h3', {}, a.sport === 'run' ? 'Latest run' : `Latest ${(sports[a.sport] || a.sport || 'workout').toLowerCase()}`), h('span', { class: 'b-badge' }, c.fmtDate(a.local_date))),
     route,
     h('div', { class: 'b-stat' }, h('strong', {}, a.distance_m ? fmtDist(a.distance_m, 2) : minSec(a.duration_s)), pace ? h('span', { class: 'muted' }, pace) : null));
 }
@@ -136,14 +171,14 @@ export function fuelTile(c, nut) {
   if (!nut?.hasFood || !day || day.intake_kcal == null) {
     return h('a', { class: 'card b-fuel b-empty pastel-1', href: '/nutrition', onclick: c.nav }, h('div', { class: 'b-top' }, h('h3', {}, 'Daily fueling')), h('p', { class: 'small muted' }, 'Log a meal to see calories and macros here.'));
   }
-  const pct = goal ? Math.min(1, day.intake_kcal / goal) : 0;
-  const R = 34; const C = 2 * Math.PI * R;
-  const ring = svg('svg', { viewBox: '0 0 90 90', class: 'b-ring', 'aria-hidden': 'true' }, svg('circle', { cx: 45, cy: 45, r: R, class: 'b-ring-bg' }), pct > 0 && svg('circle', { cx: 45, cy: 45, r: R, class: 'b-ring-fg', 'stroke-dasharray': `${C * pct} ${C}`, transform: 'rotate(-90 45 45)' }));
-  const macro = (k, v, g) => h('div', { class: 'b-macro' }, h('span', { class: 'tiny' }, `${k} ${Math.round(v || 0)} g`), h('div', { class: 'b-meter' }, h('i', { style: `width:${g ? Math.min(100, Math.round(((v || 0) / g) * 100)) : 40}%` })));
+  const parts = [['Protein', day.protein_g || 0, 4], ['Carbs', day.carbs_g || 0, 4], ['Fat', day.fat_g || 0, 9]];
+  const total = parts.reduce((n, [, g, k]) => n + g * k, 0);
+  const share = (g, k) => { const el = h('i', {}); el.style.width = `${(g * k / total) * 100}%`; return el; };
   return h('a', { class: 'card b-fuel', href: '/nutrition', onclick: c.nav },
-    h('div', { class: 'b-top' }, h('h3', {}, 'Daily fueling')),
-    h('div', { class: 'b-fuel-row' }, h('div', { class: 'b-ring-wrap' }, ring, h('strong', {}, Math.round(day.intake_kcal).toLocaleString()), h('span', { class: 'tiny' }, 'kcal')),
-      h('div', { class: 'b-macros' }, macro('Protein', day.protein_g, nut.goals.proteinGoalG), macro('Carbs', day.carbs_g, nut.goals.carbsGoalG), macro('Fat', day.fat_g, nut.goals.fatGoalG))));
+    h('div', { class: 'b-top' }, h('h3', {}, 'Fueling'), h('span', { class: 'small muted' }, 'Today')),
+    h('div', { class: 'f-num' }, h('strong', {}, Math.round(day.intake_kcal).toLocaleString()), h('span', { class: 'muted' }, goal ? `of ${Math.round(goal).toLocaleString()} kcal` : 'kcal')),
+    total > 0 ? h('div', { class: 'f-split', 'aria-hidden': 'true' }, parts.map(([, g, k], i) => { const el = share(g, k); el.className = `f${i}`; return el; })) : null,
+    h('div', { class: 'f-keys' }, parts.map(([n, g], i) => h('div', {}, h('span', { class: `f-dot f${i}` }), h('span', { class: 'small muted' }, n), h('strong', {}, `${Math.round(g)} g`)))));
 }
 
 export function rhythmTile(c, side) {
@@ -157,6 +192,19 @@ export function rhythmTile(c, side) {
     h('ul', { class: 'b-timeline' }, items.map((x) => h('li', { class: x.date === todayIso ? 'now' : '' }, h('span', { class: 'b-when' }, new Date(`${x.date}T12:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('span', {}, x.title)))));
 }
 
+/** Scores and the activity rings: one swipe apart on a phone, side by side on a wider screen. */
+function swipePair(h, tiles) {
+  const list = tiles.filter(Boolean);
+  if (list.length < 2) return list[0] || null;
+  const dots = h('div', { class: 'swipe-dots', 'aria-hidden': 'true' }, list.map((_, i) => h('i', { class: i ? '' : 'on' })));
+  const track = h('div', { class: 'swipe' }, list);
+  track.addEventListener('scroll', () => {
+    const at = Math.round((track.scrollLeft / Math.max(1, track.scrollWidth - track.clientWidth)) * (list.length - 1));
+    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === at));
+  }, { passive: true });
+  return h('div', { class: 'swipe-wrap' }, track, dots);
+}
+
 const section = (h, title, cls, tiles, after = null) => h('section', { class: 'home-section' }, h('h2', { class: 'bento-sub' }, title), h('div', { class: `bento ${cls}` }, tiles.filter(Boolean)), after);
 
 /**
@@ -166,8 +214,8 @@ const section = (h, title, cls, tiles, after = null) => h('section', { class: 'h
 export function homeSections(c, d, side, nut, { detail = {}, goals = null } = {}) {
   const { h } = c;
   return [
-    section(h, 'Today', 'bento-today', [scoresTile(c, d), ...(detail.rings || []), ...(detail.smalls || []), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null]),
-    section(h, 'Training', 'bento-train', [loadTile(c), latestTile(c, side), volumeTile(c, d), rhythmTile(c, side)]),
-    section(h, 'Goals and habits', 'bento-habits', [fuelTile(c, nut), goals]),
+    section(h, 'Today', 'bento-today', [swipePair(h, [scoresTile(c, d), ...(detail.rings || [])]), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null, ...(detail.smalls || [])]),
+    section(h, 'Training and goals', 'bento-train', [latestTile(c, side), volumeTile(c, d), goals, loadTile(c), rhythmTile(c, side)]),
+    section(h, 'Fueling', 'bento-habits', [fuelTile(c, nut)]),
   ];
 }

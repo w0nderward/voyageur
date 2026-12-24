@@ -92,11 +92,19 @@ export function scoreGauges(c, sc) {
     tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc)));
 }
 
-/** Energy and stress under the rings on Home. */
+/** Energy and stress side by side under the rings on Home. */
 export function homeExtras(c, sc) {
   const { h } = c;
-  const stress = sc.stress ? tappable(h('div', { class: 'home-stress' }, h('span', { class: 'small muted' }, 'Stress'), h('strong', {}, sc.stress.label)), 'Stress', () => scoreDialog(c, 'stress', sc)) : null;
-  return [energyBar(c, sc), stress];
+  const stat = (key, value, share, title, type) => {
+    const fill = h('i', {});
+    fill.style.width = `${Math.max(0, Math.min(100, share))}%`;
+    return tappable(h('div', { class: 's-stat' }, h('span', { class: 'small muted' }, key), h('strong', {}, value), h('span', { class: 's-bar', 'aria-hidden': 'true' }, fill)), title, () => scoreDialog(c, type, sc), 'what is in it');
+  };
+  const pair = [
+    sc.energy ? stat('Energy', `${sc.energy.value}%`, sc.energy.value, 'Energy Bank', 'energy') : null,
+    sc.stress ? stat('Stress', sc.stress.label, sc.stress.value, 'Stress', 'stress') : null,
+  ].filter(Boolean);
+  return pair.length ? [h('div', { class: 's-pair' }, pair)] : [];
 }
 
 /** The weather line under the headline, for people who turned it on. */
