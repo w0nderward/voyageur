@@ -2,7 +2,7 @@
 // more than one page shows the same row of views at the top, and a tab always opens its area's first page.
 export const AREAS = {
   today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day and the latest scores', views: [] },
-  activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, map and strength', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/map', 'Map'], ['/strength', 'Strength']] },
+  activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar and strength', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/strength', 'Strength']] },
   progress: { label: 'Progress', icon: 'chart', home: '/progress', hint: 'Fitness, records and trends', views: [['/progress', 'Fitness'], ['/records', 'Records'], ['/trends', 'Trends']] },
   friends: { label: 'Friends', icon: 'friends', home: '/friends', hint: 'Friends’ workouts and challenges', views: [['/friends', 'Feed'], ['/challenges', 'Challenges']] },
   more: { label: 'More', icon: 'more', home: '/more', hint: 'Everything else', views: [] },

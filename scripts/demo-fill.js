@@ -68,6 +68,17 @@ if (!db.prepare('SELECT 1 FROM lab_results WHERE user_id = ? LIMIT 1').get(uid))
   for (const [name, value, unit, low, high] of labs) for (const back of [120, 20]) db.prepare('INSERT INTO lab_results (user_id, date, name, value, unit, low, high, note, created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(uid, local(back), name, Math.round(value * (back > 100 ? 1.08 : 1)), unit, low, high, null, now);
 }
 
+// Strength sessions, so the Strength screen has something to show.
+if (!db.prepare('SELECT 1 FROM strength WHERE user_id = ? LIMIT 1').get(uid)) {
+  const lift = (exercise, sets, reps, weight_kg) => ({ exercise, sets, reps, weight_kg });
+  for (const [back, sets] of [[0, [lift('Squat', 4, 5, 84), lift('Romanian deadlift', 3, 8, 70), lift('Walking lunge', 3, 10, 20)]], [3, [lift('Bench press', 4, 6, 61), lift('Bent-over row', 4, 8, 52), lift('Pull-up', 3, 6, null)]], [8, [lift('Squat', 4, 5, 82), lift('Overhead press', 3, 8, 38)]], [15, [lift('Squat', 4, 5, 79), lift('Bench press', 4, 6, 59)]]])
+    db.prepare('INSERT INTO strength (user_id, date, data, created_at) VALUES (?,?,?,?)').run(uid, local(back), JSON.stringify({ sets, notes: '' }), now);
+}
+
+// A race to train for, so the Plan screen has a plan.
+const mine = JSON.parse(db.prepare('SELECT settings FROM users WHERE id = ?').get(uid).settings || '{}');
+if (!mine.races?.length) db.prepare('UPDATE users SET settings = ? WHERE id = ?').run(JSON.stringify({ ...mine, races: [{ name: 'Spring Half', date: local(-80), distance_m: 21097.5, goal_s: 6600, priority: 'A' }] }), uid);
+
 // Three made-up friends, one challenge, a feeling note on the latest run.
 const people = [['Maya Okafor', 'maya', 52, 'run'], ['Jonas Lind', 'jonas', 38, 'run'], ['Priya Nair', 'priya', 61, 'run']];
 const friendIds = [];

@@ -5,6 +5,17 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+### Changed
+- The Plan page is much shorter: a countdown with your goal and forecast, today’s workout step by step, and this week as seven days you can tap. All weeks, race day, tune-up races and settings each open from one row.
+- The Strength page leads with this week, then muscles, recent sessions and exercises. The plate calculator opens from its own row.
+- **Demo preview:** adds sample strength sessions and a race.
+
+### Removed
+- The Map tab under Activity. Each workout still shows its own route.
+
+### Fixed
+- Faint text on the Plan page, and a stray “nullnull” under the hot-day paces.
+
 ## [0.12.8] - 2026-12-24
 
 ### Added

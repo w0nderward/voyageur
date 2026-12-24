@@ -47,7 +47,6 @@ import { viewChallenges } from './social.js';
 import { viewJourney, journeyCard, startedCard } from './journey.js';
 import { viewAbout } from './about.js';
 import { viewActivityList } from './activity-list.js';
-import { viewActivityMap } from './activity-map.js';
 import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
 import { onThisDayCard } from './insights.js';
@@ -359,7 +358,7 @@ const reviewDismissed = (year) => { try { return localStorage.getItem(`vy.review
 // The desktop sidebar: the four areas with their views, then everything under More.
 const SIDE = [
   [null, [['/', 'Today', 'home']]],
-  ['Activity', [['/activities', 'Activities', 'act'], ['/calendar', 'Calendar', 'cal'], ['/map', 'Map', 'grid'], ['/strength', 'Strength', 'act']]],
+  ['Activity', [['/activities', 'Activities', 'act'], ['/calendar', 'Calendar', 'cal'], ['/strength', 'Strength', 'act']]],
   ['Progress', [['/progress', 'Fitness', 'chart'], ['/records', 'Records', 'trophy'], ['/trends', 'Trends', 'chart']]],
   ['Friends', [['/friends', 'Feed', 'friends'], ['/challenges', 'Challenges', 'gift']]],
 ];
@@ -1582,7 +1581,7 @@ function render() {
   // open the page that took them over without leaving an entry that Back would bounce off.
   if (state.route === '/heatmap') return moveTo('/calendar');
   if (state.route === '/calendar') return viewCalendar();
-  if (state.route === '/map') return viewActivityMap(activityContext());
+  if (state.route === '/map') return moveTo('/activities'); // the map screen was removed
   if (state.route === '/connections') return viewConnections({ ...activityContext(), fmtWhen, flash, importing: (on) => { if (on !== undefined) state.importing = on; return state.importing; } });
   if (state.route === '/sync') return moveTo('/connections');
   if (state.route === '/segments') return moveTo('/activities');
