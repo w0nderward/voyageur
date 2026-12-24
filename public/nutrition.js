@@ -36,8 +36,8 @@ function inOut(c, d) {
   const { h } = c;
   const rows = d.days.slice(-7).reverse();
   if (d.restingKcal === null) return h('div', { class: 'stack' }, h('h3', {}, 'Calories in and out'),
-    h('p', { class: 'muted' }, 'To estimate what you burn, Voyageur needs your weight, height, sex and birthday. Add them in Profile and this fills in.'),
-    h('a', { href: '/profile', onclick: c.nav }, 'Open Profile'));
+    h('p', { class: 'muted' }, 'To estimate what you burn, Voyageur needs your weight, height, sex and birthday. Add them in Preferences and this fills in.'),
+    h('a', { href: '/profile?tab=preferences', onclick: c.nav }, 'Open Preferences'));
   const diff = (x) => (x.intake_kcal === null || x.date === rows[0].date && x.date === d.days.at(-1).date ? null : x.intake_kcal - x.out_kcal); // today is not finished
   return h('div', { class: 'stack' }, h('h3', {}, 'Calories in and out'),
     h('p', { class: 'small muted' }, `Burned is an estimate: about ${num(d.restingKcal)} a day at rest from your weight, height, age and sex, plus the calories your workouts recorded. Daily steps are not added on top. Treat it as a guide, not a measurement.`),

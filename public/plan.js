@@ -503,7 +503,7 @@ export async function viewPlan(c) {
       h('details', {}, h('summary', { class: 'small' }, 'How to add it on iPhone or Android'),
         h('p', { class: 'small' }, h('strong', {}, 'iPhone: '), 'tap Add to calendar in Safari, open the file, then choose Add All.'),
         h('p', { class: 'small' }, h('strong', {}, 'Android (Google Calendar): '), 'download the file, then on calendar.google.com open Settings, Import & export, and import it.'),
-        h('p', { class: 'small' }, 'The file is a copy: it does not change when your plan does. For a calendar that stays up to date, create a ', h('a', { href: '/profile', onclick: c.nav }, 'calendar feed on your Profile'), ' and subscribe to it. Moved workouts update there, and skipped ones disappear.')),
+        h('p', { class: 'small' }, 'The file is a copy: it does not change when your plan does. For a calendar that stays up to date, create a ', h('a', { href: '/profile?tab=preferences', onclick: c.nav }, 'calendar feed in Preferences'), ' and subscribe to it. Moved workouts update there, and skipped ones disappear.')),
       h('p', { class: 'small muted' }, 'A general guide, not coaching or medical advice. Rest if something hurts.'));
   }
 

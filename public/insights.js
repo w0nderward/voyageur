@@ -49,7 +49,7 @@ export function weightCard(c, w) {
   const { h, nav } = c;
   const lb = c.mi();
   const show = (kg, d = 1) => `${(lb ? kg * 2.20462 : kg).toFixed(d)} ${lb ? 'lb' : 'kg'}`;
-  const line = !w.goal ? h('span', {}, 'Set a goal weight in ', h('a', { href: '/profile', onclick: nav }, 'Profile'), '.')
+  const line = !w.goal ? h('span', {}, 'Set a goal weight in ', h('a', { href: '/profile?tab=goals', onclick: nav }, 'Goals'), '.')
     : w.reached ? 'You are at your goal.'
       : w.eta ? `At this rate you reach ${show(w.goal)} around ${c.fmtDate(w.eta)}.` : w.latest ? `${show(Math.abs(w.goal - w.latest))} from your goal of ${show(w.goal)}.` : `Your goal is ${show(w.goal)}.`;
   return h('div', { class: 'card stack' }, h('h2', {}, 'Weight'),

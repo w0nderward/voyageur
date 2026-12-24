@@ -7,6 +7,9 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.12.9] - 2026-12-24
 
+### Changed
+- More and Profile are now one page, **You**: your account, the health and training pages, settings, help and sign out. The tab and your picture both open it.
+
 ### Added
 - The training plan fills in days without a run: a full rest day, strength, or easy elliptical, bike, rowing or swimming. Pick something else for any coming day.
 

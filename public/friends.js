@@ -211,7 +211,7 @@ export function friendsCard({ h, api, fill, showError, flash, nav }) {
         h('button', { onclick: run(() => api(`/api/friends/requests/${r.id}`, { method: 'DELETE' })) }, 'Decline'))))) : null,
 
       h('div', { class: 'stack' }, h('h3', {}, 'Add a friend'),
-        d.handle ? null : h('p', { class: 'notice' }, 'Choose a username in ', h('a', { href: '/profile', onclick: nav }, 'Profile'), ' so friends can find you.'),
+        d.handle ? null : h('p', { class: 'notice' }, 'Choose a username in ', h('a', { href: '/profile?tab=account', onclick: nav }, 'Account'), ' so friends can find you.'),
         h('form', { class: 'row', onsubmit: async (e) => {
           e.preventDefault();
           const button = e.submitter; const term = find.value.trim();
@@ -252,10 +252,10 @@ export function friendsCard({ h, api, fill, showError, flash, nav }) {
 
       h('div', { class: 'stack' }, h('h3', {}, 'Your friend link'),
         d.personalUrl ? [
-          h('p', { class: 'muted small' }, 'Friends add you with this link or code. People who open it can only ask; you approve each one. Your username is ', h('strong', {}, `@${d.handle}`), '. ', h('a', { href: '/profile', onclick: nav }, 'Change it in Profile'), '.'),
+          h('p', { class: 'muted small' }, 'Friends add you with this link or code. People who open it can only ask; you approve each one. Your username is ', h('strong', {}, `@${d.handle}`), '. ', h('a', { href: '/profile?tab=account', onclick: nav }, 'Change it in Account'), '.'),
           h('div', { class: 'row' }, h('div', { class: 'secret grow' }, d.personalUrl), h('button', { onclick: () => copy(d.personalUrl) }, 'Copy')),
           h('div', { class: 'stack qr-box' }, qrSvg(d.personalUrl, { label: `QR code for ${d.personalUrl}` }), h('p', { class: 'muted small' }, 'Show this to a friend. They scan it with their camera and send you a request.'))]
-          : h('p', { class: 'notice' }, 'Choose a username to get your friend link and QR code. ', h('a', { href: '/profile', onclick: nav }, 'Open Profile'), '.')),
+          : h('p', { class: 'notice' }, 'Choose a username to get your friend link and QR code. ', h('a', { href: '/profile?tab=account', onclick: nav }, 'Open Account'), '.')),
 
       h('div', { class: 'stack' }, h('h3', {}, `Your friends (${d.friends.length})`),
         d.friends.length ? table(d.friends.map((f) => row(f.name, f.username ? `@${f.username}` : null, h('button', { class: 'danger', onclick: async () => {
