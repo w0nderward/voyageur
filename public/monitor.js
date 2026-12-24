@@ -4,7 +4,7 @@ import { tappable } from './scores.js';
 const FMT = { resting_hr: (v) => String(Math.round(v)), hrv: (v) => (Math.round(v * 10) / 10).toFixed(1), sleep: (v) => { const m = Math.round(v / 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; } };
 const WORD = { normal: 'Normal', lower: 'Lower', higher: 'Higher' };
 
-export function monitorCard(c) {
+export function monitorCard(c, { skip = [] } = {}) {
   const { h } = c;
   const box = h('div');
   c.api(`/api/monitor?today=${new Date().toLocaleDateString('en-CA')}`).then((d) => {
@@ -19,7 +19,7 @@ export function monitorCard(c) {
         h('div', { class: 'small mon-status' }, x.status ? `${ok ? '✓' : x.status === 'lower' ? '↓' : '↑'} ${WORD[x.status]}` : 'Needs a week of history'), bar);
       return tappable(el, x.label, () => c.go('/body'), 'the body page');
     };
-    c.fill(box, h('h2', { class: 'section-title' }, 'Health monitor'), h('div', { class: 'grid mon-grid' }, d.items.map(tile)),
+    c.fill(box, h('h2', { class: 'section-title' }, 'Health monitor'), h('div', { class: 'grid mon-grid' }, d.items.filter((x) => !skip.includes(x.key)).map(tile)),
       h('details', { class: 'more-info' }, h('summary', {}, 'About these ranges'), h('p', { class: 'tiny muted' }, 'Each reading against your own usual range over the last 30 days. Not medical advice.')));
   }).catch(() => { /* optional */ });
   return box;

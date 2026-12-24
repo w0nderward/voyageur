@@ -111,7 +111,8 @@ export function goalChips(c, d, reload) {
 export function detailTiles(c, d) {
   const parts = scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true }), { split: true, title: 'Scores' }) || [];
   const by = (cls) => parts.filter((p) => p.classList.contains(cls));
-  return { scores: by('detail-scores'), rings: by('detail-rings'), coach: by('detail-coach'), smalls: by('detail-score'), monitor: monitorCard(c) };
+  // Sleep is shown in Readiness, so the monitor leaves it out.
+  return { rings: by('detail-rings'), smalls: by('detail-score'), monitor: monitorCard(c, { skip: d.scores?.sleep ? ['sleep'] : [] }) };
 }
 
 export function goalsTile(c, d, reload) {

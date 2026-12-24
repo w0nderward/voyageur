@@ -2271,3 +2271,19 @@ header.top .brand { font-size: 1rem; }
 .more-list .wrapped-wrap .wrapped-banner { display: flex; align-items: center; gap: .75rem; }
 .more-list .wrapped-banner .banner-text { flex: 1; min-width: 0; }
 .more-list .wrapped-banner .play { flex: none; margin: 0; }
+
+/* ---------- Home without repeats: Readiness holds the scores, beside the rings ---------- */
+.why-link { align-self: flex-start; padding-left: 0; }
+.bento-today .b-pills .b-pill { min-height: 44px; cursor: pointer; }
+@media (min-width: 640px) {
+  .bento.bento-today .b-ready { grid-column: 1 / span 2; grid-row: auto; }
+  .bento.bento-today .detail-rings, .bento.bento-today .detail-rings:last-child { grid-column: 3 / span 2; }
+  .bento.bento-today .detail-monitor, .bento.bento-today .detail-score { grid-column: 1 / -1; }
+}
+.quiet.why-link, .why-link { padding-left: 0; }
+.detail-monitor .mon-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 900px) {
+  .bento.bento-train:not(:has(.b-rhythm)) .b-load { grid-column: 1 / span 2; }
+  .bento.bento-train:not(:has(.b-rhythm)) .b-latest { grid-column: 3; }
+  .bento.bento-train:not(:has(.b-rhythm)) .b-volume { grid-column: 4; }
+}

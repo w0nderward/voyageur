@@ -70,6 +70,27 @@ function hardDayDialog(c, sc) {
     h('p', { class: 'tiny muted' }, 'A rule of thumb for planning, not medical advice.'));
 }
 
+/** What Home's Readiness tile and headline open and show: sleep, energy and stress, plus the explanations. */
+export function homeScores(c, sc) {
+  const stats = [];
+  if (sc.sleep) stats.push({ label: 'Sleep', value: `${hoursMinutes(sc.sleep.seconds)[0]}h ${pad(hoursMinutes(sc.sleep.seconds)[1])}m · ${sc.sleep.score}`, name: 'Sleep', open: () => scoreDialog(c, 'sleep', sc) });
+  if (sc.energy) stats.push({ label: 'Energy', value: `${sc.energy.value}%`, name: 'Energy Bank', open: () => scoreDialog(c, 'energy', sc) });
+  if (sc.stress) stats.push({ label: 'Stress', value: sc.stress.label, name: 'Stress', open: () => scoreDialog(c, 'stress', sc) });
+  return {
+    stats,
+    recovery: () => scoreDialog(c, 'recovery', sc),
+    strain: () => scoreDialog(c, 'strain', sc),
+    hardDay: sc.hardDay ? () => hardDayDialog(c, sc) : null,
+  };
+}
+
+/** The weather line under the headline, for people who turned it on. */
+export function weatherLine(c) {
+  const slot = c.h('p', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` });
+  weatherChip(c, c.h('div'), slot);
+  return slot;
+}
+
 export function scoresCard(c, sc, rings = null, { title = 'Today', past = false, split = false } = {}) {
   const { h, nav } = c;
   if (!sc) return null;
@@ -100,20 +121,10 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false,
   }
   const sky = h('span', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` }); // `reserve` holds the line's space until the weather arrives
   if (split) {
-    // The same pieces as separate tiles: the four scores, the rings, the coach lines and each small score on its own.
-    const gauges = h('div', { class: 'gauges' },
-      tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
-      tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
-      tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc)),
-      tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc)));
-    const head = h('section', { class: 'card dk dk-plum detail-scores' },
-      h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), h('div', {}, sky))), gauges, energyBar(c, sc));
-    weatherChip(c, head, sky);
-    const lines = readyLines(c, sc);
-    const out = [head];
+    // Home shows the scores inside Readiness, so only the rings and body age need tiles of their own.
+    const out = [];
     if (rings) out.push(h('section', { class: 'card detail-rings' }, rings));
-    out.push(h('section', { class: 'card dk dk-moss detail-coach' }, h('h3', {}, 'Coach'), lines, h('div', { class: 'row' }, h('a', { class: 'btn small', href: '/journal', onclick: nav }, 'Log today'), h('a', { class: 'btn small', href: '/body', onclick: nav }, 'Body log'))));
-    for (const t of tiles) out.push(h('div', { class: 'card detail-score' }, t));
+    if (sc.bioAge) out.push(h('div', { class: 'card detail-score' }, tiles.find((t) => t.textContent.startsWith('Body age'))));
     return out;
   }
   const card = h('section', { class: past ? 'card scores' : 'card scores hero-stage' },

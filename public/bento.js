@@ -1,6 +1,7 @@
 // The Home grid: a headline, then tiles on a pastel wash. Each tile reads data the dashboard already has.
 import { sketchPath } from './activity-list.js';
 import { minSec } from './format.js';
+import { homeScores, weatherLine, tappable } from './scores.js';
 
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -32,7 +33,10 @@ export function fallbackHead(now = new Date()) {
 export function headlineBlock(c, d) {
   const { h } = c;
   const x = headline(d.scores?.recovery, d.scores?.coach) || fallbackHead();
-  return h('div', { class: 'bento-head' }, h('h2', { class: 'bento-title' }, x.lead), h('p', { class: 'muted' }, x.guide), h('div', { class: 'bento-cta' }, h('a', { class: 'btn primary', href: '/plan', onclick: c.nav }, 'Open today\'s plan')));
+  const why = d.scores ? homeScores(c, d.scores).hardDay : null;
+  return h('div', { class: 'bento-head' }, h('h2', { class: 'bento-title' }, x.lead), h('p', { class: 'muted' }, x.guide), weatherLine(c),
+    h('div', { class: 'bento-cta' }, h('a', { class: 'btn primary', href: '/plan', onclick: c.nav }, 'Open today\'s plan'), h('a', { class: 'btn', href: '/journal', onclick: c.nav }, 'Log today')),
+    why ? h('button', { type: 'button', class: 'quiet small why-link', onclick: why }, 'Why this advice?') : null);
 }
 
 const pill = (h, label, value) => h('span', { class: 'b-pill' }, h('span', { class: 'b-pill-k' }, label), value == null ? null : h('strong', {}, value));
@@ -60,13 +64,13 @@ export function readinessTile(c, d) {
       h('p', { class: 'small muted' }, 'Sync a few nights of sleep and heart rate from your watch and your readiness will show here.'),
       h('a', { class: 'small', href: '/connections', onclick: c.nav }, 'Set up sync'));
   }
-  const hrv = rec.parts?.find((p) => p.key === 'hrv')?.value;
+  const x = homeScores(c, sc);
   const level = { good: 'Strong', fair: 'Normal', low: 'Low' }[rec.level];
   return h('section', { class: 'card dk dk-plum b-ready' },
     h('div', { class: 'b-top' }, h('h3', {}, 'Readiness'), h('span', { class: 'b-badge' }, level)),
-    h('div', { class: 'b-heroNum', role: 'img', 'aria-label': `${rec.score} out of 100` }, h('strong', { class: 'b-num' }, String(rec.score)), h('span', { class: 'b-pct', 'aria-hidden': 'true' }, '%')),
+    tappable(h('div', { class: 'b-heroNum' }, h('strong', { class: 'b-num' }, String(rec.score)), h('span', { class: 'b-pct', 'aria-hidden': 'true' }, '%')), `Recovery ${rec.score} out of 100`, x.recovery),
     strip14(c),
-    h('div', { class: 'b-pills' }, hrv != null ? pill(h, 'HRV', `${Math.round(hrv)} ms`) : null, sc.sleep?.score != null ? pill(h, 'Sleep', String(sc.sleep.score)) : null, sc.energy?.value != null ? pill(h, 'Energy', `${sc.energy.value}%`) : null));
+    h('div', { class: 'b-pills' }, x.stats.map((t) => tappable(pill(h, t.label, t.value), `${t.name} ${t.value}`, t.open))));
 }
 
 /** Two lines over the last `days` days: recovery (line) and strain (bars, 0 to 10). */
@@ -83,7 +87,7 @@ export function loadChart(days) {
   return s;
 }
 
-export function loadTile(c) {
+export function loadTile(c, sc = null) {
   const { h } = c;
   const chart = h('div', { class: 'b-chart-wrap' }, h('div', { class: 'b-skel', 'aria-label': 'Loading', role: 'status' }));
   let all = [];
@@ -96,7 +100,7 @@ export function loadTile(c) {
   return h('section', { class: 'card dk dk-teal b-load' },
     h('div', { class: 'b-top' }, h('h3', {}, 'Load vs recovery'), seg),
     chart,
-    h('div', { class: 'b-legend small' }, h('span', { class: 'b-key b-key-line' }, 'Recovery'), h('span', { class: 'b-key b-key-bar' }, 'Strain')));
+    h('div', { class: 'b-legend small' }, h('span', { class: 'b-key b-key-line' }, 'Recovery'), sc ? tappable(h('span', { class: 'b-key b-key-bar' }, 'Strain ⓘ'), 'Strain', homeScores(c, sc).strain) : h('span', { class: 'b-key b-key-bar' }, 'Strain')));
 }
 
 export function volumeTile(c, d) {
@@ -151,17 +155,15 @@ export function fuelTile(c, nut) {
       h('div', { class: 'b-macros' }, macro('Protein', day.protein_g, nut.goals.proteinGoalG), macro('Carbs', day.carbs_g, nut.goals.carbsGoalG), macro('Fat', day.fat_g, nut.goals.fatGoalG))));
 }
 
-export function rhythmTile(c, d, side) {
+export function rhythmTile(c, side) {
   const { h } = c;
   const plan = side?.plan;
-  const week = d.scores?.strain?.week || [];
   const todayIso = localDate();
   const items = plan?.week?.filter((x) => x.type !== 'rest').slice(0, 4);
+  if (!items?.length) return null;
   return h('section', { class: 'card b-rhythm' },
     h('div', { class: 'b-top' }, h('h3', {}, 'Today’s rhythm'), plan ? h('a', { class: 'small', href: '/plan', onclick: c.nav }, 'Plan') : null),
-    items?.length
-      ? h('ul', { class: 'b-timeline' }, items.map((x) => h('li', { class: x.date === todayIso ? 'now' : '' }, h('span', { class: 'b-when' }, new Date(`${x.date}T12:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('span', {}, x.title))))
-      : h('div', { class: 'b-spark', role: 'img', 'aria-label': 'Strain this week' }, week.map((w) => h('div', { class: `b-spark-d${w.date === todayIso ? ' now' : ''}` }, h('i', { style: `height:${Math.max(6, Math.round(((w.value || 0) / 10) * 100))}%` }), h('span', { class: 'tiny' }, new Date(`${w.date}T12:00`).toLocaleDateString(undefined, { weekday: 'narrow' }))))));
+    h('ul', { class: 'b-timeline' }, items.map((x) => h('li', { class: x.date === todayIso ? 'now' : '' }, h('span', { class: 'b-when' }, new Date(`${x.date}T12:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('span', {}, x.title)))));
 }
 
 const section = (h, title, cls, tiles, after = null) => h('section', { class: 'home-section' }, h('h2', { class: 'bento-sub' }, title), h('div', { class: `bento ${cls}` }, tiles.filter(Boolean)), after);
@@ -173,8 +175,8 @@ const section = (h, title, cls, tiles, after = null) => h('section', { class: 'h
 export function homeSections(c, d, side, nut, { detail = {}, goals = null } = {}) {
   const { h } = c;
   return [
-    section(h, 'Today', 'bento-today', [readinessTile(c, d), ...(detail.scores || []), ...(detail.coach || []), ...(detail.smalls || []), ...(detail.rings || []), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null]),
-    section(h, 'Training', 'bento-train', [loadTile(c), latestTile(c, side), volumeTile(c, d), rhythmTile(c, d, side)]),
+    section(h, 'Today', 'bento-today', [readinessTile(c, d), ...(detail.rings || []), ...(detail.smalls || []), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null]),
+    section(h, 'Training', 'bento-train', [loadTile(c, d.scores), latestTile(c, side), volumeTile(c, d), rhythmTile(c, side)]),
     section(h, 'Goals and habits', 'bento-habits', [fuelTile(c, nut), goals]),
   ];
 }
