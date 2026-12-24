@@ -2398,7 +2398,8 @@ header.top .brand { font-size: 1rem; }
 .pastel-4, .mon-tile:nth-child(3) { --tint: #ec4899; }
 .b-volume { --tint: #22c55e; }
 .b-latest, .detail-scores { --tint: #3b82f6; }
-.card.dk, .card.hero-stage, .card[class*="pastel-"], .card.b-ready, .card.b-volume, .card.b-latest, .card.detail-scores, .mon-tile {
+/* The doubled :root outranks themes that paint their own card background (Silver). */
+:root:root .card.dk, :root:root .card.hero-stage, :root:root .card[class*="pastel-"], :root:root .card.b-ready, :root:root .card.b-volume, :root:root .card.b-latest, :root:root .card.detail-scores, :root:root .mon-tile {
   background: linear-gradient(155deg, color-mix(in srgb, var(--tint, #8b5cf6) var(--tint-mix), var(--surface)), color-mix(in srgb, var(--tint, #8b5cf6) 7%, var(--surface)) 85%);
 }
 .card.dk, .card[class*="pastel-"], .card.b-ready, .mon-tile { --muted: color-mix(in srgb, var(--text) 74%, transparent); }
