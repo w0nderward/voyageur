@@ -5,6 +5,7 @@ import { scoresCard } from './scores.js';
 import { autoSection } from './day-auto.js';
 import { dirtyForms, confirmLeave, forget } from './guard.js';
 import { count } from './format.js';
+import { openModal } from './scores.js';
 // The journal, the body log (blood pressure, lab results, cycle), the day view and how a workout felt.
 const pad = (n) => String(n).padStart(2, '0');
 const localDate = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -24,7 +25,7 @@ const flash = (c, box, text) => { box.replaceChildren(c.h('p', { class: 'small',
 // ---------------------------------------------------------------- journal
 export async function viewJournal(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack prog journal-page' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Journal'), body));
   const msg = h('div', { role: 'alert' });
   let d;
@@ -38,10 +39,12 @@ export async function viewJournal(c) {
     let mood = entry.mood;
     const auto = entry.auto || {};
     const flagBoxes = {};
-    const tickFlag = (key) => { habits[key] = true; if (flagBoxes[key]) flagBoxes[key].checked = true; };
+    let refreshSaid = () => {};
+    const tickFlag = (key) => { habits[key] = true; if (flagBoxes[key]) flagBoxes[key].checked = true; refreshSaid(); };
     const flags = d.habits.filter((x) => x.kind === 'flag').map((x) => {
       const box = h('input', { type: 'checkbox', checked: habits[x.key] === true, onchange: (e) => { if (e.target.checked) habits[x.key] = true; else delete habits[x.key]; } });
       flagBoxes[x.key] = box;
+      box.dataset.label = x.label;
       return [x.group, h('label', { class: 'radio chip-check', title: auto[x.key] || null }, box, x.label, auto[x.key] ? h('span', { class: 'muted tiny' }, auto[x.key].replace(/(\d\d:\d\d):\d\d/, '$1')) : null)];
     });
     // Adding a cup of caffeine on today's page after 2 pm ticks "Caffeine after 2 pm" by itself.
@@ -75,21 +78,41 @@ export async function viewJournal(c) {
           h('span', { class: 'tiny muted' }, new Date(`${dt}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('strong', {}, String(Number(dt.slice(8)))), h('span', { class: `dot${logged.has(dt) ? ' on' : ''}`, 'aria-hidden': 'true' }));
       }),
       h('button', { type: 'button', class: 'quiet', 'aria-label': 'Later week', disabled: shift(start, 7) > localDate(), onclick: () => go(shift(date, 7)) }, '›'));
-    const groupSection = ([key, label]) => {
-      const cs = counts.filter(([g]) => g === key).map(([, el]) => el);
+    // Water, alcohol and caffeine are three tiles; soreness is a row of numbers; habits fold by group.
+    const tiles = h('div', { class: 'journal-counts' });
+    const scales = [];
+    for (const x of d.habits.filter((y) => y.kind === 'count')) {
+      const el = counts.find(([, node]) => node.querySelector('input').getAttribute('aria-label') === `${x.label}, ${x.unit}`)[1];
+      if (x.key !== 'soreness') { tiles.append(h('div', { class: 'card journal-tile' }, el)); continue; }
+      const seg = h('div', { class: 'p-seg six', role: 'group', 'aria-label': `${x.label}, ${x.unit}` }, Array.from({ length: x.max + 1 }, (_, n) => h('button', { type: 'button', 'aria-pressed': String((habits[x.key] || 0) === n), onclick: () => {
+        const input = el.querySelector('input'); input.value = String(n); input.dispatchEvent(new Event('change', { bubbles: true }));
+        seg.querySelectorAll('button').forEach((b, i) => b.setAttribute('aria-pressed', String(i === n)));
+      } }, String(n))));
+      el.hidden = true;
+      scales.push(h('div', { class: 'card stack' }, h('div', { class: 'row' }, h('strong', { class: 'grow' }, x.label), h('span', { class: 'small muted' }, x.unit)), seg, el));
+    }
+    const folds = d.groups.map(([key, label]) => {
       const fs = flags.filter(([g]) => g === key).map(([, el]) => el);
-      return h('section', { class: 'stack journal-group' }, h('h3', {}, label), cs.length ? h('div', { class: 'stack' }, cs) : null, fs.length ? h('div', { class: 'chips' }, fs) : null);
-    };
-    const tint = ['', 'pastel-1', 'pastel-4', '', 'pastel-2'];
-    const groups = d.groups.map((g, i) => { const s = groupSection(g); s.className = `card stack journal-group ${tint[i % tint.length]}`.trim(); return s; });
+      if (!fs.length) return null;
+      const said = h('span', { class: 'small muted' });
+      const say = () => { said.textContent = fs.map((el) => el.querySelector('input')).filter((i) => i.checked).map((i) => i.dataset.label).join(', ') || 'Nothing logged'; };
+      const fold = h('details', { class: 'fold journal-group', onchange: say }, h('summary', {}, h('strong', {}, label), said), h('div', { class: 'chips' }, fs));
+      fold.say = say;
+      say();
+      return fold;
+    }).filter(Boolean);
+    refreshSaid = () => folds.forEach((x) => x.say());
     c.fill(form,
       h('section', { class: 'card stack journal-week' }, h('div', { class: 'dash-head' }, h('h2', {}, date === localDate() ? 'Today' : c.fmtDate(date)), day), strip),
-      ...groups,
-      h('section', { class: 'card stack dk dk-teal journal-auto' }, autoSection(c, entry, date, () => go(date))),
-      h('section', { class: 'card stack journal-save' }, h('div', {}, h('div', { class: 'small muted' }, 'Mood'), moods), field(h, 'Note', note),
-        h('div', { class: 'row' }, h('button', { class: 'primary', onclick: async () => {
+      h('section', { class: 'card stack' }, h('strong', {}, 'Mood'), moods),
+      tiles, ...scales,
+      h('h2', { class: 'section-title' }, 'Habits'),
+      h('div', { class: 'card p-list p-folds' }, folds),
+      h('section', { class: 'card stack journal-auto' }, autoSection(c, entry, date, () => go(date))),
+      h('section', { class: 'card stack journal-save' }, field(h, 'Note', note),
+        h('button', { class: 'primary journal-go', onclick: async () => {
           try { await c.api('/api/journal', { method: 'PUT', body: { date, habits, mood, note: note.value, off: Object.keys(auto).filter((k) => habits[k] !== true) } }); flash(c, msg, 'Saved.'); } catch (x) { c.showError(msg, x); }
-        } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.')),
+        } }, 'Save'), h('span', { class: 'muted small' }, 'Sleep and recovery readings are matched to the next morning.'),
         Object.keys(auto).length ? h('p', { class: 'muted tiny' }, 'Habits with a reason beside them were ticked from your own data. Untick any that are wrong.') : null, msg));
   }
   paint(d.today);
@@ -117,7 +140,8 @@ export async function viewJournal(c) {
     d.recent.length ? h('ul', { class: 'plain' }, d.recent.map((e) => h('li', {}, h('strong', {}, c.fmtDate(e.date)), ' ',
       h('span', { class: 'muted small' }, [e.mood ? `Mood ${MOOD[e.mood - 1].toLowerCase()}` : null, ...Object.entries(e.habits).map(([k, v]) => { const x = d.habits.find((y) => y.key === k); return x ? (v === true ? x.label : `${x.label} ${v}`) : null; })].filter(Boolean).join(' · ')),
       e.note ? h('div', { class: 'small' }, e.note) : null))) : h('p', { class: 'muted' }, 'Nothing logged yet.'));
-  body.append(scoresCard, effects, recent);
+  const fold = (title, card) => h('details', { class: 'fold' }, h('summary', {}, h('strong', {}, title)), card);
+  body.append(h('div', { class: 'card p-list p-folds' }, fold('How this changes your scores', scoresCard), fold('What your nights say', effects), fold('Recent days', recent)));
   body.prepend(form);
   body.querySelector(':scope > .skeleton')?.remove();
 }
@@ -128,7 +152,7 @@ const BODY_TABS = [['pressure', 'Blood pressure'], ['labs', 'Lab results'], ['cy
 export async function viewBody(c) {
   const { h, nav } = c;
   const tab = BODY_TABS.some(([k]) => k === new URLSearchParams(location.search).get('tab')) ? new URLSearchParams(location.search).get('tab') : 'pressure';
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack prog body-page' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Body'),
     h('nav', { class: 'subtabs small-tabs', 'aria-label': 'Body log' }, BODY_TABS.map(([k, label]) => h('a', { href: `/body?tab=${k}`, onclick: nav, 'aria-current': k === tab ? 'page' : null }, label))), body));
   try { await ({ pressure, labs, cycle }[tab])(c, body); } catch (e) { c.showError(body, e); }
@@ -145,28 +169,50 @@ async function pressure(c, body) {
   const pulse = h('input', { type: 'number', inputmode: 'numeric', min: 20, max: 250, 'aria-label': 'Pulse (optional)' });
   const avg = d.average;
   const readings = d.readings;
-  c.fill(body,
-    h('div', { class: 'card stack lead-tile dk dk-plum' }, h('h2', {}, 'Blood pressure'),
-      avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${count(avg.n, 'reading')} in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
-      dayCount(readings) > 1 ? [h('div', { class: 'small muted' }, 'Top number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.systolic]), { height: 90, y: 'Top number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) }),
-        h('div', { class: 'small muted' }, 'Bottom number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.diastolic]), { height: 90, y: 'Bottom number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) })] : null,
-      h('p', { class: 'tiny muted' }, 'Bands follow the American Heart Association. A guide, not a diagnosis. For a reading of 180/120 or more, or with chest pain, breathlessness or weakness, get medical help.')),
-    h('form', { class: 'card stack', onsubmit: async (e) => {
+  const addForm = h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault();
       try {
         const r = await c.api('/api/bp', { method: 'POST', body: { date: date.value, time: time.value || null, systolic: Number(sys.value), diastolic: Number(dia.value), pulse: pulse.value ? Number(pulse.value) : null } });
         if (r.band.key === 'crisis') { msg.replaceChildren(h('div', { class: 'notice', role: 'alert' }, 'That reading is very high. If you have chest pain, trouble breathing or weakness, call emergency services. Otherwise rest, measure again in 5 minutes and get medical advice if it stays this high.')); return; }
-        viewBody(c);
+        document.querySelector('dialog[open]')?.close(); viewBody(c);
       } catch (x) { c.showError(msg, x); }
-    } }, h('h2', {}, 'Add a reading'),
-      h('div', { class: 'grid2' }, field(h, 'Date', date), field(h, 'Time (optional)', time), field(h, 'Top number', sys), field(h, 'Bottom number', dia), field(h, 'Pulse (optional)', pulse)),
-      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Add'), h('span', { class: 'muted small' }, 'Readings from Apple Health come in with an export import or the Shortcut.')), msg),
-    h('div', { class: 'card' }, h('h2', {}, 'Readings'),
-      readings.length ? h('table', { class: 'list' }, h('tbody', {}, readings.slice(0, 60).map((r) => h('tr', {},
-        h('td', {}, c.fmtDate(r.date), r.time ? h('span', { class: 'muted small' }, ` ${r.time}`) : null),
-        h('td', { class: 'num' }, `${r.systolic}/${r.diastolic}`, r.pulse ? h('span', { class: 'muted small' }, ` · ${r.pulse} bpm`) : null),
-        h('td', { class: `small band ${r.band}` }, BAND[r.band]),
-        h('td', { class: 'r' }, h('button', { class: 'quiet small', 'aria-label': `Delete the reading from ${c.fmtDate(r.date)}`, onclick: async () => { try { await c.api(`/api/bp/${r.id}`, { method: 'DELETE' }); viewBody(c); } catch (x) { c.showError(msg, x); } } }, 'Delete')))))) : h('p', { class: 'muted' }, 'Nothing yet.')));
+    } },       h('div', { class: 'grid2' }, field(h, 'Date', date), field(h, 'Time (optional)', time), field(h, 'Top number', sys), field(h, 'Bottom number', dia), field(h, 'Pulse (optional)', pulse)),
+      h('div', { class: 'row' }, h('button', { class: 'primary', type: 'submit' }, 'Add'), h('span', { class: 'muted small' }, 'Readings from Apple Health come in with an export import or the Shortcut.')), msg);
+  c.fill(body,
+    h('div', { class: 'card stack lead-tile dk dk-plum' }, h('h2', {}, 'Blood pressure'),
+      avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${count(avg.n, 'reading')} in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
+      dayCount(readings) > 1 ? bpChart(c, readings.slice(0, 30).reverse()) : null,
+      h('p', { class: 'tiny muted' }, 'Bands follow the American Heart Association. A guide, not a diagnosis. For a reading of 180/120 or more, or with chest pain, breathlessness or weakness, get medical help.')),
+    h('button', { type: 'button', class: 'primary journal-go', onclick: () => openModal(c, 'bp-add', 'Add a reading', addForm) }, 'Add a reading'),
+    readingsCard(c, readings, msg));
+}
+
+// Top and bottom numbers on one small chart, with the range and the dates named.
+function bpChart(c, list) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const all = list.flatMap((r) => [r.systolic, r.diastolic]);
+  const lo = Math.min(...all); const hi = Math.max(...all);
+  const svg = document.createElementNS(NS, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 100 50', preserveAspectRatio: 'none', class: 'bp-chart', role: 'img', 'aria-label': `Readings from ${c.fmtDate(list[0].date)} to ${c.fmtDate(list.at(-1).date)}, between ${lo} and ${hi} mmHg` })) svg.setAttribute(k, v);
+  for (const key of ['systolic', 'diastolic']) {
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', list.map((r, i) => `${i ? 'L' : 'M'}${((i / (list.length - 1)) * 100).toFixed(1)} ${(47 - ((r[key] - lo) / (hi - lo || 1)) * 44).toFixed(1)}`).join(''));
+    path.setAttribute('class', key);
+    svg.append(path);
+  }
+  return c.h('div', {}, svg, c.h('div', { class: 'row tiny muted' }, c.h('span', { class: 'bp-key systolic' }, 'Top'), c.h('span', { class: 'bp-key diastolic' }, 'Bottom'), c.h('span', { class: 'grow' }), c.h('span', {}, `${lo} to ${hi} mmHg · ${c.fmtDate(list[0].date)} to ${c.fmtDate(list.at(-1).date)}`)));
+}
+
+// The last three readings, and the rest on request.
+function readingsCard(c, readings, msg) {
+  const { h } = c;
+  const row = (r) => h('div', { class: 'p-row' },
+    h('span', { class: 'grow' }, h('strong', { class: 'num' }, `${r.systolic}/${r.diastolic}`), h('span', { class: 'small muted' }, `${c.fmtDate(r.date)}${r.time ? ` ${r.time}` : ''}${r.pulse ? ` · ${r.pulse} bpm` : ''}`)),
+    h('span', { class: `small band ${r.band}` }, BAND[r.band]),
+    h('button', { class: 'quiet small', 'aria-label': `Delete the reading from ${c.fmtDate(r.date)}`, onclick: async () => { if (!confirm('Delete this reading?')) return; try { await c.api(`/api/bp/${r.id}`, { method: 'DELETE' }); viewBody(c); } catch (x) { c.showError(msg, x); } } }, 'Delete'));
+  const list = h('div', { class: 'card p-list' }, readings.slice(0, 3).map(row));
+  const all = readings.length > 3 ? h('button', { type: 'button', class: 'link-btn p-center', onclick: () => { list.append(...readings.slice(3, 60).map(row)); all.remove(); } }, `Show all ${readings.length}`) : null;
+  return h('div', { class: 'stack' }, h('h2', { class: 'section-title' }, 'Readings'), readings.length ? list : h('p', { class: 'muted' }, 'Nothing yet.'), all, msg);
 }
 
 async function labs(c, body) {

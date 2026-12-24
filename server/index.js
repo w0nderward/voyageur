@@ -74,7 +74,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
-const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
+const ACTIVITY_ROUTE = /^\/(activities\/(new|\d{1,12})|friends\/activity\/\d{1,12})$/;
 const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/map', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/connections', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
@@ -1144,6 +1144,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     // Calendar apps and widgets cannot sign in, so each has its own secret that can only read these summaries.
     if (p === '/api/feed' && m === 'GET') return send(res, 200, feed.feed(requireSession(req).userId, url.searchParams.get('before'), String(url.searchParams.get('sport') || '').slice(0, 20)));
+    const friendWorkout = /^\/api\/feed\/(\d{1,12})$/.exec(p);
+    if (friendWorkout && m === 'GET') return send(res, 200, feed.one(requireSession(req).userId, Number(friendWorkout[1])));
     if (p === '/api/activities/sketches' && m === 'GET') {
       const s = requireSession(req);
       const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);

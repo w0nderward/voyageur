@@ -40,13 +40,13 @@ if (!hasToday && cols.includes('local_time')) {
   try { db.prepare(`INSERT INTO activities (${use.join(',')}) VALUES (${use.map(() => '?').join(',')})`).run(...use.map((k) => row[k])); } catch (e) { console.log('Skipped today’s run:', e.message); }
 }
 const loop = (i, n) => { const a = (i / n) * Math.PI * 2; return [41.88 + 0.012 * Math.sin(a) + 0.003 * Math.sin(3 * a), -87.63 + 0.016 * (Math.cos(a) - 1) + 0.002 * Math.cos(4 * a)]; };
-// Routes are stored as [time, lat, lon, distance, elevation, heart rate]. Drop any made in the wrong shape by an earlier run.
-db.prepare("DELETE FROM activity_tracks WHERE user_id = ? AND points LIKE '[{%'").run(uid);
+// Routes are stored as [seconds from the start, lat, lon, distance, elevation, heart rate]. Drop any made in the wrong shape by an earlier run.
+db.prepare("DELETE FROM activity_tracks WHERE user_id = ? AND (points LIKE '[{%' OR json_extract(points, '$[0][0]') > 1000000000)").run(uid);
 const runs = db.prepare("SELECT id, start_utc, duration_s, distance_m FROM activities WHERE user_id = ? AND sport = 'run' AND hidden = 0 AND id NOT IN (SELECT activity_id FROM activity_tracks) ORDER BY start_utc DESC LIMIT 6").all(uid);
 const addTrack = db.prepare("INSERT OR IGNORE INTO activity_tracks (activity_id, user_id, points, efforts, updated_at, source) VALUES (?,?,?,?,?,'file')");
 for (const r of runs) {
   const n = 120; const pts = [];
-  for (let i = 0; i <= n; i++) { const [lat, lon] = loop(i, n); pts.push([r.start_utc + Math.round((r.duration_s * i) / n), lat, lon, Math.round(((r.distance_m || 5000) * i) / n), Math.round(180 + 12 * Math.sin(i / 9)), 138 + Math.round(14 * Math.sin(i / 14) + rnd() * 4)]); }
+  for (let i = 0; i <= n; i++) { const [lat, lon] = loop(i, n); pts.push([Math.round((r.duration_s * i) / n), lat, lon, Math.round(((r.distance_m || 5000) * i) / n), Math.round(180 + 12 * Math.sin(i / 9)), 138 + Math.round(14 * Math.sin(i / 14) + rnd() * 4)]); }
   addTrack.run(r.id, uid, JSON.stringify(pts), '{}', now);
 }
 
@@ -83,6 +83,17 @@ for (const [i, id] of friendIds.entries()) {
   for (let k = 0; k < 8; k++) {
     const d = local(1 + k * 3 + i); const start = Math.floor(Date.parse(`${d}T0${6 + i}:30:00`) / 1000); const dur = 1900 + Math.floor(rnd() * 1800); const dist = Math.round(dur * (2.8 + rnd() * 0.5));
     db.prepare("INSERT INTO activities (user_id, start_utc, end_utc, local_date, local_time, sport, sport_raw, name, duration_s, distance_m, elevation_m, avg_hr, kcal, sources, updated_at) VALUES (?,?,?,?,?,'run','running',?,?,?,?,?,?,'demo',?)").run(id, start, start + dur, d, `0${6 + i}:30:00`, ['Easy run', 'Tempo run', 'Long run', 'Hill repeats'][k % 4], dur, dist, 30 + Math.floor(rnd() * 120), 140 + Math.floor(rnd() * 20), Math.round(dur / 6), now);
+  }
+}
+for (const id of friendIds) {
+  db.prepare("DELETE FROM activity_tracks WHERE user_id = ? AND json_extract(points, '$[0][0]') > 1000000000").run(id);
+  db.prepare("UPDATE users SET settings = ? WHERE id = ? AND iss = 'demo' AND COALESCE(settings, '{}') = '{}'").run(JSON.stringify({ share: { splits: true } }), id);
+  for (const r of db.prepare('SELECT id, start_utc, duration_s, distance_m FROM activities WHERE user_id = ? AND id NOT IN (SELECT activity_id FROM activity_tracks) ORDER BY start_utc DESC LIMIT 8').all(id)) {
+    const n = 200; const pts = []; let t = 0;
+    const paces = Array.from({ length: n }, (_, i) => 1 + 0.08 * Math.sin(i / 11) + 0.05 * (rnd() - 0.5));
+    const sum = paces.reduce((s, p) => s + p, 0);
+    for (let i = 0; i <= n; i++) { const [lat, lon] = loop(i, n); pts.push([Math.round(t), lat, lon, Math.round((r.distance_m * i) / n), Math.round(180 + 14 * Math.sin(i / 16) + 6 * Math.sin(i / 7)), 140]); t += (r.duration_s * (paces[i] ?? 1)) / sum; }
+    addTrack.run(r.id, id, JSON.stringify(pts), '{}', now);
   }
 }
 if (!db.prepare('SELECT 1 FROM challenges WHERE creator_id = ? LIMIT 1').get(uid)) {

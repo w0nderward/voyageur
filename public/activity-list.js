@@ -5,7 +5,8 @@ import { areaTabs } from './areas.js';
 import { removedList } from './activities.js';
 import { skeleton } from './skeleton.js';
 import { count, minSec, clock } from './format.js';
-import { ICON } from './feed.js';
+import { ICON, rate } from './feed.js';
+import { routeMap } from './map.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -74,20 +75,6 @@ export function sketchPath(lines, W = 56, H = 48, P = 5) {
   return lines.filter((l) => l.length).map((line) => line.map((p, i) => `${i ? 'L' : 'M'}${((p[1] * kx - x0) * k + ox).toFixed(1)} ${((-p[0] - y0) * k + oy).toFixed(1)}`).join('')).join('');
 }
 
-const SVGNS = 'http://www.w3.org/2000/svg';
-function sketchSvg(lines) {
-  const d = sketchPath(lines);
-  if (!d) return null;
-  const svg = document.createElementNS(SVGNS, 'svg');
-  svg.setAttribute('viewBox', '0 0 56 48');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS(SVGNS, 'path');
-  path.setAttribute('d', d);
-  path.setAttribute('class', 'wk-line');
-  svg.append(path);
-  return svg;
-}
-
 // Months are "2026-12" keys. `months` maps a key to how many workouts it holds.
 export const monthKey = (y, m) => `${y}-${pad(m)}`;
 
@@ -141,7 +128,7 @@ export function viewActivityList(c, f) {
   const list = h('div', { class: 'wk-list' }, skeleton(h, 'list'));
   const msg = h('div', { role: 'alert' });
   const foot = h('div', { class: 'wk-foot' });
-  const pagerTop = h('nav', { class: 'wk-pager', 'aria-label': 'Months', hidden: true });
+  const pagerTop = h('nav', { class: 'card dk dk-plum wk-summary', 'aria-label': 'Months', hidden: true });
   const removed = h('div', { class: 'removed' });
   const bar = h('div', { class: 'row select-bar', role: 'region', 'aria-label': 'Selected workouts' });
 
@@ -169,6 +156,9 @@ export function viewActivityList(c, f) {
   const panel = h('div', { class: 'filter-panel stack', hidden: !f.tag }, h('label', { class: 'field' }, h('span', { class: 'small muted' }, 'Tag'), tagSel), h('div', { class: 'small muted' }, 'Saved filters'), saved);
   const moreBtn = h('button', { type: 'button', class: 'chip-select wk-more', 'aria-expanded': String(!panel.hidden), onclick: () => { panel.hidden = !panel.hidden; moreBtn.setAttribute('aria-expanded', String(!panel.hidden)); } });
   const drawMoreBtn = () => moreBtn.replaceChildren('More filters', f.tag ? h('span', { class: 'filter-count', 'aria-label': '1 more filter on' }, '1') : '');
+  // Sport, year, source and the rest wait behind one button.
+  const filters_ = h('div', { class: 'wk-filters stack', hidden: !f.tag && !f.sport && !f.from }, h('div', { class: 'wk-chips', role: 'group', 'aria-label': 'Filters' }, sportSel, yearSel, sourceSel, moreBtn), panel);
+  const filtersBtn = h('button', { type: 'button', class: 'wk-select', 'aria-expanded': String(!filters_.hidden), onclick: () => { filters_.hidden = !filters_.hidden; filtersBtn.setAttribute('aria-expanded', String(!filters_.hidden)); } }, 'Filters');
   const note = h('p', { class: 'tiny muted wk-note', hidden: true }, 'Search looks through every year.');
 
   c.shell(h('div', {},
@@ -176,9 +166,8 @@ export function viewActivityList(c, f) {
     areaTabs(c, '/activities'),
     c.sides(h('div', {},
       h('div', { class: 'wk-top' },
-        h('div', { class: 'row wk-search' }, search, choose),
-        h('div', { class: 'wk-chips', role: 'group', 'aria-label': 'Filters' }, sportSel, yearSel, sourceSel, moreBtn),
-        panel, note),
+        h('div', { class: 'row wk-search' }, search, filtersBtn, choose),
+        filters_, note),
       pagerTop, bar, msg, list, foot, removed))));
   removedList(c, removed);
 
@@ -187,10 +176,29 @@ export function viewActivityList(c, f) {
   // Route drawings arrive after each page of rows, and are kept so a redraw does not ask again.
   const routes = new Map();
   const thumbs = new Map();
+  // The street map under a workout with a route, drawn as its card comes near the screen so that a long month
+  // does not fetch every tile at once. A workout without a route gets no map.
+  const watch = 'IntersectionObserver' in window ? new IntersectionObserver((seen) => {
+    for (const x of seen.filter((e) => e.isIntersecting)) { watch.unobserve(x.target); x.target.draw(); }
+  }, { rootMargin: '300px' }) : null;
+  const showMap = (el, lines) => {
+    if (!lines || el.classList.contains('has-route')) return;
+    el.classList.add('has-route');
+    el.draw = () => {
+      const map = routeMap(h, lines.map((l) => l.map(([lat, lon]) => [0, lat, lon])), '', null, { still: true });
+      // The whole card is the link, so the credit is read, not tabbed to or tapped on its own.
+      const credit = map.querySelector('.map-credit');
+      credit.tabIndex = -1;
+      el.removeAttribute('aria-hidden');
+      el.replaceChildren(map);
+    };
+    if (watch) watch.observe(el); else el.draw();
+  };
   const thumb = (a) => {
-    const svg = routes.get(a.id) && sketchSvg(routes.get(a.id));
-    const el = h('span', { class: svg ? 'wk-ico has-route' : 'wk-ico', 'aria-hidden': 'true' }, svg || ICON[a.sport] || ICON.other);
+    const el = h('span', { class: 'wk-map', 'aria-hidden': 'true' });
     thumbs.set(a.id, el);
+    // Once it is on the page, so that the observer can see it.
+    if (routes.has(a.id)) queueMicrotask(() => showMap(el, routes.get(a.id)));
     return el;
   };
   async function fetchSketches(got, my) {
@@ -201,22 +209,23 @@ export function viewActivityList(c, f) {
       if (my !== gen) return;
       for (const id of ids.slice(i, i + 100)) {
         routes.set(id, r.sketches[id] || null);
-        const svg = r.sketches[id] && sketchSvg(r.sketches[id]);
-        const el = thumbs.get(id);
-        if (svg && el?.isConnected) { el.classList.add('has-route'); el.replaceChildren(svg); }
+        const el = thumbs.get(Number(id)) || thumbs.get(id);
+        if (el) showMap(el, r.sketches[id]);
       }
     }
   }
   const row = (a) => {
+    const stats = [a.distance_m ? ['Distance', c.fmtDist(a.distance_m, 1)] : null, rate(c, a), a.duration_s ? ['Time', rowTime(a.duration_s)] : null].filter(Boolean);
     const inner = [
+      h('span', { class: 'wk-headrow' }, h('span', { class: 'wk-ico', 'aria-hidden': 'true' }, ICON[a.sport] || ICON.other),
+        h('span', { class: 'wk-main' }, h('span', { class: 'wk-name' }, title(a)), h('span', { class: 'wk-when' }, rowWhen(a.local_date, a.local_time), c.sourceBadge(a.sources)))),
+      h('span', { class: 'wk-stats' }, stats.map(([k, v]) => h('span', {}, h('span', { class: 'tiny muted' }, k), h('strong', { class: 'num' }, v)))),
       thumb(a),
-      h('span', { class: 'wk-main' }, h('span', { class: 'wk-name' }, title(a)), h('span', { class: 'wk-when' }, rowWhen(a.local_date, a.local_time), c.sourceBadge(a.sources))),
-      h('span', { class: 'wk-nums' }, h('span', { class: 'wk-dist' }, a.distance_m ? c.fmtDist(a.distance_m, 1) : '—'), h('span', { class: 'wk-time' }, rowTime(a.duration_s))),
     ];
     if (!selecting) return h('a', { class: 'wk-row', href: `/activities/${a.id}`, onclick: nav }, inner);
     const box = h('input', { type: 'checkbox', class: 'pick', value: a.id, checked: picked.has(a.id), 'aria-label': `Select ${title(a)}, ${c.fmtDate(a.local_date)}`,
       onchange: (e) => { if (e.target.checked) picked.add(a.id); else picked.delete(a.id); showBar(); } });
-    return h('label', { class: 'wk-row picking' }, box, inner);
+    return h('label', { class: 'wk-row picking' }, box, h('span', { class: 'wk-body' }, inner));
   };
   function add(got) {
     for (const g of groupByWeek(got, startDow)) {
@@ -294,6 +303,15 @@ export function viewActivityList(c, f) {
       btn(next || (ny && monthKey(ny, 1)), `${next ? monthLabel(next, true) : ny} ›`, `Next month: ${next ? monthLabel(next) : ny}`, 1),
     ];
   }
+  // The month shown, with its totals when the whole month is on the page.
+  function summary() {
+    const [prev, now, next] = pager(false);
+    const whole = !more && items.length;
+    const dist = items.reduce((t, a) => t + (a.distance_m || 0), 0);
+    const time = items.reduce((t, a) => t + (a.duration_s || 0), 0);
+    const totals = whole ? [[String(items.length), items.length === 1 ? 'workout' : 'workouts'], [c.fmtDist(dist, 1), 'distance'], [c.fmtDuration(time), 'time']] : [];
+    return [h('div', { class: 'wk-month' }, prev, now, next), h('div', { class: 'wk-totals' }, totals.map(([v, k]) => h('div', {}, h('strong', { class: 'num' }, v), h('span', { class: 'tiny muted' }, k))))];
+  }
   function drawFoot() {
     pagerTop.hidden = !!query;
     if (query) {
@@ -301,7 +319,7 @@ export function viewActivityList(c, f) {
       foot.replaceChildren(...(items.length >= 100 ? [h('p', { class: 'small muted' }, 'Showing the newest 100 matches. Add a word to narrow it down.')] : []));
       return;
     }
-    pagerTop.replaceChildren(...pager(false));
+    pagerTop.replaceChildren(...summary());
     if (more) {
       foot.replaceChildren(h('button', { type: 'button', class: 'quiet small', disabled: busy, onclick: () => load(false) }, 'Show more'));
       return;

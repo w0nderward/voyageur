@@ -1,3 +1,4 @@
+import { openModal } from './scores.js';
 import { drawArc, toneColor } from './arc.js';
 import { skeleton } from './skeleton.js';
 import { shareCard } from './share-card.js';
@@ -165,7 +166,7 @@ function rewardsCard(c, d) {
 
 export async function viewJourney(c) {
   const { h, api, shell, fill, showError } = c;
-  const body = h('div', { class: 'stack page-stack cards' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack prog journey-page' }, skeleton(h, 'page'));
   shell(h('div', {}, h('h1', {}, 'Journey'), body));
   let d;
   try { d = await api(`/api/game?today=${localDate()}`); } catch (e) { return showError(body, e); }
@@ -175,7 +176,26 @@ export async function viewJourney(c) {
       h('button', { class: 'primary', onclick: async () => { await api('/api/settings', { method: 'PUT', body: { game: true } }); await c.reloadMe(); c.go('/journey'); } }, 'Turn Journey on')));
   }
   const L = d.level;
-  const hrShare = d.method.hr + d.method.time ? d.method.hr : 0;
+  const mine = d.league.findIndex((r) => r.me);
+  const streakCard = h('div', { class: 'card stack pastel-3' }, h('h2', {}, 'Weekly streak'),
+      h('div', { class: 'row' }, h('span', { class: 'num big' }, `${d.streak.run} week${d.streak.run === 1 ? '' : 's'}`), h('span', { class: 'spacer' }),
+        h('span', { class: 'num big', title: 'Freezes you are holding', 'aria-label': `${d.streak.tokens} freezes held` }, `${d.streak.tokens} freeze${d.streak.tokens === 1 ? '' : 's'}`)),
+      h('p', { class: 'small' }, `${d.streak.thisWeek} of ${count(d.streak.need, 'workout')} so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${count(d.streak.toNext, 'more week', 'more weeks')} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),
+      more(h, 'How streaks work', h('p', { class: 'muted small' }, `Hit ${count(d.streak.need, 'workout')} in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`)));
+  const leagueCard = d.league.length > 1 ? h('div', { class: 'card stack' }, h('h2', {}, 'Friends league this week'),
+      h('ol', { class: 'league' }, d.league.map((r, i) => h('li', { class: r.me ? 'me' : '' },
+        h('span', { class: 'rank num' }, String(i + 1)), h('span', { class: 'grow' }, h('strong', {}, r.name), r.username ? h('span', { class: 'muted small' }, ` @${r.username}`) : null),
+        h('span', { class: 'muted small' }, `Lv ${r.level}`), h('strong', { class: 'num' }, `${r.week_xp.toLocaleString()} XP`)))),
+      more(h, 'How the league works', h('p', { class: 'muted small' }, 'Every week starts fresh on Monday. Workouts people keep from friends do not count here, and friends can turn their Journey off.')))
+      : h('div', { class: 'card stack' }, h('h2', {}, 'Friends league'), h('p', { class: 'muted' }, 'Add friends and compete on weekly XP. Heart rate does the work, so an easy walk and a hard run are not the same.'), h('a', { class: 'btn', href: '/friends/people', onclick: c.nav }, 'Add a friend'));
+  const latestCard = d.recent.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest XP'),
+      h('table', { class: 'list' }, h('tbody', {}, d.recent.map((a) => h('tr', {}, h('td', {}, h('a', { href: `/activities/${a.id}`, onclick: c.nav }, a.name || c.sports?.[a.sport] || a.sport), h('div', { class: 'muted small' }, `${a.date} · ${a.method === 'hr' ? 'heart rate' : 'time and effort'}`)), h('td', { class: 'r num' }, `+${a.xp} XP`, a.comeback ? h('div', { class: 'tiny muted' }, 'Comeback ×2 💪') : null)))))) : null;
+  const settingsCard = h('div', { class: 'card stack' }, h('h2', {}, 'Settings'),
+      h('p', { class: 'muted small' }, 'Turn this off to hide levels, badges and quests everywhere, including from your friends.'),
+      h('div', { class: 'row' }, h('button', { onclick: async () => { await api('/api/settings', { method: 'PUT', body: { game: false } }); await c.reloadMe(); c.go('/'); } }, 'Hide Journey')));
+  const tile = (label, value, sub, open) => h('button', { type: 'button', class: 'card p-tile', onclick: open },
+    h('span', { class: 'p-tile-head' }, h('strong', {}, label), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')), h('span', { class: 'p-value num' }, value), h('span', { class: 'small muted' }, sub));
+  const fold = (title, card) => h('details', { class: 'fold' }, h('summary', {}, h('strong', {}, title)), card);
   fill(body,
     h('div', { class: 'card stack journey-head dk dk-plum' },
       h('div', { class: 'row' }, ring(h, L.level, L.into / L.span),
@@ -194,31 +214,15 @@ export async function viewJourney(c) {
         h('div', { class: 'row' }, h('span', { class: q.done ? 'tick on' : 'tick', 'aria-hidden': 'true' }), h('span', { class: 'grow' }, q.id === 'distance' ? `Cover ${c.fmtDist(q.goal, 0)}` : q.label), h('span', { class: 'muted small' }, q.done ? `+${q.xp} XP` : progress(c, q))),
         bar(h, q.value, q.goal, `${q.label}: ${progress(c, q)}`)))),
 
-    h('div', { class: 'card stack pastel-3' }, h('h2', {}, 'Weekly streak'),
-      h('div', { class: 'row' }, h('span', { class: 'num big' }, `${d.streak.run} week${d.streak.run === 1 ? '' : 's'}`), h('span', { class: 'spacer' }),
-        h('span', { class: 'num big', title: 'Freezes you are holding', 'aria-label': `${d.streak.tokens} freezes held` }, `${d.streak.tokens} freeze${d.streak.tokens === 1 ? '' : 's'}`)),
-      h('p', { class: 'small' }, `${d.streak.thisWeek} of ${count(d.streak.need, 'workout')} so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${count(d.streak.toNext, 'more week', 'more weeks')} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),
-      more(h, 'How streaks work', h('p', { class: 'muted small' }, `Hit ${count(d.streak.need, 'workout')} in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`))),
-
-    d.league.length > 1 ? h('div', { class: 'card stack' }, h('h2', {}, 'Friends league this week'),
-      h('ol', { class: 'league' }, d.league.map((r, i) => h('li', { class: r.me ? 'me' : '' },
-        h('span', { class: 'rank num' }, String(i + 1)), h('span', { class: 'grow' }, h('strong', {}, r.name), r.username ? h('span', { class: 'muted small' }, ` @${r.username}`) : null),
-        h('span', { class: 'muted small' }, `Lv ${r.level}`), h('strong', { class: 'num' }, `${r.week_xp.toLocaleString()} XP`)))),
-      more(h, 'How the league works', h('p', { class: 'muted small' }, 'Every week starts fresh on Monday. Workouts people keep from friends do not count here, and friends can turn their Journey off.')))
-      : h('div', { class: 'card stack' }, h('h2', {}, 'Friends league'), h('p', { class: 'muted' }, 'Add friends and compete on weekly XP. Heart rate does the work, so an easy walk and a hard run are not the same.'), h('a', { class: 'btn', href: '/friends/people', onclick: c.nav }, 'Add a friend')),
-
-    tripCard(c, d, () => viewJourney(c)),
-
-    rewardsCard(c, d),
-
-    badgesCard(c, d.badges),
-
-    d.recent.length ? h('div', { class: 'card stack' }, h('h2', {}, 'Latest XP'),
-      h('table', { class: 'list' }, h('tbody', {}, d.recent.map((a) => h('tr', {}, h('td', {}, h('a', { href: `/activities/${a.id}`, onclick: c.nav }, a.name || c.sports?.[a.sport] || a.sport), h('div', { class: 'muted small' }, `${a.date} · ${a.method === 'hr' ? 'heart rate' : 'time and effort'}`)), h('td', { class: 'r num' }, `+${a.xp} XP`, a.comeback ? h('div', { class: 'tiny muted' }, 'Comeback ×2 💪') : null)))))) : null,
-
-    h('div', { class: 'card stack' }, h('h2', {}, 'Settings'),
-      h('p', { class: 'muted small' }, 'Turn this off to hide levels, badges and quests everywhere, including from your friends.'),
-      h('div', { class: 'row' }, h('button', { onclick: async () => { await api('/api/settings', { method: 'PUT', body: { game: false } }); await c.reloadMe(); c.go('/'); } }, 'Hide Journey'))));
+    h('div', { class: 'p-grid' },
+      tile('Streak', String(d.streak.run), `${d.streak.run === 1 ? 'week' : 'weeks'} · ${count(d.streak.tokens, 'freeze')}`, () => openModal(c, 'streak-title', 'Weekly streak', streakCard).classList.add('p-sheet')),
+      tile('League', mine >= 0 && d.league.length > 1 ? `#${mine + 1}` : '–', d.league.length > 1 ? `${d.week_xp.toLocaleString()} XP this week` : 'add friends to compete', () => openModal(c, 'league-title', 'Friends league', leagueCard).classList.add('p-sheet'))),
+    h('div', { class: 'card p-list p-folds' },
+      fold(`Badges · ${d.badges.reduce((n, x) => n + x.tiers.filter((t) => (x.period === 'life' ? t.earned_at : t.now)).length, 0)} of ${d.badges.reduce((n, x) => n + x.tiers.length, 0)}`, badgesCard(c, d.badges)),
+      fold('Virtual journey', tripCard(c, d, () => viewJourney(c))),
+      fold('Rewards', rewardsCard(c, d)),
+      latestCard ? fold('Latest XP', latestCard) : null,
+      fold('Settings', settingsCard)));
 }
 
 // A small reference on Today: level, progress and quests done.

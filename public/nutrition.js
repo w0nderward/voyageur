@@ -128,7 +128,7 @@ export const html = (h, tag, cls, markup) => { const el = h(tag, { class: cls })
 
 export async function viewNutrition(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack nut-page' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack prog nut-page' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Nutrition'), body));
   let d;
   try { d = await c.api(`/api/nutrition?today=${localDate()}&days=365`); } catch (e) { return c.showError(body, e); }
@@ -154,12 +154,10 @@ export async function viewNutrition(c) {
       h('strong', {}, date === today ? `Today, ${c.fmtDate(date)}` : c.fmtDate(date)),
       h('button', { type: 'button', class: 'quiet', 'aria-label': 'Next day', disabled: date >= today, onclick: () => go(shiftDay(1)) }, '›'));
 
-    // Calorie dial.
-    const frac = t.kcal ? eaten / t.kcal : 0;
-    const dial = tappable(h('div', { class: 'card nut-dial dk dk-teal' },
-      html(h, 'div', 'nd-svg', dialSvg(Math.min(1, frac), over)),
-      h('div', { class: 'nd-center' }, h('div', { class: 'nd-big' }, logged ? num(eaten) : '–'), h('div', { class: 'small muted' }, logged ? 'calories eaten' : 'nothing logged')),
-      h('div', { class: 'nd-foot small' }, t.kcal ? h('span', {}, over ? `${num(eaten - t.kcal)} over` : `${num(t.kcal - eaten)} left`) : h('a', { href: '/profile?tab=goals', onclick: c.nav }, 'Set a calorie goal ›'), h('span', { class: 'muted' }, t.kcal ? `${t.own.kcal ? 'goal' : 'burned about'} ${num(t.kcal)}` : ''))),
+    // Calories eaten, the one big number.
+    const dial = tappable(h('div', { class: 'card nut-hero dk dk-plum' },
+      h('div', { class: 'small muted' }, logged ? 'Calories eaten' : 'Nothing logged'), h('div', { class: 'p-value big num' }, logged ? num(eaten) : '–'),
+      h('div', { class: 'small' }, t.kcal ? h('span', {}, over ? `${num(eaten - t.kcal)} over` : `${num(t.kcal - eaten)} left`, h('span', { class: 'muted' }, ` · ${t.own.kcal ? 'goal' : 'burned about'} ${num(t.kcal)}`)) : h('a', { href: '/profile?tab=goals', onclick: c.nav }, 'Set a calorie goal ›'))),
     'Calories', () => pop('nut-cal', 'Calories', h('div', { class: 'trends-big' }, logged ? `${num(eaten)} eaten` : 'Nothing logged'),
       h('table', { class: 'list small' }, h('tbody', {},
         [['Eaten', logged ? num(eaten) : '–'], ['Goal', t.own.kcal ? num(t.kcal) : 'Not set'], ['Burned (estimate)', day.out_kcal ? num(day.out_kcal) : '–'], ['At rest', d.restingKcal ? num(d.restingKcal) : '–'], ['Workouts', num(day.active_kcal || 0)]]
@@ -174,22 +172,18 @@ export async function viewNutrition(c) {
       d.weightKg && day[k] !== null ? h('p', { class: 'small' }, `${(day[k] / d.weightKg).toFixed(1)} g per kg of body weight.`) : null,
       day[k] !== null && day.intake_kcal ? h('p', { class: 'small' }, `${Math.round(((day[k] * MACRO.find((m) => m[0] === k)[3]) / day.intake_kcal) * 100)}% of the day’s calories.`) : null,
       ...charts(c, d).slice(1));
-    const goals = h('div', { class: 'card stack pastel-1' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Goals'), h('a', { class: 'small', href: '/profile?tab=goals', onclick: c.nav }, 'Edit ›')),
-      h('div', { class: 'nut-macros' }, MACRO.map(([k, label, cls]) => tappable(h('div', { class: 'nut-macro' }, h('span', { class: 'nm-ring' }, miniRing(t[k] ? (day[k] ?? 0) / t[k] : 0, cls)), h('div', { class: 'small muted' }, label), h('strong', {}, logged ? left(k, day[k]) : '–')),
-        label, macroDetail(k, label), 'more detail'))));
-
-    // Dot grids, in grams or as a share of calories.
+    // Protein, carbs and fat as bars against their targets, in grams or as a share of calories.
     let unit = 'g';
-    const detailsBody = h('div', { class: 'nut-dots' });
-    const drawDots = () => detailsBody.replaceChildren(...MACRO.map(([k, label, cls, kc]) => {
+    const bars = h('div', { class: 'stack' });
+    const drawBars = () => bars.replaceChildren(...MACRO.map(([k, label, cls, kc]) => {
       const share = day.intake_kcal ? ((day[k] ?? 0) * kc) / day.intake_kcal : 0;
-      return tappable(h('div', { class: 'nut-dotcol' }, html(h, 'div', '', dots(t[k] ? (day[k] ?? 0) / t[k] : 0, cls)),
-        h('strong', {}, day[k] === null ? '–' : unit === 'g' ? `${Math.round(day[k] * 10) / 10} g` : `${Math.round(share * 100)}%`), h('div', { class: `small nm-label ${cls}` }, label)), label, macroDetail(k, label), 'more detail');
+      const fill = h('i', { class: cls }); fill.style.width = `${Math.min(100, (t[k] ? (day[k] ?? 0) / t[k] : share) * 100)}%`;
+      return tappable(h('div', { class: 'nut-bar' }, h('div', { class: 'row' }, h('strong', { class: 'grow' }, label), h('strong', { class: 'num' }, day[k] === null ? '–' : unit === 'g' ? `${Math.round(day[k] * 10) / 10} g` : `${Math.round(share * 100)}%`), h('span', { class: 'small muted' }, t[k] === null || t[k] === undefined ? 'eaten' : left(k, day[k]))), h('div', { class: 'nut-track' }, fill)), label, macroDetail(k, label), 'more detail');
     }));
-    drawDots();
-    const toggle = h('div', { class: 'switch', role: 'group', 'aria-label': 'Units' }, ['g', '%'].map((u) => h('button', { type: 'button', 'aria-pressed': String(u === unit), onclick: (e) => { unit = u; drawDots(); toggle.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === u))); } }, u)));
-    const details = h('div', { class: 'card stack' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Nutritional details'), toggle), detailsBody,
-      day.fiber_g !== null ? h('p', { class: 'small muted' }, `Fiber ${Math.round(day.fiber_g)} g`) : null);
+    drawBars();
+    const toggle = h('div', { class: 'switch', role: 'group', 'aria-label': 'Units' }, ['g', '%'].map((u) => h('button', { type: 'button', 'aria-pressed': String(u === unit), onclick: () => { unit = u; drawBars(); toggle.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === u))); } }, u)));
+    const goals = h('div', { class: 'card stack' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Macros'), toggle), bars,
+      h('div', { class: 'row small' }, h('span', { class: 'grow muted' }, day.fiber_g !== null ? `Fiber ${Math.round(day.fiber_g)} g` : ''), h('a', { href: '/profile?tab=goals', onclick: c.nav }, 'Edit goals ›')));
 
     // Net energy.
     const net = logged && day.out_kcal ? day.eaten_net ?? eaten - day.out_kcal : null;
@@ -218,8 +212,8 @@ export async function viewNutrition(c) {
         h('div', { class: 'nut-stack' }, MACRO.map(([k, , cls]) => { const i = h('i', { class: cls }); i.style.flex = String(Math.max(1, Math.round(grams(k)))); return i; })), () => pop('nut-t2', 'Macro balance', split(c, d) || h('p', { class: 'muted' }, 'Log protein, carbs and fat to see this.'), ...charts(c, d).slice(1)), 'how your macros split'),
       trend('Net energy', netAvg === null ? '–' : `${sign(netAvg)} kcal`, netAvg === null ? 'needs weight, height, sex and birthday' : netAvg < 0 ? 'Deficit' : 'Surplus', barsMini(nets, 'net'), () => pop('nut-t3', 'Calories in and out', inOut(c, d)), 'the last 7 days'),
     ];
-    c.fill(body, nav, logged ? null : h('div', { class: 'notice' }, 'Nothing logged for this day.'), dial, goals, details, netCard,
-      h('h2', { class: 'nut-title' }, 'Trends'), ...trends, fuel(c, d),
+    c.fill(body, nav, logged ? null : h('div', { class: 'notice' }, 'Nothing logged for this day.'), dial, goals, netCard,
+      h('h2', { class: 'nut-title' }, 'Trends'), h('div', { class: 'p-grid nut-trends' }, trends), fuel(c, d),
       h('p', { class: 'tiny muted' }, 'Food comes from Apple Health. Days with nothing logged are left blank, not counted as zero.'));
   };
   paint();

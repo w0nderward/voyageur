@@ -10,9 +10,11 @@ import { normalizeUsername, usernameProblem } from './username.js';
 
 export const INVITE_DAYS = 7;
 const MAX_PENDING = 20;
-// What each person can switch on or off for their friends. All on until they change it.
-export const SHARE_KEYS = ['week', 'streak', 'sessions', 'distance', 'time', 'recent', 'name', 'map', 'photos', 'game'];
-export const sharingOf = (settings) => Object.fromEntries(SHARE_KEYS.map((k) => [k, settings?.share?.[k] !== false]));
+// What each person can switch on or off for their friends. All on until they change it, apart from the
+// ones in OFF_AT_FIRST, which nobody shares without choosing to.
+const OFF_AT_FIRST = ['splits'];
+export const SHARE_KEYS = ['week', 'streak', 'sessions', 'distance', 'time', 'recent', 'name', 'map', 'photos', 'game', 'splits'];
+export const sharingOf = (settings) => Object.fromEntries(SHARE_KEYS.map((k) => [k, OFF_AT_FIRST.includes(k) ? settings?.share?.[k] === true : settings?.share?.[k] !== false]));
 
 export function createFriends({ cfg, db, auth, audit, mailer, log }) {
   const q = {

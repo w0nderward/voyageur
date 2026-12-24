@@ -7,7 +7,12 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [0.12.8] - 2026-12-24
 
+### Added
+- Tap a friend’s workout to open it, with a larger map, stats, kudos and comments. Splits and elevation show only if your friend turns on the new “Splits and elevation” sharing switch, which starts off.
+- Your own workout page matches: a larger map, stat tiles and a bar for each split.
+
 ### Changed
+- Activity, Calendar, Friends, Journal, Journey, Body, Nutrition and Plan pages redesigned. Activity shows each route on a street map, with distance, pace or speed, and time.
 - Progress has a new layout. Fitness leads with training load and the Cardio and Muscular gauges, then small tiles that open the full cards. Records shows personal bests as tiles and best efforts and routes as short lists, with strength records under Strength. Trends has one chart with a Distance, Sessions and Time switch and paired bars against last year.
 - Home has a new layout. On a phone, swipe between Scores and your activity rings. Goals sit first under Today, fold into one line and open in place. Training balance replaces the Load vs recovery chart (tap it for the chart). Fueling, Latest run, Weekly volume, Energy and Stress have cleaner tiles.
 - The accent colour is now blue, and each goal has its own colour.

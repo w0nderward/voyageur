@@ -5,13 +5,13 @@ import { loginBackdrop } from './photos.js';
 // Everything shared with app.js is passed in. The only state here is the feed's filter and layout.
 
 import { friendTabs, glyph } from './social.js';
-import { friendCards } from './feed.js';
+import { friendCards, activityDetail } from './feed.js';
 import { count } from './format.js';
 import { skeleton } from './skeleton.js';
 
 const PENDING = 'vy-pending';
 const ZONE_LABELS = [['small', 'Small (about 300 to 450 m)'], ['medium', 'Medium (about 600 to 900 m)'], ['large', 'Large (about 1.2 to 1.8 km)']];
-const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (start and end areas hidden)'], ['photos', 'Workout photos'], ['game', 'Your Journey level and weekly XP (friends league)']];
+const SHARE_LABELS = [['week', 'Sessions this week'], ['streak', 'Current day streak'], ['sessions', 'Number of sessions this year'], ['distance', 'Distance'], ['time', 'Training time'], ['recent', 'Workouts in their feed (sport and date)'], ['name', 'Workout names'], ['map', 'Route maps (start and end areas hidden)'], ['photos', 'Workout photos'], ['game', 'Your Journey level and weekly XP (friends league)'], ['splits', 'Splits and elevation on a workout (off until you turn it on)']];
 const store = {
   get() { try { return JSON.parse(sessionStorage.getItem(PENDING)); } catch { return null; } },
   set(v) { try { sessionStorage.setItem(PENDING, JSON.stringify(v)); } catch { /* private mode */ } },
@@ -115,6 +115,14 @@ export async function viewInvite({ h, api, showError, $app, signedIn, signIn }) 
 // The Friends home page: friends' workouts as cards, newest first, with an Add button for finding people.
 let feedSport = ''; // the sport filter, kept while the app is open
 let feedCompact = false; // a short list instead of cards
+export async function viewFriendActivity(c, id) {
+  const body = c.h('div', { class: 'stack page-stack narrow prog friend-workout' }, skeleton(c.h, 'page'));
+  c.shell(c.h('div', {}, c.h('a', { class: 'back', href: '/friends', onclick: c.nav }, '‹ Friends'), body));
+  let a;
+  try { a = await c.api(`/api/feed/${Number(id) || 0}`); } catch (e) { return c.showError(body, e); }
+  c.fill(body, activityDetail(c, a));
+}
+
 export function viewFriends(c) {
   const { h, api, shell, nav } = c;
   const requests = h('div', { class: 'friend-requests' });
@@ -123,6 +131,19 @@ export function viewFriends(c) {
     h('option', { value: '' }, 'All sports'), Object.entries(c.sports).map(([k, v]) => h('option', { value: k, selected: k === feedSport }, v)));
   const layout = h('button', { type: 'button', class: 'quiet small', onclick: () => { feedCompact = !feedCompact; draw(); } });
   const tools = h('div', { class: 'row feed-tools', hidden: true }, h('span', { class: 'spacer' }), sportSel, layout);
+  // Where you stand in the first challenge you joined.
+  const standing = h('div', {});
+  api('/api/challenges').then((d) => {
+    const x = d.items.find((i) => i.joined && i.board?.some((r) => r.me));
+    if (!x) return;
+    const amount = (v) => (x.metric === 'distance' ? c.fmtDist(v, 1) : x.metric === 'time' ? `${(v / 3600).toFixed(1)} h` : v.toLocaleString());
+    const mine = x.board.findIndex((r) => r.me);
+    const top = Math.max(...x.board.map((r) => r.value), 1);
+    const shown = mine > 1 ? [x.board[0], x.board[mine]] : x.board.slice(0, 2);
+    standing.replaceChildren(h('a', { class: 'card stack dk dk-plum standing', href: '/challenges', onclick: nav },
+      h('div', { class: 'row' }, h('strong', { class: 'grow' }, x.title), h('span', { class: 'small muted' }, `You are #${mine + 1} of ${x.board.length} ›`)),
+      shown.map((r) => { const fill = h('i', {}); fill.style.width = `${(r.value / top) * 100}%`; return h('div', {}, h('div', { class: 'row small' }, h('span', { class: 'grow' }, r.me ? 'You' : r.name), h('strong', { class: 'num' }, amount(r.value))), h('div', { class: 'standing-bar' }, fill)); })));
+  }).catch(() => { /* the feed still shows */ });
   const draw = () => {
     layout.textContent = feedCompact ? 'Show cards' : 'Show a list';
     list.replaceChildren(friendCards(c, { sport: feedSport, compact: feedCompact }));
@@ -131,7 +152,7 @@ export function viewFriends(c) {
     h('div', { class: 'section-title page-title' }, h('h1', {}, 'Friends'),
       h('a', { class: 'btn add-btn', href: '/friends/people', onclick: nav, 'aria-label': 'Add friends or find people' }, glyph('addFriend'), 'Add')),
     friendTabs(c, '/friends'),
-    h('div', { class: 'stack page-stack narrow friends-feed' }, requests, tools, list)));
+    h('div', { class: 'stack page-stack narrow prog friends-feed' }, requests, standing, tools, list)));
   draw();
   // Requests are answered on the Add friends page, so point there when some are waiting.
   api('/api/friends').then((d) => {

@@ -58,7 +58,7 @@ import { detailTiles, goalsTile } from './home.js';
 import { homeSections, headlineBlock } from './bento.js';
 import { viewJournal, viewBody, dayContent } from './wellbeing.js';
 import { viewNutrition } from './nutrition.js';
-import { capturePending, pendingInvite, viewInvite, viewFriends, viewFindPeople, usernameCard, adminEmail } from './friends.js';
+import { capturePending, pendingInvite, viewInvite, viewFriends, viewFriendActivity, viewFindPeople, usernameCard, adminEmail } from './friends.js';
 import { skeleton } from './skeleton.js';
 import { AREAS, TABS, areaOf, areaHref, areaTabs, moreGroups, reviewOn } from './areas.js';
 import { bell, refreshUnread } from './notifications.js';
@@ -787,7 +787,7 @@ function viewActivities() {
 // Calendar: the month grid and the year heat map, as their own page in the Activity row.
 function viewCalendar() {
   const ctx = activityContext();
-  shell(h('div', {}, h('h1', {}, 'Calendar'), areaTabs(ctx, '/calendar'), h('div', { class: 'stack page-stack' }, calendarSection(ctx))));
+  shell(h('div', {}, h('h1', {}, 'Calendar'), areaTabs(ctx, '/calendar'), h('div', { class: 'stack page-stack prog calendar-page' }, calendarSection(ctx))));
 }
 
 // A square 256 px copy of a chosen picture. Drawing it again also drops its camera details.
@@ -1564,6 +1564,7 @@ function render() {
   if (state.route === '/friends/people') return viewFindPeople({ ...activityContext(), flash });
   if (state.route === '/more') return viewMore(activityContext());
   if (state.route === '/friends') return viewFriends(activityContext());
+  if (state.route.startsWith('/friends/activity/')) return viewFriendActivity(activityContext(), state.route.split('/')[3]);
   if (state.route === '/wrapped') return viewWrapped();
   if (state.route === '/activities') return viewActivities();
   if (state.route === '/plan') return viewPlan(activityContext());
