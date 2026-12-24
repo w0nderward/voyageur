@@ -8,7 +8,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ## [0.12.8] - 2026-12-24
 
 ### Changed
-- Home has a new layout. On a phone, swipe between Scores and your activity rings. Goals fold into one line and open in place. Training balance replaces the Load vs recovery chart (tap it for the chart). Fueling, Latest run, Weekly volume, Energy and Stress have cleaner tiles.
+- Home has a new layout. On a phone, swipe between Scores and your activity rings. Goals sit first under Today, fold into one line and open in place. Training balance replaces the Load vs recovery chart (tap it for the chart). Fueling, Latest run, Weekly volume, Energy and Stress have cleaner tiles.
 - The accent colour is now blue, and each goal has its own colour.
 - **Home is now a grid of tiles:** a short headline, then Today (scores, rings, health monitor), Training (load against recovery, weekly volume, latest run) and Goals and habits. The side panels are gone.
 - **The other pages follow it:** key figures are bigger and sit on colour tiles, side panels are gone, and Journey flows in columns.

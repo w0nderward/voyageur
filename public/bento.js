@@ -214,8 +214,8 @@ const section = (h, title, cls, tiles, after = null) => h('section', { class: 'h
 export function homeSections(c, d, side, nut, { detail = {}, goals = null } = {}) {
   const { h } = c;
   return [
-    section(h, 'Today', 'bento-today', [swipePair(h, [scoresTile(c, d), ...(detail.rings || [])]), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null, ...(detail.smalls || [])]),
-    section(h, 'Training and goals', 'bento-train', [latestTile(c, side), volumeTile(c, d), goals, loadTile(c), rhythmTile(c, side)]),
+    section(h, 'Today', 'bento-today', [goals, swipePair(h, [scoresTile(c, d), ...(detail.rings || [])]), loadTile(c), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null, ...(detail.smalls || [])]),
+    section(h, 'Training', 'bento-train', [latestTile(c, side), volumeTile(c, d), rhythmTile(c, side)]),
     section(h, 'Fueling', 'bento-habits', [fuelTile(c, nut)]),
   ];
 }

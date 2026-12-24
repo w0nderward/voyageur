@@ -2261,9 +2261,7 @@ header.top .brand { font-size: 1rem; }
 }
 .detail-monitor .mon-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 900px) {
-  .bento.bento-train:not(:has(.b-rhythm)) .b-load { grid-column: 1 / span 2; }
-  .bento.bento-train:not(:has(.b-rhythm)) .b-latest { grid-column: 3; }
-  .bento.bento-train:not(:has(.b-rhythm)) .b-volume { grid-column: 4; }
+  .bento.bento-train:not(:has(.b-rhythm)) .b-latest, .bento.bento-train:not(:has(.b-rhythm)) .b-volume { grid-column: span 2; }
 }
 .b-ready > .gauges { margin: .25rem 0 .5rem; }
 
@@ -2282,9 +2280,9 @@ header.top .brand { font-size: 1rem; }
   .swipe-dots { display: none; }
 }
 
-.bento.bento-train .b-latest, .bento.bento-train .b-volume, .bento.bento-train .b-goals, .bento.bento-train .b-load, .bento.bento-train .b-rhythm, .bento.bento-habits .b-fuel { grid-column: 1 / -1; }
+.bento.bento-today .b-goals, .bento.bento-today .b-load, .bento.bento-train .b-latest, .bento.bento-train .b-volume, .bento.bento-train .b-rhythm, .bento.bento-habits .b-fuel { grid-column: 1 / -1; }
 @media (min-width: 900px) {
-  .bento.bento-train .b-latest, .bento.bento-train .b-volume, .bento.bento-train .b-goals, .bento.bento-train .b-load { grid-column: span 2; }
+  .bento.bento-train .b-latest, .bento.bento-train .b-volume { grid-column: span 2; }
 }
 .bento-train .b-latest.card { display: grid; grid-template-columns: 7rem 1fr; grid-template-areas: "top top" "route stat"; gap: .6rem 1rem; align-items: center; }
 .b-latest .b-top { grid-area: top; } .bento-train .b-latest .b-route { grid-area: route; margin: 0; min-height: 4.5rem; } .b-latest .b-route svg { width: 100%; height: 4.5rem; } .b-latest .b-stat { grid-area: stat; margin: 0; }
