@@ -1,4 +1,4 @@
-// Checks that the colour tokens in public/styles.css meet WCAG AA contrast, in both themes and for every accent.
+// Checks that the colour tokens in public/styles.css meet WCAG AA contrast, in both themes.
 // Usage: node scripts/contrast.js   (exit code 1 when any pair fails)
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

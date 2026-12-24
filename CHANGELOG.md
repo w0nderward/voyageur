@@ -10,6 +10,7 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 ### Changed
 - **Home is now a grid of tiles:** a short headline, then Today (readiness, scores, coach, rings, health monitor), Training (load against recovery, weekly volume, latest run) and Goals and habits. The side panels are gone.
 - **The other pages follow it:** key figures are bigger and sit on colour tiles, side panels are gone, and Journey flows in columns.
+- **No more colour themes:** Appearance now offers Auto, Light or Dark only. Everyone gets the same colours.
 - **A modern, neutral look:** near-black or light grey pages with plain cards, one lime accent, a soft colour of its own for each kind of tile, a large plain readiness number in place of the dot digits, drawn ticks in place of emoji, explanations behind a tap, a slim top bar, a frosted tab bar, and a slim icon rail on big screens.
 - **Rings are drawn like Apple's:** a gradient that brightens toward a round end, which shades whatever is just ahead of it, including the lap below once you pass 100%. Score gauges, goal rings, the Journey level and the macro rings are drawn the same way.
 - **Better on phones:** small tiles sit two up, Readiness is shorter, activity filters wrap instead of running off the screen, and there is room above the bottom bar.

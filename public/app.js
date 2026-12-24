@@ -5,7 +5,7 @@ import { shoesCard } from './shoes.js';
 import { exportCard } from './analysis.js';
 
 // Light, dark or follow the device. The choice is kept on this device only.
-const THEMES = [['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']];
+const THEMES = [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 const savedTheme = () => { try { return localStorage.getItem('vy-theme') || ''; } catch { return ''; } };
 function applyTheme(t) {
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
@@ -18,15 +18,7 @@ function applyTheme(t) {
 }
 applyTheme(savedTheme());
 
-// The accent color: kept on the account so it follows a person to every device, and on this device so the
-// first paint is already the right color.
-const ACCENT_LIST = [['coral', 'Coral', '#ff8a7a'], ['terracotta', 'Terracotta', '#eb9a7c'], ['amber', 'Amber', '#ffb25e'], ['gold', 'Gold', '#f4d65c'], ['', 'Voyageur', '#3cc2ba'], ['mint', 'Mint', '#8fe3bd'], ['teal', 'Lagoon', '#4fc6e0'], ['sky', 'Sky', '#7cc8ff'], ['blue', 'Blue', '#86a9ff'], ['indigo', 'Indigo', '#a0a3ff'], ['violet', 'Violet', '#bc9fff'], ['pink', 'Pink', '#ff93d3'], ['rose', 'Rose', '#ff8fae'], ['silver', 'Silver', '#e3e7ec'], ['grey', 'Grey', '#a3adb3'], ['black', 'Black', '#050505']];
-const savedAccent = () => { try { return localStorage.getItem('vy-accent') || ''; } catch { return ''; } };
-function applyAccent(a) {
-  if (a) document.documentElement.dataset.accent = a; else delete document.documentElement.dataset.accent;
-  try { if (a) localStorage.setItem('vy-accent', a); else localStorage.removeItem('vy-accent'); } catch { /* no storage */ }
-}
-// The status bar color follows the page background, so a color theme reaches the very top of the screen.
+// The status bar color follows the page background, so light or dark reaches the very top of the screen.
 function syncThemeColor() {
   requestAnimationFrame(() => {
     try {
@@ -43,7 +35,6 @@ function syncThemeColor() {
     } catch { /* keep the default color */ }
   });
 }
-applyAccent(savedAccent());
 import { periodPicker, periodDates, PERIODS } from './range.js';
 import { openModal, tappable } from './scores.js';
 import { confirmLeave, hasUnsaved } from './guard.js';
@@ -374,7 +365,6 @@ const SIDE = [
 ];
 let lastUnreadAt = 0;
 function shell(content) {
-  if ((state.me.settings.accent || '') !== savedAccent()) applyAccent(state.me.settings.accent || '');
   syncThemeColor();
   if (state.me.settings.frame) document.documentElement.dataset.frame = state.me.settings.frame; else delete document.documentElement.dataset.frame;
   const area = areaOf(state.route);
@@ -1108,7 +1098,7 @@ async function viewProfile() {
       return [
         h('a', { class: 'card profile-head set-head dk dk-plum', href: '/profile?tab=account', onclick: nav }, pic(u.id, initials, 'avatar big'),
           h('div', { class: 'grow' }, h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null), h('p', { class: 'muted small' }, u.email || '')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
-        group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
+        group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, app icon'),
           row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes')]),
         group('Data', [row('/connections', 'sync', 'Connections', 'Add or remove services'), row('/records', 'gift', 'Records', 'Your personal bests'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
         group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), reviewRow(row)]),
@@ -1119,15 +1109,7 @@ async function viewProfile() {
       h('div', { class: 'card stack' }, h('h2', {}, 'Appearance'),
         h('div', { role: 'radiogroup', 'aria-label': 'Appearance' }, THEMES.map(([v, l]) => h('label', { class: 'radio' },
           h('input', { type: 'radio', name: 'theme', value: v, checked: savedTheme() === v, onchange: () => applyTheme(v) }), l))),
-        h('p', { class: 'muted small' }, 'Light or dark applies to this device.'),
-        h('h3', {}, 'Color theme'),
-        h('div', { class: 'swatches', role: 'radiogroup', 'aria-label': 'Color theme' }, ACCENT_LIST.map(([v, l, c]) => {
-          const on = (state.me.settings.accent || '') === v;
-          return h('button', { type: 'button', class: `swatch${on ? ' on' : ''}`, role: 'radio', 'aria-checked': String(on), 'aria-label': l, onclick: async () => {
-            try { await api('/api/settings', { method: 'PUT', body: { accent: v } }); state.me.settings.accent = v; applyAccent(v); viewProfile(); } catch (x) { showError(msg, x); }
-          } }, h('span', { class: 'dot', style: `background:${c}${v === 'black' ? ';border-color:#8a8f8c' : ''}` }), h('span', {}, l));
-        })),
-        h('p', { class: 'muted small' }, 'The color theme follows you to every device. Good, fair and low score colors stay the same so they always mean the same thing.')),
+        h('p', { class: 'muted small' }, 'Light or dark applies to this device.')),
       h('div', { class: 'card stack' }, h('h2', {}, 'App icon'),
         h('div', { class: 'icon-picks' }, APP_ICONS.map((i) => h('label', { class: 'icon-pick' },
           h('input', { type: 'radio', name: 'app-icon', value: i.id, checked: currentIcon() === i.id, onchange: () => { chooseIcon(i.id); flash(msg, 'Icon changed.'); } }),

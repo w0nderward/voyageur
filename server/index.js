@@ -26,7 +26,6 @@ import { createShare } from './share.js';
 import { createJourney } from './journey.js';
 import { createReset } from './reset.js';
 import { loadChangelog, unseen } from './changelog.js';
-import { ACCENTS } from './accents.js';
 import { ROUTES } from './trips.js';
 import { FRAMES } from './game.js';
 import { mondayOf } from './game.js';
@@ -462,7 +461,6 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
           journalScores: s.settings.journalScores !== false,
-          accent: ACCENTS.includes(s.settings.accent) ? s.settings.accent : '',
           frame: FRAMES.some((f) => f.id === s.settings.frame) ? s.settings.frame : '',
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           nav: navOf(s.settings),
@@ -560,10 +558,6 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.journalScores !== undefined) {
         if (typeof b.journalScores !== 'boolean') throw new HttpError(400, 'Journal scores is on or off');
         if (b.journalScores) delete next.journalScores; else next.journalScores = false;
-      }
-      if (b.accent !== undefined) {
-        if (b.accent !== '' && !ACCENTS.includes(b.accent)) throw new HttpError(400, 'Pick one of the listed colors');
-        if (b.accent) next.accent = b.accent; else delete next.accent;
       }
       if (b.trip !== undefined) {
         if (b.trip === null) delete next.trip;
