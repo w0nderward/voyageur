@@ -383,14 +383,16 @@ export function createAuth(cfg, db, log, audit) {
     async localLogin(req, res, ip, body) {
       if (!cfg.localLogin) throw new HttpError(403, 'Password sign-in is turned off on this server');
       checkOrigin(req);
-      const email = normalizeEmail(body?.email);
+      // `npm run preview` only (DEV_LOGIN needs an http://127.0.0.1 address): the name "demo" stands for the demo person.
+      const demo = cfg.devAuth && normalizeEmail(body?.email) === 'demo';
+      const email = demo ? 'dev@localhost' : normalizeEmail(body?.email);
       const password = typeof body?.password === 'string' ? body.password : '';
       const wrong = () => new HttpError(401, 'Wrong email or password');
       if (failsByEmail.blocked(email) || failsByIp.blocked(ip)) {
         await burnTime(password.slice(0, 200));
         throw new HttpError(429, 'Too many failed attempts. Wait 15 minutes and try again.');
       }
-      const u = validEmail(email) && password && password.length <= 200 ? stmt.pwUserByEmail.get(email) : null;
+      const u = (demo || validEmail(email)) && password && password.length <= 200 ? stmt.pwUserByEmail.get(email) : null;
       let ok = false;
       if (u) ok = await verifyPassword(password, u.password_hash);
       else await burnTime(password.slice(0, 200));

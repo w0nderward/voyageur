@@ -294,3 +294,20 @@ export async function* readActivityFiles(files) {
     }
   }
 }
+
+// Seconds taken for each whole `unit` metres of a track of [seconds, latitude, longitude, metres] points.
+export function splits(points, unit) {
+  const out = [];
+  let from = 0;
+  let mark = unit;
+  for (let i = 1; i < points.length; i++) {
+    while (points[i][3] >= mark) {
+      const [a, b] = [points[i - 1], points[i]];
+      const t = a[0] + ((mark - a[3]) / (b[3] - a[3] || 1)) * (b[0] - a[0]);
+      out.push(t - from);
+      from = t;
+      mark += unit;
+    }
+  }
+  return out;
+}

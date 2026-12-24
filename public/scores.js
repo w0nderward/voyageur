@@ -1,5 +1,6 @@
 // The score rings at the top of the Overview: recovery, strain and sleep, then energy, stress and body age.
 import { skeleton } from './skeleton.js';
+import { drawArc, toneColor } from './arc.js';
 import { hoursMinutes, spokenHm, plural } from './format.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
@@ -11,7 +12,7 @@ const gauge = (h, share, tone, middle, small, label) => {
   const part = Math.min(1, Math.max(0, share || 0));
   const svg = el('svg', { viewBox: '0 0 92 92', 'aria-hidden': 'true' });
   svg.append(el('circle', { class: 'g-track', cx: 46, cy: 46, r, transform: 'rotate(-90 46 46)' }));
-  if (part > 0) svg.append(el('circle', { class: 'g-fill', cx: 46, cy: 46, r, 'stroke-dasharray': `${(part * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 46 46)' }));
+  drawArc(svg, { mid: 46, rad: r, width: 10.5, frac: part, color: toneColor, detail: 72 });
   return h('div', { class: `gauge ${tone}`, role: 'img', 'aria-label': label }, svg, h('div', { class: 'g-mid' }, h('strong', {}, middle), small ? h('span', {}, small) : null));
 };
 
@@ -51,10 +52,9 @@ function energyBar(c, sc) {
   const { h } = c;
   const e = sc.energy;
   if (!e) return null;
-  const n = 40; const on = Math.round((e.value / 100) * n);
   const bar = h('div', { class: `energy-bar ${e.level}`, role: 'img', 'aria-label': `Energy Bank ${e.value} percent` },
-    h('span', { class: 'eb-bolt', 'aria-hidden': 'true' }, '⚡'),
-    h('div', { class: 'eb-segs', 'aria-hidden': 'true' }, Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '' }))),
+    h('span', { class: 'small muted' }, 'Energy'),
+    h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.max(0, Math.min(100, e.value))}%` })),
     h('strong', {}, `${e.value}%`));
   return tappable(bar, 'Energy Bank', () => scoreDialog(c, 'energy', sc), 'what is in it');
 }
@@ -70,9 +70,9 @@ function hardDayDialog(c, sc) {
     h('p', { class: 'tiny muted' }, 'A rule of thumb for planning, not medical advice.'));
 }
 
-export function scoresCard(c, sc, rings = null, { title = 'Today', past = false } = {}) {
-  const { h, nav } = c;
-  if (!sc) return null;
+/** The four score rings: recovery, strain, sleep and readiness for a hard day. Each opens how it is worked out. */
+export function scoreGauges(c, sc) {
+  const { h } = c;
   const rec = sc.recovery;
   const recovery = rec?.score != null
     ? gauge(h, rec.score / 100, rec.level, String(rec.score), 'of 100', `Recovery ${rec.score} out of 100, ${LEVEL[rec.level]}`)
@@ -85,6 +85,39 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
   const hd = sc.hardDay;
   const hard = hd ? gauge(h, hd.score / 100, hd.level, String(hd.score), 'of 100', `Readiness for a hard day ${hd.score} out of 100`) : gauge(h, 0, 'none', '–', 'no data', 'Readiness for a hard day is not available yet');
   const cap = (text, tone) => h('div', { class: `g-cap ${tone || ''}` }, text);
+  return h('div', { class: 'gauges' },
+    tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
+    tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
+    tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc)),
+    tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc)));
+}
+
+/** Energy and stress side by side under the rings on Home. */
+export function homeExtras(c, sc) {
+  const { h } = c;
+  const stat = (key, value, share, title, type) => {
+    const fill = h('i', {});
+    fill.style.width = `${Math.max(0, Math.min(100, share))}%`;
+    return tappable(h('div', { class: 's-stat' }, h('span', { class: 'small muted' }, key), h('strong', {}, value), h('span', { class: 's-bar', 'aria-hidden': 'true' }, fill)), title, () => scoreDialog(c, type, sc), 'what is in it');
+  };
+  const pair = [
+    sc.energy ? stat('Energy', `${sc.energy.value}%`, sc.energy.value, 'Energy Bank', 'energy') : null,
+    sc.stress ? stat('Stress', sc.stress.label, sc.stress.value, 'Stress', 'stress') : null,
+  ].filter(Boolean);
+  return pair.length ? [h('div', { class: 's-pair' }, pair)] : [];
+}
+
+/** The weather line under the headline, for people who turned it on. */
+export function weatherLine(c) {
+  const slot = c.h('p', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` });
+  weatherChip(c, c.h('div'), slot);
+  return slot;
+}
+
+export function scoresCard(c, sc, rings = null, { title = 'Today', past = false, split = false } = {}) {
+  const { h, nav } = c;
+  if (!sc) return null;
+  const gauges = scoreGauges(c, sc);
   const tile = (title, value, sub, share, tone) => h('div', { class: 'score-tile' }, h('div', { class: 'tiny muted' }, title), h('div', { class: 'score-value' }, value),
     share == null ? null : h('div', { class: `meter ${tone || ''}`, role: 'presentation' }, h('i', { style: `width:${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` })), h('div', { class: 'tiny muted' }, sub));
   const tiles = [];
@@ -99,13 +132,16 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false 
     tiles.push(tappable(tile('Food today', Math.round(n.kcal).toLocaleString('en-US'), macros ? `calories · ${macros}` : 'calories eaten', null), 'Nutrition', () => c.go('/nutrition'), 'open the Nutrition page'));
   }
   const sky = h('span', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` }); // `reserve` holds the line's space until the weather arrives
+  if (split) {
+    // Home shows the scores inside Readiness, so only the rings and body age need tiles of their own.
+    const out = [];
+    if (rings) out.push(h('section', { class: 'card detail-rings' }, rings));
+    if (sc.bioAge) out.push(h('div', { class: 'card detail-score' }, tiles.find((t) => t.textContent.startsWith('Body age'))));
+    return out;
+  }
   const card = h('section', { class: past ? 'card scores' : 'card scores hero-stage' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), past ? null : h('span', { class: 'live-dot', 'aria-hidden': 'true' }), h('div', {}, sky)), ),
-    h('div', { class: 'gauges' },
-      tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
-      tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
-      tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc)),
-      tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc))),
+    gauges,
     energyBar(c, sc),
     rings,
     readyLines(c, sc),
@@ -135,14 +171,13 @@ function readyLines(c, sc) {
   const tg = sc.strain.target;
   const rd = sc.ready;
   const lines = [];
-  if (sc.coach) lines.push(`🧭 ${sc.coach.text}`);
   if (tg) {
-    const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range ✅' : 'over, so rest up';
-    lines.push(`🎯 Strain target ${tg.low} to ${tg.high} · ${state}`);
+    const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range' : 'over, so rest up';
+    lines.push(`Strain target ${tg.low} to ${tg.high} · ${state}`);
   }
   const rdHours = rd ? hoursUntil(rd.readyAt) : 0;
   // With no workouts in the last few days there is nothing to have recovered from, so say nothing.
-  if (rd && (rdHours > 0 || rd.recent !== 0)) lines.push(rdHours > 0 ? `🔋 Ready for a hard day in about ${rdHours} h (${readyAtText(rd.readyAt)})` : '🔋 Recovered from your recent workouts');
+  if (rd && (rdHours > 0 || rd.recent !== 0)) lines.push(rdHours > 0 ? `Ready for a hard day in about ${rdHours} h (${readyAtText(rd.readyAt)})` : 'Recovered from your recent workouts');
   if (!lines.length) return null;
   return tappable(h('div', { class: 'ready-lines' }, lines.map((l) => h('div', {}, l))), 'Strain', () => scoreDialog(c, 'strain', sc));
 }

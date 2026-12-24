@@ -10,6 +10,7 @@ const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 export async function viewTrends(c, body, key) {
   const { h, api, fill, nav } = c;
   const today = isoOf(new Date());
+  body.classList.add('prog', 'trends-page');
   const { from, to } = periodDates(key, today);
   const year = Number(today.slice(0, 4));
   let m;
@@ -36,18 +37,17 @@ export async function viewTrends(c, body, key) {
   const against = prev ? `the ${m.days} days before` : null;
   const delta = (a, b, f) => (b > 0 && against ? `${a >= b ? '+' : '−'}${f(Math.abs(a - b))} vs ${against}` : null);
 
-  const heroBox = h('div', { class: 'card stack trends-hero' });
+  const heroBox = h('div', { class: 'card stack trends-hero dk dk-plum' });
   const drawHero = () => {
     const [name, fmt, scale, yTitle] = MET[metric];
+    const diff = prev && prev[metric] > 0 ? t[metric] - prev[metric] : null;
     fill(heroBox,
-      h('div', { class: 'tiny muted' }, `${name} ${when}`),
+      h('h2', {}, { year: `${name} in ${year}`, month: `${name} this month`, week: `${name} this week` }[key]),
       h('div', { class: 'trends-big' }, fmt(t[metric])),
-      prev ? h('div', { class: 'small muted' }, delta(t[metric], prev[metric], fmt)) : null,
-      c.barChart(buckets.map((b) => scale(b[metric])), { labels: buckets.map(label), y: yTitle, x: key === 'year' ? 'Month' : 'Day', describe: (i) => describe(buckets[i], fmt) }),
-      h('div', { class: 'trends-stats', role: 'group', 'aria-label': 'Show on the chart' },
-        Object.entries(MET).map(([k, [lab, f]]) => h('button', { type: 'button', class: 'trend-stat', 'aria-pressed': String(k === metric), onclick: () => { metric = k; try { localStorage.setItem('vy-trend', k); } catch { /* no storage */ } drawHero(); heroBox.querySelector('[aria-pressed="true"]')?.focus(); } },
-          h('span', { class: 'tiny muted' }, lab), h('strong', {}, f(t[k])))),
-        h('div', { class: 'trend-stat plain' }, h('span', { class: 'tiny muted' }, 'Active days'), h('strong', {}, `${t.active_days} of ${m.days}`))));
+      diff === null ? null : h('div', { class: 'small p-gain' }, `${fmt(Math.abs(diff))} ${diff >= 0 ? 'more' : 'less'} than ${against}`),
+      c.barChart(buckets.map((b) => scale(b[metric])), { labels: buckets.map(label), y: yTitle, x: key === 'year' ? 'Month' : 'Day', highlightLast: true, describe: (i) => describe(buckets[i], fmt) }),
+      h('div', { class: 'p-seg', role: 'group', 'aria-label': 'Show on the chart' },
+        Object.entries(MET).map(([k, [lab]]) => h('button', { type: 'button', 'aria-pressed': String(k === metric), onclick: () => { metric = k; try { localStorage.setItem('vy-trend', k); } catch { /* no storage */ } drawHero(); heroBox.querySelector('[aria-pressed="true"]')?.focus(); } }, lab))));
   };
   drawHero();
 
@@ -59,12 +59,12 @@ export async function viewTrends(c, body, key) {
   const parts = [...ranked.slice(0, 3).map((s) => [c.sports[s.sport] || s.sport, s[shareBy]]), ...(rest ? [['Other', rest]] : [])];
   const pct = (v) => Math.round((v / total) * 100);
   const share = parts.length ? tappable(h('div', { class: 'card stack' },
-    h('div', { class: 'tiny muted' }, `Where it came from, by ${shareBy === 'distance_m' ? 'distance' : 'time'}`),
+    h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Sports'), h('span', { class: 'small muted' }, `By ${shareBy === 'distance_m' ? 'distance' : 'time'}`)),
     h('div', { class: 'share-bar', role: 'img', 'aria-label': parts.map(([k, v]) => `${k} ${pct(v)} percent`).join(', ') },
       parts.map(([, v], i) => h('i', { class: `sh-${i}`, style: `width:${((v / total) * 100).toFixed(1)}%` }))),
-    h('div', { class: 'share-key small' }, parts.map(([k, v], i) => h('span', {}, h('i', { class: `dot sh-${i}`, 'aria-hidden': 'true' }), `${k} ${pct(v)}%`)))), 'Where it came from', () => detail(shareBy === 'distance_m' ? 'Distance' : 'Time', shareBy), 'a breakdown by sport') : null;
+    h('div', { class: 'share-key small' }, parts.map(([k, v], i) => h('span', {}, h('i', { class: `dot sh-${i}`, 'aria-hidden': 'true' }), `${k} ${pct(v)}%`)))), 'Sports', () => detail(shareBy === 'distance_m' ? 'Distance' : 'Time', shareBy), 'a breakdown by sport') : null;
 
-  const fold = (title, ...kids) => h('details', { class: 'card fold' }, h('summary', {}, title), h('div', { class: 'stack fold-body' }, ...kids));
+  const fold = (title, ...kids) => h('details', { class: 'fold' }, h('summary', {}, title), h('div', { class: 'stack fold-body' }, ...kids));
   // Every stat opens a bigger view: how it compares, its best stretch, and what each sport added.
   const fmtOf = { sessions: String, distance_m: (v) => c.fmtDist(v, 1), duration_s: c.fmtDuration, elevation_m: c.fmtElev };
   const WHAT = {
@@ -139,12 +139,15 @@ export async function viewTrends(c, body, key) {
         return `Your usual week is ${u} ${plural(tr.usualWeek, 'session')}. ${tr.thisWeek >= tr.usualWeek ? 'On track: you have matched your usual week.' : `${count(n, 'more session', 'more sessions')} to reach your usual week.`}`;
       })();
       if (!th.sessions && !usualLine) return;
-      const row = (label, a, b) => h('tr', {}, h('th', { scope: 'row' }, label), h('td', { class: 'r' }, a), h('td', { class: 'r' }, b));
-      const dist = (x) => (x.distance_m > 0 ? c.fmtDist(x.distance_m, 1) : '–');
+      // Two bars each: this period on top, the same dates a year ago under it.
+      const pair = (label, a, b, f) => {
+        const top = Math.max(a, b) || 1;
+        const line = (v, cls) => { const el = h('i', { class: cls, 'aria-hidden': 'true' }); el.style.width = `${((v / top) * 100).toFixed(1)}%`; return el; };
+        return h('div', { class: 'p-compare' }, h('div', { class: 'row small' }, h('span', { class: 'grow' }, label), h('span', {}, h('strong', {}, f(a)), h('span', { class: 'muted' }, ` was ${f(b)}`))), line(a, 'now'), line(b, 'then'));
+      };
       fill(compareBox, h('div', { class: 'card stack' }, h('h2', {}, key === 'year' ? 'Against last year' : 'Against a year ago'),
         usualLine ? h('p', { class: 'small' }, usualLine) : null,
-        th.sessions ? h('table', { class: 'list small' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, key === 'year' ? 'So far' : 'Now'), h('th', { class: 'r' }, 'A year ago'))),
-          h('tbody', {}, row('Sessions', String(t.sessions), String(th.sessions)), row('Distance', dist(t), dist(th)), row('Time', c.fmtDuration(t.duration_s), c.fmtDuration(th.duration_s)))) : null,
+        th.sessions ? [pair('Sessions', t.sessions, th.sessions, String), pair('Distance', t.distance_m, th.distance_m, (v) => c.fmtDist(v, 0)), pair('Time', t.duration_s, th.duration_s, c.fmtDuration)] : null,
         th.sessions ? h('div', { class: 'tiny muted' }, `The same dates a year ago, from ${c.fmtDate(ago(from))}.`) : null));
     } catch { /* optional */ }
   };
@@ -155,8 +158,10 @@ export async function viewTrends(c, body, key) {
     heroBox,
     compareBox,
     share,
-    fold('All stats', stats, key === 'year' ? recapCard(c) : null),
-    fold('Sports', c.sportsCard(sportMap)),
-    big.length ? fold('Highlights', h('div', { class: 'grid tiles' }, big), h('a', { class: 'small', href: '/records', onclick: nav }, 'All-time records →')) : null,
-    bodyFold);
+    h('div', { class: 'card p-list p-folds' },
+      fold('All stats', stats, key === 'year' ? recapCard(c) : null),
+      fold('Every sport', c.sportsCard(sportMap)),
+      big.length ? fold('Highlights', h('div', { class: 'grid tiles' }, big), h('a', { class: 'small', href: '/records', onclick: nav }, 'All-time records →')) : null,
+      bodyFold,
+      h('button', { type: 'button', class: 'p-row', onclick: () => detail('Active days', 'active_days') }, h('span', { class: 'grow' }, h('strong', {}, 'Active days'), h('span', { class: 'small muted' }, `${t.active_days} of ${m.days}`)), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'))));
 }

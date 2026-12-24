@@ -181,7 +181,7 @@ function basis(c, race, plan) {
 
 export async function viewPlan(c) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack prog plan-page' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('div', { class: 'section-title page-title' }, h('h1', {}, 'Training plan')), body));
   let ready = null;
   const load = async () => {
@@ -199,11 +199,21 @@ export async function viewPlan(c) {
     // B races are tune-ups inside the plan for the main race, so they have no plan page of their own.
     const upcoming = ahead.some((r) => r.priority !== 'B') ? ahead.filter((r) => r.priority !== 'B') : ahead;
     const race = upcoming.find((r) => r.n === chosen) || upcoming[0];
-    c.fill(body, race ? raceBlock(race, races, upcoming) : emptyState(races), addRace(races), msg);
+    c.fill(body, race ? raceBlock(race, races, upcoming) : emptyState(races), addRace(races), msg, race ? null : predictions());
+  }
+
+  // With no race to plan for, what you could run today.
+  function predictions() {
+    const box = h('div', { class: 'stack' });
+    c.api(`/api/predict?today=${todayIso()}`).then((p) => {
+      if (!p.predictions.length) return;
+      c.fill(box, h('h2', { class: 'section-title' }, 'What you could run today'), h('div', { class: 'p-grid' }, p.predictions.map((x) => h('div', { class: 'card' }, h('div', { class: 'small muted' }, x.label), h('div', { class: 'p-value num' }, clock(Math.round(x.seconds))), h('div', { class: 'tiny muted' }, 'predicted')))));
+    }).catch(() => { /* optional */ });
+    return box;
   }
 
   function emptyState(races) {
-    return h('div', { class: 'card stack' }, h('h2', {}, 'No race to train for'),
+    return h('div', { class: 'card stack lead-tile dk dk-plum' }, h('h2', {}, 'No race yet'),
       h('p', { class: 'muted' }, races.length ? 'Your races have passed. Add the next one below.' : 'Add a race below. Voyageur builds a day-by-day plan from your recent running, your records and your goal time, and checks it off as you run.'));
   }
 
@@ -344,13 +354,13 @@ export async function viewPlan(c) {
     const conditions = plan.paces ? conditionsCard(c, plan) : null;
 
     const weeks = plan.weeks.filter((w) => w.phase !== 'earlier' || w.volume_m);
-    const chart = h('div', { class: 'card stack' }, h('h2', {}, 'Weekly distance'),
+    const chart = h('div', { class: 'card stack dk dk-teal' }, h('h2', {}, 'Weekly distance'),
       c.barChart(weeks.map((w) => w.volume_m / unit), { labels: weeks.map((w, i) => (i % 2 === 0 ? `${Number(w.start.slice(5, 7))}/${Number(w.start.slice(8))}` : '')), height: 130, highlightLast: false, y: `Planned distance (${c.mi() ? 'mi' : 'km'})`, x: 'Week starting (month/day)' }),
       h('p', { class: 'small muted' }, 'Gentle build, an easier week every fourth week, then a taper. The last bar is race week.'));
 
     const versus = h('div', { class: 'card stack' }, h('h2', {}, 'Plan vs what you ran'), planVsActual(c, weeks, unit, today), plan.adherence ? h('p', { class: 'small' }, `✅ You have done about ${plan.adherence.percent}% of the workouts planned so far${plan.adherence.last4 ? `, ${plan.adherence.last4.percent}% over the last 4 weeks` : ''}.`) : null);
 
-    const thisWeek = h('div', { class: 'card stack' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week', h('span', { class: 'muted small' }, ` ${current.label || PHASE[current.phase]} · ${total(current)}`)), weekList(current));
+    const thisWeek = h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week', h('span', { class: 'muted small' }, ` ${current.label || PHASE[current.phase]} · ${total(current)}`)), weekList(current));
 
     const every = h('div', { class: 'card stack' }, h('h2', {}, `All ${weeks.length} weeks`), weeks.map((w) => {
       const inside = h('div', {});
@@ -437,9 +447,16 @@ export async function viewPlan(c) {
   function addRace(races) {
     const name = h('input', { type: 'text', maxlength: 80, required: true });
     const date = h('input', { type: 'date', required: true, min: addDays(todayIso(), 14) });
-    const dist = h('select', {}, RACE.map(([label, m]) => h('option', { value: m }, label)));
+    // Distance and importance are rows of buttons; each group keeps the chosen value.
+    const pills = (label, options) => {
+      const el = h('div', { class: 'p-pills', role: 'group', 'aria-label': label });
+      el.value = String(options[0][0]);
+      el.append(...options.map(([v, text]) => h('button', { type: 'button', 'aria-pressed': String(String(v) === el.value), onclick: (e) => { el.value = String(v); el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, text)));
+      return el;
+    };
+    const dist = pills('Distance', RACE.map(([label, m]) => [m, label]));
     const goal = h('input', { type: 'text', placeholder: 'h:mm:ss' });
-    const priority = h('select', { 'aria-label': 'Importance' }, h('option', { value: 'A' }, 'A race (main goal)'), h('option', { value: 'B' }, 'B race (tune-up)'));
+    const priority = pills('Importance', [['A', 'A race (main goal)'], ['B', 'B race (tune-up)']]);
     return h('div', { class: 'card stack' }, h('h2', {}, 'Add a race'), h('form', { class: 'stack', onsubmit: async (e) => {
       e.preventDefault();
       let goalS = null;
@@ -452,7 +469,8 @@ export async function viewPlan(c) {
       const race = { name: name.value, date: date.value, distance_m: Number(dist.value), goal_s: goalS, priority: priority.value, ...(date.value >= addDays(first, 14) ? { start: first } : {}) };
       chosen = races.length;
       await send('/api/races', 'PUT', { races: [...races.map(plain), race] });
-    } }, h('div', { class: 'form-grid' }, field(h, 'Race', name), field(h, 'Date', date), field(h, 'Distance', dist), field(h, 'Goal time (optional)', goal), field(h, 'Importance', priority)),
+    } }, h('div', { class: 'form-grid' }, field(h, 'Race', name), field(h, 'Date', date), field(h, 'Goal time (optional)', goal)),
+    h('div', { class: 'small muted' }, 'Distance'), dist, h('div', { class: 'small muted' }, 'Importance'), priority,
     h('button', { class: 'primary', type: 'submit' }, 'Add race')));
   }
 

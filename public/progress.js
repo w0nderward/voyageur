@@ -5,6 +5,7 @@ import { fitnessCard, weightCard } from './insights.js';
 import { zonesCard, predictCard, trendsCard, baselinesCard } from './analysis.js';
 import { skeleton } from './skeleton.js';
 import { loadCards } from './load-cards.js';
+import { openModal } from './scores.js';
 import { count } from './format.js';
 import { goalTitle, targetUnit, targetScale, shownTarget, weeklyLine, loadWords, PERIOD_WORD } from './progress-text.js';
 export { viewRecords } from './records.js';
@@ -148,7 +149,7 @@ function loadCard(c, l) {
   const w = loadWords(l);
   const week = (x) => `${Number(x.start.slice(5, 7))}/${Number(x.start.slice(8))}`;
   const avg = l.usual_s > 0 ? Math.round((l.usual_s / 3600) * 10) / 10 : null;
-  return h('div', { class: 'card stack fitness-load' }, h('h2', {}, 'Training load', h('span', { class: `badge ${w.tone}` }, w.word)),
+  return h('div', { class: 'card stack fitness-load dk dk-moss' }, h('h2', {}, 'Training load', h('span', { class: `badge ${w.tone}` }, w.word)),
     h('p', {}, w.sentence),
     w.note ? h('p', { class: 'muted small' }, w.note) : null,
     c.barChart(l.weeks.map((x) => x.duration_s / 3600), { dates: l.weeks.map((x) => x.start), labels: l.weeks.map((x, i) => (i % 3 === 2 ? week(x) : '')), height: 110, highlightLast: true, ref: avg, y: 'Training time (hours)', x: 'Week starting' }),
@@ -291,41 +292,134 @@ function timeOffCard(c, list, reload) {
       h('button', { class: 'primary', type: 'submit' }, 'Save'))), msg);
 }
 
-// Fitness: goals you can change in place, training load, fitness and fatigue, heart rate zones and the race
-// predictor, in that order. Below them come the cards that have no other home: Cardio and Muscular load,
-// efficiency and baselines, recovery trends, weight, and rest days.
-export async function viewProgress(c) {
+// Opens cards that already exist in a dialog, so a tile can stay small and lose nothing.
+const sheet = (c, title, ...cards) => openModal(c, 'progress-sheet', title, ...cards).classList.add('p-sheet');
+
+// A small line of weekly or daily values, with no axes.
+function spark(values) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 32');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('class', 'p-spark');
+  svg.setAttribute('aria-hidden', 'true');
+  const lo = Math.min(...values); const span = Math.max(...values) - lo || 1;
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', values.map((v, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, values.length - 1)) * 100).toFixed(1)} ${(29 - ((v - lo) / span) * 26).toFixed(1)}`).join(''));
+  svg.append(path);
+  return svg;
+}
+
+// One tile: a name, a big value, a line under it. It opens `open`.
+function statTile(h, label, open, value, sub, extra = null, cls = '') {
+  return h('button', { type: 'button', class: `card p-tile ${cls}`, onclick: open },
+    h('span', { class: 'p-tile-head' }, h('strong', {}, label), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
+    h('span', { class: 'p-value num' }, value), h('span', { class: 'small muted' }, sub), extra);
+}
+
+// How many goals are reached or on pace. The weekly workouts goal counts too.
+export function goalsOnTrack(goals, weekly, now = new Date()) {
+  const rows = goals.map((g) => g.state !== 'behind');
+  // Monday is the first day: by day n of the week, n-1 sevenths of the goal should be done.
+  if (weekly?.goal) rows.push(weekly.thisWeek / weekly.goal >= ((now.getDay() + 6) % 7) / 7);
+  return { on: rows.filter(Boolean).length, of: rows.length };
+}
+
+// Fitness: training load, the two load gauges, then a grid of small tiles. Each tile opens the full card.
+export async function viewProgress(c, { open = null } = {}) {
   const { h } = c;
-  const body = h('div', { class: 'stack page-stack cards fitness-page' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack prog fitness-page' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Progress'), homeTabs(c, '/progress'), c.sides(body)));
   let d;
   try { d = await c.api(`/api/progress?today=${todayIso()}`); } catch (e) { return c.showError(body, e); }
-  const reload = () => viewProgress(c);
+  const closeSheets = () => document.querySelectorAll('dialog[open]').forEach((x) => x.close());
+  const reload = (again = null) => { closeSheets(); viewProgress(c, { open: again }); };
   const week = (w) => `${Number(w.start.slice(5, 7))}/${Number(w.start.slice(8))}`;
   const trend = (label, key, fmt) => {
     const have = d.recovery.filter((w) => w[key] != null);
     return have.length < 2 ? null : h('tr', {}, h('td', {}, label), h('td', { class: 'r' }, fmt(have[have.length - 1][key])), h('td', { class: 'r muted' }, fmt(have.reduce((s, w) => s + w[key], 0) / have.length)));
   };
-  const rows = [trend('Sleep a night', 'sleep_s', (v) => { const m = Math.round(v / 60); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; }), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
-    trend('Training a week', 'training_s', (v) => `${(v / 3600).toFixed(1)} h`)].filter(Boolean);
-  c.fill(body,
-    goalsCard(c, d.goals, reload, { weekly: d.weekly }),
-    loadCard(c, d.load),
-    fitnessCard(c, d.fitness),
-    zonesCard(c, reload),
-    predictCard(c),
-    h('h2', { class: 'section-title' }, 'More about your training'),
-    loadCards(c),
-    trendsCard(c),
-    baselinesCard(c),
-    h('div', { class: 'card stack' }, h('h2', {}, 'Recovery trends'),
+  const recoveryCard = () => {
+    const rows = [trend('Sleep a night', 'sleep_s', (v) => { const m = Math.round(v / 60); return `${Math.floor(m / 60)}h ${pad(m % 60)}m`; }), trend('Resting heart rate', 'resting_hr', (v) => `${Math.round(v)} bpm`), trend('HRV', 'hrv', (v) => `${Math.round(v)} ms`),
+      trend('Training a week', 'training_s', (v) => `${(v / 3600).toFixed(1)} h`)].filter(Boolean);
+    return h('div', { class: 'card stack' }, h('h2', {}, 'Recovery trends'),
       rows.length ? [h('table', { class: 'list' }, h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', { class: 'r' }, 'Latest week'), h('th', { class: 'r' }, '12-week average'))), h('tbody', {}, rows)),
-        ...[['sleep_s', 'Sleep (hours)', 3600], ['resting_hr', 'Resting heart rate (bpm)', 1], ['hrv', 'HRV (ms)', 1]].filter(([k]) => d.recovery.filter((w) => w[k] != null).length > 1)
-          .map(([k, label, scale]) => h('div', {}, c.barChart(d.recovery.map((w) => (w[k] || 0) / scale), { dates: d.recovery.map((w) => w.start), labels: d.recovery.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 90, highlightLast: true, y: label, x: 'Week starting' })))]
+        d.recovery.filter((w) => w.sleep_s != null).length > 1
+          ? c.barChart(d.recovery.map((w) => (w.sleep_s || 0) / 3600), { dates: d.recovery.map((w) => w.start), labels: d.recovery.map((w, i) => (i % 3 === 2 ? week(w) : '')), height: 90, highlightLast: true, y: 'Sleep (hours)', x: 'Week starting' })
+          : null]
         : h('p', { class: 'muted' }, 'Sync sleep, resting heart rate or HRV to compare them with your training.'),
-      h('p', { class: 'muted small' }, 'Only you can see these.')),
-    weightCard(c, d.weight),
-    timeOffCard(c, d.timeOff, reload));
+      h('p', { class: 'muted small' }, 'Only you can see these.'));
+  };
+
+  // This week's hours against your usual.
+  const l = d.load;
+  const word = loadWords(l);
+  const hours = (s) => `${Math.round((s / 3600) * 10) / 10} h`;
+  const hero = h('button', { type: 'button', class: 'card p-tile p-hero dk dk-plum', onclick: () => sheet(c, 'Training load', loadCard(c, l)) },
+    h('span', { class: 'p-tile-head' }, h('strong', {}, 'Training load'), h('span', { class: `badge ${word.tone}` }, word.word)),
+    h('span', { class: 'p-value big num' }, hours(l.recent_s)),
+    h('span', { class: 'small muted' }, l.usual_s > 0 ? `last 7 days, usually ${hours(l.usual_s)}` : 'last 7 days'));
+
+  const goalCount = goalsOnTrack(d.goals, d.weekly);
+  const openGoals = () => sheet(c, 'Goals', goalsCard(c, d.goals, () => reload('goals'), { weekly: d.weekly }));
+  const goalsRow = h('button', { type: 'button', class: 'card p-tile p-wide', onclick: openGoals },
+    h('span', { class: 'p-tile-head' }, h('strong', {}, 'Goals'), h('span', { class: 'small muted' }, goalCount.of ? `${goalCount.on} of ${goalCount.of} on track ›` : 'Set a goal ›')));
+
+  const series = d.fitness;
+  const now = series.at(-1);
+  const form = now ? Math.round(now.fitness - now.fatigue) : 0;
+  const enough = series.length >= 14;
+  const fitness = statTile(h, 'Fitness', () => sheet(c, 'Fitness and fatigue', fitnessCard(c, series)),
+    enough ? String(Math.round(now.fitness)) : '–', enough ? `Form ${form > 0 ? '+' : ''}${form}` : 'needs a few weeks', enough ? spark(series.slice(-90).map((x) => x.fitness)) : null);
+
+  // The rest fill in as their data arrives.
+  const slot = () => h('div', { class: 'p-slot' });
+  const zones = slot(); const races = h('div', { class: 'p-pair' }); const heart = h('div', { class: 'p-pair' }); const efficiency = slot();
+  const fillZones = (value, sub, bar = null) => c.fill(zones, statTile(h, 'Zones', () => sheet(c, 'Heart rate zones', zonesCard(c, () => reload())), value, sub, bar));
+  fillZones('…', 'last 4 weeks');
+  c.api(`/api/zones-weekly?today=${todayIso()}`).then((z) => {
+    const total = [0, 0, 0, 0, 0];
+    for (const w of z.weeks.slice(-4)) w.zones.forEach((s, i) => { total[i] += s; });
+    const sum = total.reduce((a, b) => a + b, 0);
+    if (!z.max || !sum) return fillZones('–', 'no heart rate yet');
+    const easy = (total[0] + total[1] + total[2]) / sum; // zones 1 to 3, as the full card counts it
+    const bar = h('span', { class: 'zone-bar', role: 'img', 'aria-label': `${Math.round(easy * 100)} percent in zones 1 to 3` },
+      total.map((s, i) => { if (!s) return null; const part = h('span', { class: `z${i + 1}` }); part.style.width = `${((s / sum) * 100).toFixed(1)}%`; return part; }));
+    fillZones(easy >= 0.75 ? 'Easy' : easy >= 0.6 ? 'Balanced' : 'Hard', 'mostly, last 4 weeks', bar);
+  }).catch(() => zones.remove());
+
+  const openRaces = () => sheet(c, 'Race predictor', predictCard(c));
+  c.api(`/api/predict?today=${todayIso()}`).then((p) => {
+    if (!p.predictions.length) return c.fill(races, statTile(h, 'Race predictor', openRaces, '–', 'run 3 km outdoors to see it', null, 'p-wide'));
+    c.fill(races, p.predictions.map((x) => statTile(h, x.label.replace('Half marathon', 'Half'), openRaces, clock(x.seconds), 'predicted')));
+  }).catch(() => races.remove());
+
+  const openHeart = () => sheet(c, 'Resting heart rate and HRV', baselinesCard(c));
+  c.api(`/api/baselines?today=${todayIso()}`).then((b) => {
+    const latest = (list) => (list.length ? String(Math.round(list.at(-1).value)) : '–');
+    c.fill(heart, statTile(h, 'Resting HR', openHeart, latest(b.resting_hr), 'bpm'), statTile(h, 'HRV', openHeart, latest(b.hrv), 'ms'));
+  }).catch(() => heart.remove());
+
+  const lb = c.mi();
+  const weight = statTile(h, 'Weight', () => sheet(c, 'Weight', weightCard(c, d.weight)),
+    d.weight.latest ? (d.weight.latest * (lb ? 2.20462 : 1)).toFixed(1) : '–', d.weight.latest ? (lb ? 'lb' : 'kg') : 'no readings yet');
+
+  const fillEfficiency = (value, sub) => c.fill(efficiency, statTile(h, 'Efficiency', () => sheet(c, 'Efficiency and sleep', trendsCard(c), recoveryCard()), value, sub));
+  fillEfficiency('…', 'running pace');
+  c.api(`/api/trends?today=${todayIso()}`).then((t) => {
+    const last = t.efficiency.at(-1);
+    if (!last) return fillEfficiency('–', 'needs more runs');
+    fillEfficiency(clock(lb ? last.pace_s_per_km * 1.609344 : last.pace_s_per_km), `per ${lb ? 'mi' : 'km'} at ${last.avg_hr} bpm`);
+  }).catch(() => fillEfficiency('–', 'not available'));
+
+  const off = d.timeOff.length;
+  const rest = h('button', { type: 'button', class: 'card p-tile p-wide', onclick: () => sheet(c, 'Rest, illness and injury', timeOffCard(c, d.timeOff, () => reload())) },
+    h('span', { class: 'p-tile-head' }, h('strong', {}, 'Rest, illness and injury'), h('span', { class: 'small muted' }, off ? `${count(off, 'entry', 'entries')} ›` : 'Add days off ›')));
+
+  c.fill(body, hero, loadCards(c),
+    h('div', { class: 'p-grid' }, fitness, zones, races, heart, weight, efficiency),
+    goalsRow, rest);
+  if (open === 'goals') openGoals();
 }
 
 export function emailCard(c, notify, save) {

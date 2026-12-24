@@ -105,7 +105,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const shown = (await (await b.fetch('/api/progress')).json()).races[0].plan.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest' && !d.skipped && d.date >= iso(0));
   const listed = (await (await b.fetch(`/api/calendar?year=${iso(0).slice(0, 4)}`)).json()).planned;
   assert.deepEqual(listed.map((d) => d.date + d.title), shown.filter((d) => d.date.startsWith(iso(0).slice(0, 4))).map((d) => d.date + d.title));
-  assert.ok(listed.length > 5);
+  assert.ok(shown.length > 5); // the plan itself; in late December only a few of its days are still in this year
   assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [] } })).status, 200);
   // The Fitness page's goals card gets the workouts-a-week goal with this week's count and the streak.
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { weeklyGoal: 4 } })).status, 200);
@@ -369,13 +369,6 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: false } })).status, 200);
   assert.equal((await (await b.fetch('/api/me')).json()).settings.journalScores, false);
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { journalScores: true } })).status, 200);
-  // The accent color is kept on the account, and only listed names are accepted.
-  assert.equal((await (await b.fetch('/api/me')).json()).settings.accent, '', 'green is the default');
-  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { accent: 'neon' } })).status, 400);
-  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { accent: 'terracotta' } })).status, 200);
-  assert.equal((await (await b.fetch('/api/me')).json()).settings.accent, 'terracotta');
-  assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { accent: '' } })).status, 200);
-  assert.equal((await (await b.fetch('/api/me')).json()).settings.accent, '');
   assert.equal((await b.fetch('/api/bp', { method: 'POST', json: { date: '2026-12-01', systolic: 121, diastolic: 79 } })).status, 201);
   assert.equal((await b.fetch('/api/labs', { method: 'POST', json: { date: '2026-12-01', name: 'LDL', value: 90 } })).status, 201);
   const day = await (await b.fetch('/api/timeline?date=2026-12-01')).json();

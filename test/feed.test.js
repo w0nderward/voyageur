@@ -110,4 +110,23 @@ test('friends get only what is shared, and never heart rate', () => {
   assert.throws(() => feed.photo(bob, 'p1'), /not found/);
   assert.ok(feed.photo(ann, 'p1'));
   assert.throws(() => feed.feed(bob, 'x'), /page marker/);
+
+  // Opening one workout follows the feed's rules, and splits and elevation stay off until chosen.
+  share({});
+  const closed = feed.one(bob, id);
+  assert.deepEqual([closed.name, closed.climb_m, closed.splits, closed.elevation], ['Home loop', null, null, []]);
+  assert.ok(!('avg_hr' in closed) && !('kcal' in closed));
+  share({ splits: true });
+  const open = feed.one(bob, id);
+  assert.equal(open.climb_m, 40);
+  assert.ok(Array.isArray(open.splits.km) && open.elevation.length < 60, 'elevation leaves out the hidden zones');
+  share({ splits: true, time: false });
+  assert.equal(feed.one(bob, id).splits, null, 'splits would give the time away');
+  share({ recent: false });
+  assert.throws(() => feed.one(bob, id), /not found/);
+  share({});
+  assert.throws(() => feed.one(eve, id), /not found/);
+  assert.throws(() => feed.one(ann, id), /not found/);
+  db.prepare('UPDATE activities SET private = 1 WHERE id = ?').run(id);
+  assert.throws(() => feed.one(bob, id), /not found/);
 });

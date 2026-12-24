@@ -34,6 +34,7 @@ const EXTRA = {
 export function areaOf(route) {
   if (route === '/') return 'today';
   if (route.startsWith('/activities/')) return 'activity';
+  if (route.startsWith('/friends/')) return 'friends';
   if (EXTRA[route]) return EXTRA[route];
   for (const [key, a] of Object.entries(AREAS)) if (a.home === route || a.views.some(([href]) => href === route)) return key;
   return 'today';

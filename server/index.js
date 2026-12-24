@@ -26,7 +26,6 @@ import { createShare } from './share.js';
 import { createJourney } from './journey.js';
 import { createReset } from './reset.js';
 import { loadChangelog, unseen } from './changelog.js';
-import { ACCENTS } from './accents.js';
 import { ROUTES } from './trips.js';
 import { FRAMES } from './game.js';
 import { mondayOf } from './game.js';
@@ -75,7 +74,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
 };
-const ACTIVITY_ROUTE = /^\/activities\/(new|\d{1,12})$/;
+const ACTIVITY_ROUTE = /^\/(activities\/(new|\d{1,12})|friends\/activity\/\d{1,12})$/;
 const SPA_ROUTES = new Set(['/', '/journal', '/body', '/nutrition', '/timeline', '/challenges', '/journey', '/reset', '/about', '/whats-new', '/guides', '/progress', '/trends', '/records', '/month', '/history', '/calendar', '/map', '/heatmap', '/segments', '/compare', '/strength', '/activities', '/connections', '/sync', '/settings', '/profile', '/admin', '/wrapped', '/friends', '/friends/people', '/plan', '/more', '/invite']);
 const PERSONAL_ROUTE = /^\/friend\/[a-z0-9-]{3,30}$/;
 // Uploads that can be large and come over a phone's connection get longer than two minutes to arrive.
@@ -138,6 +137,8 @@ export const reviewOpen = (year, today) => today >= `${year}-12-15` && today.sta
 export const reviewAllowed = (year, today, open = reviewOpen) => Number(year) < Number(today.slice(0, 4)) || open(year, today);
 
 export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg.dataDir), mailOptions = {}, updateOptions = {}, reviewWindow = reviewOpen, weatherOptions = {}, pushOptions = {}, requestTimeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+  // Preview only (DEV_LOGIN): fill gaps in the made-up data so every screen shows something. Adds only what is missing.
+  if (cfg.devAuth) import('../scripts/demo-fill.js').then((m) => m.fillDemo(db)).catch(() => {});
   const audit = createAudit(db);
   const auth = createAuth(cfg, db, log, audit);
   const store = createStore(db);
@@ -460,7 +461,6 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
           nickname: s.settings.nickname || '',
           storyBody: s.settings.storyBody !== false,
           journalScores: s.settings.journalScores !== false,
-          accent: ACCENTS.includes(s.settings.accent) ? s.settings.accent : '',
           frame: FRAMES.some((f) => f.id === s.settings.frame) ? s.settings.frame : '',
           weekStart: s.settings.weekStart === 'sun' ? 'sun' : 'mon',
           nav: navOf(s.settings),
@@ -558,10 +558,6 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (b.journalScores !== undefined) {
         if (typeof b.journalScores !== 'boolean') throw new HttpError(400, 'Journal scores is on or off');
         if (b.journalScores) delete next.journalScores; else next.journalScores = false;
-      }
-      if (b.accent !== undefined) {
-        if (b.accent !== '' && !ACCENTS.includes(b.accent)) throw new HttpError(400, 'Pick one of the listed colors');
-        if (b.accent) next.accent = b.accent; else delete next.accent;
       }
       if (b.trip !== undefined) {
         if (b.trip === null) delete next.trip;
@@ -1148,6 +1144,8 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
     }
     // Calendar apps and widgets cannot sign in, so each has its own secret that can only read these summaries.
     if (p === '/api/feed' && m === 'GET') return send(res, 200, feed.feed(requireSession(req).userId, url.searchParams.get('before'), String(url.searchParams.get('sport') || '').slice(0, 20)));
+    const friendWorkout = /^\/api\/feed\/(\d{1,12})$/.exec(p);
+    if (friendWorkout && m === 'GET') return send(res, 200, feed.one(requireSession(req).userId, Number(friendWorkout[1])));
     if (p === '/api/activities/sketches' && m === 'GET') {
       const s = requireSession(req);
       const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);

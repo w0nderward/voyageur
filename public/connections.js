@@ -133,7 +133,7 @@ export async function viewConnections(c) {
   let imports = [];
 
   const sourcesCard = h('div', { class: 'card conn-list' }, skeleton(h, 'lines'));
-  const healthCard = h('section', { class: 'card conn-health', 'aria-label': 'Data health' }, skeleton(h, 'lines'));
+  const healthCard = h('section', { class: 'card conn-health pastel-2', 'aria-label': 'Data health' }, skeleton(h, 'lines'));
   const importsCard = h('div', { class: 'card conn-list' });
   const advancedCard = h('div', { class: 'card conn-list' });
   const section = (id, title, card) => h('section', { class: 'conn-section', 'aria-labelledby': id }, h('h2', { id }, title), card);

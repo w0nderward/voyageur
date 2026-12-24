@@ -1,5 +1,6 @@
 // The Home dashboard: today at a glance, goals, then the year.
 import { nutritionCard } from './nutrition.js';
+import { drawArc, toneColor } from './arc.js';
 import { monitorCard } from './monitor.js';
 import { kindLabel } from './kinds.js';
 import { scoresCard, scoreDialog, tappable, openModal } from './scores.js';
@@ -34,9 +35,9 @@ function ring(h, share, middle, { tone = '', large = false, label } = {}) {
   const part = Math.min(1, Math.max(0, share || 0));
   // The large gauge is open at the bottom; the small ones are full circles.
   const sweep = large ? length * 0.75 : length;
-  const turn = `rotate(${large ? 135 : -90} 32 32)`;
-  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: turn, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
-  if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
+  const start = large ? 135 : -90;
+  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: `rotate(${start} 32 32)`, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
+  drawArc(svg, { mid: 32, rad: 27, width: large ? 7 : 9, frac: part, color: toneColor, start, sweep: large ? 0.75 : 1, detail: large ? 60 : 30 });
   return h('div', { class: `ring ${large ? 'large' : ''} ${tone}`, role: 'img', 'aria-label': label || `${Math.round(part * 100)} percent` }, svg, h('span', {}, middle));
 }
 
@@ -60,7 +61,7 @@ function streak(c, s, o, reload) {
   const today = s.offToday ? `${KIND[s.offToday]} day` : s.today == null ? 'Nothing for today yet' : done ? `Done: ${o.fmt(s.today)}` : `${o.fmt(s.goal - s.today)} to go`;
   const recent = s.days.slice(-7);
   return goalCard(h, ring(h, (s.today || 0) / s.goal, done ? '✓' : `${Math.floor(Math.min(1, (s.today || 0) / s.goal) * 100)}%`, { tone: done ? 'done' : '' }),
-    o.title, `🔥 ${plural(s.current, 'day')}`, [today, `Best ${plural(s.best, 'day')} · goal ${o.goalText(s.goal)}`, s.waiting ? 'Sync to bring in yesterday.' : null],
+    o.title, `${plural(s.current, 'day')}`, [today, `Best ${plural(s.best, 'day')} · goal ${o.goalText(s.goal)}`, s.waiting ? 'Sync to bring in yesterday.' : null],
     [h('div', { class: 'dots7', role: 'img', 'aria-label': `Goal reached on ${recent.filter((d) => d.value >= s.goal).length} of the last 7 days` },
       recent.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` },
         new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })))),
@@ -68,8 +69,8 @@ function streak(c, s, o, reload) {
     o.metric ? h('a', { class: 'small', href: `/history?metric=${o.metric}`, onclick: c.nav }, 'See every day →') : null, msg]);
 }
 
-// Goals as small chips. Each chip opens the full card (streak, 7-day dots, freeze) in a pop-up.
-export function goalChips(c, d, reload) {
+// Each goal as a ring, a name and where it stands, with the full card (streak, 7-day dots, freeze) to open.
+function goalItems(c, d, reload) {
   const { h, nav } = c;
   const lb = c.mi();
   const w = d.weekly;
@@ -77,38 +78,75 @@ export function goalChips(c, d, reload) {
   const amount = (m, v) => (m === 'distance' ? `${Math.round(v / (c.mi() ? 1609.344 : 1000)).toLocaleString('en-US')} ${c.mi() ? 'mi' : 'km'}` : m === 'time' ? `${Math.round(v / 360) / 10} h` : `${Math.round(v * 10) / 10}`);
   const pct = (v, t) => Math.floor(Math.min(1, (v || 0) / t) * 100);
   const items = [];
-  const add = (title, share, short, tone, card) => { if (card) items.push({ title, share, short, tone, card }); };
-  if (d.steps?.goal) add('Steps', (d.steps.today || 0) / d.steps.goal, plural(d.steps.current, 'day'), '', streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload));
-  if (d.sleep?.goal) add('Sleep', (d.sleep.today || 0) / d.sleep.goal, plural(d.sleep.current, 'day'), '', streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload));
-  if (w.goal) add('Workouts', w.thisWeek / w.goal, `${w.thisWeek} / ${w.goal}`, '', goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${pct(w.thisWeek, w.goal)}%`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
-    'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek >= w.goal ? `${w.thisWeek} this week, goal of ${w.goal} met` : `${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
+  const add = (title, share, value, tone, card) => { if (card) items.push({ title, share, value, tone, card }); };
+  if (d.steps?.goal) add('Steps', (d.steps.today || 0) / d.steps.goal, num(d.steps.today || 0), '', streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload));
+  if (d.sleep?.goal) add('Sleep', (d.sleep.today || 0) / d.sleep.goal, hm(d.sleep.today || 0), '', streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload));
+  if (w.goal) add('Workouts', w.thisWeek / w.goal, `${w.thisWeek} of ${w.goal}`, '', goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${pct(w.thisWeek, w.goal)}%`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
+    'Weekly workouts', `${plural(w.current, 'week')}`, [w.thisWeek >= w.goal ? `${w.thisWeek} this week, goal of ${w.goal} met` : `${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
   else if (w.best) add('Weekly', w.thisWeek ? 1 : 0, plural(w.current, 'week'), '', goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
-    'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
+    'Weekly streak', `${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
   for (const g of d.goals) {
     const tone = g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low';
     // A sport this version does not know by name still reads as a word.
     const sport = g.sport ? c.sports[g.sport] || g.sport[0].toUpperCase() + g.sport.slice(1) : null;
     const name = `${sport || 'All sports'} · ${MEASURE[g.metric]} ${PERIOD[g.period]}`;
-    add(sport || MEASURE[g.metric][0].toUpperCase() + MEASURE[g.metric].slice(1), g.done / g.target, `${pct(g.done, g.target)}%`, tone,
+    add(sport || MEASURE[g.metric][0].toUpperCase() + MEASURE[g.metric].slice(1), g.done / g.target, g.metric === 'sessions' ? `${amount(g.metric, g.done)} of ${amount(g.metric, g.target)}` : amount(g.metric, g.done), tone,
       goalCard(h, ring(h, g.done / g.target, g.state === 'done' ? '✓' : `${pct(g.done, g.target)}%`, { tone }), name, amount(g.metric, g.done),
         [`of ${amount(g.metric, g.target)}`, `${g.state === 'done' ? 'Reached' : g.state === 'ahead' ? 'On pace' : `${amount(g.metric, g.expected - g.done)} behind pace`} · ${plural(g.daysLeft, 'day')} left`]));
   }
   if (d.weight.goal) {
     const left = d.weight.latest ? Math.abs(d.weight.goal - d.weight.latest) : null;
-    add('Weight', null, d.weight.reached ? 'At goal' : left != null ? `${kg(left)} to go` : 'No readings', '', explained(c, goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
+    add('Weight', d.weight.reached ? 1 : null, d.weight.reached ? 'At goal' : left != null ? `${kg(left)} to go` : 'No readings', '', explained(c, goalCard(h, h('div', { class: 'ring plain', 'aria-hidden': 'true' }, h('span', {}, '⚖️')), 'Weight', d.weight.latest ? kg(d.weight.latest) : 'No readings yet',
       [d.weight.reached ? 'You are at your goal' : left != null ? `${kg(left)} to your goal of ${kg(d.weight.goal)}` : `Goal ${kg(d.weight.goal)}`,
         d.weight.eta ? `Around ${c.fmtDate(d.weight.eta)} at this rate` : null]), 'weight'));
   }
-  if (!items.length) return h('a', { class: 'goal-chips-empty small', href: '/profile?tab=goals', onclick: nav }, 'Set step, sleep, workout, distance or weight goals to follow them here →');
-  const chip = (it, i) => h('button', { type: 'button', class: `goal-chip pastel-${(i % 4) + 1} ${it.tone}`, 'aria-haspopup': 'dialog', onclick: () => openModal(c, 'goal-title', it.title, it.card, h('p', { class: 'small' }, h('a', { href: '/profile?tab=goals', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, 'Edit goals'))) },
-    it.share == null ? h('span', { class: 'chip-icon', 'aria-hidden': 'true' }, '⚖️') : ring(h, it.share, '', { tone: it.tone, label: `${pct(it.share, 1)} percent` }),
-    h('b', {}, it.title), h('span', { class: 'muted' }, it.short));
-  return h('div', { class: 'goal-chips', role: 'group', 'aria-label': 'Your goals' }, items.map((it, i) => chip(it, i)));
+  // Colour follows the goal's place in the list, so no two on screen share one (up to eight).
+  items.forEach((it, i) => { it.hue = `hue-${i % 8}`; it.card.classList.add(it.hue); });
+  return items;
 }
 
-export function todaySection(c, d, reload) {
-  const { h } = c;
-  return [scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true })), nutritionCard(c), monitorCard(c)];
+/** The day's detail as separate tiles, sorted by what they are so Home can place each one. */
+export function detailTiles(c, d) {
+  const parts = scoresCard(c, d.scores, ringsCard(c, d.scores?.rings, { embed: true }), { split: true, title: 'Scores' }) || [];
+  const by = (cls) => parts.filter((p) => p.classList.contains(cls));
+  // Sleep is shown in Readiness, so the monitor leaves it out.
+  return { rings: by('detail-rings'), smalls: by('detail-score'), monitor: monitorCard(c, { skip: d.scores?.sleep ? ['sleep'] : [] }) };
+}
+
+// Whether the goals are unfolded, kept while the app is open so a reload after a freeze leaves them so.
+let goalsOpen = false;
+
+/** Goals in one line; a tap unfolds them in place, and a tap on one opens its card. */
+export function goalsTile(c, d, reload) {
+  const { h, nav } = c;
+  const items = goalItems(c, d, reload);
+  const edit = (label) => h('a', { class: 'small', href: '/profile?tab=goals', onclick: (e) => { document.querySelector('dialog[open]')?.close(); nav(e); } }, label);
+  if (!items.length) return h('section', { class: 'card b-goals' }, h('div', { class: 'b-top' }, h('h3', {}, 'Goals'), edit('Add')), h('p', { class: 'small muted' }, 'Set step, sleep, workout, distance or weight goals to follow them here.'));
+  const reached = items.filter((it) => it.share >= 1).length;
+  const gauge = (it, middle) => {
+    const el = ring(h, it.share || 0, middle, { tone: it.share >= 1 ? 'done' : it.tone });
+    el.setAttribute('aria-hidden', 'true');
+    el.classList.add(it.hue);
+    return el;
+  };
+  const mid = (it) => (it.share == null ? '' : it.share >= 1 ? '✓' : `${Math.floor(Math.max(0, it.share) * 100)}%`);
+  const open = (it) => openModal(c, 'goal-title', it.title, it.card, h('p', { class: 'small' }, edit('Edit goals')));
+  const grid = h('div', { class: 'goal-grid', id: 'goal-grid' }, items.map((it) => h('button', { type: 'button', class: 'goal-cell', 'aria-haspopup': 'dialog', onclick: () => open(it) },
+    gauge(it, mid(it)), h('b', {}, it.title), h('span', { class: 'small muted' }, it.value))));
+  const row = h('span', { class: 'goal-row', 'aria-hidden': 'true' }, items.slice(0, 6).map((it) => gauge(it, '')));
+  const chevron = h('span', { class: 'goal-chevron', 'aria-hidden': 'true' });
+  const toggle = h('button', { type: 'button', class: 'goal-toggle', 'aria-controls': 'goal-grid' },
+    h('span', { class: 'goal-head' }, h('strong', {}, 'Goals'), h('span', { class: 'small muted' }, `${reached} of ${items.length} reached`)), row, chevron);
+  const link = edit('Edit');
+  const paint = () => {
+    toggle.setAttribute('aria-expanded', String(goalsOpen));
+    grid.hidden = link.hidden = !goalsOpen;
+    row.hidden = goalsOpen;
+    chevron.textContent = goalsOpen ? '⌃' : '›';
+  };
+  toggle.addEventListener('click', () => { goalsOpen = !goalsOpen; paint(); });
+  paint();
+  return h('section', { class: 'card b-goals' }, h('div', { class: 'goal-bar' }, toggle, link), grid);
 }
 
 export function totalsPanel(c, year, stats, note) {

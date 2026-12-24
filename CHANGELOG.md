@@ -5,6 +5,27 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.8] - 2026-12-24
+
+### Added
+- Tap a friend’s workout to open it, with a larger map, stats, kudos and comments. Splits and elevation show only if your friend turns on the new “Splits and elevation” sharing switch, which starts off.
+- Your own workout page matches: a larger map, stat tiles and a bar for each split.
+
+### Changed
+- Activity, Calendar, Friends, Journal, Journey, Body, Nutrition and Plan pages redesigned. Activity shows each route on a street map, with distance, pace or speed, and time.
+- Progress has a new layout. Fitness leads with training load and the Cardio and Muscular gauges, then small tiles that open the full cards. Records shows personal bests as tiles and best efforts and routes as short lists, with strength records under Strength. Trends has one chart with a Distance, Sessions and Time switch and paired bars against last year.
+- Home has a new layout. On a phone, swipe between Scores and your activity rings. Goals sit first under Today, fold into one line and open in place. Training balance replaces the Load vs recovery chart (tap it for the chart). Fueling, Latest run, Weekly volume, Energy and Stress have cleaner tiles.
+- The accent colour is now blue, and each goal has its own colour.
+- **Home is now a grid of tiles:** a short headline, then Today (scores, rings, health monitor), Training (load against recovery, weekly volume, latest run) and Goals and habits. The side panels are gone.
+- **The other pages follow it:** key figures are bigger and sit on colour tiles, side panels are gone, and Journey flows in columns.
+- **No more colour themes:** Appearance now offers Auto, Light or Dark only. Everyone gets the same colours.
+- **No repeats on Home:** one Scores tile holds the four rings, the 14-day recovery history, energy and stress. It replaces the separate Readiness, Coach and Food today tiles, and Log today sits under the headline.
+- **A calmer Home:** colour is kept for Scores and Load vs recovery, bar charts share one style, and Journey, Get started, your year in review and On this day sit together under More for you.
+- **A modern, neutral look:** near-black or light grey pages with plain cards, one lime accent, colour saved for the lead tiles, a large plain readiness number in place of the dot digits, drawn ticks in place of emoji, explanations behind a tap, a slim top bar, a frosted tab bar, and a slim icon rail on big screens.
+- **Rings are drawn like Apple's:** a gradient that brightens toward a round end, which shades whatever is just ahead of it, including the lap below once you pass 100%. Score gauges, goal rings, the Journey level and the macro rings are drawn the same way.
+- **Better on phones:** small tiles sit two up, Readiness is shorter, activity filters wrap instead of running off the screen, and there is room above the bottom bar.
+- **Demo preview:** `npm run preview` also signs in with `demo` / `demo`, and fills every screen with sample data. This only exists in the preview.
+
 ## [0.12.7] - 2026-12-17
 
 ### Changed

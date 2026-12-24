@@ -6,7 +6,7 @@ const ZONES = ['Zone 1 · very easy', 'Zone 2 · easy', 'Zone 3 · moderate', 'Z
 export function onThisDayCard(c, years) {
   if (!years?.length) return null;
   const { h, nav } = c;
-  return h('div', { class: 'card stack' }, h('h2', {}, 'On this day'),
+  return h('details', { class: 'more-row' }, h('summary', {}, h('span', { class: 'grow' }, 'On this day')),
     years.map((y) => h('div', {}, h('strong', {}, String(y.year)), y.steps ? h('span', { class: 'muted small' }, ` · ${y.steps.toLocaleString('en-US')} steps`) : null,
       y.items.map((a) => h('div', { class: 'small' }, h('a', { href: `/activities/${a.id}`, onclick: nav }, a.name || c.sports[a.sport] || a.sport), a.distance_m ? ` · ${c.fmtDist(a.distance_m, 1)}` : '')))));
 }
@@ -39,10 +39,10 @@ export function fitnessCard(c, series) {
   if (series.length < 14) return h('div', { class: 'card stack' }, h('h2', {}, 'Fitness and fatigue'), h('p', { class: 'muted' }, 'A few weeks of training are needed first.'));
   const now = series[series.length - 1];
   const form = Math.round(now.fitness - now.fatigue);
-  return h('div', { class: 'card stack' }, h('h2', {}, 'Fitness and fatigue'),
+  return h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, 'Fitness and fatigue'),
     h('div', { class: 'row' }, h('span', { class: 'key fitness' }, `Fitness ${Math.round(now.fitness)}`), h('span', { class: 'key fatigue' }, `Fatigue ${Math.round(now.fatigue)}`), h('strong', {}, `Form ${form > 0 ? '+' : ''}${form}`)),
     chart(),
-    h('p', { class: 'muted small' }, 'Positive form means you are fresh. Fitness builds over about six weeks.'));
+    h('details', { class: 'more-info' }, h('summary', {}, 'What form means'), h('p', { class: 'muted small' }, 'Positive form means you are fresh. Fitness builds over about six weeks.')));
 }
 
 export function weightCard(c, w) {

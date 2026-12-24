@@ -171,7 +171,7 @@ function sourceView(c, d, src) {
   const pts = track?.points || [];
   const gps = pts.filter((p) => p[1] != null && p[2] != null);
   const when = (utc) => (utc ? new Date(utc * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '');
-  const tile = ([label, value]) => h('div', {}, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
+  const tile = ([label, value]) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value));
   const stats = [
     src.distance_m ? ['Distance', c.fmtDist(src.distance_m, 2)] : null,
     src.duration_s ? ['Time', clock(src.duration_s)] : null,
@@ -201,7 +201,7 @@ function sourceView(c, d, src) {
   return [
     h('p', { class: 'muted small' }, `Showing only what ${name} sent. Nothing from your other sources is mixed in.`),
     track ? mapCard(h, [pts]) : h('div', { class: 'card' }, h('p', { class: 'muted' }, hint)),
-    stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null,
+    stats.length ? h('dl', { class: 'card friend-stats' }, stats.map(tile)) : null,
     h('div', { class: 'card stack' }, h('h2', {}, 'How it came in'),
       h('dl', { class: 'facts' }, info.flatMap(([k, v]) => [h('dt', { class: 'muted' }, k), h('dd', {}, v)]))),
   ];
@@ -317,7 +317,7 @@ function recoveryCard(c, r) {
 
 export async function viewActivity(c, id) {
   const { h, nav } = c;
-  const body = h('div', { class: 'stack' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack prog workout-page' }, skeleton(h, 'page'));
   const back = h('a', { href: '/activities', onclick: nav, class: 'small' }, '‹ Activity');
   if (id === 'new') {
     c.shell(h('div', {}, h('h1', {}, 'Add an activity'), h('div', { class: 'card' }, activityForm(c, {}, { adding: true }))));
@@ -329,7 +329,7 @@ export async function viewActivity(c, id) {
   try { [d, given] = await Promise.all([c.api(`/api/activities/${id}?today=${localDate()}`), c.api(`/api/activities/${id}/reactions`).catch(() => null)]); } catch (e) { return c.showError(body, e); }
   const a = d.activity;
   const msg = h('div', { role: 'alert' });
-  const tile = ([label, value]) => h('div', {}, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value));
+  const tile = ([label, value]) => h('div', {}, h('dt', {}, label), h('dd', { class: 'num' }, value));
   const stats = [
     a.distance_m ? ['Distance', c.fmtDist(a.distance_m, 2)] : null,
     a.duration_s ? ['Time', clock(a.duration_s)] : null,
@@ -341,7 +341,7 @@ export async function viewActivity(c, id) {
   ].filter(Boolean);
   const act = async (method, path) => { try { await c.api(path, { method }); c.render(); } catch (e) { c.showError(msg, e); } };
   const several = d.sources.length > 1;
-  const combined = () => [d.track ? mapCard(h, [d.track.points]) : null, stats.length ? h('div', { class: 'card stat-card' }, stats.map(tile)) : null];
+  const combined = () => [d.track ? mapCard(h, [d.track.points]) : null, stats.length ? h('dl', { class: 'card friend-stats' }, stats.map(tile)) : null];
   const focus = h('div', { class: 'stack' }, combined());
   const charts = h('div', { class: 'stack' }, d.track ? trackCards(c, d.track, d.activity, { map: false }) : null);
   c.fill(body,
@@ -351,6 +351,7 @@ export async function viewActivity(c, id) {
     a.hidden ? h('div', { class: 'notice row' }, h('span', { class: 'grow' }, 'This activity is removed. It does not count in any totals.'), h('button', { onclick: () => act('POST', `/api/activities/${a.id}/restore`) }, 'Restore')) : null,
     sourcePicker(c, d, focus, combined, charts),
     focus,
+    given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
     recoveryCard(c, d.recovery),
     a.tags ? tagChips(c, a.tags.split(',')) : null,
     a.notes ? h('div', { class: 'card' }, h('h2', {}, 'Notes'), h('p', { class: 'notes' }, a.notes)) : null,
@@ -363,7 +364,6 @@ export async function viewActivity(c, id) {
     placeCards(c, d),
     shareCard(c, d),
     d.zones ? h('div', { class: 'card stack' }, h('h2', {}, 'Heart rate zones'), zoneRows(c, d.zones.seconds), h('p', { class: 'muted small' }, `Based on a maximum of ${d.zones.max.value} bpm${d.zones.max.estimated ? ', your highest recorded' : ''}. Change it under Progress.`)) : null,
-    given && (given.kudos || given.comments.length) ? h('div', { class: 'card' }, h('h2', {}, 'From friends'), reactionBar(c, a.id, given, { own: true })) : null,
     privacyCard(c, a),
     h('details', { class: 'card' }, h('summary', {}, 'Fix or annotate'),
       activityForm(c, a, { adding: false }),
@@ -401,6 +401,7 @@ async function drawCalendar(c, body, year) {
   // Another year starts on its last month (or this month, for this year), not on whatever the last one showed.
   if (year !== monthYear) { month = year === today.getFullYear() ? today.getMonth() : 11; monthYear = year; }
   const monthBox = h('div', { class: 'card' });
+  const totalsBox = h('div', { class: 'p-grid cal-totals' });
   const dayBox = h('div');
   const KIND = { rest: 'Rest', illness: 'Illness', injury: 'Injury' };
   const offOn = (date) => r.timeOff.find((x) => date >= x.from && date <= x.to);
@@ -423,6 +424,10 @@ async function drawCalendar(c, body, year) {
     const dates = Array.from({ length: inMonth }, (_, i) => iso(year, month, i + 1));
     const active = dates.filter((d) => days.has(d));
     const step = (n) => { month += n; dayBox.replaceChildren(); drawMonth(); };
+    const sessions = active.reduce((n, d) => n + days.get(d).length, 0);
+    c.fill(totalsBox,
+      h('div', { class: 'card dk dk-plum' }, h('div', { class: 'tiny muted' }, 'Active days'), h('div', { class: 'p-value num' }, String(active.length)), h('div', { class: 'tiny muted' }, count(sessions, 'session'))),
+      h('div', { class: 'card' }, h('div', { class: 'tiny muted' }, 'Time'), h('div', { class: 'p-value num' }, c.fmtDuration(active.reduce((t, d) => t + minutes(d) * 60, 0))), h('div', { class: 'tiny muted' }, 'this month')));
     c.fill(monthBox,
       h('div', { class: 'cal-head' },
         h('button', { 'aria-label': 'Previous month', disabled: month === 0, onclick: () => step(-1) }, '‹'),
@@ -431,8 +436,7 @@ async function drawCalendar(c, body, year) {
       h('div', { class: 'cal' }, heading.map((x) => h('span', { class: 'cal-dow' }, x)),
         Array.from({ length: column(first) }, () => h('span')),
         dates.map((date, i) => h('button', { class: `cal-day l${level(date)}${date === todayIso ? ' today' : ''}${offOn(date) ? ' off' : ''}${planned.has(date) && !days.has(date) ? ' planned' : ''}`, 'aria-label': `${c.fmtDate(date)}: ${count((days.get(date) || []).length, 'session')}${days.has(date) ? `, ${spokenHm(Math.round(minutes(date)) * 60)}` : ''}${planned.has(date) ? `, planned: ${planned.get(date).map((p) => p.title).join(', ')}` : ''}`, onclick: () => showDay(date) },
-          h('span', {}, i + 1), days.has(date) ? h('small', {}, fmtDuration(Math.round(minutes(date)) * 60)) : planned.has(date) ? h('small', {}, 'Plan') : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))),
-      h('p', { class: 'muted small' }, `${count(active.length, 'active day')} · ${count(active.reduce((s, d) => s + days.get(d).length, 0), 'session')}`));
+          h('span', {}, i + 1), days.has(date) ? h('small', {}, fmtDuration(Math.round(minutes(date)) * 60)) : planned.has(date) ? h('small', {}, 'Plan') : offOn(date) ? h('small', {}, KIND[offOn(date).kind]) : null))));
   }
 
   const jan1 = new Date(year, 0, 1);
@@ -444,7 +448,7 @@ async function drawCalendar(c, body, year) {
   }
   drawMonth();
   const heat = h('div', { class: 'heat-scroll' }, h('div', { class: 'heat' }, cells));
-  c.fill(body, monthBox, dayBox,
+  c.fill(body, monthBox, totalsBox, dayBox,
     h('div', { class: 'card' }, h('h2', {}, `${year} at a glance`), heat,
       h('p', { class: 'muted small' }, `${count(days.size, 'active day')}. Darker means more time.`)));
 }

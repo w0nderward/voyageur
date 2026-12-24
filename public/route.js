@@ -1,6 +1,8 @@
 // Route, charts and splits for an activity with a recorded track.
 import { routeMap } from './map.js';
 import { framed, tidy } from './axes.js';
+import { splits } from './tracks.js';
+export { splits };
 const NS = 'http://www.w3.org/2000/svg';
 const svg = (tag, attrs, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v)); el.append(...kids); return el; };
 const pad = (n) => String(n).padStart(2, '0');
@@ -42,20 +44,14 @@ function profile(c, points, column, { label, y, convert = (v) => v, along = 1 })
   return framed(c.h, chart, { y, x: by === 3 ? `Distance (${c.mi() ? 'mi' : 'km'})` : 'Time', yTicks: [hi, (lo + hi) / 2, lo].map((v) => tidy(Math.round(convert(v)))), xTicks: [mark(0), mark(0.5), mark(1)] });
 }
 
-export function splits(points, unit) {
-  const out = [];
-  let from = 0;
-  let mark = unit;
-  for (let i = 1; i < points.length; i++) {
-    while (points[i][3] >= mark) {
-      const [a, b] = [points[i - 1], points[i]];
-      const t = a[0] + ((mark - a[3]) / (b[3] - a[3] || 1)) * (b[0] - a[0]);
-      out.push(t - from);
-      from = t;
-      mark += unit;
-    }
-  }
-  return out;
+// One bar a split, longest for the fastest. Used on your own workouts and your friends'.
+export function splitBars(h, each) {
+  const fastest = Math.min(...each);
+  return each.map((s, i) => {
+    const fill = h('i', { class: s === fastest ? 'fastest' : '' });
+    fill.style.width = `${(fastest / s) * 100}%`;
+    return h('div', { class: 'split-row' }, h('span', { class: 'muted small' }, String(i + 1)), h('strong', { class: 'num' }, clock(s)), h('div', { class: 'split-bar' }, fill));
+  });
 }
 
 // Indoor recordings have no positions, and their second-by-second distance is only the watch's guess.
@@ -76,8 +72,8 @@ export function trackCards(c, track, activity, { map = true } = {}) {
   const card = (title, ...kids) => h('div', { class: 'card stack' }, h('h2', {}, title), kids);
   return h('div', { class: 'stack' },
     map ? mapCard(h, [track.points], 'Route') : null,
+    each.length ? card('Splits', h('p', { class: 'muted small' }, `Per ${c.mi() ? 'mile' : 'kilometre'}.${gps ? '' : ` No GPS, so these are evened out to match the activity’s total distance${pool ? '.' : ', including any treadmill calibration.'}`}`), splitBars(h, each)) : null,
     elevation ? card('Elevation', elevation) : null,
     heart ? card('Heart rate', heart) : null,
-    efforts.length ? card('Best efforts', h('table', { class: 'list' }, h('tbody', {}, efforts.map(([k, v]) => h('tr', {}, h('td', {}, LABEL[k]), h('td', { class: 'r' }, clock(v))))))) : null,
-    each.length ? card('Splits', gps ? null : h('p', { class: 'muted small' }, `No GPS, so these are evened out to match the activity’s total distance${pool ? '.' : ', including any treadmill calibration.'}`), h('table', { class: 'list' }, h('tbody', {}, each.map((s, i) => h('tr', {}, h('td', {}, `${c.mi() ? 'Mile' : 'Km'} ${i + 1}`), h('td', { class: 'r' }, clock(s))))))) : null);
+    efforts.length ? card('Best efforts', h('table', { class: 'list' }, h('tbody', {}, efforts.map(([k, v]) => h('tr', {}, h('td', {}, LABEL[k]), h('td', { class: 'r' }, clock(v))))))) : null);
 }

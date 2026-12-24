@@ -5,6 +5,7 @@ import { HttpError } from './security.js';
 import { sharingOf } from './friends.js';
 import { iso } from './streaks.js';
 import { sourcePair } from './search.js';
+import { splits } from '../public/tracks.js';
 
 export const FEED_DAYS = 90;
 // The privacy zone around where a shared route starts and ends. The world is cut into CELL_M squares; each
@@ -76,6 +77,7 @@ export function createFeed({ db, friends, social, zoneKey = randomZoneKey }) {
       ORDER BY start_utc DESC, id DESC LIMIT ?5 OFFSET ?6`),
     track: db.prepare('SELECT points FROM activity_tracks WHERE activity_id = ?'),
     mine: db.prepare('SELECT id FROM activities WHERE id = ? AND user_id = ?'),
+    one: db.prepare('SELECT * FROM activities WHERE id = ? AND hidden = 0 AND private = 0 AND local_date >= ?'),
     photos: db.prepare('SELECT token FROM photos WHERE activity_id = ? ORDER BY id'),
     photo: db.prepare('SELECT p.data, a.id AS activity_id, a.user_id, a.hidden, a.private, a.local_date FROM photos p JOIN activities a ON a.id = p.activity_id WHERE p.token = ?'),
   };
@@ -100,7 +102,37 @@ export function createFeed({ db, friends, social, zoneKey = randomZoneKey }) {
     };
   }
 
+  // The extra figures behind the owner's "Splits and elevation" switch.
+  function detail(a) {
+    const share = sharingOf(settings(a.user_id));
+    if (!share.splits) return { climb_m: null, splits: null, elevation: [] };
+    const points = JSON.parse(q.track.get(a.id)?.points || '[]');
+    const placed = points.filter((p) => p[1] != null && p[2] != null);
+    const outdoors = placed.length * 2 >= points.length;
+    const total = points.at(-1)?.[3] || 0;
+    // Indoor distance is the watch's guess, so it is scaled to the activity's own total.
+    const scale = !outdoors && total && a.distance_m ? a.distance_m / total : 1;
+    const run = scale === 1 ? points : points.map((p) => [p[0], p[1], p[2], p[3] * scale]);
+    // Times over each kilometre and mile say how far and how fast, so they need both of those shared.
+    const each = (unit) => splits(run, unit).map(Math.round);
+    // The height of the ground near home could give it away, so the privacy zones are left out here too.
+    const zones = placed.length > 1 ? [placed[0], placed.at(-1)].map((p) => privacyZone([p[1], p[2]], zoneKey, zoneSizeOf(settings(a.user_id)))) : [];
+    const shown = (outdoors ? placed.filter((p) => !zones.some((z) => metres([p[1], p[2]], z.centre) <= z.radius)) : points).filter((p) => p[4] != null);
+    const every = Math.max(1, Math.ceil(shown.length / 100));
+    return {
+      climb_m: a.elevation_m,
+      splits: share.distance && share.time && total ? { km: each(1000), mi: each(1609.344) } : null,
+      elevation: shown.filter((_, i) => i % every === 0 || i === shown.length - 1).map((p) => Math.round(p[4])),
+    };
+  }
+
   return {
+    // One friend's workout, on the same terms as their place in the feed. Anything else is "not found".
+    one(viewer, id) {
+      const a = q.one.get(id, since());
+      if (!a || a.user_id === viewer || !friends.areFriends(viewer, a.user_id) || !friends.sharesRecent(a.user_id)) throw new HttpError(404, 'Workout not found');
+      return { ...card(a, viewer), ...detail(a) };
+    },
     // Newest first, friends only: the viewer never appears. `before` is the `next` of the page above.
     feed(viewer, before, sport = '') {
       const m = /^(\d{1,12})-(\d{1,12})$/.exec(before || '');

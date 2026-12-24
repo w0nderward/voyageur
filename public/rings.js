@@ -1,5 +1,6 @@
 // Close your rings: three rings drawn one inside the other, a month view, and a way to choose what each ring counts.
 import { skeleton } from './skeleton.js';
+import { drawArc } from './arc.js';
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 // How each kind of ring is shown. Values and goals come in base units; miles and feet are converted here.
@@ -11,18 +12,19 @@ const num = (kind, v) => { if (v == null) return '–'; const n = Number(v); ret
 const show = (c, r) => { const u = unitOf(c, r.kind); return `${num(r.kind, r.value == null ? null : toShown(c, r.kind, r.value))} ${r.low ? '≤' : '/'} ${num(r.kind, toShown(c, r.kind, r.goal))}${u ? ` ${u}` : ''}`; };
 
 // Three rings drawn one inside the other. `laps` lets a ring keep going past 100%; the month view draws just one lap.
+// Colours measured from Apple's rings: brightest at the head, deepest a full turn behind it.
+const TONE = { 0: { head: [337, 80, 60], tail: [354, 68, 52] }, 1: { head: [79, 97, 66], tail: [93, 78, 56] }, 2: { head: [162, 90, 72], tail: [184, 60, 60] } };
+const mix = (a, b, t) => `hsl(${a.map((v, i) => `${(v + (b[i] - v) * t).toFixed(1)}${i ? '%' : ''}`).join(' ')})`;
+const RADII = [52.5, 38.4, 24.3];
+const WIDTH = 12.8;
 function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
   const svg = el('svg', { viewBox: '0 0 120 120', class: cls, 'aria-hidden': 'true' });
   rings.forEach((r, i) => {
-    const rad = 52 - i * 16; const len = 2 * Math.PI * rad;
-    svg.append(el('circle', { class: `rg-track rg-${r.slot}`, cx: 60, cy: 60, r: rad, transform: 'rotate(-90 60 60)' }));
-    const total = laps ? r.pct : Math.min(1, r.pct);
-    // Each lap past 100% is drawn on top of the last, a shade lighter.
-    const n = Math.ceil(total);
-    for (let k = 0; k < Math.min(n, 4); k++) {
-      const part = k < n - 1 ? 1 : total - (n - 1) || 1;
-      if (part > 0) svg.append(el('circle', { class: `rg-fill rg-${r.slot} lap${Math.min(k, 3)}`, cx: 60, cy: 60, r: rad, 'stroke-dasharray': `${(Math.min(1, part) * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 60 60)' }));
-    }
+    const rad = RADII[i] ?? 24.3 - (i - 2) * 14.1;
+    const tone = TONE[r.slot] || TONE[0];
+    svg.append(el('circle', { class: `rg-track rg-${r.slot}`, cx: 60, cy: 60, r: rad }));
+    // The small drawings in the week strip and month view need far fewer pieces.
+    drawArc(svg, { mid: 60, rad, width: WIDTH, frac: laps ? r.pct : Math.min(1, r.pct), color: (behind) => mix(tone.head, tone.tail, behind), detail: cls === 'rings-svg' ? 90 : 24 });
   });
   return svg;
 }
@@ -112,7 +114,7 @@ export function ringsCard(c, rings, { xp: showXp = true, embed = false } = {}) {
   const xp = h('p', { class: 'tiny muted rings-xp' }, '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap');
   if (showXp) c.api(`/api/game?lite=1&today=${iso(new Date())}`).then((d) => {
     if (!d.enabled || !d.rings) return;
-    xp.textContent = `${d.rings.today ? `+${d.rings.today} XP today` : '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap'}${d.rings.run ? ` · 🔥 ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)})` : ''}`;
+    xp.textContent = `${d.rings.today ? `+${d.rings.today} XP today` : '1 ring +10 XP · 2 rings +25 · all 3 +50 · +5 per extra lap'}${d.rings.run ? ` · ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)})` : ''}`;
   }).catch(() => {});
   // The month view and editor are there on past days too, so you can keep moving between days.
   const popup = rings.config ? ringsPopup(c, rings) : null;
@@ -125,18 +127,18 @@ export function ringsCard(c, rings, { xp: showXp = true, embed = false } = {}) {
     d.rings ? ringsSvg(d.rings, { laps: false, cls: 'rings-mini' }) : h('i', {}, String(d.closed)), h('span', { class: 'tiny muted' }, letter(d.date)))));
   // Four ways to lay the rings out; Profile → Preferences picks one.
   const parts = () => {
-    if (style === 'bars') return [h('div', { class: 'rings-bars', role: 'img', 'aria-label': label }, rings.rings.map((r) => h('div', { class: 'rings-bar', title: about(r) }, h('div', { class: 'rings-bar-head' }, h('i', { class: `rg-dot rg-${r.slot}` }), h('strong', { class: 'grow' }, r.label), h('span', { class: 'small num muted' }, show(c, r)), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null),
+    if (style === 'bars') return [h('div', { class: 'rings-bars', role: 'img', 'aria-label': label }, rings.rings.map((r) => h('div', { class: 'rings-bar', title: about(r) }, h('div', { class: 'rings-bar-head' }, h('i', { class: `rg-dot rg-${r.slot}` }), h('strong', { class: 'grow' }, r.label), h('span', { class: 'small num muted' }, show(c, r)), r.closed ? h('span', { class: 'tick on', role: 'img', 'aria-label': 'closed' }) : null),
       h('div', { class: 'meter', role: 'presentation' }, h('i', { class: `rg-${r.slot}`, style: `width:${Math.round(Math.min(1, r.pct) * 100)}%` }))))), week()];
     if (style === 'ring') return [h('div', { class: 'rings-body rings-big', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
-      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: about(r) }, h('i', { class: `rg-dot rg-${r.slot}` }), h('strong', { class: 'grow' }, r.label), h('span', { class: 'num' }, pct(r)), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))), week()];
+      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: about(r) }, h('i', { class: `rg-dot rg-${r.slot}` }), h('strong', { class: 'grow' }, r.label), h('span', { class: 'num' }, pct(r)), r.closed ? h('span', { class: 'tick on', role: 'img', 'aria-label': 'closed' }) : null)))), week()];
     if (style === 'compact') return [h('div', { class: 'rings-body rings-compact', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
       h('div', { class: 'grow' }, h('div', { class: 'small muted num' }, rings.rings.map((r) => `${r.label} ${pct(r)}`).join(' · ')),
         h('div', { class: 'rings-streak', 'aria-label': 'Last seven days' }, rings.week.map((d) => h('i', { class: d.all ? 'all' : d.closed ? 'some' : '', title: `${c.fmtDate(d.date)}: ${d.closed} of 3 closed` })))))];
     return [h('div', { class: 'rings-body', role: 'img', 'aria-label': label }, ringsSvg(rings.rings),
-      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: (rings.options || []).find((o) => o.id === r.id)?.about || r.label }, h('i', { class: `rg-dot rg-${r.slot}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(c, r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { 'aria-label': 'closed' }, '✅') : null)))), week()];
+      h('ul', { class: 'plain rings-list' }, rings.rings.map((r) => h('li', { title: (rings.options || []).find((o) => o.id === r.id)?.about || r.label }, h('i', { class: `rg-dot rg-${r.slot}` }), h('span', { class: 'grow' }, h('strong', {}, r.label), h('div', { class: 'tiny muted num' }, show(c, r))), h('span', { class: 'small num muted' }, `${Math.round(r.pct * 100)}%`), r.closed ? h('span', { class: 'tick on', role: 'img', 'aria-label': 'closed' }) : null)))), week()];
   };
   return h(embed ? 'div' : 'section', { class: `${embed ? 'rings-embed' : 'card'} rings-card${popup ? ' tappable' : ''}`, onclick: open, onkeydown: (e) => { if (popup && e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); popup.openMonth(); } }, ...(popup ? { tabindex: 0, role: 'button', 'aria-label': 'Your rings. Open the month view.' } : {}) },
-    h('div', { class: 'dash-head' }, h('div', {}, h(embed ? 'h3' : 'h2', {}, rings.all ? 'Rings closed 🎉' : showXp ? 'Close your rings' : 'Rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed${showXp ? ' today' : ''}`)),
+    h('div', { class: 'dash-head' }, h('div', {}, h(embed ? 'h3' : 'h2', {}, rings.all ? 'Rings closed' : showXp ? 'Close your rings' : 'Rings'), h('span', { class: 'small muted' }, `${rings.closed} of 3 closed${showXp ? ' today' : ''}`)),
       // On another day the button takes you back to today; editing is still in the month view.
       !showXp ? h('button', { type: 'button', class: 'small primary', onclick: () => c.openDay(iso(new Date())) }, 'Go to Today') : popup ? h('button', { type: 'button', class: 'small', onclick: () => popup.openEdit() }, 'Customize') : null),
     ...parts(),
