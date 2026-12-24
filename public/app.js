@@ -7,8 +7,16 @@ import { exportCard } from './analysis.js';
 // Light, dark or follow the device. The choice is kept on this device only.
 const THEMES = [['', 'Auto'], ['light', 'Light'], ['dark', 'Dark']];
 const savedTheme = () => { try { return localStorage.getItem('vy-theme') || ''; } catch { return ''; } };
+// data-look says which of the two is on screen, so the dark finish in styles.css is written once.
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function syncLook() {
+  const root = document.documentElement;
+  root.dataset.look = root.dataset.theme || (darkQuery.matches ? 'dark' : 'light');
+}
+darkQuery.addEventListener('change', syncLook);
 function applyTheme(t) {
   if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme;
+  syncLook();
   try { if (t) localStorage.setItem('vy-theme', t); else localStorage.removeItem('vy-theme'); } catch { /* no storage */ }
   for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
     if (meta.dataset.media === undefined) meta.dataset.media = meta.getAttribute('media') || '';
