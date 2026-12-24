@@ -6,7 +6,7 @@ const ZONES = ['Zone 1 · very easy', 'Zone 2 · easy', 'Zone 3 · moderate', 'Z
 export function onThisDayCard(c, years) {
   if (!years?.length) return null;
   const { h, nav } = c;
-  return h('div', { class: 'card stack' }, h('h2', {}, 'On this day'),
+  return h('details', { class: 'more-row' }, h('summary', {}, h('span', { class: 'grow' }, 'On this day')),
     years.map((y) => h('div', {}, h('strong', {}, String(y.year)), y.steps ? h('span', { class: 'muted small' }, ` · ${y.steps.toLocaleString('en-US')} steps`) : null,
       y.items.map((a) => h('div', { class: 'small' }, h('a', { href: `/activities/${a.id}`, onclick: nav }, a.name || c.sports[a.sport] || a.sport), a.distance_m ? ` · ${c.fmtDist(a.distance_m, 1)}` : '')))));
 }

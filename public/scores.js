@@ -52,9 +52,9 @@ function energyBar(c, sc) {
   const { h } = c;
   const e = sc.energy;
   if (!e) return null;
-  const n = 40; const on = Math.round((e.value / 100) * n);
   const bar = h('div', { class: `energy-bar ${e.level}`, role: 'img', 'aria-label': `Energy Bank ${e.value} percent` },
-    h('div', { class: 'eb-segs', 'aria-hidden': 'true' }, Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '' }))),
+    h('span', { class: 'small muted' }, 'Energy'),
+    h('div', { class: 'meter', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.max(0, Math.min(100, e.value))}%` })),
     h('strong', {}, `${e.value}%`));
   return tappable(bar, 'Energy Bank', () => scoreDialog(c, 'energy', sc), 'what is in it');
 }

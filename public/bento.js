@@ -64,8 +64,7 @@ export function readinessTile(c, d) {
   const level = { good: 'Strong', fair: 'Normal', low: 'Low' }[rec.level];
   return h('section', { class: 'card dk dk-plum b-ready' },
     h('div', { class: 'b-top' }, h('h3', {}, 'Readiness'), h('span', { class: 'b-badge' }, level)),
-    h('div', { class: 'b-heroNum' }, h('strong', { class: 'b-num' }, String(rec.score)), h('span', { class: 'b-pct', 'aria-hidden': 'true' }, '%')),
-    h('div', { class: 'b-sub' }, 'out of 100'),
+    h('div', { class: 'b-heroNum', role: 'img', 'aria-label': `${rec.score} out of 100` }, h('strong', { class: 'b-num' }, String(rec.score)), h('span', { class: 'b-pct', 'aria-hidden': 'true' }, '%')),
     strip14(c),
     h('div', { class: 'b-pills' }, hrv != null ? pill(h, 'HRV', `${Math.round(hrv)} ms`) : null, sc.sleep?.score != null ? pill(h, 'Sleep', String(sc.sleep.score)) : null, sc.energy?.value != null ? pill(h, 'Energy', `${sc.energy.value}%`) : null));
 }
@@ -144,7 +143,7 @@ export function fuelTile(c, nut) {
   }
   const pct = goal ? Math.min(1, day.intake_kcal / goal) : 0;
   const R = 34; const C = 2 * Math.PI * R;
-  const ring = svg('svg', { viewBox: '0 0 90 90', class: 'b-ring', 'aria-hidden': 'true' }, svg('circle', { cx: 45, cy: 45, r: R, class: 'b-ring-bg' }), svg('circle', { cx: 45, cy: 45, r: R, class: 'b-ring-fg', 'stroke-dasharray': `${C * pct} ${C}`, transform: 'rotate(-90 45 45)' }));
+  const ring = svg('svg', { viewBox: '0 0 90 90', class: 'b-ring', 'aria-hidden': 'true' }, svg('circle', { cx: 45, cy: 45, r: R, class: 'b-ring-bg' }), pct > 0 && svg('circle', { cx: 45, cy: 45, r: R, class: 'b-ring-fg', 'stroke-dasharray': `${C * pct} ${C}`, transform: 'rotate(-90 45 45)' }));
   const macro = (k, v, g) => h('div', { class: 'b-macro' }, h('span', { class: 'tiny' }, `${k} ${Math.round(v || 0)} g`), h('div', { class: 'b-meter' }, h('i', { style: `width:${g ? Math.min(100, Math.round(((v || 0) / g) * 100)) : 40}%` })));
   return h('a', { class: 'card b-fuel', href: '/nutrition', onclick: c.nav },
     h('div', { class: 'b-top' }, h('h3', {}, 'Daily fueling')),
@@ -169,13 +168,13 @@ const section = (h, title, cls, tiles, after = null) => h('section', { class: 'h
 
 /**
  * Home, in the order you ask yourself things: how am I today, what have I trained, how am I tracking.
- * `detail` holds the score, ring, coach and monitor tiles built in home.js; `goals` and `journey` fill the last section.
+ * `detail` holds the score, ring, coach and monitor tiles built in home.js; `goals` fills the last section.
  */
-export function homeSections(c, d, side, nut, { detail = {}, goals = null, journey = [] } = {}) {
+export function homeSections(c, d, side, nut, { detail = {}, goals = null } = {}) {
   const { h } = c;
   return [
     section(h, 'Today', 'bento-today', [readinessTile(c, d), ...(detail.scores || []), ...(detail.coach || []), ...(detail.smalls || []), ...(detail.rings || []), detail.monitor ? h('div', { class: 'detail-monitor' }, detail.monitor) : null]),
     section(h, 'Training', 'bento-train', [loadTile(c), latestTile(c, side), volumeTile(c, d), rhythmTile(c, d, side)]),
-    section(h, 'Goals and habits', 'bento-habits', [fuelTile(c, nut), goals, ...journey]),
+    section(h, 'Goals and habits', 'bento-habits', [fuelTile(c, nut), goals]),
   ];
 }

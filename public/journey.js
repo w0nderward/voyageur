@@ -251,7 +251,7 @@ export function journeyCard(c) {
 // A short checklist for new people on Today. It ticks itself off and goes away when everything is done or dismissed.
 export function startedCard(c) {
   const { h, api, nav } = c;
-  const card = h('div', { class: 'card stack started-card', hidden: true });
+  const card = h('details', { class: 'more-row started-card', hidden: true });
   api('/api/getting-started').then((d) => {
     const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
     const touch = window.matchMedia?.('(pointer: coarse)').matches;
@@ -260,11 +260,11 @@ export function startedCard(c) {
     if (d.dismissed || !left) return;
     card.hidden = false;
     c.fill(card,
-      h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Get started'), h('span', { class: 'muted small' }, `${steps.length - left} of ${steps.length}`),
-        h('button', { class: 'quiet small', 'aria-label': 'Hide this checklist', onclick: async () => { card.hidden = true; try { await api('/api/settings', { method: 'PUT', body: { startedDismissed: true } }); c.settings().startedDismissed = true; } catch { /* it stays hidden until the page reloads */ } } }, 'Hide')),
+      h('summary', {}, h('span', { class: 'grow' }, 'Get started'), h('span', { class: 'muted small' }, `${steps.length - left} of ${steps.length}`)),
       h('ul', { class: 'plain steps' }, steps.map((s) => h('li', { class: s.done ? 'done' : '' },
         h('span', { class: s.done ? 'tick on' : 'tick', 'aria-hidden': 'true' }),
-        h('span', { class: 'grow' }, s.done || !s.href ? h('span', {}, s.title) : h('a', { href: s.href, onclick: nav }, s.title), s.done ? null : h('div', { class: 'muted small' }, s.hint))))));
+        h('span', { class: 'grow' }, s.done || !s.href ? h('span', {}, s.title) : h('a', { href: s.href, onclick: nav }, s.title), s.done ? null : h('div', { class: 'muted small' }, s.hint))))),
+      h('button', { class: 'quiet small', onclick: async () => { card.hidden = true; try { await api('/api/settings', { method: 'PUT', body: { startedDismissed: true } }); c.settings().startedDismissed = true; } catch { /* it stays hidden until the page reloads */ } } }, 'Hide this checklist'));
   }).catch(() => {});
   return card;
 }

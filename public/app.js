@@ -733,7 +733,7 @@ async function viewDashboard(trends = false) {
     status.hidden = true;
     const slot = h('div');
     if (isCurrentYear && d.scores) {
-      Promise.all([sideP, nutP]).then(([sd, nu]) => { try { slot.replaceChildren(...homeSections(c, d, sd, nu, { detail: detailTiles(c, d), goals: goalsTile(c, d, reload), journey: state.me.settings.game !== false ? [journeyCard(c)] : [] })); } catch (e) { console.error(e); } });
+      Promise.all([sideP, nutP]).then(([sd, nu]) => { try { slot.replaceChildren(...homeSections(c, d, sd, nu, { detail: detailTiles(c, d), goals: goalsTile(c, d, reload) })); } catch (e) { console.error(e); } });
     }
 
     const trendsCard = h('a', { class: 'card dk dk-plum trends-card', href: '/trends', onclick: nav, 'aria-label': `Open Trends for ${d.year} so far` },
@@ -755,9 +755,8 @@ async function viewDashboard(trends = false) {
       isCurrentYear && d.scores ? headlineBlock(c, d) : null,
       isCurrentYear && d.scores ? slot : null,
       isCurrentYear ? null : trendsCard,
-      isCurrentYear ? reviewBanner : null,
-      isCurrentYear ? startedCard(c) : null,
-      isCurrentYear ? onThisDayCard(c, d.onThisDay) : null,
+      isCurrentYear ? h('section', { class: 'home-section more-for-you' }, h('h2', { class: 'bento-sub' }, 'More for you'),
+        h('div', { class: 'card more-list' }, state.me.settings.game !== false ? journeyCard(c) : null, startedCard(c), reviewBanner, onThisDayCard(c, d.onThisDay))) : null,
     );
   };
   // Show what was loaded last time straight away. The year's figures arrive first and are shown as soon as
