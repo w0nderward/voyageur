@@ -47,7 +47,6 @@ import { viewChallenges } from './social.js';
 import { viewJourney, journeyCard, startedCard } from './journey.js';
 import { viewAbout } from './about.js';
 import { viewActivityList } from './activity-list.js';
-import { viewActivityMap } from './activity-map.js';
 import { viewPlan, planGlance } from './plan.js';
 import { loginBackdrop } from './photos.js';
 import { onThisDayCard } from './insights.js';
@@ -359,7 +358,7 @@ const reviewDismissed = (year) => { try { return localStorage.getItem(`vy.review
 // The desktop sidebar: the four areas with their views, then everything under More.
 const SIDE = [
   [null, [['/', 'Today', 'home']]],
-  ['Activity', [['/activities', 'Activities', 'act'], ['/calendar', 'Calendar', 'cal'], ['/map', 'Map', 'grid'], ['/strength', 'Strength', 'act']]],
+  ['Activity', [['/activities', 'Activities', 'act'], ['/calendar', 'Calendar', 'cal'], ['/strength', 'Strength', 'act']]],
   ['Progress', [['/progress', 'Fitness', 'chart'], ['/records', 'Records', 'trophy'], ['/trends', 'Trends', 'chart']]],
   ['Friends', [['/friends', 'Feed', 'friends'], ['/challenges', 'Challenges', 'gift']]],
 ];
@@ -387,7 +386,7 @@ function shell(content) {
       h('nav', { class: 'tabs', 'aria-label': 'Main' }, TABS.map(tab)),
       state.route !== '/activities/new' ? h('button', { class: `refresh${state.refreshing ? ' spinning' : ''}`, type: 'button', 'aria-label': 'Refresh data', title: 'Refresh data', disabled: state.refreshing, onclick: refreshData }, refreshIcon()) : null,
       bell(activityContext(), state),
-      h('a', { class: 'top-avatar', href: '/profile', 'aria-label': 'Profile', 'aria-current': state.route === '/profile' ? 'page' : null, onclick: nav }, pic(state.me.user.id, (state.me.user.name || state.me.user.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''), 'avatar'))),
+      h('a', { class: 'top-avatar', href: '/more', 'aria-label': 'You', 'aria-current': state.route === '/more' ? 'page' : null, onclick: nav }, pic(state.me.user.id, (state.me.user.name || state.me.user.email || '?').split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join(''), 'avatar'))),
     h('aside', { class: 'sidenav', 'aria-label': 'All pages' },
       [...SIDE, ...more.map(([title, rows]) => [title, rows.map(([href, ic, label]) => [href, label, ic])])].map(([title, items]) => h('div', { class: 'side-group' }, title ? h('div', { class: 'side-title' }, title) : null, items.map(([href, label, ic]) => side(href, label, ic))))),
     h('main', { class: 'page' }, content),
@@ -910,20 +909,20 @@ function signInCard(p) {
 }
 
 const PROFILE_TABS = [['account', 'Account'], ['appearance', 'Appearance'], ['preferences', 'Preferences'], ['goals', 'Goals'], ['data', 'Data']];
-// /profile alone is the menu; each tab is one page of it.
+// /profile alone goes to You; each tab is one page of it.
 const profileTab = () => { const t = new URLSearchParams(location.search).get('tab'); return PROFILE_TABS.some(([k]) => k === t) ? t : 'menu'; };
 
 // Getting started and the guides for each service, in one place.
 function viewGuides() {
   const step = (n, title, text, href, link) => h('li', {}, h('strong', {}, title), ' ', text, ' ', href ? h('a', { href, onclick: nav }, link) : null);
-  shell(h('div', {}, h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('h1', {}, 'Guides'),
+  shell(h('div', {}, h('a', { class: 'back', href: '/more', onclick: nav }, '‹ You'), h('h1', {}, 'Guides'),
     h('div', { class: 'stack page-stack narrow' },
       h('div', { class: 'card stack' }, h('h2', {}, 'Getting started'),
         h('ol', { class: 'bullets' },
           step(1, 'Connect where your data lives.', 'Garmin, Apple Health, Strava and more.', '/connections', 'Open Connections'),
           step(2, 'Set a goal.', 'Steps, sleep, workouts or weight.', '/profile?tab=goals', 'Open Goals'),
           step(3, 'Log your day.', 'The Journal fills in what it can see and nudges your scores.', '/journal', 'Open the Journal'),
-          step(4, 'Find everything else under More.', 'Journal, Body, Nutrition, Plan and your account.', '/more', 'Open More'))),
+          step(4, 'Find everything else under You.', 'Journal, Body, Nutrition, Plan and your account.', '/more', 'Open You'))),
       h('div', { class: 'card stack' }, h('h2', {}, 'Guides for each service'),
         h('p', { class: 'small muted' }, 'Services that cannot sign in directly have a step-by-step guide.'),
         h('ul', { class: 'plain' }, Object.entries(GUIDES).map(([k, g]) => h('li', {}, h('a', { href: `/connections?c=${k}`, onclick: nav }, `${g.icon} ${g.name}`), h('span', { class: 'muted small' }, ` · ${g.sub}`)))),
@@ -932,7 +931,7 @@ function viewGuides() {
 // Recent releases, newest first.
 async function viewWhatsNew() {
   const body = h('div', { class: 'stack page-stack narrow' }, skeleton(h, 'page'));
-  shell(h('div', {}, h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('h1', {}, 'What’s new'), body));
+  shell(h('div', {}, h('a', { class: 'back', href: '/more', onclick: nav }, '‹ You'), h('h1', {}, 'What’s new'), body));
   try {
     const d = await api('/api/whats-new?all=1');
     fill(body, d.entries.map((e) => h('div', { class: 'card stack' }, h('h2', {}, `Version ${e.version}`, e.date ? h('span', { class: 'muted small' }, ` · ${fmtDate(e.date)}`) : null), h('ul', { class: 'bullets' }, e.items.map((t) => h('li', {}, t))))));
@@ -942,7 +941,7 @@ async function viewProfile() {
   const msg = h('div');
   const wrap = h('div', { class: 'stack page-stack settings' }, skeleton(h, 'page'));
   const here = profileTab();
-  shell(h('div', {}, here === 'menu' ? null : h('a', { class: 'back', href: '/profile', onclick: nav }, '‹ Profile'), h('h1', {}, here === 'menu' ? 'Profile' : (PROFILE_TABS.find(([k]) => k === here) || [, 'Profile'])[1]),
+  shell(h('div', {}, here === 'menu' ? null : h('a', { class: 'back', href: '/more', onclick: nav }, '‹ You'), h('h1', {}, here === 'menu' ? 'Profile' : (PROFILE_TABS.find(([k]) => k === here) || [, 'Profile'])[1]),
     msg, wrap));
   let p;
   try { p = await api('/api/profile'); } catch (e) { return showError(wrap, e); }
@@ -1091,19 +1090,6 @@ async function viewProfile() {
       exportCard(activityContext()),
       emailCard({ h }, st.notify, save),
     ],
-    menu: () => {
-      const row = (href, ic, label, sub) => h('a', { class: 'set-row', href, onclick: nav }, h('span', { class: 'set-ico' }, icon(ic)), h('span', { class: 'grow' }, h('span', { class: 'set-label' }, label), sub ? h('span', { class: 'tiny muted set-sub' }, sub) : null), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'));
-      const group = (title, rows) => h('section', { class: 'stack' }, h('h3', { class: 'set-title' }, title), h('div', { class: 'card set-list' }, rows.filter(Boolean)));
-      return [
-        h('a', { class: 'card profile-head set-head dk dk-plum', href: '/profile?tab=account', onclick: nav }, pic(u.id, initials, 'avatar big'),
-          h('div', { class: 'grow' }, h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null), h('p', { class: 'muted small' }, u.email || '')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
-        group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, app icon'),
-          row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes')]),
-        group('Data', [row('/connections', 'sync', 'Connections', 'Add or remove services'), row('/records', 'gift', 'Records', 'Your personal bests'), row('/profile?tab=data', 'chart', 'Data and export', 'Export, import, delete'), row('/journal', 'heart', 'Journal and scores', 'Habits that adjust your scores'), u.isAdmin ? row('/admin', 'shield', 'Admin', 'Users, jobs and settings') : null]),
-        group('Resources', [row('/whats-new', 'gift', 'What’s new', 'Recent changes'), row('/guides', 'list', 'Guides', 'Getting started and setting up each service'), row('/about', 'list', 'Privacy and about this server', 'Who runs it, what friends see, how to export or delete, report a problem'), reviewRow(row)]),
-        signOut,
-      ];
-    },
     appearance: () => [
       h('div', { class: 'card stack' }, h('h2', {}, 'Appearance'),
         h('div', { role: 'radiogroup', 'aria-label': 'Appearance' }, THEMES.map(([v, l]) => h('label', { class: 'radio' },
@@ -1417,12 +1403,6 @@ async function adminAudit(body) {
       r.more ? h('a', { class: 'btn', href: link(page + 1), onclick: nav }, 'Older →') : null));
 }
 
-// This year's review opens from December 15; a past year with workouts can be replayed any time.
-function reviewRow(row) {
-  const last = new Date().getFullYear() - 1;
-  if (reviewOn()) return row('/wrapped', 'gift', 'Year in review');
-  return (state.me.years || []).includes(last) ? row(`/wrapped?year=${last}`, 'gift', `Your ${last} in review`) : null;
-}
 
 async function viewWrapped() {
   const year = Number(new URLSearchParams(location.search).get('year')) || new Date().getFullYear();
@@ -1562,7 +1542,7 @@ function render() {
   if (state.me.user.mustChangePassword) return viewMustChange();
   if (isInviteRoute(state.route)) return showInvite();
   if (state.route === '/friends/people') return viewFindPeople({ ...activityContext(), flash });
-  if (state.route === '/more') return viewMore(activityContext());
+  if (state.route === '/more') return viewMore(activityContext(), pic);
   if (state.route === '/friends') return viewFriends(activityContext());
   if (state.route.startsWith('/friends/activity/')) return viewFriendActivity(activityContext(), state.route.split('/')[3]);
   if (state.route === '/wrapped') return viewWrapped();
@@ -1582,7 +1562,7 @@ function render() {
   // open the page that took them over without leaving an entry that Back would bounce off.
   if (state.route === '/heatmap') return moveTo('/calendar');
   if (state.route === '/calendar') return viewCalendar();
-  if (state.route === '/map') return viewActivityMap(activityContext());
+  if (state.route === '/map') return moveTo('/activities'); // the map screen was removed
   if (state.route === '/connections') return viewConnections({ ...activityContext(), fmtWhen, flash, importing: (on) => { if (on !== undefined) state.importing = on; return state.importing; } });
   if (state.route === '/sync') return moveTo('/connections');
   if (state.route === '/segments') return moveTo('/activities');
@@ -1600,7 +1580,7 @@ function render() {
   if (state.route === '/strength') return viewStrength(activityContext());
   if (state.route.startsWith('/activities/')) return viewActivity(activityContext(), state.route.split('/')[2]);
   if ((state.route === '/settings' || state.route === '/profile') && new URLSearchParams(location.search).get('tab') === 'connections') return moveTo(fromProfile(location.search));
-  if (state.route === '/settings' || state.route === '/profile') return viewProfile();
+  if (state.route === '/settings' || state.route === '/profile') return profileTab() === 'menu' ? moveTo('/more') : viewProfile();
   if (state.route === '/admin') return viewAdmin();
   if (state.route === '/' || state.route === '/index.html' || state.route === '/reset') return viewDashboard();
   return viewNotFound();

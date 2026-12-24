@@ -30,8 +30,8 @@ export async function viewRecords(c, { adding = false } = {}) {
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
   const r = d.records;
-  // A record opens its workout, or the strength log entry. One typed in with no match opens Profile.
-  const hrefOf = (x) => (x.activity || x.id ? `/activities/${x.activity || x.id}` : x.session ? `/strength?session=${x.session}` : '/profile');
+  // A record opens its workout, or the strength log entry. One typed in with no match opens Goals.
+  const hrefOf = (x) => (x.activity || x.id ? `/activities/${x.activity || x.id}` : x.session ? `/strength?session=${x.session}` : '/profile?tab=goals');
   const when = (x) => [x.date ? c.fmtDate(x.date) : '', x.own ? 'entered by you' : ''].filter(Boolean).join(' · ');
   const chev = () => h('span', { class: 'muted chev', 'aria-hidden': 'true' }, '›');
   const time = (e) => [e.estimated ? h('span', { class: 'approx', title: 'Estimated' }, '≈') : null, clock(e.time_s)];

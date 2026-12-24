@@ -2,6 +2,7 @@
 import { framed, tidy } from './axes.js';
 import { skeleton } from './skeleton.js';
 import { count } from './format.js';
+import { openModal } from './scores.js';
 const pad = (n) => String(n).padStart(2, '0');
 const clock = (sec) => { const s = Math.round(sec); const h = Math.floor(s / 3600); return h ? `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const DAY_MS = 86400_000;
@@ -17,12 +18,13 @@ const LEGACY = { beginner: 'novice1', intermediate: 'intermediate1', advanced: '
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const LONG_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const EFFORT = [[1, '😌', 'Very easy'], [2, '🙂', 'Easy'], [3, '😐', 'About right'], [4, '😓', 'Hard'], [5, '🥵', 'Very hard']];
+const EXTRA = [['rest', 'Full rest', 'rest'], ['strength', 'Strength', 'str'], ['elliptical', 'Elliptical', 'ellip'], ['bike', 'Bike', 'bike'], ['row', 'Rowing', 'row'], ['swim', 'Swim', 'swim'], ['mobility', 'Mobility', 'mob']];
 const without = (o, key) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => k !== key));
-const SESSION = { rest: '😴', cross: '🚴', easy: '🏃', long: '🛣️', tempo: '⏱️', intervals: '⚡', race: '🏁' };
+const SESSION = { rest: '😴', strength: '🏋️', elliptical: '🚶', bike: '🚴', row: '🚣', swim: '🏊', mobility: '🧘', cross: '🚴', easy: '🏃', long: '🛣️', tempo: '⏱️', intervals: '⚡', race: '🏁' };
 const STATUS = { done: ['ok', '✅ Done'], short: ['', '🟡 Short'], moved: ['ok', '↔️ Done on another day'], missed: ['err', '❌ Missed'], skipped: ['', '⏭️ Skipped'], off: ['', '🛌 Time off'], today: ['', '📍 Today'] };
 const weekday = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
-const fields = ['name', 'date', 'distance_m', 'goal_s', 'priority', 'cross_days', 'effort', 'level', 'days', 'run_days', 'long_day', 'start', 'built', 'kept', 'moves', 'notes', 'edits', 'skips', 'marks'];
+const fields = ['name', 'date', 'distance_m', 'goal_s', 'priority', 'cross_days', 'effort', 'level', 'days', 'run_days', 'long_day', 'start', 'built', 'kept', 'moves', 'notes', 'edits', 'skips', 'marks', 'extras'];
 const plain = (r) => Object.fromEntries(fields.filter((k) => r[k] != null).map((k) => [k, r[k]]));
 let chosen = null;
 
@@ -156,8 +158,8 @@ function conditionsCard(c, plan) {
     const add = (slow / 1609.344) * 1000; // seconds per km
     const rows = [['Easy', `${per(plan.paces.easy[0] + add)}–${per(plan.paces.easy[1] + add)}`], ['Tempo', per(plan.paces.tempo + add)], ['Intervals', per(plan.paces.interval + add)], ['Race pace', per(plan.paces.race + add)]];
     out.replaceChildren(h('table', { class: 'list' }, h('tbody', {}, rows.map(([l, v]) => h('tr', {}, h('td', {}, l), h('td', { class: 'r' }, `${v} /${mi ? 'mi' : 'km'}`))))),
-      slow ? h('p', { class: 'muted' }, `About ${Math.round(slow)} seconds per mile slower than in cool weather. Run by effort, drink more, and ease off in high humidity.`) : null,
-      tread.checked ? h('p', { class: 'muted' }, 'On a treadmill, set a 1% incline to match outdoor effort. Keep the pace the same, and expect to run a little slower in a warm room.') : null);
+      ...[slow ? h('p', { class: 'muted' }, `About ${Math.round(slow)} seconds per mile slower than in cool weather. Run by effort, drink more, and ease off in high humidity.`) : null,
+      tread.checked ? h('p', { class: 'muted' }, 'On a treadmill, set a 1% incline to match outdoor effort. Keep the pace the same, and expect to run a little slower in a warm room.') : null].filter(Boolean));
   };
   temp.addEventListener('input', draw);
   tread.addEventListener('change', draw);
@@ -191,7 +193,28 @@ export async function viewPlan(c) {
     draw(d.races);
   };
   const msg = h('div', { role: 'alert' });
-  const send = async (url, method, payload) => { try { await c.api(url, { method, body: payload }); await load(); } catch (e) { c.showError(msg, e); } };
+  let sheets = {};
+  let sheet = null; // { key, popup }
+  const shut = () => { const s = sheet; sheet = null; s?.popup.close(); s?.popup.remove(); };
+  const openSheet = (key) => {
+    shut();
+    const made = sheets[key]?.();
+    if (!made) { body.append(msg); return; }
+    const popup = openModal(c, 'plan-sheet', made[0], ...made[1], msg);
+    popup.classList.add('pl-sheet');
+    popup.addEventListener('close', () => { if (sheet?.popup === popup) { sheet = null; body.append(msg); } });
+    sheet = { key, popup };
+  };
+  const send = async (url, method, payload) => {
+    try {
+      await c.api(url, { method, body: payload });
+      const key = sheet?.key;
+      shut();
+      msg.replaceChildren();
+      await load();
+      if (key) openSheet(key);
+    } catch (e) { c.showError(msg, e); }
+  };
   const edit = (race, set) => send(`/api/races/plan?today=${todayIso()}`, 'POST', { n: race.n, set });
 
   function draw(races) {
@@ -199,7 +222,8 @@ export async function viewPlan(c) {
     // B races are tune-ups inside the plan for the main race, so they have no plan page of their own.
     const upcoming = ahead.some((r) => r.priority !== 'B') ? ahead.filter((r) => r.priority !== 'B') : ahead;
     const race = upcoming.find((r) => r.n === chosen) || upcoming[0];
-    c.fill(body, race ? raceBlock(race, races, upcoming) : emptyState(races), addRace(races), msg, race ? null : predictions());
+    sheets = {};
+    c.fill(body, race ? raceBlock(race, races, upcoming) : emptyState(races), race ? null : addRace(races), msg, race ? null : predictions());
   }
 
   // With no race to plan for, what you could run today.
@@ -223,7 +247,7 @@ export async function viewPlan(c) {
     const today = todayIso();
     const days = plan.weeks.flatMap((w) => w.days);
     const list = days.filter((d) => d.type !== 'rest');
-    const set = (patch) => edit(race, { moves: race.moves, skips: race.skips, edits: race.edits, marks: race.marks, notes: race.notes, effort: race.effort, ...patch });
+    const set = (patch) => edit(race, { extras: race.extras, moves: race.moves, skips: race.skips, edits: race.edits, marks: race.marks, notes: race.notes, effort: race.effort, ...patch });
     const raceDay = race.date;
     const earliest = today;
     const latest = addDays(raceDay, -1);
@@ -263,8 +287,8 @@ export async function viewPlan(c) {
       const open = d.type !== 'rest' && d.type !== 'race' && !d.kept;
       const planned = d.type !== 'rest' ? c.fmtDist(d.distance_m, 1) : null;
       const touched = d.moved || d.edited || d.skipped || d.marked;
-      return h('li', { class: ['plan-day', d.type === 'rest' ? 'rest' : '', d.date === today ? 'today' : '', d.skipped ? 'skipped' : '', d.before ? 'before' : ''].join(' ').trim() },
-        h('span', { class: 'plan-icon', 'aria-hidden': 'true' }, d.cross ? SESSION.cross : SESSION[d.type]),
+      return h('li', { class: ['plan-day', d.type === 'rest' && (!d.extra || d.extra === 'rest') ? 'rest' : '', d.date === today ? 'today' : '', d.skipped ? 'skipped' : '', d.before ? 'before' : ''].join(' ').trim() },
+        h('span', { class: 'plan-icon', 'aria-hidden': 'true' }, SESSION[d.extra] || (d.cross ? SESSION.cross : SESSION[d.type])),
         h('div', { class: 'grow' },
           h('div', { class: 'tiny muted' }, `${weekday(d.date)}${d.date === today ? ' · Today' : ''}${d.moved ? ` · moved from ${weekday(d.orig)}` : ''}`),
           h('strong', {}, d.title), d.edited ? h('span', { class: 'tiny muted' }, ` (planned ${c.fmtDist(d.generated_m, 1)})`) : null,
@@ -276,6 +300,8 @@ export async function viewPlan(c) {
           label ? h('span', { class: `badge ${cls}` }, label) : null,
           ['done', 'moved', 'short'].includes(d.status) && d.type !== 'rest' && !d.kept ? h('div', { class: 'row wrap small', role: 'group', 'aria-label': 'How did it feel?' }, h('span', { class: 'muted' }, 'How did it feel?'),
             EFFORT.map(([n, face, word]) => h('button', { type: 'button', class: `chip${d.effort === n ? ' on' : ''}`, 'aria-pressed': String(d.effort === n), title: word, 'aria-label': word, onclick: () => set({ effort: d.effort === n ? without(race.effort, d.orig) : { ...(race.effort || {}), [d.orig]: n } }) }, face))) : null,
+          d.type === 'rest' && d.date >= today && !d.before && d.date < raceDay ? h('select', { class: 'pl-extra', 'aria-label': `What to do on ${weekday(d.date)}`, onchange: (e) => set({ extras: { ...(race.extras || {}), [d.date]: e.target.value } }) },
+            d.extra ? null : h('option', { value: '', selected: true, disabled: true }, 'Cross-training'), EXTRA.map(([v, label]) => h('option', { value: v, selected: d.extra === v }, label))) : null,
           open && (d.date >= today || d.status === 'missed') ? h('details', { class: 'plan-actions' }, h('summary', { class: 'small' }, 'Change'),
             h('div', { class: 'row wrap' },
               d.date >= today ? h('button', { type: 'button', onclick: () => move(d) }, 'Move…') : null,
@@ -293,27 +319,34 @@ export async function viewPlan(c) {
     const ahead = list.find((d) => d.date >= today && !d.skipped && d.status !== 'done');
     const todays = list.filter((d) => d.date === today);
 
-    const header = h('div', { class: 'card stack dk dk-plum' },
-      h('div', { class: 'row' }, upcoming.length > 1 ? h('select', { 'aria-label': 'Race', onchange: (e) => { chosen = Number(e.target.value); draw(all); } }, upcoming.map((r) => h('option', { value: r.n, selected: r.n === race.n }, r.name))) : h('h2', { class: 'grow' }, race.name),
-        upcoming.length > 1 ? h('span', { class: 'spacer' }) : null,
-        h('button', { class: 'quiet', 'aria-label': 'Delete race', onclick: () => { if (confirm(`Delete ${race.name} and its plan?`)) send('/api/races', 'PUT', { races: all.filter((r) => r.n !== race.n).map(plain) }); } }, '✕')),
-      h('div', {}, h('strong', { class: 'big' }, race.daysLeft === 0 ? 'Race day' : `${count(race.daysLeft, 'day')} to go`), h('span', { class: 'muted' }, ` · ${c.fmtDate(race.date)} · ${c.fmtDist(race.distance_m, 1)}`)),
-      race.goal_s ? h('div', { class: 'small muted' }, `Goal ${clock(race.goal_s)}, which is ${clock(Math.round(race.goal_s / (race.distance_m / unit)))} per ${c.mi() ? 'mile' : 'km'}.`) : null,
-      plan.forecast ? h('div', { class: 'small' }, `🔮 Forecast finish: about ${clock(plan.forecast.time_s)}, from ${plan.forecast.source}.`, race.goal_s ? ` ${plan.forecast.time_s <= race.goal_s ? 'That beats your goal.' : `Your goal is ${clock(Math.round(race.goal_s))}, which is ${Math.round(((plan.forecast.time_s - race.goal_s) / plan.forecast.time_s) * 100)}% faster.`}` : '') : null,
-      plan.startsLater ? h('p', { class: 'small' }, `The plan starts ${c.fmtDate(plan.start)}. Until then, keep running comfortably.`) : null,
-      plan.short ? h('p', { class: 'small' }, 'There is not much time to build up fully. Treat the race as a steady effort.') : null,
-      plan.warnings.map((t) => h('p', { class: 'small warn' }, `⚠️ ${t}`)),
-      plan.shoeWarning ? h('p', { class: 'small warn' }, `👟 Your ${plan.shoeWarning.name} will pass ${c.fmtDist(plan.shoeWarning.limit_m, 0)} ${plan.shoeWarning.text}${plan.shoeWarning.before_race ? ', before the race' : ''}. Run a pair in for a couple of weeks before race day rather than starting new shoes on the day.`) : null);
+    const stat = (label, value, note) => h('div', {}, h('span', {}, label), h('strong', { class: 'num' }, value), h('span', {}, note));
+    const perUnit = c.mi() ? '/mi' : '/km';
+    const gap = race.goal_s && plan.forecast ? Math.round(((plan.forecast.time_s - race.goal_s) / plan.forecast.time_s) * 100) : null;
+    const header = h('section', { class: 'card pl-hero' },
+      upcoming.length > 1 ? h('select', { 'aria-label': 'Race', onchange: (e) => { chosen = Number(e.target.value); draw(all); } }, upcoming.map((r) => h('option', { value: r.n, selected: r.n === race.n }, r.name))) : null,
+      h('div', { class: 'pl-kicker' }, `${upcoming.length > 1 ? '' : `${race.name} · `}${c.fmtDate(race.date)} · ${c.fmtDist(race.distance_m, 1)}`),
+      h('div', { class: 'pl-count' }, race.daysLeft === 0 ? h('strong', {}, 'Race day') : [h('strong', { class: 'num' }, String(race.daysLeft)), h('span', {}, `${race.daysLeft === 1 ? 'day' : 'days'} to go`)]),
+      race.goal_s || plan.forecast ? h('div', { class: 'pl-stats' },
+        race.goal_s ? stat('Goal', clock(race.goal_s), `${clock(Math.round(race.goal_s / (race.distance_m / unit)))} ${perUnit}`) : null,
+        plan.forecast ? stat('Forecast', clock(plan.forecast.time_s), gap == null ? `from ${plan.forecast.source}` : gap > 0 ? `${gap}% to find` : 'beats your goal') : null) : null,
+      plan.startsLater ? h('p', {}, `The plan starts ${c.fmtDate(plan.start)}. Until then, keep running comfortably.`) : null,
+      plan.short ? h('p', {}, 'There is not much time to build up fully. Treat the race as a steady effort.') : null,
+      plan.warnings.map((t) => h('p', {}, `⚠️ ${t}`)),
+      plan.shoeWarning ? h('p', {}, `👟 Your ${plan.shoeWarning.name} will pass ${c.fmtDist(plan.shoeWarning.limit_m, 0)} ${plan.shoeWarning.text}${plan.shoeWarning.before_race ? ', before the race' : ''}. Run a pair in for a couple of weeks before race day rather than starting new shoes on the day.`) : null);
 
-    const workout = h('div', { class: 'card stack dk dk-teal' }, h('h2', {}, todays.length ? 'Today’s workout' : ahead ? 'Next workout' : 'No more workouts'),
-      (todays.length ? todays : ahead ? [ahead] : []).map((d) => h('div', { class: 'stack' },
-        h('div', {}, h('span', { 'aria-hidden': 'true' }, `${SESSION[d.type]} `), h('strong', {}, d.title), d.date !== today ? h('span', { class: 'muted' }, ` · ${weekday(d.date)}`) : null),
+    const badge = (d) => (STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null);
+    const offToday = todays.length ? null : days.find((d) => d.date === today && d.type === 'rest' && !d.before);
+    const shownDays = todays.length ? todays : offToday ? [offToday] : ahead ? [ahead] : [];
+    const workout = h('section', { class: 'card stack pl-today' },
+      h('div', { class: 'pl-head' }, h('h2', {}, todays.length || offToday ? 'Today' : ahead ? 'Next workout' : 'No more workouts'), shownDays.length === 1 ? badge(shownDays[0]) : null),
+      shownDays.map((d) => h('div', { class: 'stack' },
+        h('div', { class: 'pl-title' }, d.title, d.date !== today ? h('span', { class: 'small muted' }, ` · ${weekday(d.date)}`) : null),
+        shownDays.length > 1 ? badge(d) : null,
         d.note ? h('p', { class: 'small note' }, `📝 ${d.note}`) : null,
-        d.steps?.length > 1 ? h('ol', { class: 'steps' }, d.steps.map((s) => h('li', {}, h('strong', {}, s.label), ' ', s.text))) : h('p', { class: 'small' }, d.detail),
-        STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null,
-        d.type !== 'rest' && race.n !== undefined ? h('p', { class: 'small' }, h('a', { href: `/api/races/workout.fit?race=${race.n}&date=${d.date}&today=${todayIso()}`, download: `voyageur-${d.date}.fit` }, '⌚ Garmin workout file (.fit)'),
-          h('span', { class: 'muted' }, ' · copy it to the GARMIN/NewFiles folder on your watch over USB')) : null,
-        d.date === today && ready?.level === 'low' && ['tempo', 'intervals', 'long'].includes(d.type) && !d.status.match(/^(done|moved|short)$/) ? h('p', { class: 'small warn' }, `⚠️ Readiness is low today (${ready.score} out of 100). A hard session can wait: consider an easy run, or move it to tomorrow.`) : null)));
+        d.steps?.length > 1 ? h('ol', { class: 'pl-steps' }, d.steps.map((s) => h('li', { class: /warm|cool/i.test(s.label) ? '' : 'main' }, h('strong', {}, s.label), h('span', { class: 'small muted' }, s.text)))) : h('p', { class: 'small muted' }, d.detail),
+        d.date === today && ready?.level === 'low' && ['tempo', 'intervals', 'long'].includes(d.type) && !d.status.match(/^(done|moved|short)$/) ? h('p', { class: 'small warn' }, `⚠️ Readiness is low today (${ready.score} out of 100). A hard session can wait: consider an easy run, or move it to tomorrow.`) : null,
+        d.type === 'rest' && ahead ? h('p', { class: 'small muted' }, `Next run: ${ahead.title}, ${weekday(ahead.date)}.`) : null,
+        d.type !== 'rest' && race.n !== undefined ? h('a', { class: 'btn pl-fit', href: `/api/races/workout.fit?race=${race.n}&date=${d.date}&today=${todayIso()}`, download: `voyageur-${d.date}.fit`, title: 'Copy it to the GARMIN/NewFiles folder on your watch over USB' }, 'Download Garmin workout file') : null)));
 
     const cu = plan.catchUp;
     const KIND_WORD = { illness: ' for illness', injury: ' for injury' };
@@ -354,21 +387,51 @@ export async function viewPlan(c) {
     const conditions = plan.paces ? conditionsCard(c, plan) : null;
 
     const weeks = plan.weeks.filter((w) => w.phase !== 'earlier' || w.volume_m);
-    const chart = h('div', { class: 'card stack dk dk-teal' }, h('h2', {}, 'Weekly distance'),
+    const chart = h('div', { class: 'card stack' }, h('h2', {}, 'Weekly distance'),
       c.barChart(weeks.map((w) => w.volume_m / unit), { labels: weeks.map((w, i) => (i % 2 === 0 ? `${Number(w.start.slice(5, 7))}/${Number(w.start.slice(8))}` : '')), height: 130, highlightLast: false, y: `Planned distance (${c.mi() ? 'mi' : 'km'})`, x: 'Week starting (month/day)' }),
       h('p', { class: 'small muted' }, 'Gentle build, an easier week every fourth week, then a taper. The last bar is race week.'));
-
     const versus = h('div', { class: 'card stack' }, h('h2', {}, 'Plan vs what you ran'), planVsActual(c, weeks, unit, today), plan.adherence ? h('p', { class: 'small' }, `✅ You have done about ${plan.adherence.percent}% of the workouts planned so far${plan.adherence.last4 ? `, ${plan.adherence.last4.percent}% over the last 4 weeks` : ''}.`) : null);
-
-    const thisWeek = h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week', h('span', { class: 'muted small' }, ` ${current.label || PHASE[current.phase]} · ${total(current)}`)), weekList(current));
-
-    const every = h('div', { class: 'card stack' }, h('h2', {}, `All ${weeks.length} weeks`), weeks.map((w) => {
+    const every = () => h('div', { class: 'card stack' }, h('h2', {}, 'Week by week'), weeks.map((w) => {
       const inside = h('div', {});
       // Filled when first opened: a long plan has well over a hundred days.
       return h('details', { class: 'plan-more', ontoggle: (e) => { if (e.target.open && !inside.firstChild) inside.append(weekList(w)); } }, h('summary', {}, `${c.fmtDate(w.start)} · ${w.label || PHASE[w.phase]} · ${total(w)}`), inside);
     }));
 
-    return h('div', { class: 'plan-grid' }, h('div', { class: 'stack' }, header, workout, weatherHeadsUp(c, plan, today), catching, thisWeek, tune, raceDayCard, every), h('div', { class: 'stack' }, chart, versus, pacing(c, race, plan), whatIf, conditions, setup(race, plan, earliest), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), calendar(race)));
+    const short = { easy: 'easy', long: 'long', tempo: 'tempo', intervals: 'int', race: 'race', rest: 'rest' };
+    const strip = h('div', { class: 'pl-week' }, current.days.map((d) => {
+      const run = d.type !== 'rest';
+      const done = ['done', 'moved'].includes(d.status);
+      const value = run ? String(Math.round((d.distance_m / unit) * 10) / 10) : '–';
+      return h('button', { type: 'button', class: ['pl-day', d.date === today ? 'on' : '', done ? 'ran' : '', d.skipped ? 'skipped' : ''].join(' ').trim(), 'aria-label': `${weekday(d.date)}: ${d.title}${done ? ', done' : ''}`, onclick: () => openSheet(`day:${d.date}`) },
+        h('span', {}, new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('strong', { class: 'num' }, value), h('span', {}, d.extra ? EXTRA.find(([v]) => v === d.extra)[2] : d.cross ? 'cross' : short[d.type] || d.type));
+    }));
+    for (const d of current.days) sheets[`day:${d.date}`] = () => [weekday(d.date), [h('ul', { class: 'plan-week' }, current.days.filter((x) => x.date === d.date).map(sessionRow))]];
+    const fill = h('i');
+    fill.style.width = `${Math.min(100, current.volume_m ? ((current.done_m || 0) / current.volume_m) * 100 : 0)}%`;
+    const thisWeek = h('section', { class: 'card stack' },
+      h('div', { class: 'pl-head' }, h('h2', {}, found < 0 ? `First week, from ${c.fmtDate(current.start)}` : 'This week'), h('span', { class: 'small muted' }, `${c.fmtDist(current.done_m || 0, 0)} of ${c.fmtDist(current.volume_m, 0)}`)),
+      strip, h('div', { class: 'meter' }, fill),
+      h('p', { class: 'small muted' }, `${current.label || PHASE[current.phase]}. Tap a day to see it, move it or skip it.`));
+
+    const next = plan.weeks[Math.max(0, found) + 1];
+    const peak = Math.max(...weeks.map((w) => w.volume_m));
+    sheets.weeks = () => [`All ${weeks.length} weeks`, [every(), chart, versus]];
+    sheets.raceday = () => {
+      if (raceDayCard) raceDayCard.open = true;
+      return ['Race day', [raceDayCard, pacing(c, race, plan), whatIfCard(c, race, plan), plan.paces ? conditionsCard(c, plan) : null].filter(Boolean)];
+    };
+    if (tune) sheets.tune = () => ['Tune-up races', [tune]];
+    sheets.settings = () => ['Plan settings', [setup(race, plan, earliest), calendar(race), h('div', { class: 'card stack' }, h('h2', {}, 'How it was worked out'), basis(c, race, plan)), addRace(all),
+      h('button', { type: 'button', class: 'quiet', onclick: () => { if (confirm(`Delete ${race.name} and its plan?`)) send('/api/races', 'PUT', { races: all.filter((r) => r.n !== race.n).map(plain) }); } }, `Delete ${race.name}`)]];
+
+    const row = (key, title, note) => h('button', { type: 'button', class: 'pl-row', onclick: () => openSheet(key) }, h('span', { class: 'grow' }, h('strong', {}, title), h('span', { class: 'small muted' }, note)), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
+    const more = h('section', { class: 'card pl-rows' },
+      row('weeks', `All ${weeks.length} weeks`, `${next ? `Next week ${c.fmtDist(next.volume_m, 0)} · ` : ''}peaks at ${c.fmtDist(peak, 0)}`),
+      row('raceday', 'Race day', 'Splits, fuel, heat and treadmill paces, what if'),
+      tune ? row('tune', 'Tune-up races', plan.tuneUps.map((x) => `${x.label} on ${c.fmtDate(x.date)}`).join(', ')) : null,
+      row('settings', 'Plan settings', 'Run days, level, calendar, add a race'));
+
+    return h('div', { class: 'stack page-stack' }, header, workout, weatherHeadsUp(c, plan, today), catching, thisWeek, more);
   }
 
   function setup(race, plan, earliest) {
@@ -440,7 +503,7 @@ export async function viewPlan(c) {
       h('details', {}, h('summary', { class: 'small' }, 'How to add it on iPhone or Android'),
         h('p', { class: 'small' }, h('strong', {}, 'iPhone: '), 'tap Add to calendar in Safari, open the file, then choose Add All.'),
         h('p', { class: 'small' }, h('strong', {}, 'Android (Google Calendar): '), 'download the file, then on calendar.google.com open Settings, Import & export, and import it.'),
-        h('p', { class: 'small' }, 'The file is a copy: it does not change when your plan does. For a calendar that stays up to date, create a ', h('a', { href: '/profile', onclick: c.nav }, 'calendar feed on your Profile'), ' and subscribe to it. Moved workouts update there, and skipped ones disappear.')),
+        h('p', { class: 'small' }, 'The file is a copy: it does not change when your plan does. For a calendar that stays up to date, create a ', h('a', { href: '/profile?tab=preferences', onclick: c.nav }, 'calendar feed in Preferences'), ' and subscribe to it. Moved workouts update there, and skipped ones disappear.')),
       h('p', { class: 'small muted' }, 'A general guide, not coaching or medical advice. Rest if something hurts.'));
   }
 

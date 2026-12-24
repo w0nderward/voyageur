@@ -220,3 +220,22 @@ test('adherence, effort advice, ramp warnings, cross-training days and a finish 
   assert.ok(p.forecast === null || p.forecast.time_s > 0);
   assert.throws(() => parseRaces([{ ...race, cross_days: [1, 2, 3, 4] }]), /cross-training/);
 });
+
+test('days without a run get one full rest, strength away from hard runs, and easy cardio', () => {
+  const race = { ...base, level: 'intermediate1', start: today, built: today, run_days: [1, 3, 5, 6], long_day: 6 };
+  const week = trainingPlan(race, [], today).weeks[1].days;
+  const off = week.filter((d) => d.type === 'rest');
+  assert.equal(off.filter((d) => d.extra === 'rest').length, 1);
+  assert.equal(off.filter((d) => d.extra === 'strength').length, 1);
+  assert.ok(off.some((d) => ['elliptical', 'bike', 'row', 'swim'].includes(d.extra)));
+  const lift = week.indexOf(off.find((d) => d.extra === 'strength'));
+  assert.ok(!['long', 'tempo', 'intervals', 'race'].includes(week[lift + 1]?.type), 'no lifting the day before a hard run');
+  const all = trainingPlan(race, [], today).weeks;
+  assert.ok(all.at(-1).days.every((d) => d.extra !== 'strength'), 'no lifting in race week');
+  // A choice for one day wins, and a logged session ticks a strength day off.
+  const picked = trainingPlan({ ...race, extras: { [off[0].date]: 'swim' } }, [], today).weeks[1].days.find((d) => d.date === off[0].date);
+  assert.equal(picked.title, 'Swim');
+  const day = off.find((d) => d.extra === 'strength').date;
+  assert.equal(trainingPlan(race, [], day, { lifts: [day] }).weeks[1].days.find((d) => d.date === day).status, 'done');
+  assert.throws(() => parseRaces([{ ...race, extras: { [day]: 'skydiving' } }]), /days without a run/);
+});

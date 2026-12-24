@@ -137,7 +137,7 @@ export async function viewConnections(c) {
   const importsCard = h('div', { class: 'card conn-list' });
   const advancedCard = h('div', { class: 'card conn-list' });
   const section = (id, title, card) => h('section', { class: 'conn-section', 'aria-labelledby': id }, h('h2', { id }, title), card);
-  c.shell(h('div', { class: 'conn-page' }, h('a', { class: 'back', href: '/more', onclick: nav }, '‹ More'), h('h1', {}, 'Connections'),
+  c.shell(h('div', { class: 'conn-page' }, h('a', { class: 'back', href: '/more', onclick: nav }, '‹ You'), h('h1', {}, 'Connections'),
     h('div', { class: 'stack page-stack narrow' },
       h('p', { class: 'muted small' }, 'Where your data comes from. A workout two sources both record is kept once.'),
       section('conn-sources', 'Sources', sourcesCard),

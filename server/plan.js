@@ -172,6 +172,36 @@ function raceWeekDays(start, raceDay, race, v) {
 const RUN_MATCH = 0.8;
 const CROSS = new Set(['ride', 'swim', 'row', 'strength', 'yoga', 'cardio', 'ski']);
 
+// What to do on a day with no run. `sports` is what counts as having done it.
+export const EXTRAS = {
+  rest: { title: 'Rest', detail: 'Nothing planned. Let the training settle.', sports: [] },
+  strength: { title: 'Strength', detail: '30 minutes: squats, hinges, lunges, calf raises and core.', sports: ['strength'] },
+  elliptical: { title: 'Elliptical', detail: '30 to 40 minutes at an easy effort you could chat at.', sports: ['cardio'] },
+  bike: { title: 'Bike', detail: '30 to 45 minutes of easy spinning in light gears.', sports: ['ride'] },
+  row: { title: 'Rowing', detail: '20 to 30 minutes of easy rowing.', sports: ['row', 'cardio'] },
+  swim: { title: 'Swim', detail: '20 to 30 minutes of easy swimming.', sports: ['swim'] },
+  mobility: { title: 'Mobility', detail: '20 to 30 minutes of stretching, mobility or gentle yoga.', sports: ['yoga'] },
+};
+const ROTATION = ['elliptical', 'bike', 'row', 'swim'];
+
+// Fills a week's days without a run: one full rest day, one strength day that isn't before a hard run,
+// and easy cardio on the others. Nothing but rest the day before the race, and no strength in race week.
+function fillExtras(days, { week, phase, raceDay, longDay, chosen }) {
+  const free = days.filter((d) => d.type === 'rest' && !d.before && !d.cross && raceDay - dayNum(d.date) > 1);
+  const weekday = (d) => (dayNum(d.date) + 3) % 7; // Monday is 0
+  const rest = free.find((d) => weekday(d) === (longDay + 1) % 7) || free[0];
+  const beforeHard = (d) => days.some((x) => dayNum(x.date) === dayNum(d.date) + 1 && HARD.has(x.type));
+  const lift = phase === 'race' ? null : free.find((d) => d !== rest && !beforeHard(d));
+  let turn = week;
+  for (const d of days) {
+    if (d.type !== 'rest' || d.before || dayNum(d.date) >= raceDay) continue;
+    const pick = chosen[d.date] || (d.cross ? null : !free.includes(d) || d === rest ? 'rest' : d === lift ? 'strength' : ROTATION[turn++ % ROTATION.length]);
+    if (!pick) continue;
+    Object.assign(d, { extra: pick, title: EXTRAS[pick].title, detail: EXTRAS[pick].detail });
+    if (pick === 'strength' && phase === 'taper') d.detail = '20 minutes, lighter than usual. Stop well short of tired.';
+  }
+}
+
 // Matches the runs actually done to the planned sessions: each run counts once.
 // A session is done on its own day, done on another day that week ("moved"), short, missed or still ahead.
 function addStatus(sessions, activities, today, timeOff = []) {
@@ -212,11 +242,11 @@ export function planSettings(race, today) {
   const raceDay = dayNum(race.date);
   const start = race.start && dayNum(race.start) <= raceDay ? race.start : today;
   return {
-    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [], notes: race.notes || {}, effort: race.effort || {},
+    start, built: race.built || today, kept: race.kept || [], moves: race.moves || {}, skips: race.skips || [], edits: race.edits || {}, marks: race.marks || [], notes: race.notes || {}, effort: race.effort || {}, extras: race.extras || {},
   };
 }
 
-export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [], others = [], shoes = [], wellness = null } = {}) {
+export function trainingPlan(race, activities, today, { units = 'mi', timeOff = [], others = [], shoes = [], wellness = null, lifts = [] } = {}) {
   const t = dayNum(today);
   const raceDay = dayNum(race.date);
   // On race day itself the plan is still shown, with the race as today's session.
@@ -318,8 +348,16 @@ export function trainingPlan(race, activities, today, { units = 'mi', timeOff = 
       else {
         const cross = dayNum(date) >= startDay && (race.cross_days || []).includes((m + d + 3) % 7) && dayNum(date) < raceDay - 1;
         const did = cross && dayNum(date) <= t ? activities.some((a) => a.local_date === date && CROSS.has(a.sport) && a.duration_s >= 1200) : false;
-        days.push({ date, orig: date, type: 'rest', distance_m: 0, title: cross ? 'Cross-training' : 'Rest', detail: dayNum(date) < startDay ? '' : cross ? 'Bike, swim, row or lift for 30 to 45 minutes at an easy effort. Not a run.' : 'Rest, or gentle cross-training.', steps: [], cross: !!cross, before: dayNum(date) < startDay, status: did ? 'done' : null, done_m: null });
+        days.push({ date, orig: date, type: 'rest', distance_m: 0, title: cross ? 'Cross-training' : 'Rest', detail: dayNum(date) < startDay ? '' : cross ? 'Elliptical, bike, swim, row or lift for 30 to 45 minutes at an easy effort. Not a run.' : 'Rest, or gentle cross-training.', steps: [], cross: !!cross, before: dayNum(date) < startDay, status: did ? 'done' : null, done_m: null });
       }
+    }
+    fillExtras(days, { week: Math.round((m - first) / 7), phase: phases.get(m)?.phase, raceDay, longDay, chosen: saved.extras });
+    // Anything already done counts, whether it was recorded by a watch or logged on the Strength page.
+    for (const x of days) {
+      if (!x.extra || x.extra === 'rest' || dayNum(x.date) > t) continue;
+      const sports = EXTRAS[x.extra].sports;
+      const did = activities.some((a) => a.local_date === x.date && a.duration_s >= 1200 && sports.includes(a.sport)) || (x.extra === 'strength' && lifts.includes(x.date));
+      x.status = did ? 'done' : x.status;
     }
     // Hard sessions on back-to-back days, or two on one day, are allowed but flagged.
     const hard = days.filter((x) => HARD.has(x.type) && !x.skipped);

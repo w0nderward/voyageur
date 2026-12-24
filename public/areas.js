@@ -2,20 +2,21 @@
 // more than one page shows the same row of views at the top, and a tab always opens its area's first page.
 export const AREAS = {
   today: { label: 'Today', icon: 'home', home: '/', hint: 'Your day and the latest scores', views: [] },
-  activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar, map and strength', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/map', 'Map'], ['/strength', 'Strength']] },
+  activity: { label: 'Activity', icon: 'act', home: '/activities', hint: 'Workouts, calendar and strength', views: [['/activities', 'List'], ['/calendar', 'Calendar'], ['/strength', 'Strength']] },
   progress: { label: 'Progress', icon: 'chart', home: '/progress', hint: 'Fitness, records and trends', views: [['/progress', 'Fitness'], ['/records', 'Records'], ['/trends', 'Trends']] },
   friends: { label: 'Friends', icon: 'friends', home: '/friends', hint: 'Friends’ workouts and challenges', views: [['/friends', 'Feed'], ['/challenges', 'Challenges']] },
-  more: { label: 'More', icon: 'more', home: '/more', hint: 'Everything else', views: [] },
+  more: { label: 'You', icon: 'more', home: '/more', hint: 'Everything else', views: [] },
 };
 export const TABS = ['today', 'activity', 'progress', 'friends', 'more'];
 
-// What sits under More, in groups. `game` rows hide when the Journey game is switched off, `admin` rows
+// What sits under You, in groups. `game` rows hide when the Journey game is switched off, `admin` rows
 // show to admins only, and `review` rows only while the year in review is on.
 export const MORE = [
-  ['Health', [['/journal', 'list', 'Journal', 'Daily habits, mood and notes'], ['/body', 'heart', 'Body', 'Weight, blood pressure and measurements'], ['/nutrition', 'chart', 'Nutrition', 'Calories, macros and net energy']]],
-  ['Training', [['/plan', 'plan', 'Plan', 'Goals, races and the training week'], ['/journey', 'trophy', 'Journey', 'Levels, badges and weekly quests', 'game']]],
-  ['Account', [['/profile', 'profile', 'Profile', 'Account, appearance and units'], ['/connections', 'sync', 'Connections', 'Garmin, Apple Health, Strava, imports'], ['/wrapped', 'gift', 'Year in review', 'Your Wrapped', 'review']]],
-  ['This server', [['/about', 'list', 'About this server', 'Who runs it, what friends see'], ['/admin', 'shield', 'Admin', 'Users, jobs and settings', 'admin']]],
+  ['Health', [['/journal', 'list', 'Journal'], ['/body', 'heart', 'Body'], ['/nutrition', 'chart', 'Nutrition']]],
+  ['Training', [['/plan', 'plan', 'Plan'], ['/journey', 'trophy', 'Journey', '', 'game'], ['/wrapped', 'gift', 'Year in review', '', 'review']]],
+  ['Settings', [['/profile?tab=account', 'profile', 'Account', 'Name, picture, password and sign-in'], ['/connections', 'sync', 'Connections', 'Garmin, Apple Health, Strava, imports'], ['/profile?tab=preferences', 'list', 'Preferences', 'Units, notifications'],
+    ['/profile?tab=appearance', 'grid', 'Appearance'], ['/profile?tab=goals', 'trophy', 'Goals and shoes'], ['/profile?tab=data', 'chart', 'Data and export'], ['/admin', 'shield', 'Admin', '', 'admin']]],
+  ['Help', [['/whats-new', 'gift', 'What’s new'], ['/guides', 'list', 'Guides'], ['/about', 'list', 'Privacy and about']]],
 ];
 export function moreGroups({ admin = false, game = true, review = false } = {}) {
   const keep = (flag) => !flag || (flag === 'admin' && admin) || (flag === 'game' && game) || (flag === 'review' && review);

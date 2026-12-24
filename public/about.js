@@ -25,7 +25,7 @@ export async function viewAbout(c) {
         h('li', {}, 'It is backed up every day, so a deleted item can survive in an older backup for a while.'),
         h('li', {}, 'Street maps are loaded from OpenStreetMap, which sees your internet address and the area you are looking at. Weather is looked up at Open-Meteo with a location rounded to about 1 km. Services you connect, such as Garmin, exchange data with this server only after you connect them.'),
         h('li', {}, 'Nothing is sold, shared with advertisers or used to train AI models.')),
-      h('p', {}, h('a', { href: '/profile', onclick: nav }, 'Export or delete your data in Profile'), '.')),
+      h('p', {}, h('a', { href: '/profile?tab=data', onclick: nav }, 'Export or delete your data'), '.')),
 
     h('div', { class: 'card stack' }, h('h2', {}, 'What friends can see'),
       h('ul', { class: 'bullets' },

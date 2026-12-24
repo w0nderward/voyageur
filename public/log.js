@@ -1,4 +1,5 @@
 // Strength log and activity photos.
+import { openModal } from './scores.js';
 import { activityTabs } from './activities.js';
 import { skeleton } from './skeleton.js';
 import { count as plural } from './format.js';
@@ -158,7 +159,8 @@ export async function viewStrength(c) {
   };
   const sessionRow = (s, open) => h('details', { class: 'lift-row', open },
     h('summary', {}, h('span', { class: 'name' }, dayText(s.date)), s.garmin ? h('span', { class: 'badge garmin' }, 'Garmin') : null,
-      h('span', { class: 'small muted' }, plural(groupLines(s.sets).length, 'exercise'))),
+      h('span', { class: 'small muted' }, plural(groupLines(s.sets).length, 'exercise')),
+      h('span', { class: 'pl-names small muted' }, groupLines(s.sets).map((g) => g.exercise).join(', '))),
     h('div', { class: 'stack tight' }, liftList(c, s),
       h('div', { class: 'row' }, h('button', { class: 'quiet', type: 'button', onclick: () => edit(s) }, 'Edit'), h('button', { class: 'quiet', type: 'button', onclick: () => remove(s) }, 'Delete'))));
 
@@ -167,20 +169,14 @@ export async function viewStrength(c) {
   const monday = today(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)));
   const week = d.sessions.filter((s) => s.date >= monday && s.date <= today());
   const weekSets = week.reduce((n, s) => n + s.sets.reduce((m, x) => m + x.sets, 0), 0);
-  const plates = plateCard(c);
-  plates.hidden = true;
-  const muscles = library ? muscleBars(c, library) : null;
-  if (muscles) muscles.hidden = true;
-  const musclesButton = muscles ? h('button', { type: 'button', class: 'linkish', 'aria-expanded': 'false', onclick: () => {
-    muscles.hidden = !muscles.hidden;
-    musclesButton.textContent = muscles.hidden ? 'Show all muscles' : 'Hide muscles';
-    musclesButton.setAttribute('aria-expanded', String(!muscles.hidden));
-  } }, 'Show all muscles') : null;
-  const platesButton = h('button', { type: 'button', 'aria-expanded': 'false', onclick: () => { plates.hidden = !plates.hidden; platesButton.setAttribute('aria-expanded', String(!plates.hidden)); } }, 'Plate calculator');
-  const weekCard = h('div', { class: 'card stack lead-tile dk dk-teal' },
-    h('div', { class: 'row' }, h('h2', { class: 'grow', style: 'margin:0' }, 'This week'), h('span', { class: 'small muted' }, week.length ? `${plural(week.length, 'session')} · ${plural(weekSets, 'set')}` : 'No sessions yet')),
-    library ? muscleSummary(c, library) : null, musclesButton, muscles,
-    h('div', { class: 'row' }, h('button', { class: 'primary', type: 'button', onclick: () => { if (editing) viewStrength(c); else openForm(); } }, 'Log a session'), platesButton), plates);
+  const stat = (value, label) => h('div', {}, h('strong', { class: 'num' }, String(value)), h('span', {}, label));
+  const weekCard = h('section', { class: 'card pl-hero' },
+    h('div', { class: 'pl-kicker' }, 'This week'),
+    h('div', { class: 'pl-stats' }, stat(week.length, week.length === 1 ? 'session' : 'sessions'), stat(weekSets, weekSets === 1 ? 'set' : 'sets')),
+    h('button', { class: 'pl-log', type: 'button', onclick: () => { if (editing) viewStrength(c); else openForm(); } }, 'Log a session'));
+  const muscleCard = library ? h('section', { class: 'card stack' }, h('h2', {}, 'Muscles'), muscleSummary(c, library), muscleBars(c, library)) : null;
+  const platesRow = h('section', { class: 'card pl-rows' }, h('button', { type: 'button', class: 'pl-row', onclick: () => openModal(c, 'plates-title', 'Plate calculator', plateCard(c)) },
+    h('span', { class: 'grow' }, h('strong', {}, 'Plate calculator'), h('span', { class: 'small muted' }, 'What to put on each side of the bar')), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')));
 
   // Opened from a record or a workout: that session goes on top.
   const wanted = d.sessions.find((s) => s.id === Number(new URLSearchParams(location.search).get('session')));
@@ -191,13 +187,13 @@ export async function viewStrength(c) {
   const sessionList = h('div', {});
   const older = h('button', { type: 'button', class: 'linkish', onclick: () => { shown += 10; paintSessions(); } }, 'Show older sessions');
   const paintSessions = () => {
-    sessionList.replaceChildren(...d.sessions.slice(0, shown).map((s, i) => sessionRow(s, i === 0 && !wanted)));
+    sessionList.replaceChildren(...d.sessions.slice(0, shown).map((s) => sessionRow(s, false)));
     older.hidden = shown >= d.sessions.length;
   };
   paintSessions();
   const sessionsCard = d.sessions.length ? h('div', { class: 'card' }, h('h2', {}, 'Recent sessions'), sessionList, older) : null;
 
-  c.fill(body, weekCard, pickedCard, formCard, sessionsCard, exercisesCard(c, d, msg));
+  c.fill(body, weekCard, pickedCard, formCard, muscleCard, sessionsCard, exercisesCard(c, d, msg), platesRow);
 }
 
 function exercisesCard(c, d, msg) {
@@ -207,16 +203,17 @@ function exercisesCard(c, d, msg) {
   const list = h('div', {});
   let showAll = false;
   const recent = d.exercises.filter((e) => daysAgo(e.last.date) <= RECENT_DAYS);
-  const rest = d.exercises.length - recent.length;
-  const more = h('button', { type: 'button', class: 'linkish', onclick: () => { showAll = true; paint(); } }, `Show ${plural(rest, 'exercise')} not done in 3 months`);
+  const more = h('button', { type: 'button', class: 'linkish', onclick: () => { showAll = true; paint(); } });
   const row = (e) => h('a', { class: 'ex-row', href: exerciseHref(e.exercise), onclick: c.nav },
     h('span', { class: 'grow' }, h('strong', {}, e.exercise), h('span', { class: 'small muted' }, [shortDay(e.last.date), bestText(c, e)].filter(Boolean).join(' · '))),
     sparkline(c, e.history), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   const paint = () => {
     const q = nameKey(search.value);
-    const pick = q ? d.exercises.filter((e) => nameKey(e.exercise).includes(q)) : showAll || !recent.length ? d.exercises : recent;
+    const found = q ? d.exercises.filter((e) => nameKey(e.exercise).includes(q)) : showAll || !recent.length ? d.exercises : recent;
+    const pick = q || showAll ? found : found.slice(0, 5);
     list.replaceChildren(...(pick.length ? pick.map(row) : [h('p', { class: 'muted small' }, 'No exercise by that name.')]));
-    more.hidden = !!q || showAll || !recent.length || rest === 0;
+    more.hidden = !!q || showAll || pick.length === d.exercises.length;
+    more.textContent = `Show all ${plural(d.exercises.length, 'exercise')}`;
   };
   search.addEventListener('input', paint);
   paint();

@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { weekStartOf, weekLabel, groupByWeek, weekSummary, rowWhen, rowTime, monthKey, stepMonth, landMonth, monthLabel } from '../public/activity-list.js';
-import { busiestStart } from '../public/activity-map.js';
 import { fit, nearestLine } from '../public/map.js';
 import { fmtDuration } from '../public/format.js';
 
@@ -48,11 +47,7 @@ test('rows show the day and start time, and the time as a clock', () => {
   assert.equal(rowTime(0), '—');
 });
 
-test('the year map opens where most routes start, and a tap picks the nearest line', () => {
-  const home = [[41.90, -87.62], [41.91, -87.61]];
-  const trip = [[48.85, 2.35], [48.86, 2.36]];
-  assert.deepEqual(busiestStart([trip, home, [[41.92, -87.63], [41.93, -87.6]]]), home[0]);
-  assert.equal(busiestStart([]), null);
+test('a tap picks the nearest line on a map', () => {
   const lines = [[[0, 41.90, -87.70], [0, 41.95, -87.70]], [[0, 41.90, -87.60], [0, 41.95, -87.60]]];
   const view = fit(lines.flat(), 400, 300);
   const world = 256 * 2 ** view.z;
