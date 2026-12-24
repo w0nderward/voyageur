@@ -42,7 +42,7 @@ export function fitnessCard(c, series) {
   return h('div', { class: 'card stack dk dk-plum' }, h('h2', {}, 'Fitness and fatigue'),
     h('div', { class: 'row' }, h('span', { class: 'key fitness' }, `Fitness ${Math.round(now.fitness)}`), h('span', { class: 'key fatigue' }, `Fatigue ${Math.round(now.fatigue)}`), h('strong', {}, `Form ${form > 0 ? '+' : ''}${form}`)),
     chart(),
-    h('p', { class: 'muted small' }, 'Positive form means you are fresh. Fitness builds over about six weeks.'));
+    h('details', { class: 'more-info' }, h('summary', {}, 'What form means'), h('p', { class: 'muted small' }, 'Positive form means you are fresh. Fitness builds over about six weeks.')));
 }
 
 export function weightCard(c, w) {

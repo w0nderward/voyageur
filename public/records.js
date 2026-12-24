@@ -58,7 +58,7 @@ export async function viewRecords(c, { adding = false } = {}) {
     h('div', { class: 'row card-head' }, h('h2', { class: 'grow' }, 'Personal bests'), addBtn),
     addBox,
     r.races.length ? h('div', { class: 'pb-list' }, r.races.map(raceRow)) : h('p', { class: 'muted small' }, 'Run a 5K or farther outdoors, or add a record from before your watch, to see your bests here.'),
-    r.races.length ? h('p', { class: 'muted tiny' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.') : null);
+    r.races.length ? h('details', { class: 'more-info' }, h('summary', {}, 'What ≈ means'), h('p', { class: 'muted tiny' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null);
   if (adding) { addBox.append(ownRecordsCard(c, { embedded: true, onSaved: () => viewRecords(c, { adding: true }) })); addBox.hidden = false; addBtn.setAttribute('aria-expanded', 'true'); }
 
   // Best efforts: the longest and biggest single workouts.

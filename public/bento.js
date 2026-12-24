@@ -1,5 +1,4 @@
 // The Home grid: a headline, then tiles on a pastel wash. Each tile reads data the dashboard already has.
-import { dotNum } from './dots.js';
 import { sketchPath } from './activity-list.js';
 import { minSec } from './format.js';
 
@@ -65,7 +64,7 @@ export function readinessTile(c, d) {
   const level = { good: 'Strong', fair: 'Normal', low: 'Low' }[rec.level];
   return h('section', { class: 'card dk dk-plum b-ready' },
     h('div', { class: 'b-top' }, h('h3', {}, 'Readiness'), h('span', { class: 'b-badge' }, level)),
-    h('div', { class: 'b-heroNum' }, dotNum(h, String(rec.score), 'b-big'), h('span', { class: 'b-pct', 'aria-hidden': 'true' }, '%')),
+    h('div', { class: 'b-heroNum' }, h('strong', { class: 'b-num' }, String(rec.score)), h('span', { class: 'b-pct', 'aria-hidden': 'true' }, '%')),
     h('div', { class: 'b-sub' }, 'out of 100'),
     strip14(c),
     h('div', { class: 'b-pills' }, hrv != null ? pill(h, 'HRV', `${Math.round(hrv)} ms`) : null, sc.sleep?.score != null ? pill(h, 'Sleep', String(sc.sleep.score)) : null, sc.energy?.value != null ? pill(h, 'Energy', `${sc.energy.value}%`) : null));

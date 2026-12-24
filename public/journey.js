@@ -18,6 +18,7 @@ const ring = (h, level, pct) => {
   svg.append(t);
   return svg;
 };
+const more = (h, label, ...body) => h('details', { class: 'more-info' }, h('summary', {}, label), body);
 const bar = (h, value, goal, label) => h('div', { class: 'bar-track', role: 'img', 'aria-label': label }, h('div', { class: 'bar-fill', style: `width:${Math.min(100, (value / goal) * 100).toFixed(0)}%` }));
 
 // "5 of 10 mi", "3 of 4 days"
@@ -181,28 +182,29 @@ export async function viewJourney(c) {
         h('div', { class: 'grow' }, h('h2', {}, `Level ${L.level}`), h('p', { class: 'num big' }, `${L.xp.toLocaleString()} XP`),
           h('p', { class: 'muted small' }, `${(L.to - L.xp).toLocaleString()} XP to level ${L.level + 1} · ${d.week_xp.toLocaleString()} XP this week`))),
       bar(h, L.into, L.span, `${L.into} of ${L.span} XP to the next level`),
-      h('p', { class: 'muted small' }, d.maxHr
+      more(h, 'How XP works',
+        h('p', { class: 'muted small' }, d.maxHr
         ? `XP comes from your heart rate zones${d.method.time ? `. ${d.method.time} workout${d.method.time === 1 ? '' : 's'} with no heart rate use time and effort instead` : ''}. Harder minutes earn more.`
         : 'XP comes from minutes and how hard that kind of workout usually is. Record heart rate and set a maximum in Profile to count zones instead.'),
-      h('p', { class: 'muted small' }, `Rings: close one for 10 XP, two for 25, all three for 50. All three on days in a row adds 10% for each day, up to double. Each extra lap past 100% on a ring adds 5 XP (up to three laps per ring).${d.rings.run ? ` You are on ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)}).` : ''} ${d.rings.xp.toLocaleString()} XP from rings so far.`)),
+      h('p', { class: 'muted small' }, `Rings: close one for 10 XP, two for 25, all three for 50. All three on days in a row adds 10% for each day, up to double. Each extra lap past 100% on a ring adds 5 XP (up to three laps per ring).${d.rings.run ? ` You are on ${d.rings.run} day${d.rings.run === 1 ? '' : 's'} in a row (×${d.rings.mult.toFixed(1)}).` : ''} ${d.rings.xp.toLocaleString()} XP from rings so far.`))),
 
     h('div', { class: 'card stack dk dk-moss' }, h('h2', {}, 'This week’s quests'),
-      h('p', { class: 'muted small' }, 'Set from what you have been doing lately, so they are within reach. Each one finished earns 75 XP. Rest days never count against you.'),
+      more(h, 'How quests work', h('p', { class: 'muted small' }, 'Set from what you have been doing lately, so they are within reach. Each one finished earns 75 XP. Rest days never count against you.')),
       d.quests.items.map((q) => h('div', { class: `quest${q.done ? ' done' : ''}` },
-        h('div', { class: 'row' }, h('span', { 'aria-hidden': 'true' }, q.done ? '✅' : '🎯'), h('span', { class: 'grow' }, q.id === 'distance' ? `Cover ${c.fmtDist(q.goal, 0)}` : q.label), h('span', { class: 'muted small' }, q.done ? `+${q.xp} XP` : progress(c, q))),
+        h('div', { class: 'row' }, h('span', { class: q.done ? 'tick on' : 'tick', 'aria-hidden': 'true' }), h('span', { class: 'grow' }, q.id === 'distance' ? `Cover ${c.fmtDist(q.goal, 0)}` : q.label), h('span', { class: 'muted small' }, q.done ? `+${q.xp} XP` : progress(c, q))),
         bar(h, q.value, q.goal, `${q.label}: ${progress(c, q)}`)))),
 
     h('div', { class: 'card stack pastel-3' }, h('h2', {}, 'Weekly streak'),
-      h('div', { class: 'row' }, h('span', { class: 'num big' }, `🔥 ${d.streak.run} week${d.streak.run === 1 ? '' : 's'}`), h('span', { class: 'spacer' }),
-        h('span', { class: 'num big', title: 'Freezes you are holding', 'aria-label': `${d.streak.tokens} freezes held` }, `🧊 ${d.streak.tokens}`)),
+      h('div', { class: 'row' }, h('span', { class: 'num big' }, `${d.streak.run} week${d.streak.run === 1 ? '' : 's'}`), h('span', { class: 'spacer' }),
+        h('span', { class: 'num big', title: 'Freezes you are holding', 'aria-label': `${d.streak.tokens} freezes held` }, `${d.streak.tokens} freeze${d.streak.tokens === 1 ? '' : 's'}`)),
       h('p', { class: 'small' }, `${d.streak.thisWeek} of ${count(d.streak.need, 'workout')} so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${count(d.streak.toNext, 'more week', 'more weeks')} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),
-      h('p', { class: 'muted small' }, `Hit ${count(d.streak.need, 'workout')} in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`)),
+      more(h, 'How streaks work', h('p', { class: 'muted small' }, `Hit ${count(d.streak.need, 'workout')} in a week to keep it going (change this with your weekly goal in Profile). A freeze covers a missed week on its own, and weeks you mark as rest, illness or injury never break it. Your best is ${d.streak.best}.`))),
 
     d.league.length > 1 ? h('div', { class: 'card stack' }, h('h2', {}, 'Friends league this week'),
       h('ol', { class: 'league' }, d.league.map((r, i) => h('li', { class: r.me ? 'me' : '' },
         h('span', { class: 'rank num' }, String(i + 1)), h('span', { class: 'grow' }, h('strong', {}, r.name), r.username ? h('span', { class: 'muted small' }, ` @${r.username}`) : null),
         h('span', { class: 'muted small' }, `Lv ${r.level}`), h('strong', { class: 'num' }, `${r.week_xp.toLocaleString()} XP`)))),
-      h('p', { class: 'muted small' }, 'Every week starts fresh on Monday. Workouts people keep from friends do not count here, and friends can turn their Journey off.'))
+      more(h, 'How the league works', h('p', { class: 'muted small' }, 'Every week starts fresh on Monday. Workouts people keep from friends do not count here, and friends can turn their Journey off.')))
       : h('div', { class: 'card stack' }, h('h2', {}, 'Friends league'), h('p', { class: 'muted' }, 'Add friends and compete on weekly XP. Heart rate does the work, so an easy walk and a hard run are not the same.'), h('a', { class: 'btn', href: '/friends/people', onclick: c.nav }, 'Add a friend')),
 
     tripCard(c, d, () => viewJourney(c)),
@@ -261,7 +263,7 @@ export function startedCard(c) {
       h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Get started'), h('span', { class: 'muted small' }, `${steps.length - left} of ${steps.length}`),
         h('button', { class: 'quiet small', 'aria-label': 'Hide this checklist', onclick: async () => { card.hidden = true; try { await api('/api/settings', { method: 'PUT', body: { startedDismissed: true } }); c.settings().startedDismissed = true; } catch { /* it stays hidden until the page reloads */ } } }, 'Hide')),
       h('ul', { class: 'plain steps' }, steps.map((s) => h('li', { class: s.done ? 'done' : '' },
-        h('span', { 'aria-hidden': 'true' }, s.done ? '✅' : '⬜'),
+        h('span', { class: s.done ? 'tick on' : 'tick', 'aria-hidden': 'true' }),
         h('span', { class: 'grow' }, s.done || !s.href ? h('span', {}, s.title) : h('a', { href: s.href, onclick: nav }, s.title), s.done ? null : h('div', { class: 'muted small' }, s.hint))))));
   }).catch(() => {});
   return card;

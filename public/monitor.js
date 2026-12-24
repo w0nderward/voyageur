@@ -20,7 +20,7 @@ export function monitorCard(c) {
       return tappable(el, x.label, () => c.go('/body'), 'the body page');
     };
     c.fill(box, h('h2', { class: 'section-title' }, 'Health monitor'), h('div', { class: 'grid mon-grid' }, d.items.map(tile)),
-      h('p', { class: 'tiny muted' }, 'Each reading against your own usual range over the last 30 days. Not medical advice.'));
+      h('details', { class: 'more-info' }, h('summary', {}, 'About these ranges'), h('p', { class: 'tiny muted' }, 'Each reading against your own usual range over the last 30 days. Not medical advice.')));
   }).catch(() => { /* optional */ });
   return box;
 }

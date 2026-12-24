@@ -54,7 +54,6 @@ function energyBar(c, sc) {
   if (!e) return null;
   const n = 40; const on = Math.round((e.value / 100) * n);
   const bar = h('div', { class: `energy-bar ${e.level}`, role: 'img', 'aria-label': `Energy Bank ${e.value} percent` },
-    h('span', { class: 'eb-bolt', 'aria-hidden': 'true' }, '⚡'),
     h('div', { class: 'eb-segs', 'aria-hidden': 'true' }, Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '' }))),
     h('strong', {}, `${e.value}%`));
   return tappable(bar, 'Energy Bank', () => scoreDialog(c, 'energy', sc), 'what is in it');
@@ -153,14 +152,13 @@ function readyLines(c, sc) {
   const tg = sc.strain.target;
   const rd = sc.ready;
   const lines = [];
-  if (sc.coach) lines.push(`🧭 ${sc.coach.text}`);
   if (tg) {
-    const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range ✅' : 'over, so rest up';
-    lines.push(`🎯 Strain target ${tg.low} to ${tg.high} · ${state}`);
+    const state = tg.state === 'below' ? `${tg.left} to go` : tg.state === 'in' ? 'in range' : 'over, so rest up';
+    lines.push(`Strain target ${tg.low} to ${tg.high} · ${state}`);
   }
   const rdHours = rd ? hoursUntil(rd.readyAt) : 0;
   // With no workouts in the last few days there is nothing to have recovered from, so say nothing.
-  if (rd && (rdHours > 0 || rd.recent !== 0)) lines.push(rdHours > 0 ? `🔋 Ready for a hard day in about ${rdHours} h (${readyAtText(rd.readyAt)})` : '🔋 Recovered from your recent workouts');
+  if (rd && (rdHours > 0 || rd.recent !== 0)) lines.push(rdHours > 0 ? `Ready for a hard day in about ${rdHours} h (${readyAtText(rd.readyAt)})` : 'Recovered from your recent workouts');
   if (!lines.length) return null;
   return tappable(h('div', { class: 'ready-lines' }, lines.map((l) => h('div', {}, l))), 'Strain', () => scoreDialog(c, 'strain', sc));
 }

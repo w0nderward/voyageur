@@ -61,7 +61,7 @@ function streak(c, s, o, reload) {
   const today = s.offToday ? `${KIND[s.offToday]} day` : s.today == null ? 'Nothing for today yet' : done ? `Done: ${o.fmt(s.today)}` : `${o.fmt(s.goal - s.today)} to go`;
   const recent = s.days.slice(-7);
   return goalCard(h, ring(h, (s.today || 0) / s.goal, done ? '✓' : `${Math.floor(Math.min(1, (s.today || 0) / s.goal) * 100)}%`, { tone: done ? 'done' : '' }),
-    o.title, `🔥 ${plural(s.current, 'day')}`, [today, `Best ${plural(s.best, 'day')} · goal ${o.goalText(s.goal)}`, s.waiting ? 'Sync to bring in yesterday.' : null],
+    o.title, `${plural(s.current, 'day')}`, [today, `Best ${plural(s.best, 'day')} · goal ${o.goalText(s.goal)}`, s.waiting ? 'Sync to bring in yesterday.' : null],
     [h('div', { class: 'dots7', role: 'img', 'aria-label': `Goal reached on ${recent.filter((d) => d.value >= s.goal).length} of the last 7 days` },
       recent.map((d) => h('span', { class: d.value >= s.goal ? 'hit' : d.off ? 'off' : '', title: `${c.fmtDate(d.date)}: ${d.value == null ? 'no data' : o.fmt(d.value)}${d.off ? ` (${KIND[d.off]})` : ''}` },
         new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'narrow' })))),
@@ -82,9 +82,9 @@ export function goalChips(c, d, reload) {
   if (d.steps?.goal) add('Steps', (d.steps.today || 0) / d.steps.goal, plural(d.steps.current, 'day'), '', streak(c, d.steps, { title: 'Steps', metric: 'steps', fmt: (v) => `${num(v)} steps`, goalText: (g) => num(g) }, reload));
   if (d.sleep?.goal) add('Sleep', (d.sleep.today || 0) / d.sleep.goal, plural(d.sleep.current, 'day'), '', streak(c, d.sleep, { title: 'Sleep', metric: 'sleep_s', fmt: hm, goalText: hm }, reload));
   if (w.goal) add('Workouts', w.thisWeek / w.goal, `${w.thisWeek} / ${w.goal}`, '', goalCard(h, ring(h, w.thisWeek / w.goal, w.thisWeek >= w.goal ? '✓' : `${pct(w.thisWeek, w.goal)}%`, { tone: w.thisWeek >= w.goal ? 'done' : '' }),
-    'Weekly workouts', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek >= w.goal ? `${w.thisWeek} this week, goal of ${w.goal} met` : `${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
+    'Weekly workouts', `${plural(w.current, 'week')}`, [w.thisWeek >= w.goal ? `${w.thisWeek} this week, goal of ${w.goal} met` : `${w.thisWeek} of ${w.goal} this week`, `Best ${plural(w.best, 'week')}`]));
   else if (w.best) add('Weekly', w.thisWeek ? 1 : 0, plural(w.current, 'week'), '', goalCard(h, ring(h, w.thisWeek ? 1 : 0, w.thisWeek ? '✓' : '0', { tone: w.thisWeek ? 'done' : '' }),
-    'Weekly streak', `🔥 ${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
+    'Weekly streak', `${plural(w.current, 'week')}`, [w.thisWeek ? 'Done this week' : 'Log any activity this week', `Best ${plural(w.best, 'week')}`]));
   for (const g of d.goals) {
     const tone = g.state === 'done' ? 'done' : g.state === 'ahead' ? '' : 'low';
     // A sport this version does not know by name still reads as a word.
