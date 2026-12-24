@@ -70,30 +70,9 @@ function hardDayDialog(c, sc) {
     h('p', { class: 'tiny muted' }, 'A rule of thumb for planning, not medical advice.'));
 }
 
-/** What Home's Readiness tile and headline open and show: sleep, energy and stress, plus the explanations. */
-export function homeScores(c, sc) {
-  const stats = [];
-  if (sc.sleep) stats.push({ label: 'Sleep', value: `${hoursMinutes(sc.sleep.seconds)[0]}h ${pad(hoursMinutes(sc.sleep.seconds)[1])}m · ${sc.sleep.score}`, name: 'Sleep', open: () => scoreDialog(c, 'sleep', sc) });
-  if (sc.energy) stats.push({ label: 'Energy', value: `${sc.energy.value}%`, name: 'Energy Bank', open: () => scoreDialog(c, 'energy', sc) });
-  if (sc.stress) stats.push({ label: 'Stress', value: sc.stress.label, name: 'Stress', open: () => scoreDialog(c, 'stress', sc) });
-  return {
-    stats,
-    recovery: () => scoreDialog(c, 'recovery', sc),
-    strain: () => scoreDialog(c, 'strain', sc),
-    hardDay: sc.hardDay ? () => hardDayDialog(c, sc) : null,
-  };
-}
-
-/** The weather line under the headline, for people who turned it on. */
-export function weatherLine(c) {
-  const slot = c.h('p', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` });
-  weatherChip(c, c.h('div'), slot);
-  return slot;
-}
-
-export function scoresCard(c, sc, rings = null, { title = 'Today', past = false, split = false } = {}) {
-  const { h, nav } = c;
-  if (!sc) return null;
+/** The four score rings: recovery, strain, sleep and readiness for a hard day. Each opens how it is worked out. */
+export function scoreGauges(c, sc) {
+  const { h } = c;
   const rec = sc.recovery;
   const recovery = rec?.score != null
     ? gauge(h, rec.score / 100, rec.level, String(rec.score), 'of 100', `Recovery ${rec.score} out of 100, ${LEVEL[rec.level]}`)
@@ -106,6 +85,31 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false,
   const hd = sc.hardDay;
   const hard = hd ? gauge(h, hd.score / 100, hd.level, String(hd.score), 'of 100', `Readiness for a hard day ${hd.score} out of 100`) : gauge(h, 0, 'none', '–', 'no data', 'Readiness for a hard day is not available yet');
   const cap = (text, tone) => h('div', { class: `g-cap ${tone || ''}` }, text);
+  return h('div', { class: 'gauges' },
+    tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
+    tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
+    tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc)),
+    tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc)));
+}
+
+/** Energy and stress under the rings on Home. */
+export function homeExtras(c, sc) {
+  const { h } = c;
+  const stress = sc.stress ? tappable(h('div', { class: 'home-stress' }, h('span', { class: 'small muted' }, 'Stress'), h('strong', {}, sc.stress.label)), 'Stress', () => scoreDialog(c, 'stress', sc)) : null;
+  return [energyBar(c, sc), stress];
+}
+
+/** The weather line under the headline, for people who turned it on. */
+export function weatherLine(c) {
+  const slot = c.h('p', { class: `small muted sky-line${c.settings().homeWeather ? ' reserve' : ''}` });
+  weatherChip(c, c.h('div'), slot);
+  return slot;
+}
+
+export function scoresCard(c, sc, rings = null, { title = 'Today', past = false, split = false } = {}) {
+  const { h, nav } = c;
+  if (!sc) return null;
+  const gauges = scoreGauges(c, sc);
   const tile = (title, value, sub, share, tone) => h('div', { class: 'score-tile' }, h('div', { class: 'tiny muted' }, title), h('div', { class: 'score-value' }, value),
     share == null ? null : h('div', { class: `meter ${tone || ''}`, role: 'presentation' }, h('i', { style: `width:${Math.round(Math.min(1, Math.max(0, share)) * 100)}%` })), h('div', { class: 'tiny muted' }, sub));
   const tiles = [];
@@ -129,11 +133,7 @@ export function scoresCard(c, sc, rings = null, { title = 'Today', past = false,
   }
   const card = h('section', { class: past ? 'card scores' : 'card scores hero-stage' },
     h('div', { class: 'dash-head' }, h('div', {}, h('h2', {}, title), past ? null : h('span', { class: 'live-dot', 'aria-hidden': 'true' }), h('div', {}, sky)), ),
-    h('div', { class: 'gauges' },
-      tappable(h('div', {}, recovery, cap('Recovery', rec?.level)), 'Recovery', () => scoreDialog(c, 'recovery', sc)),
-      tappable(h('div', {}, strain, cap('Strain')), 'Strain', () => scoreDialog(c, 'strain', sc)),
-      tappable(h('div', {}, sleep, cap('Sleep')), 'Sleep', () => scoreDialog(c, 'sleep', sc)),
-      tappable(h('div', {}, hard, cap('Ready', hd?.level)), 'Readiness', () => hardDayDialog(c, sc))),
+    gauges,
     energyBar(c, sc),
     rings,
     readyLines(c, sc),
