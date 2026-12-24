@@ -2522,3 +2522,4 @@ a.standing { display: block; text-decoration: none; color: #fff; }
 dialog.pl-sheet .card { border: 0; box-shadow: none; background: transparent; padding: 0; color: var(--text); }
 .lift-row > summary { flex-wrap: wrap; }
 .lift-row > summary .pl-names { flex-basis: 100%; padding-left: 1.3rem; margin: -.6rem 0 .4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+select.pl-extra { display: block; margin-top: .4rem; }

@@ -256,9 +256,10 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
   const plansFor = (userId, settings, today) => {
     const { races } = stampRaces(settings.races || [], today);
     const everything = q.allActivities.all(userId);
+    const lifts = diary.strength(userId).sessions.map((x) => x.date);
     return racePlans(races, everything, today).map((race) => {
       let plan = null;
-      try { plan = trainingPlan(race, everything, today, { units: settings.units, timeOff: settings.timeOff || [], others: races, shoes: settings.shoes || [], wellness: wellnessFor(userId, today) }); } catch { plan = null; }
+      try { plan = trainingPlan(race, everything, today, { units: settings.units, timeOff: settings.timeOff || [], others: races, shoes: settings.shoes || [], wellness: wellnessFor(userId, today), lifts }); } catch { plan = null; }
       return { race, plan };
     });
   };
@@ -1025,7 +1026,7 @@ export function createApp(cfg, { log = makeLogger(cfg.logLevel), db = openDb(cfg
       if (stamped.changed) { s.settings = { ...s.settings, races: stamped.races }; q.saveSettings.run(JSON.stringify(s.settings), s.userId); }
       return send(res, 200, {
         goals: (s.settings.goals || []).map((g) => goalProgress(g, activities, today)),
-        races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stamped.races, shoes: s.settings.shoes || [], wellness: wellnessFor(s.userId, today) }) })),
+        races: racePlans(stamped.races, activities, today).map((r) => ({ ...r, plan: trainingPlan(r, activities, today, { units: s.settings.units, timeOff: s.settings.timeOff || [], others: stamped.races, shoes: s.settings.shoes || [], wellness: wellnessFor(s.userId, today), lifts: diary.strength(s.userId).sessions.map((x) => x.date) }) })),
         load: trainingLoad(activities, today),
         ready: (() => { const dm = store.daily(s.userId, '0000-01-01', today, priorityOf(s.settings)); const jn = journalFor(s, today, 2, dm); const r = readiness(activities, dm, today, jn?.[iso(dayNum(today) - 1)] || null); return r && !r.pending ? { score: r.score, level: r.level } : null; })(),
         recovery: recoveryWeeks(activities, store.daily(s.userId, from, today, priorityOf(s.settings)), today),

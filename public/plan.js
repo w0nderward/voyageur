@@ -18,12 +18,13 @@ const LEGACY = { beginner: 'novice1', intermediate: 'intermediate1', advanced: '
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const LONG_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const EFFORT = [[1, '😌', 'Very easy'], [2, '🙂', 'Easy'], [3, '😐', 'About right'], [4, '😓', 'Hard'], [5, '🥵', 'Very hard']];
+const EXTRA = [['rest', 'Full rest', 'rest'], ['strength', 'Strength', 'str'], ['elliptical', 'Elliptical', 'ellip'], ['bike', 'Bike', 'bike'], ['row', 'Rowing', 'row'], ['swim', 'Swim', 'swim'], ['mobility', 'Mobility', 'mob']];
 const without = (o, key) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => k !== key));
-const SESSION = { rest: '😴', cross: '🚴', easy: '🏃', long: '🛣️', tempo: '⏱️', intervals: '⚡', race: '🏁' };
+const SESSION = { rest: '😴', strength: '🏋️', elliptical: '🚶', bike: '🚴', row: '🚣', swim: '🏊', mobility: '🧘', cross: '🚴', easy: '🏃', long: '🛣️', tempo: '⏱️', intervals: '⚡', race: '🏁' };
 const STATUS = { done: ['ok', '✅ Done'], short: ['', '🟡 Short'], moved: ['ok', '↔️ Done on another day'], missed: ['err', '❌ Missed'], skipped: ['', '⏭️ Skipped'], off: ['', '🛌 Time off'], today: ['', '📍 Today'] };
 const weekday = (date) => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const field = (h, label, input) => h('label', { class: 'field' }, h('span', {}, label), input);
-const fields = ['name', 'date', 'distance_m', 'goal_s', 'priority', 'cross_days', 'effort', 'level', 'days', 'run_days', 'long_day', 'start', 'built', 'kept', 'moves', 'notes', 'edits', 'skips', 'marks'];
+const fields = ['name', 'date', 'distance_m', 'goal_s', 'priority', 'cross_days', 'effort', 'level', 'days', 'run_days', 'long_day', 'start', 'built', 'kept', 'moves', 'notes', 'edits', 'skips', 'marks', 'extras'];
 const plain = (r) => Object.fromEntries(fields.filter((k) => r[k] != null).map((k) => [k, r[k]]));
 let chosen = null;
 
@@ -246,7 +247,7 @@ export async function viewPlan(c) {
     const today = todayIso();
     const days = plan.weeks.flatMap((w) => w.days);
     const list = days.filter((d) => d.type !== 'rest');
-    const set = (patch) => edit(race, { moves: race.moves, skips: race.skips, edits: race.edits, marks: race.marks, notes: race.notes, effort: race.effort, ...patch });
+    const set = (patch) => edit(race, { extras: race.extras, moves: race.moves, skips: race.skips, edits: race.edits, marks: race.marks, notes: race.notes, effort: race.effort, ...patch });
     const raceDay = race.date;
     const earliest = today;
     const latest = addDays(raceDay, -1);
@@ -286,8 +287,8 @@ export async function viewPlan(c) {
       const open = d.type !== 'rest' && d.type !== 'race' && !d.kept;
       const planned = d.type !== 'rest' ? c.fmtDist(d.distance_m, 1) : null;
       const touched = d.moved || d.edited || d.skipped || d.marked;
-      return h('li', { class: ['plan-day', d.type === 'rest' ? 'rest' : '', d.date === today ? 'today' : '', d.skipped ? 'skipped' : '', d.before ? 'before' : ''].join(' ').trim() },
-        h('span', { class: 'plan-icon', 'aria-hidden': 'true' }, d.cross ? SESSION.cross : SESSION[d.type]),
+      return h('li', { class: ['plan-day', d.type === 'rest' && (!d.extra || d.extra === 'rest') ? 'rest' : '', d.date === today ? 'today' : '', d.skipped ? 'skipped' : '', d.before ? 'before' : ''].join(' ').trim() },
+        h('span', { class: 'plan-icon', 'aria-hidden': 'true' }, SESSION[d.extra] || (d.cross ? SESSION.cross : SESSION[d.type])),
         h('div', { class: 'grow' },
           h('div', { class: 'tiny muted' }, `${weekday(d.date)}${d.date === today ? ' · Today' : ''}${d.moved ? ` · moved from ${weekday(d.orig)}` : ''}`),
           h('strong', {}, d.title), d.edited ? h('span', { class: 'tiny muted' }, ` (planned ${c.fmtDist(d.generated_m, 1)})`) : null,
@@ -299,6 +300,8 @@ export async function viewPlan(c) {
           label ? h('span', { class: `badge ${cls}` }, label) : null,
           ['done', 'moved', 'short'].includes(d.status) && d.type !== 'rest' && !d.kept ? h('div', { class: 'row wrap small', role: 'group', 'aria-label': 'How did it feel?' }, h('span', { class: 'muted' }, 'How did it feel?'),
             EFFORT.map(([n, face, word]) => h('button', { type: 'button', class: `chip${d.effort === n ? ' on' : ''}`, 'aria-pressed': String(d.effort === n), title: word, 'aria-label': word, onclick: () => set({ effort: d.effort === n ? without(race.effort, d.orig) : { ...(race.effort || {}), [d.orig]: n } }) }, face))) : null,
+          d.type === 'rest' && d.date >= today && !d.before && d.date < raceDay ? h('select', { class: 'pl-extra', 'aria-label': `What to do on ${weekday(d.date)}`, onchange: (e) => set({ extras: { ...(race.extras || {}), [d.date]: e.target.value } }) },
+            d.extra ? null : h('option', { value: '', selected: true, disabled: true }, 'Cross-training'), EXTRA.map(([v, label]) => h('option', { value: v, selected: d.extra === v }, label))) : null,
           open && (d.date >= today || d.status === 'missed') ? h('details', { class: 'plan-actions' }, h('summary', { class: 'small' }, 'Change'),
             h('div', { class: 'row wrap' },
               d.date >= today ? h('button', { type: 'button', onclick: () => move(d) }, 'Move…') : null,
@@ -332,15 +335,17 @@ export async function viewPlan(c) {
       plan.shoeWarning ? h('p', {}, `👟 Your ${plan.shoeWarning.name} will pass ${c.fmtDist(plan.shoeWarning.limit_m, 0)} ${plan.shoeWarning.text}${plan.shoeWarning.before_race ? ', before the race' : ''}. Run a pair in for a couple of weeks before race day rather than starting new shoes on the day.`) : null);
 
     const badge = (d) => (STATUS[d.status] && d.status !== 'today' ? h('span', { class: `badge ${STATUS[d.status][0]}` }, STATUS[d.status][1]) : null);
-    const shownDays = todays.length ? todays : ahead ? [ahead] : [];
+    const offToday = todays.length ? null : days.find((d) => d.date === today && d.type === 'rest' && !d.before);
+    const shownDays = todays.length ? todays : offToday ? [offToday] : ahead ? [ahead] : [];
     const workout = h('section', { class: 'card stack pl-today' },
-      h('div', { class: 'pl-head' }, h('h2', {}, todays.length ? 'Today' : ahead ? 'Next workout' : 'No more workouts'), shownDays.length === 1 ? badge(shownDays[0]) : null),
+      h('div', { class: 'pl-head' }, h('h2', {}, todays.length || offToday ? 'Today' : ahead ? 'Next workout' : 'No more workouts'), shownDays.length === 1 ? badge(shownDays[0]) : null),
       shownDays.map((d) => h('div', { class: 'stack' },
         h('div', { class: 'pl-title' }, d.title, d.date !== today ? h('span', { class: 'small muted' }, ` · ${weekday(d.date)}`) : null),
         shownDays.length > 1 ? badge(d) : null,
         d.note ? h('p', { class: 'small note' }, `📝 ${d.note}`) : null,
         d.steps?.length > 1 ? h('ol', { class: 'pl-steps' }, d.steps.map((s) => h('li', { class: /warm|cool/i.test(s.label) ? '' : 'main' }, h('strong', {}, s.label), h('span', { class: 'small muted' }, s.text)))) : h('p', { class: 'small muted' }, d.detail),
         d.date === today && ready?.level === 'low' && ['tempo', 'intervals', 'long'].includes(d.type) && !d.status.match(/^(done|moved|short)$/) ? h('p', { class: 'small warn' }, `⚠️ Readiness is low today (${ready.score} out of 100). A hard session can wait: consider an easy run, or move it to tomorrow.`) : null,
+        d.type === 'rest' && ahead ? h('p', { class: 'small muted' }, `Next run: ${ahead.title}, ${weekday(ahead.date)}.`) : null,
         d.type !== 'rest' && race.n !== undefined ? h('a', { class: 'btn pl-fit', href: `/api/races/workout.fit?race=${race.n}&date=${d.date}&today=${todayIso()}`, download: `voyageur-${d.date}.fit`, title: 'Copy it to the GARMIN/NewFiles folder on your watch over USB' }, 'Download Garmin workout file') : null)));
 
     const cu = plan.catchUp;
@@ -397,8 +402,8 @@ export async function viewPlan(c) {
       const run = d.type !== 'rest';
       const done = ['done', 'moved'].includes(d.status);
       const value = run ? String(Math.round((d.distance_m / unit) * 10) / 10) : '–';
-      return h('button', { type: 'button', class: ['pl-day', d.date === today ? 'on' : '', done && run ? 'ran' : '', d.skipped ? 'skipped' : ''].join(' ').trim(), 'aria-label': `${weekday(d.date)}: ${d.title}${done && run ? ', done' : ''}`, onclick: () => openSheet(`day:${d.date}`) },
-        h('span', {}, new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('strong', { class: 'num' }, value), h('span', {}, d.cross ? 'cross' : short[d.type] || d.type));
+      return h('button', { type: 'button', class: ['pl-day', d.date === today ? 'on' : '', done ? 'ran' : '', d.skipped ? 'skipped' : ''].join(' ').trim(), 'aria-label': `${weekday(d.date)}: ${d.title}${done ? ', done' : ''}`, onclick: () => openSheet(`day:${d.date}`) },
+        h('span', {}, new Date(`${d.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short' })), h('strong', { class: 'num' }, value), h('span', {}, d.extra ? EXTRA.find(([v]) => v === d.extra)[2] : d.cross ? 'cross' : short[d.type] || d.type));
     }));
     for (const d of current.days) sheets[`day:${d.date}`] = () => [weekday(d.date), [h('ul', { class: 'plan-week' }, current.days.filter((x) => x.date === d.date).map(sessionRow))]];
     const fill = h('i');
