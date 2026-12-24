@@ -1,3 +1,4 @@
+import { goalsOnTrack } from '../public/progress.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { balance } from '../public/bento.js';
@@ -16,4 +17,11 @@ test('today is left out while it is still going, and thin history gives no verdi
   assert.equal(balance(week(5.5, 0)).label, 'Well balanced');
   assert.equal(balance([{ strain: 3, low: 4, high: 7 }, { strain: 3, low: 4, high: 7 }]), null);
   assert.equal(balance(Array.from({ length: 8 }, () => ({ strain: 3, low: null, high: null }))), null);
+});
+
+test('goals on track counts the weekly goal against how far into the week it is', () => {
+  const thursday = new Date(2026, 11, 24);
+  assert.deepEqual(goalsOnTrack([{ state: 'done' }, { state: 'behind' }], { goal: 4, thisWeek: 2 }, thursday), { on: 2, of: 3 });
+  assert.deepEqual(goalsOnTrack([], { goal: 4, thisWeek: 1 }, thursday), { on: 0, of: 1 });
+  assert.deepEqual(goalsOnTrack([], null, thursday), { on: 0, of: 0 });
 });

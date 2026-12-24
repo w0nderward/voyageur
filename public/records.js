@@ -3,8 +3,8 @@
 import { areaTabs } from './areas.js';
 import { skeleton } from './skeleton.js';
 import { count } from './format.js';
-import { routesCard } from './analysis.js';
 import { ownRecordsCard, lineIcon } from './progress.js';
+import { openModal } from './scores.js';
 import { yearBests, achievementSummary, runCount } from './progress-text.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -25,7 +25,7 @@ function svgIcon(d, cls) {
 // `adding` opens Add a record straight away, as it is after saving one.
 export async function viewRecords(c, { adding = false } = {}) {
   const { h, nav } = c;
-  const body = h('div', { class: 'stack page-stack cards records-page' }, skeleton(h, 'page'));
+  const body = h('div', { class: 'stack page-stack prog records-page' }, skeleton(h, 'page'));
   c.shell(h('div', {}, h('h1', {}, 'Progress'), areaTabs(c, '/records'), c.sides(body)));
   let d;
   try { d = await c.api('/api/records'); } catch (e) { return c.showError(body, e); }
@@ -54,25 +54,38 @@ export async function viewRecords(c, { adding = false } = {}) {
         years.map((y) => h('a', { class: y.best ? 'best' : '', href: hrefOf(y), onclick: nav, 'aria-label': `Best of ${y.year}: ${clock(y.time_s)}` }, `${y.year} `, h('b', { class: 'num' }, time(y)))),
         x.count > 1 && x.first ? h('a', { href: hrefOf(x.first), onclick: nav }, `First ${c.fmtDate(x.first.date)}`) : null) : null);
   };
-  const bests = h('div', { class: 'card stack pb-card lead-tile dk dk-plum' },
-    h('div', { class: 'row card-head' }, h('h2', { class: 'grow' }, 'Personal bests'), addBtn),
+  // One tile per race distance. It opens every year's best and the first run.
+  const pbTile = (x) => {
+    const before = (x.byYear || []).filter((y) => y.year < Number((x.fastest.date || '').slice(0, 4))).sort((a, b) => b.year - a.year)[0];
+    const gain = before && before.time_s > x.fastest.time_s ? `${clock(before.time_s - x.fastest.time_s)} faster` : runCount(x.count || 0);
+    return h('button', { type: 'button', class: 'card p-tile dk dk-plum', onclick: () => openModal(c, 'pb-title', `${x.label} best`, h('div', { class: 'pb-list' }, raceRow(x))).classList.add('p-sheet') },
+      h('span', { class: 'p-tile-head' }, h('strong', {}, x.label)),
+      h('span', { class: 'p-value big num' }, time(x.fastest)),
+      h('span', { class: 'small p-gain' }, gain),
+      h('span', { class: 'tiny muted' }, when(x.fastest) || 'entered by you'));
+  };
+  const bests = h('div', { class: 'stack' },
+    h('div', { class: 'row card-head' }, h('h2', { class: 'grow section-title' }, 'Personal bests'), addBtn),
     addBox,
-    r.races.length ? h('div', { class: 'pb-list' }, r.races.map(raceRow)) : h('p', { class: 'muted small' }, 'Run a 5K or farther outdoors, or add a record from before your watch, to see your bests here.'),
-    r.races.length ? h('details', { class: 'more-info' }, h('summary', {}, 'What ≈ means'), h('p', { class: 'muted tiny' }, 'Tap a time to open that run. ≈ is estimated from the average pace of a longer run.')) : null);
+    r.races.length ? h('div', { class: 'p-grid' }, r.races.map(pbTile)) : h('p', { class: 'muted small' }, 'Run a 5K or farther outdoors, or add a record from before your watch, to see your bests here.'),
+    r.races.some((x) => x.fastest.estimated) ? h('p', { class: 'muted tiny' }, '≈ is estimated from the average pace of a longer run.') : null);
   if (adding) { addBox.append(ownRecordsCard(c, { embedded: true, onSaved: () => viewRecords(c, { adding: true }) })); addBox.hidden = false; addBtn.setAttribute('aria-expanded', 'true'); }
 
-  // Best efforts: the longest and biggest single workouts.
-  let n = 0;
-  const tile = (label, x, value, group = '') => (x ? h('a', { class: `card tile link pastel-${(n++ % 4) + 1}`, 'data-group': group, href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
+  // Best efforts: the longest and biggest single workouts, as rows.
+  const effort = (label, x, value, group = '') => (x ? h('a', { class: 'p-row', 'data-group': group, href: hrefOf(x), onclick: nav },
+    h('span', { class: 'grow' }, h('strong', {}, label), h('span', { class: 'small muted' }, when(x))), h('strong', { class: 'p-row-value num' }, value)) : null);
   const LONGEST = { run: 'Longest run', ride: 'Longest ride', walk: 'Longest walk', hike: 'Longest hike', swim: 'Longest swim' };
-  const distTile = (x) => tile(LONGEST[x.sport] || `Longest ${(c.sports[x.sport] || x.sport).toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '');
-  const first = ['run', 'ride'].map((sport) => r.longest.find((x) => x.sport === sport)).filter(Boolean);
-  const tiles = [...first.map(distTile), tile('Longest session', r.longestTime, c.fmtDuration(r.longestTime?.value || 0)), tile('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value)),
-    ...r.longest.filter((x) => !first.includes(x)).map(distTile),
-    tile('Longest strength session', r.longestStrength, c.fmtDuration(r.longestStrength?.value || 0), 'strength')].filter(Boolean);
-  const grid = h('div', { class: 'grid tiles' }, tiles);
-  const efforts = h('div', { class: 'stack best-efforts' }, h('h2', { class: 'section-title' }, 'Best efforts'), grid,
-    h('p', { class: 'muted small' }, tiles.length ? 'Treadmill and other indoor cardio is left out.' : 'No records yet. Sync some workouts, or add your own records above.'));
+  const distRow = (x) => effort(LONGEST[x.sport] || `Longest ${(c.sports[x.sport] || x.sport).toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '');
+  const first = ['run', 'ride', 'hike'].map((sport) => r.longest.find((x) => x.sport === sport)).filter(Boolean);
+  const list = [...first.map(distRow), effort('Longest session', r.longestTime, c.fmtDuration(r.longestTime?.value || 0)), effort('Most climbing', r.mostClimb, c.fmtElev(r.mostClimb?.value)),
+    ...r.longest.filter((x) => !first.includes(x)).map(distRow),
+    effort('Longest strength session', r.longestStrength, c.fmtDuration(r.longestStrength?.value || 0), 'strength')].filter(Boolean);
+  const SHORT_LIST = 5;
+  const rows = h('div', { class: 'card p-list' }, list);
+  let all = false;
+  const showAll = h('button', { type: 'button', class: 'link-btn p-center', onclick: () => { all = true; pick('all'); } }, `Show all ${list.length}`);
+  const efforts = h('div', { class: 'stack best-efforts' }, h('h2', { class: 'section-title' }, 'Best efforts'), list.length ? rows : null, list.length > SHORT_LIST ? showAll : null,
+    h('p', { class: 'muted small' }, list.length ? 'Treadmill and other indoor cardio is left out.' : 'No records yet. Sync some workouts, or add your own records above.'));
 
   // Strength records: the top lifts with their heaviest set; each opens to all its records.
   const lb = c.mi();
@@ -116,19 +129,34 @@ export async function viewRecords(c, { adding = false } = {}) {
   const achievements = h('div', { class: 'card stack achievements', id: 'achievements' }, achRow, panel);
   if (location.hash === '#achievements') { panel.hidden = false; achRow.setAttribute('aria-expanded', 'true'); }
 
-  // Each part says which choices of the switch it belongs to. Best efforts filter tile by tile.
+  // Routes you keep repeating, as rows that open the best time on each.
+  const routes = h('div', { class: 'stack' });
+  const rate = (sport, perKm) => (sport === 'ride' ? `${((3600 / perKm) / (lb ? 1.609344 : 1)).toFixed(1)} ${lb ? 'mph' : 'km/h'}` : `${clock(lb ? perKm * 1.609344 : perKm)} /${lb ? 'mi' : 'km'}`);
+  const routeRow = (x) => h('a', { class: 'p-row', href: `/activities/${x.best_id}`, onclick: nav },
+    h('span', { class: 'grow' }, h('strong', {}, x.name && x.name !== c.sports[x.sport] ? x.name : `${c.fmtDist(x.distance_m, 1)} ${(c.sports[x.sport] || x.sport).toLowerCase()}`), h('span', { class: 'small muted' }, `${count(x.count, 'time')}, last ${shortDay(x.last_date)}`)),
+    h('strong', { class: 'p-row-value num' }, rate(x.sport, x.best_pace_s_per_km)));
+  c.api('/api/routes').then(({ routes: found }) => {
+    if (!found.length) return;
+    const box = h('div', { class: 'card p-list' }, found.slice(0, SHOWN).map(routeRow));
+    const moreRoutes = found.length > SHOWN ? h('button', { type: 'button', class: 'link-btn p-center', onclick: () => { box.append(...found.slice(SHOWN).map(routeRow)); moreRoutes.remove(); } }, `Show all ${count(found.length, 'route')}`) : null;
+    c.fill(routes, h('h2', { class: 'section-title' }, 'Routes you repeat'), box, moreRoutes);
+  }).catch(() => { /* optional */ });
+
+  // Each part says which choices of the switch it belongs to. Best efforts filter row by row.
   const part = (group, el) => { el.dataset.group = group; return el; };
-  const routes = routesCard(c);
-  const parts = [part('run', bests), efforts, part('strength', lifts), part('', achievements), part('', routes)];
+  const parts = [part('run', bests), efforts, part('strength', lifts), part('', routes), part('', achievements)];
   const choices = [['all', 'All'], ['run', 'Running'], ['strength', 'Strength']];
   const buttons = choices.map(([key, label]) => h('button', { type: 'button', onclick: () => pick(key) }, label));
   const pick = (key) => {
     buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(choices[i][0] === key)));
-    for (const el of parts) if (el !== efforts) el.hidden = key !== 'all' && el.dataset.group !== key;
+    // Strength records sit under Strength only.
+    for (const el of parts) if (el !== efforts) el.hidden = el.dataset.group === 'strength' ? key !== 'strength' : key !== 'all' && el.dataset.group !== key;
     let shown = 0;
-    for (const t of grid.children) { t.hidden = key !== 'all' && t.dataset.group !== key; shown += t.hidden ? 0 : 1; }
+    list.forEach((row, i) => { row.hidden = key === 'all' ? !all && i >= SHORT_LIST : row.dataset.group !== key; shown += row.hidden ? 0 : 1; });
+    showAll.hidden = all || key !== 'all';
+    rows.hidden = !shown;
     efforts.hidden = !shown && key !== 'all';
   };
   pick('all');
-  c.fill(body, h('div', { class: 'switch wide', role: 'group', 'aria-label': 'Show records for' }, buttons), parts);
+  c.fill(body, h('div', { class: 'switch p-chips', role: 'group', 'aria-label': 'Show records for' }, buttons), parts);
 }
