@@ -105,7 +105,7 @@ test('full flow: Authentik login, Garmin + Apple sync without duplicates, securi
   const shown = (await (await b.fetch('/api/progress')).json()).races[0].plan.weeks.flatMap((w) => w.days).filter((d) => d.type !== 'rest' && !d.skipped && d.date >= iso(0));
   const listed = (await (await b.fetch(`/api/calendar?year=${iso(0).slice(0, 4)}`)).json()).planned;
   assert.deepEqual(listed.map((d) => d.date + d.title), shown.filter((d) => d.date.startsWith(iso(0).slice(0, 4))).map((d) => d.date + d.title));
-  assert.ok(listed.length > 5);
+  assert.ok(shown.length > 5); // the plan itself; in late December only a few of its days are still in this year
   assert.equal((await b.fetch('/api/races', { method: 'PUT', json: { races: [] } })).status, 200);
   // The Fitness page's goals card gets the workouts-a-week goal with this week's count and the streak.
   assert.equal((await b.fetch('/api/settings', { method: 'PUT', json: { weeklyGoal: 4 } })).status, 200);

@@ -177,7 +177,7 @@ export async function viewStrength(c) {
     musclesButton.setAttribute('aria-expanded', String(!muscles.hidden));
   } }, 'Show all muscles') : null;
   const platesButton = h('button', { type: 'button', 'aria-expanded': 'false', onclick: () => { plates.hidden = !plates.hidden; platesButton.setAttribute('aria-expanded', String(!plates.hidden)); } }, 'Plate calculator');
-  const weekCard = h('div', { class: 'card stack' },
+  const weekCard = h('div', { class: 'card stack lead-tile dk dk-teal' },
     h('div', { class: 'row' }, h('h2', { class: 'grow', style: 'margin:0' }, 'This week'), h('span', { class: 'small muted' }, week.length ? `${plural(week.length, 'session')} · ${plural(weekSets, 'set')}` : 'No sessions yet')),
     library ? muscleSummary(c, library) : null, musclesButton, muscles,
     h('div', { class: 'row' }, h('button', { class: 'primary', type: 'button', onclick: () => { if (editing) viewStrength(c); else openForm(); } }, 'Log a session'), platesButton), plates);

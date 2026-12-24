@@ -1,5 +1,6 @@
 // The score rings at the top of the Overview: recovery, strain and sleep, then energy, stress and body age.
 import { skeleton } from './skeleton.js';
+import { drawArc, toneColor } from './arc.js';
 import { hoursMinutes, spokenHm, plural } from './format.js';
 const NS = 'http://www.w3.org/2000/svg';
 const pad = (n) => String(n).padStart(2, '0');
@@ -11,8 +12,7 @@ const gauge = (h, share, tone, middle, small, label) => {
   const part = Math.min(1, Math.max(0, share || 0));
   const svg = el('svg', { viewBox: '0 0 92 92', 'aria-hidden': 'true' });
   svg.append(el('circle', { class: 'g-track', cx: 46, cy: 46, r, transform: 'rotate(-90 46 46)' }));
-  if (part > 0) svg.append(el('circle', { class: 'g-fill', cx: 46, cy: 46, r, 'stroke-dasharray': `${(part * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 46 46)' }));
-  if (part > 0) svg.append(el('circle', { class: 'sheen g-sheen', cx: 46, cy: 46, r, 'stroke-dasharray': `${(part * len).toFixed(1)} ${len.toFixed(1)}`, transform: 'rotate(-90 46 46)' }));
+  drawArc(svg, { mid: 46, rad: r, width: 10.5, frac: part, color: toneColor, detail: 72 });
   return h('div', { class: `gauge ${tone}`, role: 'img', 'aria-label': label }, svg, h('div', { class: 'g-mid' }, h('strong', {}, middle), small ? h('span', {}, small) : null));
 };
 

@@ -5,13 +5,15 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.8] - 2026-12-24
+
 ### Changed
-- Rings and gauges have more body on the gauges; the activity rings are drawn like Apple's, with a deep-to-light gradient, round caps and an end cap that shades the lap beneath. Phone layout reworked: two-up small tiles, compact Readiness, a smaller headline and room above the bottom bar. The demo data now also fills today (the preview server does this itself on start), a route, journal, labs, friends and a challenge, so every screen shows something. Stronger hierarchy: a much larger greeting and figures, a lead tile per section, and tinted tiles with no empty gaps. Every page now follows the tile layout: Home is split into Today, Training and Goals and habits; Progress, Journey, Trends, Plan and Journal use colour tiles for their key figures and a tile grid for the rest, and the small page labels above titles are gone.
-- Cleaner look across the app: flat colour tiles with no gradients, glows or shadows, plain sans headings, sentence-case labels and one plain headline on Home. The dot-matrix number is kept for the readiness score only, with a 14-day strip under it.
-- **Home is now a grid of tiles:** a two-line headline ("Recovery in progress. *Readiness is 63%.*"), then Readiness, Load vs recovery (Week or Month), Weekly volume, Latest run with its route, Daily fueling, Today's rhythm and your Journey. The old Today card, health monitor, Trends and goals follow below. The side panels are gone from Home.
-- **Cards use the whole page:** the side panels on Progress, Records, History and Activities are gone, and Journey flows in columns like the other pages.
-- **Try it with demo / demo:** the demo preview (`npm run preview`) now also signs in at the login page with the name `demo` and the password `demo`. This only exists in the preview.
-- **A slim icon rail** replaces the wide menu on big screens. Hover an icon for its name. Phones keep the bottom bar.
+- **Home is now a grid of tiles:** a short headline, then Today (readiness, scores, coach, rings, health monitor), Training (load against recovery, weekly volume, latest run) and Goals and habits. The side panels are gone.
+- **The other pages follow it:** key figures are bigger and sit on colour tiles, side panels are gone, and Journey flows in columns.
+- **A flatter, plainer look:** solid colour tiles, plain sans headings, sentence-case labels, and a slim icon rail on big screens.
+- **Rings are drawn like Apple's:** a gradient that brightens toward a round end, which shades whatever is just ahead of it, including the lap below once you pass 100%. Score gauges, goal rings, the Journey level and the macro rings are drawn the same way.
+- **Better on phones:** small tiles sit two up, Readiness is shorter, activity filters wrap instead of running off the screen, and there is room above the bottom bar.
+- **Demo preview:** `npm run preview` also signs in with `demo` / `demo`, and fills every screen with sample data. This only exists in the preview.
 
 ## [0.12.7] - 2026-12-17
 

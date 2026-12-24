@@ -203,7 +203,7 @@ export async function viewPlan(c) {
   }
 
   function emptyState(races) {
-    return h('div', { class: 'card stack' }, h('h2', {}, 'No race to train for'),
+    return h('div', { class: 'card stack lead-tile dk dk-plum' }, h('h2', {}, 'No race to train for'),
       h('p', { class: 'muted' }, races.length ? 'Your races have passed. Add the next one below.' : 'Add a race below. Voyageur builds a day-by-day plan from your recent running, your records and your goal time, and checks it off as you run.'));
   }
 

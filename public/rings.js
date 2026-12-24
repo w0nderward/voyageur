@@ -1,5 +1,6 @@
 // Close your rings: three rings drawn one inside the other, a month view, and a way to choose what each ring counts.
 import { skeleton } from './skeleton.js';
+import { drawArc } from './arc.js';
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v)); return n; };
 // How each kind of ring is shown. Values and goals come in base units; miles and feet are converted here.
@@ -11,48 +12,19 @@ const num = (kind, v) => { if (v == null) return '–'; const n = Number(v); ret
 const show = (c, r) => { const u = unitOf(c, r.kind); return `${num(r.kind, r.value == null ? null : toShown(c, r.kind, r.value))} ${r.low ? '≤' : '/'} ${num(r.kind, toShown(c, r.kind, r.goal))}${u ? ` ${u}` : ''}`; };
 
 // Three rings drawn one inside the other. `laps` lets a ring keep going past 100%; the month view draws just one lap.
-let shadeId = 0;
+// Colours measured from Apple's rings: brightest at the head, deepest a full turn behind it.
+const TONE = { 0: { head: [337, 80, 60], tail: [354, 68, 52] }, 1: { head: [79, 97, 66], tail: [93, 78, 56] }, 2: { head: [162, 90, 72], tail: [184, 60, 60] } };
+const mix = (a, b, t) => `hsl(${a.map((v, i) => `${(v + (b[i] - v) * t).toFixed(1)}${i ? '%' : ''}`).join(' ')})`;
+const RADII = [52.5, 38.4, 24.3];
+const WIDTH = 12.8;
 function ringsSvg(rings, { laps = true, cls = 'rings-svg' } = {}) {
   const svg = el('svg', { viewBox: '0 0 120 120', class: cls, 'aria-hidden': 'true' });
-  // The shadow under an end cap is a radial gradient, not a CSS filter: Safari ignores filters on SVG shapes.
-  const gid = `rgs${++shadeId}`;
-  const defs = el('defs', {}); const grad = el('radialGradient', { id: gid });
-  for (const [o, a] of [[0, 0.8], [0.45, 0.5], [1, 0]]) grad.append(el('stop', { offset: o, 'stop-color': '#000', 'stop-opacity': a }));
-  defs.append(grad); svg.append(defs);
-  // Measured from Apple's rings. Colour depends on the distance behind the head: brightest at the head, a turn behind it the darkest.
-  const TONE = { 0: { head: [337, 80, 60], tail: [354, 68, 52] }, 1: { head: [79, 97, 66], tail: [93, 78, 56] }, 2: { head: [162, 90, 72], tail: [184, 60, 60] } };
-  const mix = (a, b, t) => `hsl(${(a[0] + (b[0] - a[0]) * t).toFixed(1)} ${(a[1] + (b[1] - a[1]) * t).toFixed(1)}% ${(a[2] + (b[2] - a[2]) * t).toFixed(1)}%)`;
-  const RADII = [52.5, 38.4, 24.3]; const capR = 6.4;
-  const at = (rad, frac) => { const ang = frac * 2 * Math.PI - Math.PI / 2; return [60 + rad * Math.cos(ang), 60 + rad * Math.sin(ang)]; };
-  const cap = (rad, frac, color) => {
-    const [x, y] = at(rad, frac);
-    const c = el('circle', { class: 'rg-cap', cx: x.toFixed(2), cy: y.toFixed(2), r: capR });
-    c.style.fill = color; return c;
-  };
   rings.forEach((r, i) => {
-    const rad = RADII[i] ?? 24.3 - (i - 2) * 14.1; const len = 2 * Math.PI * rad;
+    const rad = RADII[i] ?? 24.3 - (i - 2) * 14.1;
     const tone = TONE[r.slot] || TONE[0];
-    const colorAt = (sPos, total) => mix(tone.head, tone.tail, Math.min(1, total - sPos));
-    svg.append(el('circle', { class: `rg-track rg-${r.slot}`, cx: 60, cy: 60, r: rad, transform: 'rotate(-90 60 60)' }));
-    const total = Math.min(laps ? r.pct : 1, 4);
-    if (!(total > 0.005)) return;
-    const n = Math.ceil(total);
-    for (let k = 0; k < n; k++) {
-      const a0 = k; const a1 = Math.min(total, k + 1);
-      const pieces = Math.max(8, Math.round(90 * (a1 - a0)));
-      for (let g = 0; g < pieces; g++) {
-        const sA = a0 + ((a1 - a0) * g) / pieces; const sB = a0 + ((a1 - a0) * (g + 1)) / pieces;
-        svg.append(el('circle', { class: 'rg-seg', cx: 60, cy: 60, r: rad, stroke: colorAt((sA + sB) / 2, total), 'stroke-dasharray': `${((sB - sA) * len + (g < pieces - 1 ? 1.4 : 0)).toFixed(2)} ${len.toFixed(2)}`, 'stroke-dashoffset': (-(sA - k) * len).toFixed(2), transform: 'rotate(-90 60 60)' }));
-      }
-    }
-    // Past one full turn the start is buried under the second lap, so it gets no cap of its own.
-    if (total <= 1) svg.append(cap(rad, 0, colorAt(0, total)));
-    // The head: its shadow falls ahead of it, on the lap below (or the empty track), then the cap goes on top.
-    const frac = total % 1 || 1;
-    const [sx, sy] = at(rad, frac + 3.4 / len);
-    const sh = el('circle', { class: 'rg-shade', cx: sx.toFixed(2), cy: sy.toFixed(2), r: (capR * 1.55).toFixed(2) });
-    sh.style.fill = `url(#${gid})`; svg.append(sh);
-    svg.append(cap(rad, frac, colorAt(total, total)));
+    svg.append(el('circle', { class: `rg-track rg-${r.slot}`, cx: 60, cy: 60, r: rad }));
+    // The small drawings in the week strip and month view need far fewer pieces.
+    drawArc(svg, { mid: 60, rad, width: WIDTH, frac: laps ? r.pct : Math.min(1, r.pct), color: (behind) => mix(tone.head, tone.tail, behind), detail: cls === 'rings-svg' ? 90 : 24 });
   });
   return svg;
 }

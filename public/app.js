@@ -1106,7 +1106,7 @@ async function viewProfile() {
       const row = (href, ic, label, sub) => h('a', { class: 'set-row', href, onclick: nav }, h('span', { class: 'set-ico' }, icon(ic)), h('span', { class: 'grow' }, h('span', { class: 'set-label' }, label), sub ? h('span', { class: 'tiny muted set-sub' }, sub) : null), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›'));
       const group = (title, rows) => h('section', { class: 'stack' }, h('h3', { class: 'set-title' }, title), h('div', { class: 'card set-list' }, rows.filter(Boolean)));
       return [
-        h('a', { class: 'card profile-head set-head', href: '/profile?tab=account', onclick: nav }, pic(u.id, initials, 'avatar big'),
+        h('a', { class: 'card profile-head set-head dk dk-plum', href: '/profile?tab=account', onclick: nav }, pic(u.id, initials, 'avatar big'),
           h('div', { class: 'grow' }, h('h2', {}, u.name || u.email || 'You', u.isAdmin ? h('span', { class: 'badge both', style: 'margin-left:.5rem' }, 'Admin') : null), h('p', { class: 'muted small' }, u.email || '')), h('span', { class: 'muted', 'aria-hidden': 'true' }, '›')),
         group('General', [row('/profile?tab=account', 'profile', 'Account', 'Name, picture, password, sign-in'), row('/profile?tab=appearance', 'grid', 'Appearance', 'Light or dark, color theme, app icon'),
           row('/profile?tab=preferences', 'list', 'Preferences', 'Units, week start, email notifications'), row('/profile?tab=goals', 'trophy', 'Goals and shoes')]),

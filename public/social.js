@@ -106,7 +106,7 @@ export async function viewChallenges(c) {
   const start = () => { c.fill(error); form.reset(); sport.disabled = false; sync(); popup.showModal(); };
   c.fill(body, msg,
     d.items.length ? h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('button', { class: 'primary', onclick: start }, 'Start a challenge')) : null,
-    d.items.length ? d.items.map((x) => h('div', { class: 'card stack' },
+    d.items.length ? d.items.map((x, i) => h('div', { class: `card stack challenge-card pastel-${(i % 4) + 1}` },
       h('h2', {}, x.title),
       h('p', { class: 'muted small' }, `${METRIC[x.metric]} · ${x.sport ? c.sports[x.sport] : 'All sports'} · ${x.kind === 'duel' ? `${c.fmtDate(x.from)} – ${c.fmtDate(x.to)}` : monthName(x.month)} · ${x.kind === 'duel' ? `duel: ${x.mine ? x.opponent : x.creator}` : `by ${x.mine ? 'you' : x.creator}`} · ${x.members} joined`),
       x.kind === 'team' && x.goal && x.total != null ? h('div', { class: 'stack' }, h('p', { class: 'small' }, `🤝 Together: ${amount(x.metric, x.total)} of ${amount(x.metric, x.goal)}${x.total >= x.goal ? ' · goal reached 🎉' : ''}`), h('progress', { class: 'team-bar', max: x.goal, value: Math.min(x.total, x.goal) })) : x.kind === 'team' && x.goal ? h('p', { class: 'small muted' }, `Goal: ${amount(x.metric, x.goal)} together`) : null,

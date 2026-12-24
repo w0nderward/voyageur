@@ -1,5 +1,6 @@
 // The Home dashboard: today at a glance, goals, then the year.
 import { nutritionCard } from './nutrition.js';
+import { drawArc, toneColor } from './arc.js';
 import { monitorCard } from './monitor.js';
 import { kindLabel } from './kinds.js';
 import { scoresCard, scoreDialog, tappable, openModal } from './scores.js';
@@ -34,10 +35,9 @@ function ring(h, share, middle, { tone = '', large = false, label } = {}) {
   const part = Math.min(1, Math.max(0, share || 0));
   // The large gauge is open at the bottom; the small ones are full circles.
   const sweep = large ? length * 0.75 : length;
-  const turn = `rotate(${large ? 135 : -90} 32 32)`;
-  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: turn, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
-  if (part > 0) svg.append(el('circle', { class: 'ring-fill', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
-  if (part > 0) svg.append(el('circle', { class: 'sheen ring-sheen', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${(part * sweep).toFixed(1)} ${length.toFixed(1)}`, transform: turn }));
+  const start = large ? 135 : -90;
+  svg.append(el('circle', { class: 'ring-track', cx: 32, cy: 32, r: 27, 'stroke-dasharray': `${sweep.toFixed(1)} ${length.toFixed(1)}`, transform: `rotate(${start} 32 32)`, ...(large ? { 'stroke-linecap': 'round' } : {}) }));
+  drawArc(svg, { mid: 32, rad: 27, width: large ? 7 : 9, frac: part, color: toneColor, start, sweep: large ? 0.75 : 1, detail: large ? 60 : 30 });
   return h('div', { class: `ring ${large ? 'large' : ''} ${tone}`, role: 'img', 'aria-label': label || `${Math.round(part * 100)} percent` }, svg, h('span', {}, middle));
 }
 

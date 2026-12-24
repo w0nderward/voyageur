@@ -42,7 +42,7 @@ export async function viewJournal(c) {
     const flags = d.habits.filter((x) => x.kind === 'flag').map((x) => {
       const box = h('input', { type: 'checkbox', checked: habits[x.key] === true, onchange: (e) => { if (e.target.checked) habits[x.key] = true; else delete habits[x.key]; } });
       flagBoxes[x.key] = box;
-      return [x.group, h('label', { class: 'radio chip-check', title: auto[x.key] || null }, box, x.label, auto[x.key] ? h('span', { class: 'muted tiny' }, ` · ${auto[x.key]}`) : null)];
+      return [x.group, h('label', { class: 'radio chip-check', title: auto[x.key] || null }, box, x.label, auto[x.key] ? h('span', { class: 'muted tiny' }, auto[x.key].replace(/(\d\d:\d\d):\d\d/, '$1')) : null)];
     });
     // Adding a cup of caffeine on today's page after 2 pm ticks "Caffeine after 2 pm" by itself.
     const noteCaffeine = (key, added) => { if (key === 'caffeine' && added > 0 && date === localDate() && new Date().getHours() >= 14) tickFlag('late_caffeine'); };
@@ -146,7 +146,7 @@ async function pressure(c, body) {
   const avg = d.average;
   const readings = d.readings;
   c.fill(body,
-    h('div', { class: 'card stack' }, h('h2', {}, 'Blood pressure'),
+    h('div', { class: 'card stack lead-tile dk dk-plum' }, h('h2', {}, 'Blood pressure'),
       avg ? h('div', {}, h('div', { class: 'dash-value' }, `${avg.systolic}/${avg.diastolic}`, h('span', { class: 'muted small' }, ' mmHg')), h('div', { class: `small band ${avg.band.key}` }, `${avg.band.label} · average of ${count(avg.n, 'reading')} in 30 days`)) : h('p', { class: 'muted' }, 'No readings in the last 30 days.'),
       dayCount(readings) > 1 ? [h('div', { class: 'small muted' }, 'Top number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.systolic]), { height: 90, y: 'Top number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) }),
         h('div', { class: 'small muted' }, 'Bottom number'), c.lineChart(readings.slice().reverse().map((r) => [r.date, r.diastolic]), { height: 90, y: 'Bottom number (mmHg)', x: 'Date', fmt: (v) => String(Math.round(v)) })] : null,

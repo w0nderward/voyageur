@@ -1,3 +1,4 @@
+import { drawArc, toneColor } from './arc.js';
 import { skeleton } from './skeleton.js';
 import { openModal, tappable } from './scores.js';
 // Food eaten each day (from Apple Health, MyFitnessPal and the like), against an estimate of what was burned.
@@ -108,8 +109,14 @@ export const dialSvg = (frac, over) => {
   return `<svg viewBox="0 0 300 175" aria-hidden="true">${out}</svg>`;
 };
 const miniRing = (frac, cls) => {
-  const r = 8; const C = 2 * Math.PI * r;
-  return `<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true"><circle class="nm-track" cx="11" cy="11" r="8"/><circle class="nm-fill ${cls}" cx="11" cy="11" r="8" stroke-dasharray="${(C * Math.min(1, frac)).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 11 11)"/></svg>`;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 22 22', width: 34, height: 34, class: `macro-ring ${cls}`, 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  const track = document.createElementNS(ns, 'circle');
+  for (const [k, v] of Object.entries({ class: 'nm-track', cx: 11, cy: 11, r: 8.5 })) track.setAttribute(k, v);
+  svg.append(track);
+  drawArc(svg, { mid: 11, rad: 8.5, width: 3.6, frac: Math.min(1, frac), color: toneColor, detail: 30 });
+  return svg;
 };
 export const dots = (frac, cls) => {
   let out = '';
@@ -168,7 +175,7 @@ export async function viewNutrition(c) {
       day[k] !== null && day.intake_kcal ? h('p', { class: 'small' }, `${Math.round(((day[k] * MACRO.find((m) => m[0] === k)[3]) / day.intake_kcal) * 100)}% of the day’s calories.`) : null,
       ...charts(c, d).slice(1));
     const goals = h('div', { class: 'card stack pastel-1' }, h('div', { class: 'row' }, h('h2', { class: 'grow' }, 'Goals'), h('a', { class: 'small', href: '/profile?tab=goals', onclick: c.nav }, 'Edit ›')),
-      h('div', { class: 'nut-macros' }, MACRO.map(([k, label, cls]) => tappable(h('div', { class: 'nut-macro' }, html(h, 'span', 'nm-ring', miniRing(t[k] ? (day[k] ?? 0) / t[k] : 0, cls)), h('div', { class: 'small muted' }, label), h('strong', {}, logged ? left(k, day[k]) : '–')),
+      h('div', { class: 'nut-macros' }, MACRO.map(([k, label, cls]) => tappable(h('div', { class: 'nut-macro' }, h('span', { class: 'nm-ring' }, miniRing(t[k] ? (day[k] ?? 0) / t[k] : 0, cls)), h('div', { class: 'small muted' }, label), h('strong', {}, logged ? left(k, day[k]) : '–')),
         label, macroDetail(k, label), 'more detail'))));
 
     // Dot grids, in grams or as a share of calories.
@@ -188,7 +195,7 @@ export async function viewNutrition(c) {
     const net = logged && day.out_kcal ? day.eaten_net ?? eaten - day.out_kcal : null;
     const scale = net === null ? 1700 : Math.max(1700, Math.ceil(Math.abs(net) / 850) * 850);
     const pos = net === null ? 50 : 50 + Math.max(-1, Math.min(1, net / scale)) * 50;
-    const netCard = tappable(h('div', { class: 'card stack' }, h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'tiny muted' }, 'Net energy'), h('div', { class: 'trends-big' }, net === null ? '–' : `${sign(net)} kcal`)),
+    const netCard = tappable(h('div', { class: 'card stack pastel-3' }, h('div', { class: 'row between' }, h('div', {}, h('div', { class: 'tiny muted' }, 'Net energy'), h('div', { class: 'trends-big' }, net === null ? '–' : `${sign(net)} kcal`)),
       h('div', { class: 'small muted nut-inout' }, h('span', {}, `Burned ${day.out_kcal ? num(day.out_kcal) : '–'}`), h('span', {}, `Eaten ${logged ? num(eaten) : '–'}`))),
       h('div', { class: 'nut-net', role: 'img', 'aria-label': net === null ? 'No net energy yet' : `Net energy ${sign(net)} calories` }, (() => { const i = h('i'); i.style.left = `${pos}%`; return i; })()),
       h('div', { class: 'nut-scale tiny muted' }, [-scale, -scale / 2, 0, scale / 2, scale].map((v) => h('span', {}, v === 0 ? '0' : `${v < 0 ? '−' : ''}${Math.abs(v) >= 1000 ? `${Math.round(Math.abs(v) / 100) / 10}k` : Math.round(Math.abs(v))}`))),
@@ -204,7 +211,7 @@ export async function viewNutrition(c) {
     const totalG = grams('protein_g') + grams('carbs_g') + grams('fat_g');
     const nets = last7.map((x) => (x.intake_kcal !== null && x.out_kcal && x.date !== today ? x.intake_kcal - x.out_kcal : null));
     const netAvg = avg(nets.filter((v) => v !== null));
-    const trend = (title, value, sub, art, open, hint) => tappable(h('div', { class: 'card nut-trend' }, h('div', {}, h('div', { class: 'tiny muted' }, title), h('div', { class: 'trends-big' }, value), h('div', { class: 'small muted' }, sub)), art), title, open, hint);
+    const trend = (title, value, sub, art, open, hint) => tappable(h('div', { class: `card nut-trend pastel-${title.startsWith('Calories') ? 2 : title.startsWith('Macro') ? 1 : 3}` }, h('div', {}, h('div', { class: 'tiny muted' }, title), h('div', { class: 'trends-big' }, value), h('div', { class: 'small muted' }, sub)), art), title, open, hint);
     const trends = [
       trend('Calories eaten', avgKcal === null ? '–' : num(avgKcal), '7 day average', barsMini(last7.map((x) => x.intake_kcal)), () => pop('nut-t1', 'Calories eaten', ...charts(c, d).slice(0, 1)), 'the full history'),
       trend('Macro balance', totalG ? `${Math.round(totalG)} g` : '–', totalG ? `${Math.round((grams('carbs_g') / totalG) * 100)}% carbs · ${Math.round((grams('protein_g') / totalG) * 100)}% protein · ${Math.round((grams('fat_g') / totalG) * 100)}% fat` : 'a day, 7 day average',

@@ -54,7 +54,7 @@ export async function viewRecords(c, { adding = false } = {}) {
         years.map((y) => h('a', { class: y.best ? 'best' : '', href: hrefOf(y), onclick: nav, 'aria-label': `Best of ${y.year}: ${clock(y.time_s)}` }, `${y.year} `, h('b', { class: 'num' }, time(y)))),
         x.count > 1 && x.first ? h('a', { href: hrefOf(x.first), onclick: nav }, `First ${c.fmtDate(x.first.date)}`) : null) : null);
   };
-  const bests = h('div', { class: 'card stack pb-card' },
+  const bests = h('div', { class: 'card stack pb-card lead-tile dk dk-plum' },
     h('div', { class: 'row card-head' }, h('h2', { class: 'grow' }, 'Personal bests'), addBtn),
     addBox,
     r.races.length ? h('div', { class: 'pb-list' }, r.races.map(raceRow)) : h('p', { class: 'muted small' }, 'Run a 5K or farther outdoors, or add a record from before your watch, to see your bests here.'),
@@ -62,7 +62,8 @@ export async function viewRecords(c, { adding = false } = {}) {
   if (adding) { addBox.append(ownRecordsCard(c, { embedded: true, onSaved: () => viewRecords(c, { adding: true }) })); addBox.hidden = false; addBtn.setAttribute('aria-expanded', 'true'); }
 
   // Best efforts: the longest and biggest single workouts.
-  const tile = (label, x, value, group = '') => (x ? h('a', { class: 'card tile link', 'data-group': group, href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
+  let n = 0;
+  const tile = (label, x, value, group = '') => (x ? h('a', { class: `card tile link pastel-${(n++ % 4) + 1}`, 'data-group': group, href: hrefOf(x), onclick: nav }, h('div', { class: 'label' }, label), h('div', { class: 'value' }, value), h('div', { class: 'delta' }, when(x))) : null);
   const LONGEST = { run: 'Longest run', ride: 'Longest ride', walk: 'Longest walk', hike: 'Longest hike', swim: 'Longest swim' };
   const distTile = (x) => tile(LONGEST[x.sport] || `Longest ${(c.sports[x.sport] || x.sport).toLowerCase()}`, x, c.fmtDist(x.value, x.sport === 'swim' ? 2 : 1), x.sport === 'run' ? 'run' : '');
   const first = ['run', 'ride'].map((sport) => r.longest.find((x) => x.sport === sport)).filter(Boolean);

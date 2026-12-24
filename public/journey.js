@@ -1,3 +1,4 @@
+import { drawArc, toneColor } from './arc.js';
 import { skeleton } from './skeleton.js';
 import { shareCard } from './share-card.js';
 import { count } from './format.js';
@@ -10,10 +11,9 @@ const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 const ring = (h, level, pct) => {
   const ns = 'http://www.w3.org/2000/svg';
   const el = (tag, attrs) => { const n = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); return n; };
-  const r = 44; const c = 2 * Math.PI * r;
   const svg = el('svg', { viewBox: '0 0 100 100', class: 'level-ring', role: 'img', 'aria-label': `Level ${level}, ${Math.round(pct * 100)} percent to the next` });
-  svg.append(el('circle', { cx: 50, cy: 50, r, fill: 'none', 'stroke-width': 9, class: 'level-track' }),
-    el('circle', { cx: 50, cy: 50, r, fill: 'none', 'stroke-width': 9, 'stroke-linecap': 'round', class: 'level-fill', 'stroke-dasharray': `${(c * pct).toFixed(1)} ${c.toFixed(1)}`, transform: 'rotate(-90 50 50)' }));
+  svg.append(el('circle', { cx: 50, cy: 50, r: 43, fill: 'none', 'stroke-width': 11, class: 'level-track' }));
+  drawArc(svg, { mid: 50, rad: 43, width: 11, frac: Math.min(1, pct), color: toneColor });
   const t = el('text', { x: 50, y: 58, 'text-anchor': 'middle', class: 'level-num' }); t.textContent = String(level);
   svg.append(t);
   return svg;
@@ -192,7 +192,7 @@ export async function viewJourney(c) {
         h('div', { class: 'row' }, h('span', { 'aria-hidden': 'true' }, q.done ? '✅' : '🎯'), h('span', { class: 'grow' }, q.id === 'distance' ? `Cover ${c.fmtDist(q.goal, 0)}` : q.label), h('span', { class: 'muted small' }, q.done ? `+${q.xp} XP` : progress(c, q))),
         bar(h, q.value, q.goal, `${q.label}: ${progress(c, q)}`)))),
 
-    h('div', { class: 'card stack' }, h('h2', {}, 'Weekly streak'),
+    h('div', { class: 'card stack pastel-3' }, h('h2', {}, 'Weekly streak'),
       h('div', { class: 'row' }, h('span', { class: 'num big' }, `🔥 ${d.streak.run} week${d.streak.run === 1 ? '' : 's'}`), h('span', { class: 'spacer' }),
         h('span', { class: 'num big', title: 'Freezes you are holding', 'aria-label': `${d.streak.tokens} freezes held` }, `🧊 ${d.streak.tokens}`)),
       h('p', { class: 'small' }, `${d.streak.thisWeek} of ${count(d.streak.need, 'workout')} so far this week. ${d.streak.tokens >= 2 ? 'You are holding the most freezes you can.' : `${count(d.streak.toNext, 'more week', 'more weeks')} in a row earns a freeze.`}${d.streak.used.length ? ` A freeze held your streak the week of ${fmtDay(d.streak.used.at(-1))}.` : ''}`),

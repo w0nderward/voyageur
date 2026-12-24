@@ -43,7 +43,7 @@ export function activityCard(c, a) {
   ].filter(Boolean).slice(0, 4);
   const title = a.name || sport;
   const when = feedWhen(a.local_date, a.local_time, { fmtDate: c.fmtDate });
-  return h('article', { class: 'card feed-card' },
+  return h('article', { class: `card feed-card pastel-${((Number(a.owner.id) || 0) % 4) + 1}` },
     h('header', { class: 'feed-head' },
       c.pic(a.owner.id, initials(a.owner.name)),
       h('div', { class: 'grow' }, h('strong', {}, a.owner.name), h('div', { class: 'muted small' }, `${when} · ${sport}`))),
