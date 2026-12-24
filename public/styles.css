@@ -2387,3 +2387,23 @@ header.top .brand { font-size: 1rem; }
 @media (max-width: 959px) { header.top { padding-top: calc(.3rem + env(safe-area-inset-top)); padding-bottom: .3rem; } }
 :root[data-theme="light"] .gauge.good { --tone: #5c9a1c; }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .gauge.good { --tone: #5c9a1c; } }
+
+/* ---------- colour: each kind of tile carries its own hue, fading into the neutral surface ---------- */
+:root { --tint-mix: 17%; }
+:root[data-theme="dark"] { --tint-mix: 36%; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --tint-mix: 36%; } }
+.dk-plum, .pastel-1, .b-ready, .mon-tile:nth-child(1) { --tint: #8b5cf6; }
+.dk-teal, .pastel-2, .mon-tile:nth-child(2) { --tint: #06b6d4; }
+.dk-moss, .pastel-3 { --tint: #f97316; }
+.pastel-4, .mon-tile:nth-child(3) { --tint: #ec4899; }
+.b-volume { --tint: #22c55e; }
+.b-latest, .detail-scores { --tint: #3b82f6; }
+.card.dk, .card.hero-stage, .card[class*="pastel-"], .card.b-ready, .card.b-volume, .card.b-latest, .card.detail-scores, .mon-tile {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--tint, #8b5cf6) var(--tint-mix), var(--surface)), color-mix(in srgb, var(--tint, #8b5cf6) 7%, var(--surface)) 85%);
+}
+.card.dk, .card[class*="pastel-"], .card.b-ready, .mon-tile { --muted: color-mix(in srgb, var(--text) 74%, transparent); }
+.card.dk .card, .card[class*="pastel-"] .card { background: color-mix(in srgb, var(--surface) 55%, transparent); }
+.goal-chip[class*="pastel-"] { background: color-mix(in srgb, var(--tint) 24%, var(--surface)); }
+.b-strip-bars i, .card.dk .bar-track { background: color-mix(in srgb, var(--text) 13%, transparent); }
+.b-strip-bars i { background: color-mix(in srgb, var(--tint, #8b5cf6) 55%, transparent); }
+.b-strip-bars i.now { background: var(--accent); }
