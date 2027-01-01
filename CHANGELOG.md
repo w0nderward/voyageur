@@ -5,6 +5,11 @@ before 1.0.0, new features raise the middle number and fixes raise the last one.
 
 ## [Unreleased]
 
+## [0.12.10] - 2026-12-24
+
+### Changed
+- Dark mode has a new finish on every page: softly lit cards, glossy buttons, glowing rings and bars, and a lavender accent. Light mode is unchanged.
+
 ## [0.12.9] - 2026-12-24
 
 ### Changed
